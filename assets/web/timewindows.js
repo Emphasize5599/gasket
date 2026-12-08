@@ -94,8 +94,8 @@
   }
   // Rank every approved hourly route in a bounded dynamic-programming frontier.
   // This is a recommendation shortlist, not a proof of a global cost optimum.
-  function rankLabel(a,b,c){var keys=(c.minimumTraffic?['delay']:[]).concat(['penalty'],c.earlyEnabled?['depart']:[],c.priority==='time'?['minutes','weather','cost']:['cost','weather','minutes']);for(var i=0;i<keys.length;i++){var d=(a[keys[i]]||0)-(b[keys[i]]||0);if(Math.abs(d)>1e-7)return d;}return a.depart-b.depart;}
-  function keepLabels(rows,limit,c){function rank(a,b){return rankLabel(a,b,c);}rows.sort(rank);var keep=[],used=new Set(),routes=new Set();rows.forEach(function(r){var key=r.path.map(function(x){return x.routeKey;}).join('|');if(!routes.has(key)&&keep.length<limit){routes.add(key);used.add(r);keep.push(r);}});for(var i=0;i<rows.length&&keep.length<limit;i++)if(!used.has(rows[i]))keep.push(rows[i]);return keep.sort(rank);}
+  function rankLabel(a,b,c){var keys=['penalty'].concat(c.minimumTraffic?['delay']:[],c.earlyEnabled?['depart']:[],c.priority==='time'?['minutes','weather','cost']:['cost','weather','minutes']);for(var i=0;i<keys.length;i++){var d=(a[keys[i]]||0)-(b[keys[i]]||0);if(Math.abs(d)>1e-7)return d;}return a.depart-b.depart;}
+  function keepLabels(rows,limit,c,diverseStarts){function rank(a,b){return rankLabel(a,b,c);}rows.sort(rank);var keep=[],used=new Set(),routes=new Set();rows.forEach(function(r){var key=r.path.map(function(x){return x.routeKey;}).join('|')+(diverseStarts?'|'+r.depart:'');if(!routes.has(key)&&keep.length<limit){routes.add(key);used.add(r);keep.push(r);}});for(var i=0;i<rows.length&&keep.length<limit;i++)if(!used.has(rows[i]))keep.push(rows[i]);return keep.sort(rank);}
   async function shortlist(c){
     var valid=c.valid||function(){return true;},previous=[],screened=0,rejected={},byLeg=[],total=c.legs.reduce(function(n,l){return n+l.filter(function(r){return c.consent.allowed(r);}).length;},0),slice=Date.now();
     for(var i=0;i<c.legs.length;i++){
@@ -114,7 +114,7 @@
       }
       previous=next;if(!previous.length)break;
     }
-    return {candidates:keepLabels(previous,c.limit||48,c),screened:screened,total:total,rejected:rejected,byLeg:byLeg,blockedLeg:previous.length?null:byLeg.length};
+    return {candidates:keepLabels(previous,c.limit||48,c,true),screened:screened,total:total,rejected:rejected,byLeg:byLeg,blockedLeg:previous.length?null:byLeg.length};
   }
   async function recommend(c){
     var ranked=await shortlist(c);if(!ranked)return null;var valid=c.valid||function(){return true;},best=null,verified=[],checked=0,review=[],seenPlans=new Set();

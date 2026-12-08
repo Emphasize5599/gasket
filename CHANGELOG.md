@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.522 — 2026-12-08
+
+- Keep distinct departure times in the shortlist so a tight arrival window can still find the lowest compatible traffic allowance.
+
 ## 0.0.521 — 2026-12-08
 
 - Choose Basic or Advanced before planning. Basic uses vehicle defaults and keeps route choice and optional rest stops.
