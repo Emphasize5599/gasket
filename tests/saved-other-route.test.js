@@ -11,7 +11,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const saved={route:{stops:[{label:'Start',address:'100 Main St',lat:m.pts[0].lat,lng:m.pts[0].lng},{label:'End',address:'200 Main St',lat:m.pts.at(-1).lat,lng:m.pts.at(-1).lng}]},alts,altSel:0,trip:{fuel:S.trip.fuel,milesLeft:'180',bufferMi:30,avoid:{}},stations:{official:[],google:[{k:0,list:stations}]},savedT:Date.now()};
   A.KV.put('trips','trip|nokey',saved);A.KV.put('trips','index',[{id:'nokey',title:'Start → End',t:saved.savedT,mi:318,via:'Test route',n:5}]);
  });
- await p.click('#btnTrip');await p.click('[data-hist="nokey"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="nokey"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  await p.evaluate(()=>__trip.step(3));await p.waitForSelector('#tRouteGo');
  assert.equal(await p.locator('#tRouteInfo .card').count(),0,'no route tile under the Route step');
  await p.evaluate(()=>{window.__disc=0;const o=KeylessGas.discover;KeylessGas.discover=function(){__disc++;return o.apply(this,arguments);};});

@@ -18,7 +18,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   A.KV.put('trips','trip|legs',{route,alts:[Trip.joinRoutes([leg1,leg2])],altSel:0,altSure:true,trip,stations:{kind:'gas',official:[],google:[]},savedT:Date.now()});A.KV.put('trips','index',[{id:'legs',t:Date.now(),mi:55,n:3}]);
   window.__leg2b=leg2b;
  });
- await p.click('#btnTrip');await p.click('[data-hist="legs"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="legs"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  // the second leg's alternative was reviewed (No) in Hazards
  await p.evaluate(()=>{__app.S.trip.departNow=true;__app.S.trip.routeChoices[RouteChoices.key(1,__leg2b)]={consider:false,goal:'cost'};__trip.step(7);});
  const dim=()=>p.evaluate(()=>[...document.querySelectorAll('#tpSteps [data-step].dim')].map(b=>+b.dataset.step));

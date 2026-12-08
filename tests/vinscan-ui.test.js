@@ -27,7 +27,7 @@ for(let y=0;y<qm.getHeight();y++){let row='';for(let x=0;x<qm.getWidth();x++)row
   const original=__app.N.fetchJson;__app.N.fetchJson=(id,url)=>{if(url.includes('DecodeVinValuesExtended')){window.__vinUrl=url;window.__vinId=id;return;}original(id,url);};
  });
  await p.evaluate(q=>{window.__QR=q;},QR);
- await p.click('#btnTrip');await p.click('[data-car="+"]');await p.waitForSelector('#gVinScan');
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-car="+"]');await p.waitForSelector('#gVinScan');
  // a square twin of Look up between the VIN box and it; a bit more room above the EPA / custom selector; no horizontal scroll
  const g=await p.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),box=r('#gVin'),scan=r('#gVinScan'),go=r('#gVinGo'),seg=r('#gAddMode'),row=r('.vin-row');
   return {order:box.right<=scan.left&&scan.right<=go.left,square:Math.abs(scan.width-scan.height)<1,sameH:Math.abs(scan.height-go.height)<1,primary:document.getElementById('gVinScan').classList.contains('primary'),gap:row.top-seg.bottom,wide:document.documentElement.scrollWidth>innerWidth};});

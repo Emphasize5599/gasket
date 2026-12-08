@@ -9,7 +9,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const menu=xs=>({menuItem:xs.map(x=>({text:x,value:x}))});__mocks.epa=url=>url.includes('menu/year')?menu(['2005']):url.includes('menu/make')?menu(['Ford']):url.includes('menu/model')?menu(['Test Coupe']):url.includes('menu/options')?{menuItem:[{text:'Auto, 6 cyl, 4.0 L',value:'test-auto'}]}:{menuItem:[]};
   const fetch=__app.N.fetchJson;__app.N.fetchJson=(id,url)=>{if(/\/test-auto$/.test(url)){setTimeout(()=>onNativeResult(id,{body:JSON.stringify({id:'test-auto',year:2005,make:'Ford',model:'Test Coupe',city08:20,highway08:30,comb08:24,displ:4,cylinders:6,trany:'Automatic 5-spd',fuelType1:'Regular Gasoline'})}),0);return;}fetch(id,url);};
  });
- await p.click('#btnTrip');await p.click('[data-car="+"]');
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-car="+"]');
  for(const [id,value] of [['eYear','2005'],['eMake','Ford'],['eModel','Test Coupe'],['eOpt','test-auto']]){await p.waitForFunction(([id,value])=>[...document.getElementById(id).options].some(o=>o.value===value),[id,value]);await p.selectOption('#'+id,value);}
  await p.waitForFunction(()=>Garage.car().epaId==='test-auto');await p.waitForSelector('#gTrimSel:not([disabled])');
  const box=await p.evaluate(()=>{const c=document.getElementById('gNoTrim').closest('label'),s=document.getElementById('gTrimSel');return {above:c.getBoundingClientRect().bottom<=s.getBoundingClientRect().top+1,checked:document.getElementById('gNoTrim').checked};});

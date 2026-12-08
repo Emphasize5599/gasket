@@ -55,7 +55,7 @@ release.push('menu-labels');
 release.push('energygraph');
 release.push('chargepoint-loading');
 release.push('startup-ui');
-release.push('kv-store','traffic','traffic-ui','timewindows','windowplanning-ui','traffic-energy','traffic-energy-ui','hourly-weather','hourly-approval-ui','window-recommendations','window-performance','window-form-ui','planning-policy','planning-policy-ui');
+release.push('kv-store','traffic','traffic-ui','timewindows','windowplanning-ui','traffic-energy','traffic-energy-ui','hourly-weather','hourly-approval-ui','basic-trip-ui','window-recommendations','window-performance','window-form-ui','planning-policy','planning-policy-ui');
 release.push('datetimepicker','endpoint-approval');
 release.push('restscreen','rest-tools-ui','no-trim-ui','car-editor-taps-ui','car-editor-picture-error-ui','routedusk','route-dusk-ui','rest-draft-work','offline-timezones','restimagery','restaccess','rest-access-ui','rest-persistence-ui','ignored-stations-ui','traffic-analysis-reuse','rest-render-work','rest-cache-policy','rest-links-prices-ui','userrestprice','userrestprice-ui');
 release.push('campprice','rest-bounds','rest-prices-ui','projection-memo');

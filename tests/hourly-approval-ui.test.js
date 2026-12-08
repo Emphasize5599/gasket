@@ -1,9 +1,59 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});try{
- const p=await browser.newPage({viewport:{width:320,height:950}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route(/^https?:\/\//,r=>r.abort());await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await require('./onboarding-ui')(p);
- await p.evaluate(()=>{const A=__app,start=Date.now()+86400000,h=3600000,local=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);A.S.hourlyHazardApproval={version:2,allow:['fog']};A.S.trip.windowPlan={enabled:true,mode:'depart',start:local(start),end:local(start+4*h),destinations:[]};const fog={kind:'fog',level:1,fromMi:0,toMi:20,event:'Fog'},extra=[{}, {beyondAir:1},{},{aiPending:1},{}],rows=extra.map((s,i)=>({leg:0,routeKey:'fog',depart:start+i*h,reading:{hazards:[fog],stats:{points:2,weather:2,errors:0,...s}}}));window.__fogRows=rows;window.__confirmed=0;window.__reviewed=0;window.__fog=WindowPlanning.init(A,{key:()=> 'fixture',routes:()=>[[{key:'fog',raw:{},name:'Fog road',model:{durationSec:600}}]],destinations:()=>['End'],rows:()=>rows,read:async r=>r.reading,canAuto:()=>true,confirm:async()=>{__confirmed++;return true;},reviewed:()=>__reviewed++});const s=__fog.current();s.consent.answer(TimeWindows.group([rows[0]])[0],true);s.consent.answer(TimeWindows.group([rows[2]])[0],false);__fog.review();});
- await p.waitForSelector('#twRulesPick');assert.equal(await p.innerText('#twYes'),'Confirm','0.0.500: the review starts by confirming automatic approval');assert(await p.isChecked('[data-pre-hazard="fog"]'),'saved choices start ticked');assert(await p.isHidden('#twNo'));await p.click('#twYes');await p.waitForFunction(()=>document.getElementById('twYes').textContent==='Yes'); await p.click('#twYes');await p.waitForSelector('#twReviewReason');assert.match(await p.innerText('#twReviewReason'),/previously declined/);assert.doesNotMatch(await p.innerText('#twReviewReason'),/Air-quality/,'air-only gaps are not an approval blocker');
- await p.locator('#twRules > details > summary').click();await p.locator('#twRules [data-hazard-section="anywhere"]').evaluate(e=>e.open=true);await p.check('[data-auto-hazard="rain"]');await p.uncheck('[data-auto-hazard="fog"]');assert.match(await p.innerText('#twReviewReason'),/Fog needs your approval/);await p.locator('#twRules [data-hazard-section="anywhere"]').evaluate(e=>e.open=true);await p.check('[data-auto-hazard="fog"]');assert.doesNotMatch(await p.innerText('#twReviewReason'),/Fog needs your approval/);assert.match(await p.innerText('#twReviewReason'),/previously declined/);await p.locator('#twRules > details > summary').click();
- await p.click('#twYes');await p.waitForFunction(()=>document.querySelector('#twReviewReason')?.textContent.includes('AI rating'));assert(await p.evaluate(()=>__fog.current().consent.allowed(__fogRows[1])));await p.click('#twNo');await p.waitForFunction(()=>__reviewed===1);
- assert.equal(await p.evaluate(()=>__confirmed),1);assert.equal(await p.evaluate(()=>__fog.current().consent.allowed(__fogRows[3])),false);assert.equal(await p.evaluate(()=>__fog.current().consent.allowed(__fogRows[4])),true);assert.deepEqual(errors,[]);assert(!await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth));console.log('Allowed fog auto-approves across revisits; incomplete air/AI reasons visible; prior No respected; mixed-coverage groups stay separate.');
-}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});
+ try{
+  const p=await browser.newPage({viewport:{width:412,height:900},hasTouch:true}),errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.route(/^https?:\/\//,r=>r.abort());
+  await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
+  await require('./onboarding-ui')(p);
+  await p.evaluate(()=>{
+   const A=__app,H=3600000,start=Math.ceil((Date.now()+86400000)/H)*H,Q=TimeWindows.QUARTER;
+   const local=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
+   A.S.trip.windowPlan={enabled:true,mode:'depart',start:local(start),end:local(start+3*H),destinations:[]};
+   const model={durationSec:3600,totalMi:50};
+   const routes=[{key:'river',model,name:'River Road'},{key:'ridge',model,name:'Ridge Road'}];
+   window.__reads=[];window.__reviewed=0;
+   window.__overview=WindowPlanning.init(A,{
+    key:()=> 'fixture',routes:()=>[routes],pointZone:()=> 'UTC',destinations:()=>['End'],
+    rows:roads=>roads.flatMap(r=>Array.from({length:9},(_,i)=>({...r,depart:start+i*Q,slotMs:Q}))),
+    read:async row=>{__reads.push(row.depart);return {hazards:[],stats:{points:2,weather:2,errors:row.depart===start+Q?1:0}};},
+    conditions:r=>'<p>Wind and visibility forecast</p>',
+    reviewed:()=>__reviewed++
+   });__overview.review();
+  });
+  await p.waitForSelector('[data-tw-slot="0"]');
+  assert.equal(await p.locator('#twRoute option').count(),2);
+  assert.equal(await p.locator('#twSlots button').count(),9);
+  assert.equal(await p.evaluate(()=>__reads.length),6,'sample each hour once per route');
+  assert(await p.isDisabled('#twExclude'));
+  const first=await p.locator('[data-tw-slot="0"]').boundingBox(),third=await p.locator('[data-tw-slot="2"]').boundingBox();
+  await p.mouse.move(first.x+first.width/2,first.y+first.height/2);
+  await p.mouse.down();
+  await p.mouse.move(third.x+third.width/2,third.y+third.height/2,{steps:6});
+  await p.mouse.up();
+  assert.equal(await p.locator('#twSlots [aria-pressed="true"]').count(),3);
+  await p.click('#twExclude');
+  assert.equal(await p.locator('#twSlots .excluded').count(),3);
+  await p.selectOption('#twRoute','1');
+  assert.equal(await p.locator('#twSlots .excluded').count(),0);
+  await p.selectOption('#twRoute','0');
+  await p.click('[data-tw-slot="0"]');
+  await p.click('#twRestore');
+  assert.equal(await p.locator('#twSlots .excluded').count(),2);
+  await p.locator('#twPreviewTimeSlider').fill('1');
+  await p.waitForSelector('#twPartial');
+  await p.click('#twYes');
+  assert.equal(await p.evaluate(()=>__reviewed),1);
+  const result=await p.evaluate(async()=>{
+   const s=__overview.current(), rows=s.rows.filter(r=>r.routeKey==='river');
+   const seen=[];
+   await TimeWindows.search({consent:s.consent,legs:[rows],evaluate:async path=>{seen.push(path[0].depart);return null;}});
+   return {decisions:rows.slice(0,4).map(r=>s.consent.allowed(r)),excludedReached:seen.includes(rows[1].depart)||seen.includes(rows[2].depart),changedDecision:s.consent.decision(rows[1],'changed weather')};
+  });
+  assert.deepEqual(result,{decisions:[true,false,false,true],excludedReached:false,changedDecision:false});
+  assert.deepEqual(errors,[]);
+  assert(!await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
+  console.log('Per-route quarter-hour preview, drag selection, exclusions, restoration and planner filtering passed.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

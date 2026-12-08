@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const saved={route:{stops:[{label:'Start',address:'100 Main St',lat:m.pts[0].lat,lng:m.pts[0].lng},{label:'End',address:'200 Main St',lat:m.pts.at(-1).lat,lng:m.pts.at(-1).lng}]},alts,altSel:0,trip:{fuel:S.trip.fuel,milesLeft:'180',bufferMi:30,avoid:{},altCompare:true},stations:{official:[],google:[{k:0,list:stations}]},savedT:Date.now()};
   A.KV.put('trips','trip|part',saved);A.KV.put('trips','index',[{id:'part',title:'Start → End',t:saved.savedT,mi:318,via:'Test route',n:2}]);
  });
- await p.click('#btnTrip');await p.click('[data-hist="part"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="part"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  const n=await p.evaluate(()=>{const S=__app.S;S.trip.altCompare=true;__altsSaved.forEach((a,k)=>{if(k)S.trip.routeChoices[RouteChoices.key(0,a)]={consider:k===1};});
   window.__areas=[];window.__union=KeylessGas.discoveryAreas(__altsSaved.slice(0,2).map(a=>Trip.buildRoute(a,Garage.carModel())),Trip,__app.P).length;
   const o=KeylessGas.discover;KeylessGas.discover=function(areas){__areas.push(areas.length);return o.apply(this,arguments);};return __altsSaved.length;});

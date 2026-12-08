@@ -183,7 +183,7 @@ async function run() {
         setTimeout(()=>{__active--;onNativeResult(req,r);},100);
       };
     });
-    await ui.click('#btnTrip');
+    await require('./onboarding-ui').openTrip(ui);
     if (await ui.locator('#tpNew').count()) await ui.click('#tpNew');
     await ui.evaluate(() => { __app.S.carId='sienna'; Garage.redraw(); });
     await ui.waitForFunction(() => Garage.car().tires && Garage.car().tires.size==='235/60R17');
@@ -256,7 +256,7 @@ async function run() {
       window.__catalogReads=[];
       __app.N.siteRead=(id,key,json)=>{const args=JSON.parse(json); if(key==='tirerack') __catalogReads.push(args);setTimeout(()=>onNativeResult(id,key==='tirerack'?{tires:tires,catalogVersion:5}:{error:'test skip'}),100);};
     },all.tires.concat([{brand:'Test category brand',model:'Future model',type:'Future catalog category'}]));
-    await catalogUI.click('#btnTrip'); if(await catalogUI.locator('#tpNew').count()) await catalogUI.click('#tpNew');
+    await require('./onboarding-ui').openTrip(catalogUI); if(await catalogUI.locator('#tpNew').count()) await catalogUI.click('#tpNew');
     await catalogUI.evaluate(()=>{__app.S.carId='prius-catalog';Garage.redraw();});
     await catalogUI.waitForFunction(()=>Garage.car().tires.warrantyMi===65000);
     assert.equal(await catalogUI.evaluate(()=>__catalogReads.filter(a=>a.step==='list').length),1,'old incomplete caches must refresh once');

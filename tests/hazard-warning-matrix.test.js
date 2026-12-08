@@ -12,7 +12,7 @@ for(const kind of Object.keys(W.KINDS))assert.equal(W.tireRisk({tires:[{depth:3}
   A.KV.put('trips','trip|matrix',saved);A.KV.put('trips','index',[{id:'matrix',title:'Hazard matrix',t:saved.savedT,mi:318,n:0}]);window.__kind='rain';
   RouteWx.forRoute=async m=>({hazards:m.totalMi>320?[{kind:__kind,level:2,fromMi:20,toMi:40,from:Date.now(),to:Date.now()+3600000,peak:{aqi:160,tF:105,gust:55,precip:.4,snow:.5,cause:'smoke'},events:['Test warning']}]:[],stats:{},alerts:[],dense:[],forecast:[]});
  });
- await p.click('#btnTrip');await p.click('[data-hist="matrix"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="matrix"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  for(const [index,kind] of Object.keys(W.KINDS).entries()){
   await p.evaluate(({kind,index})=>{window.__kind=kind;__app.S.trip.departNow=false;__app.S.trip.depart=new Date(Date.now()+(index+1)*86400000).toISOString().slice(0,16);__trip.step(5);},{kind,index});
   await p.waitForSelector('[data-hzk="1"] .hz-n');await p.click('[data-hzk="1"]');

@@ -19,17 +19,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   A.KV.put('trips','trip|night-flow',{route,alts:[joined],altSel:0,altSure:true,trip,stations:{official:[],google:[{k:0,list:[]}],kind:'gas'},savedT:Date.now()});A.KV.put('trips','index',[{id:'night-flow',t:Date.now(),mi:60,n:3}]);
   window.__nightFixture={start,back,first,last,all,key,mode};RouteWx.forRoute=async()=>({hazards:[],stats:{points:1,weather:1,errors:0},temperatures:[]});
  },mode);
- await p.click('#btnTrip');await p.click('[data-hist="night-flow"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(10));await p.click('#twConfigure');await p.waitForSelector('#twSchedule .ws-drive');
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="night-flow"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(10));await p.click('#twConfigure');await p.waitForSelector('#twSchedule .ws-drive');
  if(mode==='restore-second'){
   const night=await p.evaluate(()=>__nightFixture.all[1]);await p.locator('[data-ws-night-leg="0"][data-ws-night="'+night+'"][data-ws-skip="1"]').first().click();await p.locator('[data-ws-night-leg="0"][data-ws-night="'+night+'"][data-ws-skip="0"]').first().click();
  }
  assert(await p.isEnabled('#twSave'),mode+': '+await p.innerText('#twError'));await p.click('#twSave');
  const choices=await p.evaluate(()=>__app.S.trip.windowPlan.driveThroughNights?.[__nightFixture.key]||[]);assert.equal(choices.length,mode==='skip-both'?2:/^skip-/.test(mode)?1:0);
- await p.evaluate(()=>__trip.step(5));for(let i=0;i<2;i++){await p.waitForSelector('#twYes');await p.click('#twYes');}
+ await p.evaluate(()=>__trip.step(5));await p.waitForSelector('[data-tw-slot]');if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');
  await p.waitForSelector('#tCompare');await p.click('#tNext');
  await p.waitForFunction(()=>__trip.state().result?.schedule&&!__trip.state().busy,null,{timeout:45000}).catch(async e=>{console.error(mode,await p.evaluate(()=>FLog.entries().filter(e=>e.a==='timing'||e.a==='schedule').slice(-8)));throw e;});
  const result=await p.evaluate(()=>({schedule:__trip.state().result.schedule,fixture:__nightFixture,config:__app.S.trip.windowPlan}));
- assert(Math.abs(result.schedule[0].arrive-result.fixture.first)<=5*60000,mode+': comparison uses the rest-aware arrival');
+ assert(Math.abs((result.schedule[0].arrive-result.schedule[0].depart)-(result.fixture.first-result.fixture.start))<=5*60000,mode+': comparison uses the rest-aware travel duration');
  assert(result.schedule[1].depart>=result.fixture.back&&result.schedule[1].depart<=result.fixture.back+2*3600000);
  if(mode==='return-shift'){assert(result.schedule[1].depart>=result.fixture.back+3600000,'the return departure moves within its own window');assert.equal(result.schedule[0].depart,result.fixture.start-5*60000,'return adjustment leaves the first departure anchored');}
  assert(result.schedule[1].arrive>=Date.parse(result.config.windowTimes.arrival.start)&&result.schedule[1].arrive<=Date.parse(result.config.windowTimes.arrival.end));

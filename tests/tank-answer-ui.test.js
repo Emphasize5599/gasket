@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const c=Garage.car();Object.assign(c,{year:2020,make:'Toyota',model:'Sienna',trim:'LE',entryMode:'custom',power:'gas',type:'car',tank:'',tankSrc:'',tankLookup:null});__app.save();},[gal,text]);
  // a good answer: filled in, with Brave's words under it
  await setup(20,'the 2020 Toyota Sienna LE has a fuel tank capacity of 20 gallons');
- await p.click('#btnTrip');await p.click('#gEdit');await p.waitForSelector('.tk-guess',{timeout:10000});
+ await require('./onboarding-ui').openTrip(p);await p.click('#gEdit');await p.waitForSelector('.tk-guess',{timeout:10000});
  assert.equal(await p.inputValue('#gTank'),'20');
  let box=await p.innerText('.tk-guess');assert.match(box,/Brave Search says: 20 gal/);assert.doesNotMatch(box,/fuel tank capacity of 20 gallons/,'just the figure and the buttons, no quote');
  assert.equal(await p.locator('#gTankYes').count(),1);assert.equal(await p.locator('#gTankSee').count(),1);

@@ -9,7 +9,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     if(window.__recallsDown)return {__error:'HTTP 503'};
     return m==='Model 3'?{Count:1,results:[{NHTSACampaignNumber:'21V000000',Component:'TEST',Summary:'A test recall.',Consequence:'',Remedy:''}]}:{__error:'HTTP 400'};};
     const c=__app.S.cars[0];Object.assign(c,{year:2021,make:'Tesla',model:'Model 3 Long Range AWD',epaId:'',recalls:null});});
-  await p.click('#btnTrip');await p.waitForFunction(()=>Garage.car().recalls&&Garage.car().recalls.list);
+  await require('./onboarding-ui').openTrip(p);await p.waitForFunction(()=>Garage.car().recalls&&Garage.car().recalls.list);
   assert.deepEqual(await p.evaluate(()=>__asked),['Model 3 Long Range','Model 3 Long','Model 3'],'shorter names until NHTSA knows one');
   assert.equal(await p.evaluate(()=>Garage.car().recalls.list.length),1);
   // nothing under any name (NHTSA's 400 each time): zero on record, not an error

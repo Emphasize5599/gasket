@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined});try{
  const p=await b.newPage({viewport:{width:320,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route(/^https?:\/\//,r=>r.abort());await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await require('./onboarding-ui')(p);await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));
  await p.evaluate(()=>{const S=__app.S,c=DemoCars.create().find(c=>c.power==='ev');c.entryMode='custom';c.trim='Long Range AWD';S.cars=[c];S.carId=c.id;S.setupDone=true;});
- await p.click('#btnTrip');await p.click('#gInfo summary');await p.click('#gInfoEdit');await p.waitForFunction(()=>!Garage.trimBusy());
+ await require('./onboarding-ui').openTrip(p);await p.click('#gInfo summary');await p.click('#gInfoEdit');await p.waitForFunction(()=>!Garage.trimBusy());
  await p.locator('#gEnergy').evaluate(e=>e.open=true);
  assert.equal(await p.locator('#gEnergyProfile').count(),0);
  assert.equal(await p.locator('#gLegacyThermal').count(),0);

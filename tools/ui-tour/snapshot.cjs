@@ -3,7 +3,7 @@ module.exports = function snapshot(seenKey) {
   const seen = window[seenKey] || (window[seenKey] = new Set());
   const shown = e => { if (!e || !e.isConnected || e.classList.contains('hidden')) return false; const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && e.getClientRects().length > 0; };
   const pick = () => {
-    const order = ['#cfm', '.app-picker', '.dtp', '.vin-scan', '.page.sub-page', '#onboarding', '#settings', '#blPage', '#licPage', '#trip', '#detail'];
+    const order = ['#cfm', '.app-picker', '.dtp', '.vin-scan', '.page.sub-page', '#onboarding', '#settings', '#blPage', '#licPage', '#tripPick', '#trip', '#detail'];
     let best = null;
     for (const sel of order) { const all = [...document.querySelectorAll(sel)].filter(shown); if (all.length) { best = all[all.length - 1]; break; } }
     return best;
@@ -13,9 +13,9 @@ module.exports = function snapshot(seenKey) {
   const root = surface || document.body;
   let title = '';
   if (surface) {
-    const h = surface.querySelector('.sub-bar h2, h1, h2, #cfmT, .ob-title, h3');
+    const h = surface.querySelector('.sub-bar h2, h1, h2, #cfmT, .ob-title, .tpick-h, h3');
     title = clean(h && h.textContent);
-    if (surface.id === 'trip') { const on = document.querySelector('#tpSteps .on'); title = 'Trip · ' + clean(on ? on.title : ''); }
+    if (surface.id === 'trip') { const on = document.querySelector('#tpSteps .on'); title = (surface.classList.contains('basic-trip') ? 'Basic trip · ' : 'Trip · ') + clean(on ? on.title : ''); }
     if (surface.id === 'settings') { const g = surface.querySelector('.settings-group:not(.hidden)'); title = 'Settings · ' + (g ? clean((surface.querySelector('#settingsTitle, .settings-bar h2') || {}).textContent || g.dataset.settingsView) : 'home'); }
     if (surface.id === 'listSheet') title = 'Station list';
   } else title = 'Map · ' + clean((document.querySelector('#btnMode') || {}).textContent);

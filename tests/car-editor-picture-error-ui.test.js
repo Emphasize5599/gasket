@@ -13,7 +13,7 @@ const seen=async(p,sel)=>{for(let i=0;;i++){try{await p.locator(sel).scrollIntoV
   __mocks.siteRead=(k,a)=>{if(k!=='brave')return {error:'none'};if(a.kind==='trims'||a.kind==='spare')return {error:'none'};__asked.push(decodeURIComponent(a.url));return {gal:13.2,src:'ai'};};
   const menu=xs=>({menuItem:xs.map(x=>({text:x,value:x}))});__mocks.epa=url=>url.includes('menu/year')?menu(['2005']):url.includes('menu/make')?menu(['MINI']):url.includes('menu/model')?menu(['Cooper S Convertible']):url.includes('menu/options')?{menuItem:[{text:'Man 6-spd, 4 cyl',value:'20531'}]}:{menuItem:[]};
   const fetch=__app.N.fetchJson;__app.N.fetchJson=(id,url)=>{if(/\/20531$/.test(url)){setTimeout(()=>onNativeResult(id,{body:JSON.stringify({id:'20531',year:2005,make:'MINI',model:'Cooper S Convertible',city08:22,highway08:29,comb08:24,displ:1.6,cylinders:4,trany:'Manual 6-spd',fuelType1:'Premium Gasoline',VClass:'Minicompact Cars'})}),0);return;}fetch(id,url);};});
- await p.tap('#btnTrip');const before=await p.evaluate(()=>__app.S.cars.map(c=>c.id));await p.tap('[data-car="+"]');
+ await require('./onboarding-ui').openTrip(p);const before=await p.evaluate(()=>__app.S.cars.map(c=>c.id));await p.tap('[data-car="+"]');
  for(const [id,value] of [['eYear','2005'],['eMake','MINI'],['eModel','Cooper S Convertible'],['eOpt','20531']]){await p.waitForFunction(([id,value])=>[...document.getElementById(id).options].some(o=>o.value===value),[id,value]);await p.selectOption('#'+id,value);}
  await p.waitForFunction(()=>Garage.car().epaId==='20531');await p.waitForFunction(()=>Garage.car().pic&&Garage.car().pic.fuel,null,{timeout:5000});await p.waitForTimeout(600);
  // tick no-trim with a finger: the tank question is asked without a trim

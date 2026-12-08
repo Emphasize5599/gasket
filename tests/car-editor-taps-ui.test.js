@@ -7,7 +7,7 @@ const seen=async(p,sel)=>{for(let i=0;;i++){try{await p.locator(sel).scrollIntoV
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined});try{for(const width of [320,448]){
  const open=async()=>{const p=await b.newPage({viewport:{width,height:900}});p.errors=[];p.on('pageerror',e=>p.errors.push(e.stack));await p.route(/^https?:\/\//,r=>r.abort());await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await require('./onboarding-ui')(p);await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));
   await p.evaluate(()=>{window.__asked=[];__mocks.siteRead=(k,a)=>{if(k!=='brave')return {error:'none'};if(a.kind==='trims')return {error:'none'};const q=decodeURIComponent(a.url);__asked.push(q);return /\bLE\b|XSE/.test(q)?{error:'no answer'}:{gal:11.8,src:'ai'};};});
-  await p.click('#btnTrip');await p.click('#gEdit');await p.waitForSelector('.car-edit #tEpa');await p.waitForSelector('.car-edit #gSave');return p;};
+  await require('./onboarding-ui').openTrip(p);await p.click('#gEdit');await p.waitForSelector('.car-edit #tEpa');await p.waitForSelector('.car-edit #gSave');return p;};
  // the identity tile of a saved car is folded; open it, and a background redraw right after must not fold it again
  let p=await open();
  assert.equal(await p.isChecked('#gCommercialTruck'),false,'commercial use is explicit and off by default');await p.check('#gCommercialTruck');await p.evaluate(()=>Garage.redraw());assert.equal(await p.isChecked('#gCommercialTruck'),true);assert.equal(await p.evaluate(()=>Garage.car().commercialTruck),true);await p.uncheck('#gCommercialTruck');assert.equal(await p.evaluate(()=>Garage.car().commercialTruck===true),false);

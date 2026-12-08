@@ -17,7 +17,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
  assert(r.curve&&r.curve[0]>r.curve[1]&&r.curve[1]>r.curve[2],'the EV curve falls with speed');
  assert.equal(r.typed,50,'typed (logged) mileage is used as is');
  // the Garage card: an EV with an EPA road-load test gets the Best cruising speed curve in mi/kWh
- await p.evaluate(()=>{__app.S.carId='demo-tesla';});await p.click('#btnTrip');await p.evaluate(()=>__trip.step(1));await p.waitForSelector('details.spd-card',{state:'attached'});
+ await p.evaluate(()=>{__app.S.carId='demo-tesla';});await require('./onboarding-ui').openTrip(p);await p.evaluate(()=>__trip.step(1));await p.waitForSelector('details.spd-card',{state:'attached'});
  await p.evaluate(()=>{const d=document.querySelector('details.spd-card');d.open=true;});
  await p.waitForFunction(()=>/mi\/kWh/.test(document.querySelector('details.spd-card').textContent));
  const txt=await p.textContent('details.spd-card');assert.match(txt,/\d+\s*mph/);assert.match(txt,/kWh \/ 100 mi/);assert.match(txt,/electricity/);assert.match(await p.innerHTML('details.spd-card'),/Includes(%20| )your(%20| )tires/);

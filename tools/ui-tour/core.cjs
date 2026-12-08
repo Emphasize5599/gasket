@@ -115,7 +115,7 @@ async function boot(browser, fresh) {
   const p = await browser.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1 });
   p.on('pageerror', e => log('pageerror', e.message));
   await p.route(/^https?:\/\//, r => r.abort());
-  await p.addInitScript({ path: path.join(ROOT, 'tests/fixed-test-date.js') }).catch(() => {});
+  await require(path.join(ROOT, 'tests/fixed-test-date.js'))(p);
   await p.goto(pathToFileURL(WEB).href);
   await p.evaluate(() => { setInsets(24, 48, 0, 0); });
   await wait(p, 400);
@@ -156,7 +156,7 @@ async function run(rawDir, browser, logger) {
   if ((await top(p)).startsWith('settings')) await p.evaluate(() => __app.closeSettings && __app.closeSettings());
   await p.evaluate(() => ['licPage', 'blPage'].forEach(i => document.getElementById(i).classList.add('hidden')));
   // 4. Garage and Advisory for each demo vehicle
-  await p.evaluate(() => document.getElementById('btnTrip').click()); await wait(p, 800);
+  await p.click('#btnTrip'); await wait(p, 500); await crawl(p, 'trip planning modes', 0); await p.locator('[data-trip-advanced]').click(); await wait(p, 300);
   const cars = await p.evaluate(() => __app.S.cars.map(c => c.id));
   for (const id of cars) {
     await p.evaluate(id => { __app.S.carId = id; __app.save && __app.save(); document.dispatchEvent(new CustomEvent('garagechange')); __trip.step(1); }, id); await wait(p, 900);
@@ -176,7 +176,7 @@ async function tripTour(browser, carId) {
   await p.evaluate(id => { Garage.installDemo(); __app.S.carId = id; Tires.airDue = () => false; Climate.ackDue = () => false; }, carId);
   await p.evaluate(fs.readFileSync(path.join(ROOT, 'tests/trip_mocks.js'), 'utf8'));
   await p.evaluate(() => { const A = __app; A.S.trip.fuel = { mode: 'miles', miles: '120' }; A.S.trip.milesLeft = '120'; A.S.trip.tankPrice = '3.50'; A.S.trip.evTankPrice = '.30'; A.S.trip.departNow = true; A.S.apiKey = 'AIzaSyTESTKEY0123456789abcdefghijklmnop'; A.S.keylessRegular = false; const P = { '100 Main St, Testville': ['tour-a', 34.7695, -92.2671], '200 Main St, Testville': ['tour-b', 32.7767, -96.797] }, find = window.__mocks.find; window.__mocks.find = (q, ...a) => P[q.trim()] ? { places: [{ id: P[q.trim()][0], displayName: { text: q }, formattedAddress: q + ', USA', location: { latitude: P[q.trim()][1], longitude: P[q.trim()][2] } }] } : find ? find(q, ...a) : { places: [] }; });
-  await p.click('#btnTrip'); await wait(p, 600);
+  await require(path.join(ROOT, 'tests/onboarding-ui.js')).openTrip(p); await wait(p, 600);
   await p.evaluate(() => __trip.step(3)); await wait(p, 500);
   await crawl(p, 'route (empty) · ' + carId, 1);
   await p.click('#tSrc [data-src="typed"]').catch(() => {});

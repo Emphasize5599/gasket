@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const original=__app.N.fetchJson;__app.N.fetchJson=(id,url)=>{if(url.includes('DecodeVinValuesExtended')){window.__vinRequest=id;return;}if(url.includes('menu/options'))Garage.redraw();original(id,url);};
   __app.S.debug=true;__app.S.logLevel=4;__app.save();
  },mode);
- await p.click('#btnTrip');await p.click('[data-car="+"]');await p.fill('#gVin','1FAFP00005F000001');await p.click('#gVinGo');
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-car="+"]');await p.fill('#gVin','1FAFP00005F000001');await p.click('#gVinGo');
  await p.waitForFunction(()=>!!window.__vinRequest);assert.match(await p.innerText('#vinLookupLoading'),/Decoding VIN/);assert.equal(await p.getAttribute('#tEpa','aria-busy'),'true');assert.equal(await p.isDisabled('#gVinGo'),true);
  await p.evaluate(()=>onNativeResult(__vinRequest,__mode==='vin-error'?{error:'test connection failure'}:{body:JSON.stringify({Results:[{ModelYear:'2005',Make:'FORD',Model:'Mustang',Trim:'Test',FuelTypePrimary:'Gasoline',DisplacementL:__mode==='missing-engine'?'':'4.0',EngineCylinders:__mode==='missing-engine'?'':'6',EngineConfiguration:'V-Shaped',ErrorCode:'0',TransmissionStyle:'',TransmissionSpeeds:''}]})}));
  await p.waitForFunction(()=>!document.querySelector('#gVinGo').disabled);assert.equal(await p.innerText('#vinLookupLoading'),'');assert.equal(await p.getAttribute('#tEpa','aria-busy'),'false');assert.doesNotMatch(await p.innerText('.car-edit'),/Decoded:|All vehicles listed by the EPA|match your VIN/);

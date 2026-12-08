@@ -21,7 +21,7 @@ assert(W.tireRisk(Policy.snapshot(c,M),[{kind:'rain'}]).tires.some(t=>!t.measure
   window.__weatherReads=0;window.__weatherGates=[];
   RouteWx.forRoute=async()=>{__weatherReads++;await new Promise(r=>__weatherGates.push(r));return {hazards:[{kind:'rain',level:2,fromMi:20,toMi:40,from:Date.now(),to:Date.now()+3600000,peak:{precip:.4}}],stats:{},alerts:[],dense:[],forecast:[]};};
  });
- await p.click('#btnTrip');await p.click('[data-hist="wet-test"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>{__app.S.trip.departNow=true;__trip.step(5);});await p.waitForFunction(()=>__weatherReads===2);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="wet-test"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>{__app.S.trip.departNow=true;__trip.step(5);});await p.waitForFunction(()=>__weatherReads===2);
  // Next on the default route waits for the already-running forecast, without another request.
  await p.click('#tNext');await p.waitForTimeout(80);assert.equal(await p.locator('#cfm').count(),0);assert.equal(await p.evaluate(()=>__weatherReads),2);
  await p.evaluate(()=>__weatherGates.splice(0).forEach(r=>r()));await p.waitForSelector('.wet-tire-warning');assert.match(await p.innerText('#cfm'),/Rain|rain/);assert.match(await p.innerText('#cfm'),/All 4 car tires — measured 3\/32/);
@@ -51,8 +51,8 @@ assert(W.tireRisk(Policy.snapshot(c,M),[{kind:'rain'}]).tires.some(t=>!t.measure
  await p.click('#cfmNo');await p.waitForSelector('#cfm',{state:'detached'});await p.evaluate(()=>Garage.car().tires.towMode=false);await p.click('#tNext');await p.waitForFunction(()=>__trip.state().step===8);assert.equal(await p.locator('#cfm').count(),0);await p.waitForFunction(()=>!__trip.state().busy);
  // Considering a cheaper alternate is gated too; No can always reject it without acknowledging.
  await p.evaluate(()=>{Garage.car().tires.tread.depth=3;__app.S.trip.altCompare=true;__app.S.trip.routeChoices={};__trip.step(5);});await p.waitForTimeout(80);await p.evaluate(()=>__weatherGates.splice(0).forEach(r=>r()));
- await p.click('#tNext');await p.waitForSelector('.wet-tire-warning');await p.click('#cfmYes');await p.waitForFunction(()=>document.querySelector('#tBack').textContent==='No');await p.waitForSelector('#cfm',{state:'detached'});
- await p.click('#tNext');await p.waitForFunction(()=>__trip.state().step===8||document.querySelector('#tBack').textContent==='No');assert.equal(await p.locator('#cfm').count(),0,'same hazard on another road needs no second understanding dialog');
+ await p.click('#tNext');await p.waitForSelector('.wet-tire-warning');await p.click('#cfmYes');await p.waitForFunction(()=>document.querySelector('#tBack').textContent==='Skip route');await p.waitForSelector('#cfm',{state:'detached'});
+ await p.click('#tNext');await p.waitForFunction(()=>__trip.state().step===8||document.querySelector('#tBack').textContent==='Skip route');assert.equal(await p.locator('#cfm').count(),0,'same hazard on another road needs no second understanding dialog');
  if(await p.evaluate(()=>__trip.state().step!==8)){await p.click('#tBack');await p.waitForFunction(()=>__trip.state().step===8);}assert.equal(await p.locator('#cfm').count(),0);
  assert.deepEqual(errors,[]);await p.close();
 }console.log('Wet/snow thresholds, estimated/car/trailer tires, in-flight reuse, cancel/ack, default-route gate and changed-risk invalidation passed');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

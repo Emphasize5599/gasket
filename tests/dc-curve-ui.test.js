@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const p=await b.newPage({viewport:{width,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await p.evaluate(()=>__app.S.setupDone=true);await require('./onboarding-ui')(p);await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));
  await p.evaluate(()=>{const c=Garage.car();Object.assign(c,{year:2021,make:'Tesla',model:'Model 3 Long Range AWD',entryMode:'custom',power:'ev',type:'car',tank:75,dcKw:200,dcKwSrc:'you entered it',obs:{city:4,hwy:3}});delete c.dcCurve;delete c.dcPack;__app.save();});
- await p.click('#btnTrip');await p.click('#gEdit');
+ await require('./onboarding-ui').openTrip(p);await p.click('#gEdit');
  await p.locator('#gEnergy > summary').click();
  await p.locator('#gDcPack').waitFor({state:'visible'});
  assert.equal(await p.inputValue('#gDcPack'),'');

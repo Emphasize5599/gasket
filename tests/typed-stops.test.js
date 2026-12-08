@@ -13,7 +13,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
       __mocks.find = (q, ...a) => P[q.trim()] ? { places: [{ id: P[q.trim()][0], displayName: { text: q }, formattedAddress: q + ', USA', location: { latitude: P[q.trim()][1], longitude: P[q.trim()][2] } }] } : find(q, ...a);
     });
     await p.evaluate(() => { window.__bodies = []; const f = __app.N.computeRoute; __app.N.computeRoute = function (id, key, body) { __bodies.push(JSON.parse(body)); return f.apply(this, arguments); }; });
-    await p.click('#btnTrip'); if (await p.locator('#tpNew').count()) await p.click('#tpNew');
+    await require('./onboarding-ui').openTrip(p); if (await p.locator('#tpNew').count()) await p.click('#tpNew');
     await p.evaluate(() => __trip.step(3)); await p.click('#tSrc [data-src="typed"]');
     await p.fill('#tFrom', 'Arkansas State Capitol, Little Rock, AR');
     assert.equal(await p.locator('#tVia .via-in').count(), 0); await p.click('#tViaAdd');

@@ -15,7 +15,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    return /avoid=tolls/.test(a.url)?{routes:[{via:'Old Hwy 1',miles:mi(freePts),minutes:30,pts:freePts,tolls:false}]}:{routes:[{via:'Turnpike',miles:mi(tollPts),minutes:20,pts:tollPts,tolls:true}]};};
   __app.S.trip.avoid={tolls:false,highways:false,ferries:false};__app.S.trip.tollAmounts={};
  });
- await p.click('#btnTrip');await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
+ await require('./onboarding-ui').openTrip(p);await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
  await p.evaluate(()=>{const x=document.getElementById('tAltCmp');x.checked=true;x.onchange();});assert.equal(await p.locator('#tTollCmp').count(),0,'toll comparison is built in (0.0.499)');
  await p.fill('#tFrom','100 Main St, Testville');await p.fill('#tTo','200 Main St, Testville');
  assert.equal(await p.evaluate(()=>__app.S.trip.altCompare),true);
@@ -56,7 +56,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   window.__hereQ=[];window.__mocks.here=(q,key)=>{__hereQ.push({q,key});if(__hereQ.length===1&&!window.__hereRetried){window.__hereRetried=true;return {__error:'HTTP 503 service unavailable'};}return {routes:[{sections:[{summary:{length:__tollMi*1609.344,tolls:{total:{type:'value',currency:'USD',value:5.75}}}}]}]};};
   __app.S.trip.avoid={tolls:false,highways:false,ferries:false};__app.S.trip.tollAmounts={};__app.S.trip.tollCompare=true;__app.S.trip.altCompare=true;
  });
- await p.click('#btnTrip');await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
+ await require('./onboarding-ui').openTrip(p);await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
  await p.fill('#tFrom','100 Main St, Testville');await p.fill('#tTo','200 Main St, Testville');
  await p.click('#tGetRoutes');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  await p.waitForFunction(()=>__trip.tolls()[0][0].tolls.src==='here');
@@ -78,7 +78,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   __app.KV.put('trips','index',[{id:'old',t:Date.now()-3600e3,title:'Old trip',mi:7,via:'Turnpike',n:2}]);
   __hereQ.length=0;
  },stops);
- await p.click('#btnTrip');await p.waitForSelector('#tripPick.on');await p.click('.hist-row');
+ await require('./onboarding-ui').openTrip(p);await p.waitForSelector('#tripPick.on');await p.click('.hist-row');
  await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  assert(await p.evaluate(()=>!!__trip.state().route.histId),'the saved trip\'s routes were used');await p.evaluate(()=>__trip.step(3));
  await p.waitForFunction(()=>__trip.tolls()[0].some(o=>o.tolls.src==='here'));

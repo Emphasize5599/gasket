@@ -14,7 +14,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const saved2=Object.assign({},saved,{alts:withSteps.map(a=>Object.assign({},a,{websiteApproximate:true,websiteSteps:true}))});A.KV.put('trips','trip|steps',saved2);
   A.KV.put('trips','index',[{id:'nokey',title:'Start → End',t:saved.savedT,mi:318,via:'Test route',n:5},{id:'steps',title:'Start → End (steps)',t:saved.savedT-1,mi:318,via:'Test route',n:5}]);
  });
- await p.click('#btnTrip');await p.click('[data-hist="nokey"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="nokey"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  await p.evaluate(()=>__trip.step(6));await p.waitForFunction(()=>__trip.state().result&&!__trip.state().busy);
  await p.waitForSelector('#tsSpeed');assert.equal(await p.locator('#tsSpeed.spd-off, #tsSpeed .spd-off-note').count(),0,'geometry-based limits keep speed controls enabled without a key or turn text');assert(await p.evaluate(()=>__trip.state().model._lim.stats.geometry&&__trip.state().model._lim.roads.length>0));assert(await p.evaluate(()=>__hpms.length>0),'free HPMS geometry lookup is requested');assert(await p.evaluate(()=>/[1-9]/.test(__trip.state().result.planOffs)),'the default +5 rule participates in planning');
  await p.evaluate(()=>__trip.step(4));await p.waitForSelector('#tRule');assert.equal(await p.locator('#tRule').evaluate(e=>e.closest('.card').classList.contains('spd-off')),false);assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -31,7 +31,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.evaluate(()=>{__app.S.recircAck=0;__trip.step(7);});await p.waitForFunction(()=>__trip.state().step===2);
  await p.evaluate(()=>{__app.S.recircAck=Date.now();__trip.step(7);});await p.waitForFunction(()=>__trip.state().step===7);
  // no key, but the website sent the turn-by-turn steps: cruising speed works
- await p.evaluate(()=>{__app.S.apiKey='';});await p.click('#tClose').catch(()=>{});await p.click('#btnTrip');await p.click('[data-hist="steps"]');
+ await p.evaluate(()=>{__app.S.apiKey='';});await p.click('#tClose').catch(()=>{});await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="steps"]');
  await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy&&__trip.state().model.segs.some(s=>s.instr));
  await p.evaluate(()=>__trip.step(6));await p.waitForFunction(()=>__trip.state().result&&!__trip.state().busy);await p.waitForSelector('#tsSpeed');
  assert.equal(await p.locator('#tsSpeed.spd-off, #tsSpeed .spd-off-note').count(),0,'steps from the website: cruising speed on without a key');

@@ -13,7 +13,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const menu=xs=>({menuItem:xs.map(x=>({text:x,value:x}))});
  __mocks.epa=url=>url.includes('menu/year')?menu(['2024']):url.includes('menu/make')?menu(['Toyota']):url.includes('menu/model')?menu(['Corolla Hybrid (Normal/Eco modes)','Corolla Hybrid (Sport mode)']):url.includes('menu/options')?menu(['test']):{id:'test',year:2024,make:'Toyota',model:window.testModel,city08:53,highway08:46,comb08:50,atvType:'Hybrid',fuelType1:'Regular Gasoline'};
  __mocks.siteRead=(kind,a)=>{requests.push(a);if(/modes?\)/i.test(decodeURIComponent(a.url)))return {error:'EPA mode qualifier is not a consumer model'};return a.kind==='trims'?{text:'Trims: LE, SE, XLE.'}:{gal:11.3,src:'ai'};};});
- await p.click('#btnTrip');
+ await require('./onboarding-ui').openTrip(p);
  for(const model of ['Corolla Hybrid (Normal/Eco modes)','Corolla Hybrid (Sport mode)']){
  await p.evaluate(model=>window.testModel=model,model);await p.click('[data-car="+"]');
  for(const [id,value] of [['eYear','2024'],['eMake','Toyota'],['eModel',model]])await pick(id,value);

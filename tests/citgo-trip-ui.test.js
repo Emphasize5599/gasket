@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   A.KV.put('trips','trip|citgo-test',v);A.KV.put('trips','index',[{id:'citgo-test',title:'Test start → Test end',t:Date.now(),mi:318,n:2}]);window.__paid=0;
   A.N.routeSearch=()=>{__paid++;throw Error('unexpected Places');};A.N.computeRoute=()=>{__paid++;throw Error('unexpected Routes');};
  });
- await p.click('#btnTrip');await p.click('[data-hist="citgo-test"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="citgo-test"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
  await p.evaluate(()=>{__app.S.trip.departNow=true;__app.S.trip.depart=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);__trip.step(6);});await p.waitForFunction(()=>__trip.state().result&&!__trip.state().busy);
  await p.evaluate(()=>{__trip.discountsChanged();__trip.state().result.stopsShut=false;__trip.step(7);});
  assert.equal(await p.evaluate(()=>__trip.state().result.plan.stops.filter(s=>s.citgoRedemption).length),1);

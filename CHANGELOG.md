@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.521 — 2026-12-08
+
+- Choose Basic or Advanced before planning. Basic uses vehicle defaults and keeps route choice and optional rest stops.
+- Preview route hazards for different departure times. Select and exclude 15-minute intervals for each route, or restore them before planning.
+
 ## 0.0.520 — 2026-11-22
 
 - New app icon: a dotted route ending at a map pin with a house, on sky blue (replaces the gas pump). Themed icons on Android 13+ use it too.

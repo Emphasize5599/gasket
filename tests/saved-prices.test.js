@@ -30,7 +30,7 @@ assert.ok(compute.indexOf('.commit()')<compute.indexOf('googlePost(ROUTES_URL'))
       __api.web++;const s=__originalStations[0];setTimeout(()=>onNativeResult(id,{stores:[{id:'web:test',placeId:s.id,name:'Exxon',lat:s.lat,lng:s.lng,prices:{regular:{price:3.12}},source:'Google Maps web'},{id:'web:unseen',name:'Exxon',lat:0,lng:0,prices:{regular:{price:1.99}}}]}),1);
     };
   });
-  await p.click('#btnTrip');await p.click('[data-hist="saved-test"]');
+  await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="saved-test"]');
   await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);
   await p.evaluate(()=>__trip.step(6));
   await p.waitForSelector('#taResults [data-trip-refresh="web"]');await p.waitForFunction(()=>!__trip.state().busy);
@@ -85,7 +85,7 @@ assert.ok(compute.indexOf('.commit()')<compute.indexOf('googlePost(ROUTES_URL'))
   assert.equal(await p.evaluate(()=>__app.KV.get('trips','trip|saved-test').v.stations.priceRefresh.cancelled),true);
   assert.equal(await p.evaluate(()=>PriceHistory.history({brand:'exxon',id:__originalStations[0].id},{grade:'regular'}).some(r=>r.price===3.12)),true);
   // Reopen the saved trip: refreshed prices and original discovery timestamp survive.
-  await p.click('#tClose');await p.click('#btnTrip');await p.click('[data-hist="saved-test"]');
+  await p.click('#tClose');await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="saved-test"]');
   await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(7));
   await p.waitForFunction(()=>__trip.state().result&&!__trip.state().busy);
   assert.ok(await p.evaluate(()=>__trip.state().result.cands.some(c=>c.station.prices.regular.price===3.12)));

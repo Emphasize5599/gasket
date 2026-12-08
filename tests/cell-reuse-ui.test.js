@@ -18,7 +18,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    const m=a.url.match(/@([\d.-]+),([\d.-]+),/),lat=+m[1],lng=+m[2];
    setTimeout(()=>onNativeResult(id,a.mode==='discover'?{stores:[0,1].map(i=>({id:'web:'+lat.toFixed(3)+','+lng.toFixed(3)+':'+i,featureId:'f'+lat.toFixed(3)+lng.toFixed(3)+i,name:'Local Fuel',lat:lat+i*.01,lng:lng-i*.01,address:i+' Main St, Testville',prices:{regular:{price:3.1+i/10}},source:'Google Maps web'})),partial:true,code:'incomplete_feed',detail:{exhausted:false,stopReason:'quiet',scrolls:3}}:{stores:[],partial:true,code:'limited',detail:{stopReason:'end'}}),5);};
  });
- const __asked=[];const plan=async(to,answer)=>{await p.click('#btnTrip');if(await p.locator('#tpNew').count())await p.click('#tpNew');await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
+ const __asked=[];const plan=async(to,answer)=>{await require('./onboarding-ui').openTrip(p);if(await p.locator('#tpNew').count())await p.click('#tpNew');await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
   await p.fill('#tFrom','100 Main St, Testville');await p.fill('#tTo',to||'200 Main St, Testville');await p.click('#tGetRoutes');
   await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>{__app.S.trip.departNow=true;__trip.step(6);});
   // a trip that reuses stored stations with old (or missing) prices asks before reading them again

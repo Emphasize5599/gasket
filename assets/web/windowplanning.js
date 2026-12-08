@@ -1,10 +1,9 @@
-/* Flexible-time workflow. Road interest precedes hourly weather consent; planning
- * consumes those decisions, and cannot silently accept changed conditions. */
+/* Flexible-time planning with per-route forecast previews and departure exclusions. */
 (function(root){
  'use strict';
  function init(A,C){
   function owner(){return C.owner?C.owner():A.S.carId;}
-  var sessions=new Map(),open=false,changeResolve=null,initialZone=WindowClock.device();
+  var sessions=new Map(),open=false,initialZone=WindowClock.device();
   function sessionKey(car,key){return JSON.stringify([car,key]);}
   function enabled(){return !!(A.S.trip.windowPlan&&A.S.trip.windowPlan.enabled);}
   function config(){var c=A.S.trip.windowPlan||(A.S.trip.windowPlan={enabled:false,mode:'depart',priority:'cost',destinations:[]});if(C.priority)c.priority=C.priority();if(A.S.earlyDepartOn==null){A.S.earlyDepartOn=c.earlyEnabled===true;if(c.delayMinutes!=null&&c.delayMinutes!=='')A.S.earlyDepartMin=+c.delayMinutes;}c.earlyEnabled=A.S.earlyDepartOn===true;c.delayMinutes=A.S.earlyDepartMin==null?20:A.S.earlyDepartMin;if(!c.clockVersion&&!c.timeZoneAnchored){c.legacyZone=c.legacyZone||initialZone;function anchor(obj,keys){keys.forEach(function(k){if(!obj[k])return;try{obj[k]=WindowClock.iso(obj[k],c.legacyZone);}catch(e){c.clockLegacyIssue=true;}});}anchor(c,['start','end','otherStart','otherEnd','earliestLeave']);(c.destinations||[]).forEach(function(d){anchor(d,['arriveStart','arriveEnd','leaveStart','leaveEnd']);});c.timeZoneAnchored=true;A.save();}return c;}
@@ -14,7 +13,10 @@
   function rangeLabel(a,b){var x=new Date(a),y=new Date(b);return label(a)+' – '+(x.toDateString()===y.toDateString()?y.toLocaleTimeString([],{hour:'numeric',minute:'2-digit',hour12:!A.S.clock24}):label(b));}
   // A finished review stays valid until the trip, roads or vehicle change (its key): no clock expiry (0.0.438).
   function fresh(s){return !!s;}
-  function current(){var key=C.key(),id=sessionKey(owner(),key),s=sessions.get(id);if(!fresh(s)){sessions.forEach(function(held,k){if(!fresh(held))sessions.delete(k);});s={key:key,createdAt:Date.now(),consent:TimeWindows.create(),rows:[],reviewed:false,roads:[],groups:[]};sessions.set(id,s);}return s;}
+  function exclusionKey(row){return row.routeKey+"|"+row.depart;}
+  function isExcluded(row){var keys=A.S.trip.hazardExclusions;return Array.isArray(keys)&&keys.includes(exclusionKey(row));}
+  function excluded(row){return isExcluded(row)||current().rows.some(function(r){return r.leg===row.leg&&r.routeKey===row.routeKey&&row.depart>=r.depart&&row.depart<r.depart+TimeWindows.slotWidth(r)&&isExcluded(r);});}
+  function current(){var key=C.key(),id=sessionKey(owner(),key),s=sessions.get(id);if(!fresh(s)){sessions.forEach(function(held,k){if(!fresh(held))sessions.delete(k);});s={key:key,createdAt:Date.now(),consent:TimeWindows.create(isExcluded),rows:[],reviewed:false,roads:[],groups:[]};sessions.set(id,s);}return s;}
   function ready(){return !enabled()||current().reviewed;}
   function bounds(ignoreSelected){
    var c=config();if(c.clockVersion===2){var b=WindowClock.span(c,current().now||Date.now());if(!ignoreSelected&&c.planningMode==='overnight'&&c.overnightSelection){b.depart.start=Math.max(b.depart.start,c.overnightSelection.depart);b.depart.end=Math.min(b.depart.end,c.overnightSelection.depart);}if(b.depart.end<b.depart.start)throw Error('The chosen departure has passed or no longer fits the deadline. Choose another departure.');return b;}var start=parse(c.start),end=parse(c.end);if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('Enter the beginning and end of your time window');
@@ -198,58 +200,220 @@
   }
   function bind(){bindEarly();var mode=document.getElementById('twPlanningMode');if(mode)mode.onchange=function(){var value=mode.value,c=config(),was=!!c.enabled;if(!was&&value!=='fixed')c.fixedTimes={depart:A.S.trip.depart,departNow:A.S.trip.departNow,backAt:A.S.trip.backAt,backAuto:A.S.trip.backAuto};c.enabled=value!=='fixed';if(was&&!c.enabled&&c.fixedTimes)Object.assign(A.S.trip,c.fixedTimes);if(c.enabled)c.planningMode=value;delete c.overnightSelection;delete c.overnightApproval;A.save();C.changed();if(c.enabled&&priorityConfirmed(c)&&C.routes().length)configure();};var button=document.getElementById('twConfigure');if(button)button.onclick=configure;}
 
-  async function review(){
-   if(open)return;if(C.prepareReview&&!changeResolve)C.prepareReview();var error=validate();if(error){A.toast(error);configure();return;}var s=current(),lists=C.routes(),roadRows=[],fixedRows=[];lists.forEach(function(list,i){list.forEach(function(r){var row=Object.assign({},r,{leg:i,routeKey:r.key});if(C.fixedRoad&&C.fixedRoad(i)){var chosen=C.selected?C.selected(i)===r.index:r.index===0;s.consent.road(i,r.key,chosen);if(chosen)fixedRows.push(row);}else roadRows.push(row);});});var roadIndex=s.roadIndex||0,groupIndex=s.groupIndex||0,phase=s.phase==='hours'&&s.groups.length?'hours':'roads',map=null,cancelled=false,weatherEnd=null;open=true;
-   var close=A.subPage('Review route hazards','<div id="twMap" class="time-review-map" aria-label="Route and forecast hazards"></div><section class="time-review-sheet"><button type="button" class="time-review-expand" id="twExpand" aria-label="Expand hazard details" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5-1.4 1.4L12 11.8l-3.6 3.6z"/></svg></button><div id="twReview"></div><div id="twRules"></div></section><div class="btn-row time-review-actions"><button class="btn tonal" id="twBack" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><button class="btn" id="twNo" style="background:#c62828;color:white">No</button><button class="btn" id="twYes" style="background:#188038;color:white">Yes</button></div>',function(b){
-    var body=b.querySelector('#twReview'),back=b.querySelector('#twBack'),no=b.querySelector('#twNo'),yes=b.querySelector('#twYes');b.querySelector('.btn-row').style.gridTemplateColumns='48px 1fr 1fr';
-    var footer=b.querySelector('.time-review-actions'),page=b.parentElement;page.classList.add('time-review-page');page.appendChild(footer);var expand=b.querySelector('#twExpand');expand.onclick=function(){var expanded=page.classList.toggle('review-expanded');expand.setAttribute('aria-expanded',String(expanded));expand.setAttribute('aria-label',(expanded?'Collapse':'Expand')+' hazard details');if(map&&map.reviewResize)map.reviewResize();};var resize=new ResizeObserver(function(){if(map&&map.reviewResize)map.reviewResize();});resize.observe(b);
-    var rules=TimeWindows.approvalRules(A.S.hourlyHazardApproval),rulesHost=b.querySelector('#twRules');
-    rulesHost.innerHTML='<details><summary>Automatic hazard approval</summary>'+HazardApproval.html(rules,root.RouteWx.KINDS,A.esc,'auto')+'</details>';
-    function saveRules(){rules=HazardApproval.read(rulesHost,'auto');A.S.hourlyHazardApproval=rules;A.save();if(phase==='hours')advance();}
-    rulesHost.onchange=saveRules;
-    function automatic(g){return g.rows.every(function(r){return (TimeWindows.autoAllowed(r.reading,rules,root.RouteWx.KINDS,r.model&&r.model.totalMi)||r.reading&&!(r.reading.hazards||[]).length&&!TimeWindows.screeningIssues(r.reading).length)&&(!C.canAuto||C.canAuto(r));});}
-    var autoCount=0;
-    function finish(){if(changeResolve){var resolved=changeResolve;changeResolve=null;close();open=false;resolved(true);return;}if(!lists.every(function(_,i){return s.rows.some(function(r){return r.leg===i&&s.consent.allowed(r);});})){var missing=lists.map(function(_,i){return {section:i+1,rows:s.rows.filter(function(r){return r.leg===i;}).length};}).filter(function(x){return !x.rows;});if(missing.length){if(root.FLog)FLog.warn('timing','Hourly review has missing sections',{missing:missing});problem('Some route sections have no departure samples. Retry checks or review the saved rest times. Your destination windows are kept.');return;}A.toast('At least one accepted route and hour is needed for each leg.');groupIndex=0;draw();return;}s.reviewed=true;var done=changeResolve;changeResolve=null;close();open=false;if(done)done(true);else C.reviewed(s);}
-    function problem(message){phase='error';body.innerHTML='<h3>Timing needs attention</h3><p class="lead keep">'+A.esc(message)+'</p><p class="lead small keep">Your chosen roads, stops and destination windows are kept.</p>'+(C.restTiming?'<button class="btn tonal" id="twFixRests">Review rest times</button>':'');no.hidden=true;footer.style.gridTemplateColumns='48px 1fr';yes.textContent='Retry checks';yes.disabled=false;var fix=body.querySelector('#twFixRests');if(fix)fix.onclick=function(){close();C.restTiming();};if(root.FLog)FLog.warn('timing','Review needs timing corrections',{reason:message});}
-    function advance(){while(groupIndex<s.groups.length){var g=s.groups[groupIndex];if(TimeWindows.groupDecision(g,s.consent)===false||!automatic(g))break;s.consent.answer(g,true);autoCount++;groupIndex++;}if(groupIndex<s.groups.length)draw();else finish();}
 
-    function valid(){return !cancelled&&b.isConnected&&current()===s;}
-    function restart(){if(cancelled||!b.isConnected||current()===s)return false;if(root.FLog)FLog.info('timing','Trip roads changed during review: starting it again');close();setTimeout(review,0);return true;}
-    // 0.0.500: first confirm which hazards are approved automatically (once per review session)
-    var resumePhase=phase;if(!s.rulesConfirmed&&!changeResolve&&!root.__skipHazardRulesStep)phase='rules';
-    function draw(){
-     if(phase==='rules'){if(map){map.remove();map=null;}rulesHost.hidden=true;body.innerHTML='<h3>Automatic hazard approval</h3><div id="twRulesPick">'+HazardApproval.html(rules,root.RouteWx.KINDS,A.esc,'pre')+'</div>';no.style.display='none';footer.style.gridTemplateColumns='48px 1fr';yes.textContent='Confirm';yes.disabled=false;return;}
-     if(phase==='roads'&&!roadRows.length){loadHours();return;}
-     s.phase=phase;s.roadIndex=roadIndex;s.groupIndex=groupIndex;
-     if(map){map.remove();map=null;}var row=phase==='roads'?roadRows[roadIndex]:s.groups[groupIndex],sample=phase==='roads'?row:row.rows[0];if(!row)return;var r=lists[sample.leg].find(function(r){return r.key===sample.routeKey;});
-     var title=phase==='roads'?'Would you consider these roads in clear conditions?':'Are these hazards acceptable on this route?';
-     body.innerHTML='<h3>'+title+'</h3><p class="lead keep">'+A.esc(C.legLabel?C.legLabel(sample.leg):'Leg '+(sample.leg+1))+' · '+A.esc(r.name)+'</p>'+(phase==='hours'?'<p class="lead keep">'+A.esc(label(row.start,(C.pointZone?C.pointZone(sample.leg):config().windowTimes&&config().windowTimes.zones[sample.leg]))+(row.end!==row.start?' – '+label(row.end,(C.pointZone?C.pointZone(sample.leg):config().windowTimes&&config().windowTimes.zones[sample.leg]))+' (hourly)':''))+'</p>':'')+'<div id="twConditions"></div><p class="lead small keep">'+(phase==='roads'?'Road '+(roadIndex+1)+' of '+roadRows.length:'Conditions '+(groupIndex+1)+' of '+s.groups.length+(autoCount?' · '+autoCount+' automatically approved':''))+'</p>';
-     if(phase==='hours'){yes.disabled=ratingPending(row);var reading=row.reading,issues=TimeWindows.screeningIssues(reading),hazards=reading&&reading.hazards||[],reasons=rules.enabled?TimeWindows.autoReasons(reading,rules,root.RouteWx.KINDS,r.model&&r.model.totalMi):issues;if(rules.enabled&&C.canAuto&&row.rows.some(function(r){return !C.canAuto(r);}))reasons.push({code:'tires',text:'Tire safety acknowledgement is required.'});if(rules.enabled&&TimeWindows.groupDecision(row,s.consent)===false)reasons.push({code:'declined',text:'You previously declined these conditions.'});body.querySelector('#twConditions').innerHTML=(TimeWindows.coverageIssues&&TimeWindows.coverageIssues(reading).some(function(x){return x.code==='weather'||x.code==='errors'||x.code==='unavailable';})?'<p class="lead small keep" id="twPartial">Forecasts don’t cover this whole route and time, so only the hazards shown could be checked.</p>':'')+(reasons.length?'<p class="warn" id="twReviewReason">'+(rules.enabled?'Manual review: ':'')+A.esc(Array.from(new Set(reasons.map(function(x){return x.text;}))).join(' '))+'</p>':'')+(C.conditions?'<div class="card wx-card"><h3>On this route</h3>'+C.conditions(reading||{})+'</div>':hazards.length?'<p>'+hazards.length+' hazards</p>':'<p>No hazards found in the available forecast.</p>')+(ratingPending(row)?'<p class="warn" id="twRating">The on-phone AI hasn’t finished rating a weather warning here, so these conditions can’t be approved yet.</p><button class="btn tonal" id="twRateNow">Rate it now</button>':'');var rateBtn=body.querySelector('#twRateNow');if(rateBtn)rateBtn.onclick=async function(){rateBtn.disabled=true;await rateWarnings(row.rows,valid);if(!valid())return;s.groups=TimeWindows.group(s.rows);groupIndex=Math.min(groupIndex,s.groups.length-1);advance();};}
-     var peers=phase==='hours'?compareRoutes(row,r):[];if(peers.length){var host=body.querySelector('#twConditions');host.insertAdjacentHTML('beforeend',compareHtml(row,peers));}
-     if(C.map)map=C.map(b.querySelector('#twMap'),r,phase==='hours'?row.reading:null,peers.map(function(x){return {r:x.r,reading:x.rows[0]&&x.rows[0].reading};}));
+  async function review(changedRows) {
+   if(open)return;
+   if(C.prepareReview&&!changedRows)C.prepareReview();
+   var error=validate();
+   if(error){A.toast(error);configure();return;}
+   var s=current(), lists=C.routes(), trip=A.S.trip;
+   var exclusions=new Set(Array.isArray(trip.hazardExclusions)?trip.hazardExclusions:[]);
+   var roads=lists.flatMap(function(list,leg){
+    return list.filter(function(r){return !C.fixedRoad||!C.fixedRoad(leg)||r.index===(C.selected?C.selected(leg):0);})
+     .map(function(r){return Object.assign({},r,{leg:leg,routeKey:r.key});});
+   });
+   if(!roads.length){A.toast('Get routes before reviewing the forecast.');return;}
+   var excludedKey=function(row){if(!changedRows)return exclusionKey(row);var t=row.actualDepart||row.depart,base=s.rows.find(function(r){return r.routeKey===row.routeKey&&r.leg===row.leg&&t>=r.depart&&t<r.depart+TimeWindows.slotWidth(r);});return exclusionKey(base||row);};
+   var allowed=function(row){return !exclusions.has(excludedKey(row));};
+   var rows=changedRows||s.rows, road=0, position=0, selected=new Set(), map=null;
+   var disposed=false, loading=false, previewTimer=0, previewToken=0, gesture=null, suppressClickUntil=0;
+   open=true;
+   return new Promise(function(resolve){
+    var close=A.subPage('Route hazards',
+     '<div id="twMap" class="time-review-map" aria-label="Route and forecast hazards"></div>'+
+     '<label class="nf"><span>Route</span><select id="twRoute"></select></label>'+
+     '<div id="twReview"></div><div class="btn-row time-review-actions">'+
+     '<button class="btn tonal" id="twBack">Back</button><button class="btn primary" id="twYes">Use these times</button></div>',bind);
+    function bind(body){
+     var page=body.parentElement;
+     page.classList.add('time-review-page','hazard-timeline-page');
+     var routeMenu=body.querySelector('#twRoute'), panel=body.querySelector('#twReview'), yes=body.querySelector('#twYes'), end;
+     var footer=body.querySelector('.time-review-actions');
+     page.appendChild(footer);
+     roads.forEach(function(r,i){
+      var option=document.createElement('option');
+      option.value=i;option.textContent=(C.legLabel?C.legLabel(r.leg):'Leg '+(r.leg+1))+' · '+r.name;
+      routeMenu.appendChild(option);
+     });
+     if(changedRows){var first=roads.findIndex(function(r){return r.routeKey===changedRows[0].routeKey;});if(first>=0)road=first;}
+     routeMenu.value=road;
+     routeMenu.onchange=function(){road=+routeMenu.value;position=0;selected.clear();draw();};
+     footer.querySelector('#twBack').onclick=function(){close();};
+     var valid=function(){return !disposed&&body.isConnected&&current()===s;};
+     var routeRows=function(){return rows.filter(function(row){return row.leg===roads[road].leg&&row.routeKey===roads[road].routeKey;});};
+     function zone(row){var z=C.pointZone&&C.pointZone(row.leg);return WindowClock.zone(z)?z:undefined;}
+     function time(row){return label(row.actualDepart||row.depart,zone(row));}
+     function paint(row,reading,approximate){
+      if(map){map.remove();map=null;}
+      var readingBox=panel.querySelector('#twConditions');
+      if(!readingBox)return;
+      readingBox.innerHTML=(approximate?'<p class="lead small keep">Hourly forecast preview. Checking this departure…</p>':'')+
+       (TimeWindows.coverageIssues(reading).length?'<p class="warn" id="twPartial">Forecast coverage is incomplete for this departure.</p>':'')+
+       (C.conditions?C.conditions(reading):'');
+      if(C.map)map=C.map(body.querySelector('#twMap'),roads[road],reading,[]);
+     }
+     function draw(){
+      clearTimeout(previewTimer);previewToken++;
+      var choices=routeRows();
+      if(loading){panel.innerHTML='<p role="status">Checking route forecasts…</p>';return;}
+      if(!choices.length){
+       if(map){map.remove();map=null;}
+       panel.innerHTML='<p class="warn">No departure times fit this route’s window.</p>';
+       if(C.map)map=C.map(body.querySelector('#twMap'),roads[road],null,[]);
+       return;
+      }
+      position=Math.min(position,choices.length-1);
+      panel.innerHTML='<h3>'+ (changedRows?'Updated conditions':'Forecast by departure')+'</h3>'+
+       '<p id="twPreviewTime" class="lead keep"></p>'+
+       (choices.length>1?'<input type="range" id="twPreviewTimeSlider" min="0" max="'+(choices.length-1)+'" step="1" value="'+position+'" aria-label="Preview departure time">':'')+
+       '<div class="btn-row"><button class="btn tonal" id="twExclude" disabled>⊘ Don’t leave at these times</button>'+
+       '<button class="btn tonal" id="twRestore" disabled>Restore times</button></div>'+
+       '<div class="hazard-time-slots" id="twSlots" role="group" aria-label="Departure times">'+choices.map(function(row,i){
+        return '<button type="button" class="hazard-time-slot" data-tw-slot="'+i+'" title="'+A.esc(time(row))+'">'+
+         A.esc(new Date(row.depart).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',hour12:!A.S.clock24,timeZone:zone(row)}))+
+         '<small>'+A.esc(new Date(row.actualDepart||row.depart).toLocaleDateString([],{month:'short',day:'numeric',timeZone:zone(row)}))+'</small></button>';
+       }).join('')+'</div><p id="twSlotStatus" role="status"></p><div class="card wx-card" id="twConditions"></div>';
+      var slider=panel.querySelector('#twPreviewTimeSlider'), rail=panel.querySelector('#twSlots'),buttons=Array.from(rail.children);
+      function paintSelection(){
+       var available=0,blocked=0;
+       buttons.forEach(function(button,i){
+        var excluded=!allowed(choices[i]), marked=selected.has(i);
+        if(excluded&&marked)blocked++;
+        if(!excluded&&marked)available++;
+        button.classList.toggle('excluded',excluded);
+        button.classList.toggle('current',position===i);
+        button.setAttribute('aria-pressed',String(marked));
+        button.setAttribute('aria-label',time(choices[i])+(excluded?', excluded':''));
+       });
+       panel.querySelector('#twExclude').disabled=!available;
+       panel.querySelector('#twRestore').disabled=!blocked;
+       panel.querySelector('#twSlotStatus').textContent=choices.some(allowed)?(selected.size?selected.size+' selected':''):'No departure times left on this route.';
+      }
+      function preview(){
+       var row=choices[position],token=++previewToken;
+       panel.querySelector('#twPreviewTime').textContent=time(row);
+       if(slider){slider.value=position;slider.setAttribute('aria-valuetext',time(row));}
+       var item=buttons[position].getBoundingClientRect(),viewport=rail.getBoundingClientRect();
+       if(item.left<viewport.left)rail.scrollLeft+=item.left-viewport.left;
+       if(item.right>viewport.right)rail.scrollLeft+=item.right-viewport.right;
+       paintSelection();clearTimeout(previewTimer);
+       paint(row,row.exactPreview||row.reading||{},!!row.hourlyEstimate&&!row.exactPreview);
+       if(row.hourlyEstimate&&!row.exactPreview)previewTimer=setTimeout(async function(){
+        var active=function(){return valid()&&token===previewToken;};
+        try{
+         var reading=await C.read(row,{valid:active,progress:function(){}});
+         if(!active())return;
+         if(!reading.error)row.exactPreview=reading;
+         paint(row,reading,false);
+        }catch(e){if(active())paint(row,{error:e.message},false);}
+       },220);
+      }
+      if(slider)slider.oninput=function(){position=+slider.value;preview();};
+      rail.onclick=function(event){
+       var button=event.target.closest('[data-tw-slot]');
+       if(!button)return;
+       if(event.detail&&Date.now()<suppressClickUntil)return;
+       var i=+button.dataset.twSlot;
+       if(selected.has(i))selected.delete(i);else selected.add(i);
+       position=i;preview();
+      };
+      rail.onpointerdown=function(event){
+       var button=event.target.closest('[data-tw-slot]');
+       if(!button||event.button!==0)return;
+       var start=+button.dataset.twSlot;
+       suppressClickUntil=0;
+       clearTimeout(gesture&&gesture.timer);
+       gesture={x:event.clientX,start:start,initial:new Set(selected),dragged:false,active:event.pointerType==='mouse',id:event.pointerId};
+       if(!gesture.active)gesture.timer=setTimeout(function(){
+        if(!gesture||gesture.id!==event.pointerId)return;
+        gesture.active=true;rail.setPointerCapture(event.pointerId);
+       },280);
+      };
+      rail.onpointermove=function(event){
+       if(!gesture||gesture.id!==event.pointerId)return;
+       if(!gesture.active&&Math.abs(event.clientX-gesture.x)>9){clearTimeout(gesture.timer);gesture=null;return;}
+       if(!gesture.active||Math.abs(event.clientX-gesture.x)<5&&!gesture.dragged)return;
+       if(!rail.hasPointerCapture(event.pointerId))rail.setPointerCapture(event.pointerId);
+       gesture.dragged=true;
+       var box=rail.getBoundingClientRect();
+       if(event.clientX>box.right-24)rail.scrollLeft+=24;
+       if(event.clientX<box.left+24)rail.scrollLeft-=24;
+       var target=document.elementFromPoint(Math.max(box.left+1,Math.min(box.right-1,event.clientX)),event.clientY);
+       var hit=target&&target.closest('[data-tw-slot]');
+       if(!hit)return;
+       selected=new Set(gesture.initial);
+       for(var i=Math.min(+hit.dataset.twSlot,gesture.start);i<=Math.max(+hit.dataset.twSlot,gesture.start);i++)selected.add(i);
+       paintSelection();
+      };
+      rail.onpointerup=function(){if(gesture){clearTimeout(gesture.timer);if(gesture.dragged)suppressClickUntil=Date.now()+300;gesture=null;}};
+      rail.addEventListener('touchmove',function(event){if(gesture&&gesture.active&&event.cancelable)event.preventDefault();},{passive:false});
+      rail.onpointercancel=function(){if(gesture)clearTimeout(gesture.timer);gesture=null;};
+      function apply(restore){
+       selected.forEach(function(i){var key=excludedKey(choices[i]);if(restore)exclusions.delete(key);else exclusions.add(key);});
+       trip.hazardExclusions=Array.from(exclusions);A.save();
+       if(!changedRows)s.reviewed=false;
+       selected.clear();paintSelection();
+      }
+      panel.querySelector('#twExclude').onclick=function(){apply(false);};
+      panel.querySelector('#twRestore').onclick=function(){apply(true);};
+      preview();
+     }
+     async function load(){
+      loading=true;yes.disabled=true;draw();
+      end=root.Tasks&&Tasks.begin('time-window-weather',{text:'Checking route forecasts',priority:25,cancel:function(){close();}});
+      try{
+       if(config().clockVersion===2&&!s.now)s.now=Math.ceil(Date.now()/60000)*60000;
+       s.roads=roads;
+       roads.forEach(function(r){s.consent.road(r.leg,r.routeKey,true);});
+       var slots=C.rows(roads,bounds()), hourly=new Map();
+       slots.forEach(function(row,i){
+        var key=row.routeKey+'|'+Math.floor(row.depart/TimeWindows.HOUR);
+        if(!hourly.has(key))hourly.set(key,Object.assign({},row,{forecastKey:key}));
+        row.forecastKey=key;
+       });
+       var forecasts=await TimeWindows.readings({rows:Array.from(hourly.values()),consent:s.consent,valid:valid,read:C.read,
+        progress:function(done,total){if(root.Tasks)Tasks.upsert('time-window-weather',{text:'Checking route forecasts · '+done+' / '+total,frac:done/Math.max(1,total)});}});
+       if(!valid()||!forecasts)return;
+       var byKey=new Map(forecasts.map(function(r){return [r.forecastKey,r];}));
+       s.rows=slots.map(function(row){
+        var forecast=byKey.get(row.forecastKey);
+        return Object.assign(row,{reading:forecast.reading,signature:forecast.signature,hourlyEstimate:forecast.depart!==row.depart});
+       });
+       rows=s.rows;loading=false;yes.disabled=false;
+       if(lists.some(function(_,leg){return !rows.some(function(row){return row.leg===leg;});})){
+        rows=[];yes.textContent='Retry forecasts';panel.innerHTML='<p class="warn">No departure samples fit one or more leg windows.</p>';
+       }else draw();
+      }catch(e){if(valid()){loading=false;panel.textContent=e.message;yes.textContent='Retry forecasts';yes.disabled=false;}}
+      finally{if(end){end();end=null;}}
+     }
+     yes.onclick=async function(){
+      if(disposed||loading)return;
+      if(current()!==s){close();review(changedRows);return;}
+      if(!rows.length&&!changedRows){yes.textContent='Use these times';await load();return;}
+      if(!changedRows&&!lists.every(function(_,i){return s.rows.some(function(row){return row.leg===i&&allowed(row);});})){
+       A.toast('Leave at least one departure time available for each leg.');return;
+      }
+      yes.disabled=true;
+      if(changedRows){
+       if(changedRows.some(function(row){return !allowed(row);})&&!s.rows.length){close();return;}
+       for(var changed of changedRows.filter(allowed)){
+        if(C.confirm&&!await C.confirm(changed)){if(valid())yes.disabled=false;return;}
+        if(!valid())return;
+       }
+      }
+      if(!changedRows)s.rows.forEach(function(row){s.consent.answer({rows:[row],signature:row.signature},allowed(row));});
+      if(changedRows)changedRows.forEach(function(row){s.consent.answer({rows:[row],signature:row.signature||TimeWindows.signature(row.reading)},allowed(row));});
+      if(!changedRows)s.reviewed=true;
+      resolve(true);close();
+      if(!changedRows)C.reviewed(s);
+     };
+     if(rows.length)draw();else load();
+     return function(){disposed=true;open=false;if(end){end();end=null;}clearTimeout(previewTimer);if(gesture)clearTimeout(gesture.timer);if(map)map.remove();resolve(false);};
     }
-    async function loadHours(){
-     for(var i=0;i<lists.length;i++)if(!lists[i].some(function(r){return s.consent.roadAllowed(i,r.key);})){phase='roads';roadIndex=roadRows.findIndex(function(r){return r.leg===i;});A.toast('Choose at least one route for each leg.');draw();return;}
-     phase='loading';no.disabled=yes.disabled=true;body.innerHTML='';var started=Date.now(),lastDetail=0,lastLog=0;if(root.FLog)FLog.info('timing','Hourly reading started',{roads:roadRows.length,weatherRequests:C.weatherStats?C.weatherStats():null});var end=root.Tasks&&Tasks.begin('time-window-weather',{text:'Reading hourly route conditions',priority:25,cancel:function(){close();}});weatherEnd=end;
-     try{s.roads=fixedRows.concat(roadRows.filter(function(r){return s.consent.roadAllowed(r.leg,r.routeKey);}));if(config().clockVersion===2&&!s.now)s.now=Math.ceil(Date.now()/60000)*60000;s.rows=await TimeWindows.readings({rows:C.rows(s.roads,bounds()),consent:s.consent,valid:valid,read:C.read,detail:function(done,total,row,frac){if(!valid())return;if(root.FLog&&Date.now()-lastLog>=5000){lastLog=Date.now();FLog.debug('timing','Hourly reading progress',{done:done,total:total,leg:row.leg+1,forecastPercent:Math.round(frac*100),ms:Date.now()-started});}if(Date.now()-lastDetail<200)return;lastDetail=Date.now();if(root.Tasks)Tasks.upsert('time-window-weather',{text:'Hourly conditions · '+done+' / '+total+' · leg '+(row.leg+1)+' forecast '+Math.round(frac*100)+'%',frac:(done+frac)/Math.max(1,total)});},progress:function(done,total){if(!valid())return;if(root.Tasks)Tasks.upsert('time-window-weather',{text:'Hourly conditions · '+done+' / '+total,frac:done/Math.max(1,total)});}});if(!valid()||!s.rows){restart();return;}await rateWarnings(s.rows,valid);if(!valid())return;if(root.FLog)FLog.info('timing','Hourly reading finished',{hours:s.rows.length,sections:lists.map(function(_,i){return {section:i+1,hours:s.rows.filter(function(r){return r.leg===i;}).length};}),weatherRequests:C.weatherStats?C.weatherStats():null,ms:Date.now()-started,errors:s.rows.filter(function(r){return r.reading.error||r.reading.stats&&r.reading.stats.errors;}).length});s.groups=TimeWindows.group(s.rows);if(root.FLog){var why={};s.rows.forEach(function(r){TimeWindows.autoReasons(r.reading,rules,root.RouteWx.KINDS,r.model&&r.model.totalMi).forEach(function(x){why[x.code]=(why[x.code]||0)+1;});});FLog.info('timing','Hourly approval summary',{groups:s.groups.length,eligibleGroups:s.groups.filter(automatic).length,blockedHoursByReason:why});}if(!s.groups.length)throw Error('No departure hours fit these windows');phase='hours';groupIndex=0;advance();}catch(e){if(root.FLog)FLog.warn('timing','Hourly reading failed',{reason:e.message,ms:Date.now()-started});if(valid()){problem(e.message);}}finally{if(end)end();if(weatherEnd===end)weatherEnd=null;no.disabled=false;yes.disabled=phase==='hours'&&ratingPending(s.groups&&s.groups[groupIndex]);}
-    }
-    // A warning the AI hasn't rated can't be approved yet: rate every pending hour first (only unique warnings reach the
-    // model; its verdict applies to every hour and route with the same warning).
-    async function rateWarnings(rows,ok){if(!C.rerate)return;var pend=rows.filter(function(r){return r.reading&&r.reading.stats&&r.reading.stats.aiPending;});if(!pend.length)return;var n=0;if(root.Tasks)Tasks.upsert('time-window-weather',{text:'Rating weather warnings with the on-phone AI · 0 / '+pend.length,frac:0});
-     for(var i=0;i<pend.length;i++){if(!ok())return;try{pend[i].reading=await C.rerate(pend[i].reading,ok);}catch(e){if(!ok())return;}n++;if(root.Tasks)Tasks.upsert('time-window-weather',{text:'Rating weather warnings with the on-phone AI · '+n+' / '+pend.length,frac:n/pend.length});pend[i].signature=null;}
-     if(root.FLog)FLog.info('timing','Warning ratings finished',{hours:pend.length,stillPending:pend.filter(function(r){return r.reading.stats&&r.reading.stats.aiPending;}).length,uniqueVerdicts:root.RouteWx&&RouteWx.verdictCount?RouteWx.verdictCount():null});}
-    // The same hours on the leg's other routes you're considering, so a route's hazards can be judged against the rest.
-    function compareRoutes(row,r){var leg=row.rows[0].leg;return lists[leg].filter(function(x){return x.key!==r.key&&s.consent.roadAllowed(leg,x.key);}).map(function(x){return {r:x,rows:s.rows.filter(function(q){return q.leg===leg&&q.routeKey===x.key&&q.depart>=row.start&&q.depart<=row.end;})};}).filter(function(x){return x.rows.length;});}
-    function scoreOf(rows){return rows.reduce(function(n,q){return n+TimeWindows.weatherScore(q.reading);},0)/Math.max(1,rows.length);}
-    function hazardNames(rows){var seen=new Map();rows.forEach(function(q){(q.reading&&q.reading.hazards||[]).forEach(function(h){var t=root.RouteWx&&RouteWx.title?RouteWx.title(h):h.kind;if(!seen.has(t)||h.level>seen.get(t))seen.set(t,h.level||1);});});return Array.from(seen.keys());}
-    function compareHtml(row,peers){var mine=scoreOf(row.rows);return '<div class="card tw-compare"><h3>Other routes at these times</h3><ul class="tw-compare-list">'+peers.map(function(x){var sc=scoreOf(x.rows),names=hazardNames(x.rows),rel=Math.abs(sc-mine)<=Math.max(2,mine*.15)?'similar to this route':sc<mine?'fewer hazards than this route':'more hazards than this route';return '<li data-tw-peer="'+A.esc(x.r.key)+'"><b>'+A.esc(x.r.name)+'</b><span>'+(names.length?A.esc(names.join(', ')):'No hazards found')+'</span><small class="tw-rel tw-rel-'+(rel.split(' ')[0])+'">'+rel+'</small></li>';}).join('')+'</ul></div>';}
-    function ratingPending(g){return g&&g.rows&&g.rows.some(function(r){return r.reading&&(r.reading.stats&&r.reading.stats.aiPending||(r.reading.hazards||[]).some(function(h){return h.aiPending;}));});}
-    async function answer(accepted){if(!valid()){restart();return;}if(phase==='loading')return;if(phase==='rules'){rules=HazardApproval.read(body,'pre');A.S.hourlyHazardApproval=rules;A.save();s.rulesConfirmed=true;rulesHost.innerHTML='<details><summary>Automatic hazard approval</summary>'+HazardApproval.html(rules,root.RouteWx.KINDS,A.esc,'auto')+'</details>';rulesHost.hidden=false;no.style.display='';footer.style.gridTemplateColumns='48px 1fr 1fr';yes.textContent='Yes';phase=resumePhase;if(root.FLog)FLog.info('timing','Automatic hazard approval confirmed',{allow:(rules.allow||[]).length,endpointAllow:(rules.endpointAllow||[]).length});if(phase==='hours')advance();else draw();return;}if(phase==='error'){no.hidden=false;footer.style.gridTemplateColumns='48px 1fr 1fr';yes.textContent='Yes';await loadHours();return;}if(phase==='hours'&&accepted&&ratingPending(s.groups[groupIndex]))return;if(phase==='roads'){var row=roadRows[roadIndex];s.consent.road(row.leg,row.routeKey,accepted);if(++roadIndex<roadRows.length)draw();else await loadHours();}
-     else{var g=s.groups[groupIndex];if(accepted&&C.confirm&&!await C.confirm(g.rows[0]))return;s.consent.answer(g,accepted);groupIndex++;advance();}}
-    no.onclick=function(){answer(false);};yes.onclick=function(){answer(true);};back.onclick=function(){if(phase==='rules'){close();return;}if(phase==='hours'&&groupIndex>0){groupIndex--;draw();}else if(phase==='hours'&&!roadRows.length){close();}else if(phase==='hours'){phase='roads';roadIndex=roadRows.length-1;draw();}else if(phase==='roads'&&roadIndex>0){roadIndex--;draw();}else close();};draw();
-    return function(){resize.disconnect();cancelled=true;if(weatherEnd){weatherEnd();weatherEnd=null;}open=false;if(map)map.remove();if(changeResolve){var done=changeResolve;changeResolve=null;done(false);}};
    });
   }
+
+
   function acceptRest(timeline,reading){var s=current(),lists=C.routes();s.rows=timeline.map(function(t,i){var route=lists[i].find(function(r){return C.selected?C.selected(i)===r.index:r.index===0;})||lists[i][0],local=Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row=Object.assign({},route,{leg:i,routeKey:route.key,depart:t.depart,reading:local});row.signature=TimeWindows.signature(local);s.consent.road(i,row.routeKey,true);s.consent.answer({rows:[row],signature:row.signature},true);return row;});s.groups=TimeWindows.group(s.rows);s.reviewed=true;s.createdAt=Date.now();s.phase='hours';s.groupIndex=0;}
   function arrivals(){var c=config(),out=(c.destinations||[]).map(function(d){return d.arriveStart&&d.arriveEnd?{start:parse(d.arriveStart),end:parse(d.arriveEnd)}:null;});if(c.clockVersion===2)out[C.routes().length-1]=bounds().arrival;else if(c.mode==='arrive')out[C.routes().length-1]=bounds().arrival;else if(c.otherEnabled)out[C.routes().length-1]={start:parse(c.otherStart),end:parse(c.otherEnd)};return out;}
   // 0.0.500: a plan that only ever arrives early can be fixed by widening a window by the time Gasket needs (rounded up
@@ -260,7 +424,7 @@
    if(how==='depart'){if(leg===0){if(!w.depart||!w.depart.end)return null;w.depart.end=shift(w.depart.end,ms);if(w.departInput)delete w.departInput;}else{var e=c.destinations&&c.destinations[leg-1];if(!e||!e.leaveEnd)return null;e.leaveEnd=shift(e.leaveEnd,ms);delete e.leaveInput;}A.save();return 'Latest departure moved '+minutes+' min later';}
    if(how==='rest'&&c.planningMode==='overnight'){c.overnight=Overnight.defaults(c.overnight);c.overnight.preferred=(+c.overnight.preferred||480)+minutes;A.save();return 'Longest nightly rest is now '+Math.round(c.overnight.preferred/6)/10+' h';}
    return null;}
-  return {earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){if(!rows.length)return Promise.resolve(true);var s=current(),old=s.groups,oldPhase=s.phase,oldIndex=s.groupIndex;s.groups=TimeWindows.group(rows);s.phase='hours';s.groupIndex=0;return new Promise(function(resolve){changeResolve=resolve;review();}).then(function(ok){s.groups=old;s.phase=oldPhase;s.groupIndex=oldIndex||0;return ok;});},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
+  return {excluded:excluded,earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){return rows.length?review(rows):Promise.resolve(true);},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
  }
  root.WindowPlanning={init:init};
 })(window);

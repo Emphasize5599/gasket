@@ -10,10 +10,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   A.KV.put('trips','trip|memory-a',saved);A.KV.put('trips','trip|memory-b',JSON.parse(JSON.stringify(saved)));A.KV.put('trips','index',['memory-a','memory-b'].map(id=>({id,title:id,t:saved.savedT,mi:318,n:0})));
   RouteWx.forRoute=async()=>({hazards:[],stats:{points:1,weather:1,air:1,errors:0},alerts:[],dense:[],forecast:[]});
  });
- const open=async id=>{await p.evaluate(()=>__trip.close());await p.click('#btnTrip');await p.click('[data-hist="'+id+'"]');await p.waitForSelector('#tripPick',{state:'detached'});await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);};
+ const open=async id=>{await p.evaluate(()=>__trip.close());await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="'+id+'"]');await p.waitForSelector('#tripPick',{state:'detached'});await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);};
  await open('memory-a');assert.equal(await p.locator('#cfm').count(),0,'off by default: no remembered-answer popup or reuse');assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{},'legacy and attributed answers both ignored while disabled');
  await p.evaluate(()=>__trip.step(3));assert(!await p.isChecked('#tRememberRoutes'));await p.check('#tRememberRoutes');assert(!await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'remember setting fits narrow phones');
- await p.evaluate(()=>__trip.step(5));await p.click('#tNext');await p.waitForSelector('#tReviewBack');assert.equal(await p.innerText('#tNext'),'Yes','old unscoped consent never skips review');await p.click('#tBack');
+ await p.evaluate(()=>__trip.step(5));await p.click('#tNext');await p.waitForSelector('#tReviewBack');assert.equal(await p.innerText('#tNext'),'Include route','old unscoped consent never skips review');await p.click('#tBack');
  await p.waitForFunction(()=>Object.keys(__app.S.trip.routeChoices).length>0);
  const reviewedAt=await p.evaluate(()=>__app.KV.get('trips','trip|memory-a').v.routeChoicesByVehicle[__firstCar].reviewedAt);assert(reviewedAt>0);
  assert.equal(await p.evaluate(()=>__app.KV.get('trips','trip|memory-a').v.routeChoicesByVehicle[__firstCar].answers[__answerKey].consider),false,'actual answer persisted for this saved trip/car');
@@ -26,7 +26,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.evaluate(()=>{__app.S.carId=__firstCar;window.dispatchEvent(new Event('garagechange'));const o=__app.KV.get('trips','trip|memory-a');o.v.routeChoicesByVehicle[__firstCar].reviewedAt=Date.now()-7200000;__app.KV.put('trips','trip|memory-a',o.v);});
  await open('memory-a');await p.waitForSelector('#cfm');assert.match(await p.innerText('#cfm'),/over an hour old/);await p.evaluate(()=>__cfmClose());await p.waitForSelector('#cfm',{state:'detached'});assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{},'dismissal means review, never approval');
  await p.evaluate(()=>__trip.step(5));await p.click('#tNext');await p.waitForSelector('#tReviewBack');await p.click('#tNext');await p.waitForFunction(()=>Object.keys(__app.S.trip.routeChoices).length>0);
- await p.evaluate(()=>__trip.close());await p.click('#btnTrip');await p.click('#tpNew');assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{},'fresh trip always asks again, even with per-car remembering enabled');
+ await p.evaluate(()=>__trip.close());await require('./onboarding-ui').openTrip(p);await p.click('#tpNew');assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{},'fresh trip always asks again, even with per-car remembering enabled');
  // An identical shared link is a new trip, not permission to import saved consent.
  await p.evaluate(()=>onSharedText('https://www.google.com/maps/dir/Start/End'));assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{});
  await open('memory-a');await p.waitForSelector('#cfm');await p.click('#cfmYes');await p.waitForSelector('#cfm',{state:'detached'});await p.evaluate(()=>__trip.step(3));await p.uncheck('#tRememberRoutes');
@@ -35,6 +35,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.evaluate(()=>__trip.step(5));await p.click('#tNext');await p.waitForSelector('#tReviewBack');await p.click('#tBack');await p.waitForFunction(()=>Object.keys(__app.S.trip.routeChoices).length>0);
  assert.equal(await p.evaluate(()=>{__app.save();return JSON.parse(__app.N.loadSettings()).trip.routeChoices;}),undefined,'temporary consent is never written into general settings');
  assert.equal(await p.evaluate(()=>JSON.parse(JSON.stringify(__app.S)).trip.routeChoices),undefined,'exports and backup settings cannot include temporary consent');
- await p.waitForFunction(()=>__trip.state().step===8);await p.evaluate(()=>__trip.step(5));assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{},'returning from Compare with remembering off asks again');await p.click('#tNext');await p.waitForSelector('#tReviewBack');assert.equal(await p.innerText('#tNext'),'Yes','background station work cannot bypass route questions');
+ await p.waitForFunction(()=>__trip.state().step===8);await p.evaluate(()=>__trip.step(5));assert.deepEqual(await p.evaluate(()=>__app.S.trip.routeChoices),{},'returning from Compare with remembering off asks again');await p.click('#tNext');await p.waitForSelector('#tReviewBack');assert.equal(await p.innerText('#tNext'),'Include route','background station work cannot bypass route questions');
  await p.evaluate(()=>__trip.close());assert.deepEqual(errors,[]);await p.close();
 }console.log('Saved-trip/car-scoped opt-in, default-off, fresh-trip reset and forecast-age acknowledgment passed');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

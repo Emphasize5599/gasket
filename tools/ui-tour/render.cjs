@@ -13,6 +13,7 @@ body{position:static!important;background:var(--bg)!important}
 .tour-whole{position:relative;width:100%;height:915px}
 [data-tour-surface]:not(.tour-whole){display:flex!important;flex-direction:column!important;min-height:915px!important}
 [data-tour-surface]:not(.tour-whole) > :last-child{margin-top:auto!important}
+[data-tour-surface].sub-page > .sub-body:last-child{margin-top:0!important}
 `;
 async function render(rawDir, outDir, opts = {}) {
   const { chromium } = require('playwright');

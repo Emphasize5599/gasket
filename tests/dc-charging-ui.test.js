@@ -6,7 +6,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await p.evaluate(()=>__app.S.setupDone=true);await require('./onboarding-ui')(p);await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));await p.evaluate(()=>{__app.S.debug=true;__app.S.logLevel=4;__app.save();});
  await p.evaluate(()=>{window.__mocks=window.__mocks||{};window.__asks=[];__mocks.siteRead=(k,a)=>{if(k!=='brave')return {error:'none'};if(a.kind==='trims')return {text:'Trims: Standard, Long Range',src:'ai'};if(a.kind!=='dckw')return {error:'none'};__asks.push(a.url);return {text:/Long%20Range/.test(a.url)?'The Long Range has a 75 kWh pack and a peak DC fast charging rate of 250 kW.':'The Standard charges at up to 170 kW on DC fast chargers.',src:'ai'};};
   const c=Garage.car();Object.assign(c,{year:2024,make:'Tesla',model:'Model 3',trim:'Long Range',entryMode:'custom',power:'ev',type:'car',tank:75,dcKw:'',dcKwSrc:'',dcKwLookup:null});__app.save();});
- await p.click('#btnTrip');await p.click('#gEdit');await p.waitForSelector('.dc-guess',{timeout:10000});
+ await require('./onboarding-ui').openTrip(p);await p.click('#gEdit');await p.waitForSelector('.dc-guess',{timeout:10000});
  assert.equal(await p.inputValue('#gDcKw'),'250');assert.match(await p.innerText('.dc-guess'),/fastest DC charging is 250 kW/);
  assert.match(decodeURIComponent((await p.evaluate(()=>__asks))[0]),/2024 Tesla Model 3 Long Range maximum DC fast charging rate in kW\?/);
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'no horizontal scroll');

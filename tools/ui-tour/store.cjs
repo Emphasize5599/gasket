@@ -12,7 +12,8 @@ async function capture(page, dir, source, note) {
   if (snap.whole) { try { snap.png = (await page.screenshot()).toString('base64'); } catch (e) { } }
   snap.source = source; snap.note = note || ''; snap.t = Date.now();
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(snap));
+  try { fs.writeFileSync(file, JSON.stringify(snap), { flag: 'wx' }); }
+  catch (error) { if (error.code === 'EEXIST') return false; throw error; }
   return true;
 }
 module.exports = { capture, hash };

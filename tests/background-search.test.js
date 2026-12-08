@@ -30,7 +30,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
     });
     const st = () => p.evaluate(() => { const s = __trip.state(); return { step: s.step, busy: s.busy, job: !!(__app.job() && __app.job().kind), open: !document.getElementById('trip').classList.contains('hidden') }; });
     const discover = async () => { await p.click('#taResults [data-split]'); await p.click('#taResults [data-trip-refresh="discover"]'); await p.waitForFunction(() => __trip.state().busy && __app.job()); };
-    await p.click('#btnTrip'); await p.click('[data-hist="bg"]'); await p.waitForFunction(() => __trip.state().model && !__trip.state().busy);
+    await require('./onboarding-ui').openTrip(p); await p.click('[data-hist="bg"]'); await p.waitForFunction(() => __trip.state().model && !__trip.state().busy);
     await p.waitForFunction(()=>!Tasks.list().some(t=>t.id==='trip-draw'),'saved-trip opening status must settle');
     await p.evaluate(() => { __app.S.trip.departNow = true; });   // (a reopened trip asks when you're leaving: now)
     await p.evaluate(() => __trip.step(6)); await p.waitForFunction(() => __trip.state().result && !__trip.state().busy);
@@ -81,7 +81,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
     const c0 = await p.evaluate(() => __app.map.getCenter()); await p.mouse.move(180, 400); await p.mouse.down(); await p.mouse.move(120, 330, { steps: 5 }); await p.mouse.up();
     assert.notDeepEqual(await p.evaluate(() => __app.map.getCenter()), c0, 'the map pans while it runs');
     // other trips can't be started; this one can be continued
-    await p.click('#btnTrip'); await p.waitForSelector('#tripPick.on');
+    await require('./onboarding-ui').openTrip(p); await p.waitForSelector('#tripPick.on');
     assert.deepEqual(await p.evaluate(() => [getComputedStyle(document.getElementById('tpNew')).pointerEvents, getComputedStyle(document.querySelector('.hist-row')).pointerEvents, getComputedStyle(document.getElementById('tpCont')).pointerEvents]), ['none', 'none', 'auto']);
     await p.click('#tpCont'); await p.waitForFunction(() => !document.getElementById('trip').classList.contains('hidden'));
     assert.equal((await st()).step, 6); await p.waitForSelector('#jobBar:not(.hidden)');
@@ -131,7 +131,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
     await p.click('#jobBar .jb-x'); await p.waitForFunction(() => !document.body.classList.contains('job-on'), null, { timeout: 20000 });
     // and a trip search takes over from a map search
     await p.click('#btnRefresh'); await p.click('[data-refresh="discover"]'); await p.waitForFunction(() => __app.job() && __app.job().kind === 'map');
-    await p.click('#btnTrip'); await p.click('#tpCont'); await p.evaluate(() => { __gate = 'go'; }); await discover();
+    await require('./onboarding-ui').openTrip(p); await p.click('#tpCont'); await p.evaluate(() => { __gate = 'go'; }); await discover();
     await p.waitForFunction(() => __app.job() && __app.job().kind === 'trip'); await p.waitForFunction(() => !__trip.state().busy, null, { timeout: 30000 });
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(errors.length, 0, errors.join('\n'));

@@ -9,13 +9,13 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   A.S.trip.windowPlan={enabled:true,mode:'depart',start:local(start),end:local(start+3600000),destinations:[]};
   window.__key='before';window.__roads=[{key:'road',model,name:'Test road'}];window.__done=0;
   window.__w=WindowPlanning.init(A,{key:()=>__key,routes:()=>[__roads],destinations:()=>['End'],rows:roads=>roads.map(r=>({leg:0,routeKey:r.routeKey,model,depart:start,reading:{hazards:[],stats:{points:2,weather:2,errors:0}}})),read:async r=>r.reading,canAuto:()=>true,confirm:async()=>true,reviewed:()=>__done++});__w.review();});
- await p.waitForFunction(()=>/Road 1 of 1/.test(document.querySelector('#twReview')?.textContent||''));
+ await p.waitForSelector('[data-tw-slot]');
  // a toll-free route turns up while the question is on screen
  await p.evaluate(()=>{__key='after';__roads.push({key:'free',model:__roads[0].model,name:'Test road · no tolls'});});
  await p.click('#twYes');
- await p.waitForFunction(()=>/Road 1 of 2/.test(document.querySelector('#twReview')?.textContent||''),null,{timeout:5000});
+ await p.waitForFunction(()=>document.querySelector('#twRoute')?.options.length===2 && !document.querySelector('#twYes').disabled,null,{timeout:5000});
  assert.equal(await p.locator('.time-review-page').count(),1,'one review page, started over with the current roads');
- await p.click('#twYes');await p.waitForFunction(()=>/Road 2 of 2/.test(document.querySelector('#twReview')?.textContent||''));await p.click('#twNo');
+ await p.selectOption('#twRoute','1');await p.click('[data-tw-slot]');await p.click('#twExclude');await p.click('#twYes');
  await p.waitForFunction(()=>__done===1,null,{timeout:10000});
  assert(await p.evaluate(()=>__w.current().reviewed),'the review finishes once answered');
  assert.deepEqual(errors,[]);await p.close();

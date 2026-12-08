@@ -29,7 +29,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
           return prior ? prior(key, args) : { error: 'offline' };
         };
       }, mode);
-      await p.click('#btnTrip'); await p.click('[data-car="+"]');
+      await require('./onboarding-ui').openTrip(p); await p.click('[data-car="+"]');
       await p.fill('#gVin', '5TDAA0AA0BA000001'); await p.click('#gVinGo');
       await p.waitForFunction(() => (window.__oem || []).length > 0, null, { timeout: 15000 });
       const asked = await p.evaluate(() => __oem[0]);
@@ -76,7 +76,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
           return prior ? prior(key, args) : { error: 'offline' };
         };
       }, mode);
-      await p.click('#btnTrip'); await p.click('[data-car="+"]');
+      await require('./onboarding-ui').openTrip(p); await p.click('[data-car="+"]');
       await p.fill('#gVin', 'JF2GTAAC0K0000001'); await p.click('#gVinGo');
       await p.waitForFunction(() => (window.__oem || []).length > 0, null, { timeout: 15000 });
       const asked = await p.evaluate(() => __oem[0]);

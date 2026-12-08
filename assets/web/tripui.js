@@ -403,7 +403,7 @@
   function windowRows(roads,bounds){
     var lists=windowRoutes(),out=[],policies=[];if(KIND()==='ev'&&window.EVCharging&&model)try{policies=EVCharging.policies(S.trip,route.stops,Garage.car(),model,Garage.tank(),ChargerData.referencePrice('ev'));}catch(e){}
     var specs=lists.map(function(list,i){var d=windowDestination(i-1),next=windowDestination(i),charge=policies.find(function(p){return p.index===i;}),delay=charge?T.destinationCharge(charge,0,Garage.tank()).minutes:0,rest=route&&route.stops[i+1]&&route.stops[i+1].rest,minimum=rest?(rest.overlap===false?(+rest.minimumRest||0)+delay:Math.max(+rest.minimumRest||0,delay)):0,originRest=i&&route.stops[i].rest;return {window:i&&d.leaveStart&&d.leaveEnd?{start:+new Date(d.leaveStart),end:+new Date(d.leaveEnd)}:originRest&&originRest.pendingTiming&&originRest.overnight&&Number.isFinite(originRest.leaveEarliest)&&Number.isFinite(originRest.nightEnd)?{start:originRest.leaveEarliest,end:originRest.nightEnd}:null,delayMin:minimum,minMinutes:Math.min.apply(null,list.map(function(r){return r.model.durationSec/120;})),maxMinutes:Math.max.apply(null,list.map(function(r){return r.model.durationSec/60*3;})),delayMax:Math.max(KIND()==='ev'?240:60,delay||0,minimum,rest&&+rest.maximumStay||0)+(+next.wait||0)};}),ranges=TimeWindows.ranges(bounds.depart,specs);
-    lists.forEach(function(list,i){var span=Object.assign({},ranges[i]);if(bounds.arrival)span.end=Math.min(span.end,bounds.arrival.end);if(span.end<span.start)return;roads.filter(function(r){return r.leg===i;}).forEach(function(r){TimeWindows.hours(span.start,span.end).forEach(function(t){if(windowNoLeave(i,t))return;out.push(Object.assign({},r,{depart:t,arrive:t+r.model.durationSec*1000}));});});});return out;
+    lists.forEach(function(list,i){var span=Object.assign({},ranges[i]);if(bounds.arrival)span.end=Math.min(span.end,bounds.arrival.end);if(span.end<span.start)return;roads.filter(function(r){return r.leg===i;}).forEach(function(r){TimeWindows.hours(span.start,span.end,TimeWindows.QUARTER).forEach(function(t){if(windowNoLeave(i,t))return;out.push(Object.assign({},r,{depart:t,slotMs:TimeWindows.QUARTER,arrive:t+r.model.durationSec*1000}));});});});return out;
   }
   // Warnings the AI hasn't rated yet: wait for the model (it loads in the background) and rate them; unique warnings only
   // reach it once (RouteWx keeps one verdict per warning). With no usable model, the warning's own words are final.
@@ -462,7 +462,7 @@
 var timeline=windowTimeline(o,p),cfg=windows.config(),conditions=[];
         for(var i=0;i<timeline.length;i++){
           var t=timeline[i],row=path[i],dest=windowDestination(i-1),leave=i&&dest.leaveStart&&dest.leaveEnd?{start:+new Date(dest.leaveStart),end:+new Date(dest.leaveEnd)}:null,previous=i?timeline[i-1]:null;
-          if(t.depart<row.depart||t.depart>=row.depart+TimeWindows.HOUR||previous&&(leave?(t.depart<leave.start||t.depart>leave.end):t.waitMinutes>(+dest.wait||0)+1e-7))return null;
+          if(t.depart<row.depart||t.depart>=row.depart+TimeWindows.slotWidth(row)||previous&&(leave?(t.depart<leave.start||t.depart>leave.end):t.waitMinutes>(+dest.wait||0)+1e-7))return null;
           var arrival=windows.arrivals()[i];if(arrival&&(t.arrive<arrival.start||t.arrive>arrival.end))return null;
           var lm=Traffic.slice(o.model,t.from,t.to),stops=p.stops.filter(function(s){return (s.c.leg||0)===i;}).map(function(s){return {mi:s.c.d-t.from,min:T.stopDelay(o,s)};}).concat((t.estimatedRestStops||[]).map(function(r){return {mi:r.d-t.from,min:r.minutes};})),reading=await windowRead(Object.assign({},row,{depart:t.depart,model:lm,actual:true}),stops),sig=TimeWindows.signature(reading),decision=windows.current().consent.decision(row,sig);
           conditions.push(Object.assign({},t,{routeKey:row.routeKey,signature:sig,reading:reading,raw:row.raw,model:row.model,index:row.index}));
@@ -501,7 +501,7 @@ return conditions;
       rest=parts.filter(function(p){return p.kind==='rest';}).reduce(function(n,p){return n+p.minutes;},0);
     return {min:rest,max:rest};
   }
-  function windowAlign(path,timeline){var session=windows.current(),rows=session.rows;return path.map(function(r,i){return rows.find(function(x){return x.leg===i&&x.routeKey===r.routeKey&&timeline[i].depart>=x.depart&&timeline[i].depart<x.depart+TimeWindows.HOUR&&session.consent.allowed(x);});});}
+  function windowAlign(path,timeline){var session=windows.current(),rows=session.rows;return path.map(function(r,i){return rows.find(function(x){return x.leg===i&&x.routeKey===r.routeKey&&timeline[i].depart>=x.depart&&timeline[i].depart<x.depart+TimeWindows.slotWidth(x)&&session.consent.allowed(x);});});}
   // Why checked trips were set aside, so a failed search can say which constraint stopped it (and the log can too).
   var windowRejects={},windowMissSeen={};
   // The first trip set aside for each reason, with its times (UTC) and the nights' rest estimate, for the log.
@@ -512,7 +512,7 @@ function windowReject(why){windowRejects[why]=(windowRejects[why]||0)+1;return n
   async function windowEvaluate(originalPath,valid,changed,optimize,attempt){
     var began=performance.now(),phase={modelMs:0,optionsMs:0,skippedReserve:0,kernelMs:0,kernelWaitMs:0,conditionsMs:0,plans:0,previewStations:0,stations:0},path=originalPath.slice();if(!valid())return null;
     // The first approved hour may have begun while screening ran: plan from now (next minute) inside that hour, not from its start.
-    var now=Math.ceil(Date.now()/60000)*60000,start=Math.max(path[0].depart,now);if(start>=path[0].depart+TimeWindows.HOUR)return windowReject('passed');
+    var now=Math.ceil(Date.now()/60000)*60000,start=Math.max(path[0].depart,now);if(start>=path[0].depart+TimeWindows.slotWidth(path[0]))return windowReject('passed');
     var run=schedulePlanning,finals=run&&(run.finalPlans||(run.finalPlans=new Map())),finalKey=JSON.stringify([start,path.map(function(r){return [r.routeKey,r.depart];})]),prior=optimize&&finals&&finals.get(finalKey);
     if(prior&&Date.now()-prior.at<600000){var reused=prior.value,checked=await windowConditions(reused.path,reused.opts,reused.plan,changed,valid);if(!valid()||!checked)return null;reused.legs=checked;reused.weather=checked.reduce(function(n,r){return n+TimeWindows.weatherScore(r.reading);},0);LG.debug('timing','Finalist fuel plan reused',{stations:reused.opts.cands.length});return reused;}
     if(!tollPolicyCheck(recommendationRaw(path.map(function(r){return r.index;}))).ok)return windowReject('tolls');
@@ -705,7 +705,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   var result = null;     // plan + candidates
   var alts = [], altSel = 0, altSure = false;   // Google's route options for this trip
   var routeReview=null,choiceComplete=false,choicePool=null,choicePlanning=false,choiceCandidates=new Map();
-  function routeFlow(){return !!S.trip.altCompare&&hzLegs()>0;}
+  function routeFlow(){return !basicMode()&&!!S.trip.altCompare&&hzLegs()>0;}
   var choiceOwner=S.carId,choiceSavedId=null,choiceChecked=false,choiceReviewedAt=0,choiceEpoch=0;
   function choiceOwnerSync(){
     if(choiceSavedId&&route&&route.histId!==choiceSavedId)resetChoices();
@@ -776,11 +776,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function planKeyOf(c){return c&&(c.__plan||(c.id===S.carId?activeKey():c.id));}
   function modeLabel(key){var p=planningPriority(planView(key));return (p==='time'?'Shortest time':'Lowest cost')+(vehiclePriority(planView(key))==='manual'?' · manual':'');}
   function planName(key){var c=carOf(key),n=c?Garage.shortName(c):'';return Array.from(compareEntries.keys()).some(function(k){return k!==key&&baseId(k)===baseId(key);})?n+' · '+modeLabel(key):n;}
-  function planningPriority(c){var key=planKeyOf(c),v=pv(c),entry=key&&compareEntries&&compareEntries.get(key),cfg=key&&key===activeKey()?S.trip.windowPlan:entry&&entry.trip.windowPlan;return AutoTrip.objective(v,S.autoTripPriority,cfg&&cfg.enabled?cfg.priority:null);}
+  function planningPriority(c){if(basicMode())return basicDefaults(c).priority;var key=planKeyOf(c),v=pv(c),entry=key&&compareEntries&&compareEntries.get(key),cfg=key&&key===activeKey()?S.trip.windowPlan:entry&&entry.trip.windowPlan;return AutoTrip.objective(v,S.autoTripPriority,cfg&&cfg.enabled?cfg.priority:null);}
   function vehiclePriority(c){return AutoTrip.enabled(pv(c),S.autoTripPriority)?planningPriority(c):'manual';}
-  function autoPriority(){return windows&&windows.enabled()?planningPriority(Garage.car()):vehiclePriority(Garage.car())==='manual'?null:planningPriority(Garage.car());}
+  function autoPriority(){if(basicMode())return null;return windows&&windows.enabled()?planningPriority(Garage.car()):vehiclePriority(Garage.car())==='manual'?null:planningPriority(Garage.car());}
   function priorityOptions(p){return [['cost','Lowest cost'],['time','Shortest total time']].map(function(x){return '<option value="'+x[0]+'"'+(p===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('');}
-  function tollPreference(){return pv(Garage.car()).tollPreference||{allowPaid:false,limited:false,scope:'leg',max:''};}
+  function tollPreference(){if(basicMode())return {allowPaid:basicDefaults(Garage.car()).tolls};return pv(Garage.car()).tollPreference||{allowPaid:false,limited:false,scope:'leg',max:''};}
   function tollPolicyCheck(raw){var parts=raw&&raw._sel&&route&&route.legs?route.legs.map(function(l,i){return l.alts[raw._sel[i]];}):[raw];return AutoTrip.checkTolls(tollPreference(),parts.map(tollsOf),planningPriority(Garage.car()));}
   function tollRoutesReady(){if(planningPriority(Garage.car())!=='time'||!route)return true;var lists=choiceLists(),parts=lists.map(function(list){return list.map(tollsOf).filter(function(t){return t.has===false||Number.isFinite(t.cost);}).sort(function(a,b){return (a.cost||0)-(b.cost||0);})[0];});return AutoTrip.checkTolls(tollPreference(),parts,planningPriority(Garage.car())).ok;}
   function planningCard(){var c=Garage.car(),p=planningPriority(c),t=tollPreference(),required=windows&&windows.enabled();return '<h3>Trip planning</h3>'+(activeKey()!==S.carId?'<p class="lead small keep">These settings belong to this vehicle’s extra comparison plan; its other plans keep their own.</p>':'')+'<label class="nf"><span>Priority for this vehicle</span><select id="tAutoTripPriority">'+priorityOptions(p)+'</select></label>'+(windows&&windows.enabled()&&!windows.priorityConfirmed()?'<button class="btn tonal" id="tConfirmPriority">Confirm planning priority</button>':'')+'<label class="nf chk"><span>Adjust buffer and detour automatically'+(required?A.qBtn('Time-window planning always adjusts buffer and detour automatically and uses this priority.'):'')+'</span><input type="checkbox" id="tAutoTripEnabled"'+(required||AutoTrip.enabled(c,S.autoTripPriority)?' checked':'')+(required?' disabled':'')+'></label>'+(p==='time'&&model&&!tollRoutesReady()?'<p class="warn">Current routes do not have verified toll prices within your preference.</p><button class="btn tonal" id="tUpdateTollRoutes">Update routes for toll preferences</button>':'')+(p==='time'?'<label class="nf chk"><span>I don’t mind paying tolls</span><input type="checkbox" id="tAllowPaidTolls"'+(t.allowPaid?' checked':'')+'></label>'+(t.allowPaid?'<label class="nf chk"><span>Set a maximum toll</span><input type="checkbox" id="tLimitTolls"'+(t.limited?' checked':'')+'></label>'+(t.limited?'<label class="nf">Toll budget applies to<select id="tTollScope"><option value="leg"'+(t.scope!=='trip'?' selected':'')+'>Each leg</option><option value="trip"'+(t.scope==='trip'?' selected':'')+'>Whole trip / round trip total</option></select></label><label class="nf"><span>Maximum toll '+(t.scope==='trip'?'for the whole trip':'per leg')+' ($) <span class="req">*</span></span><input id="tTollMax" type="number" min="0" step="0.01" required value="'+esc(t.max==null?'':t.max)+'"></label>':''):''):'');}
@@ -1119,13 +1119,13 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function automaticRefreshTile(){return '<details class="card price-refresh-tile" data-price-tile'+(priceTileOpen?' open':'')+'><summary>Refresh station prices '+restHelp('Buffer and maximum detour adjust automatically after a refresh. Your speed settings stay unchanged.')+'</summary><label class="nf chk"><span>Automatically switch to a cheaper route and choose rest stops again '+restHelp('Compares routes between your original destinations without added rests. A cheaper route removes added rests and requires new stop selection and hazard review. Otherwise your rests stay.')+'</span><input type="checkbox" data-price-reroute'+(S.trip.priceReroute!==false?' checked':'')+(priceReplanning||busy?' disabled':'')+'></label>'+(restPending()?'<p class="lead keep">Finish rest timing before refreshing prices.</p>':refreshCard())+(priceRefreshNote?'<p class="lead keep" role="status">'+esc(priceRefreshNote)+'</p>':'')+'</details>';}
   function originalPriceRoute(){
     if(route.priceOriginal)return route.priceOriginal;
-    if(!restRows().length){var saved={stops:route.stops.slice(),legs:legsMode()?route.legs.map(function(l){return {alts:l.alts.slice(),sel:l.sel};}):[{alts:alts.slice(),sel:altSel}],answers:JSON.parse(JSON.stringify(choiceAnswers()))};if(windows&&windows.enabled()){var session=windows.current();saved.hours=(session.rows||[]).filter(function(r){return session.consent.allowed(r);}).map(function(r){saved.answers[r.routeKey]={consider:true};return {leg:r.leg,key:r.routeKey,depart:r.depart};});}return saved;}
+    if(!restRows().length){var saved={stops:route.stops.slice(),legs:legsMode()?route.legs.map(function(l){return {alts:l.alts.slice(),sel:l.sel};}):[{alts:alts.slice(),sel:altSel}],answers:JSON.parse(JSON.stringify(choiceAnswers()))};if(windows&&windows.enabled()){var session=windows.current();saved.hours=(session.rows||[]).filter(function(r){return session.consent.allowed(r);}).map(function(r){saved.answers[r.routeKey]={consider:true};return {leg:r.leg,key:r.routeKey,depart:r.depart,slotMs:r.slotMs};});}return saved;}
     var plain=route;while(plain.stops.some(function(p){return p.rest;})){var index=plain.stops.map(function(p){return !!p.rest;}).lastIndexOf(true);plain=RestPlan.remove(plain,index).route;}
     if(!plain.legs||plain.legs.some(function(l,i){if(!l||!l.alts||!l.alts.length)return true;var pts=T.decodePolyline(l.alts[l.sel||0].polyline.encodedPolyline);return T.hav(pts[0],plain.stops[i])>.05||T.hav(pts[pts.length-1],plain.stops[i+1])>.05;}))throw Error('The original road could not be recovered from this older saved trip. Rest stops were kept.');
     return {stops:plain.stops,legs:plain.legs,answers:{},legacy:true};
   }
   function priceWindowsFit(o,p,indices){
-    var timeline=T.scheduleTimeline(o,p);if(o._priceHours&&o._priceHours.some(function(hours,i){return !timeline[i]||!hours.some(function(h){return timeline[i].depart>=h.depart&&timeline[i].depart<h.depart+3600000;});}))return false;
+    var timeline=T.scheduleTimeline(o,p);if(o._priceHours&&o._priceHours.some(function(hours,i){return !timeline[i]||!hours.some(function(h){return timeline[i].depart>=h.depart&&timeline[i].depart<h.depart+TimeWindows.slotWidth(h);});}))return false;
     if(!windows||!windows.enabled())return true;var bounds=windows.arrivals(),ds=windows.config().destinations||[];
     return indices.slice(1).every(function(old,i){var row=timeline[i],b=bounds[old-1],d=ds[old-1]||{},next=timeline[i+1];return row&&(!b||row.arrive>=b.start-1000&&row.arrive<=b.end+1000)&&(!next||!d.leaveStart||!d.leaveEnd||next.depart>=Date.parse(d.leaveStart)-1000&&next.depart<=Date.parse(d.leaveEnd)+1000);});
   }
@@ -1263,9 +1263,10 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   var STEP_ORDER=[1,2,3,4,10,5,8,6,7,9];
   function ord(k){return k===ST_TIMING?4.5:k;}
   function rank(k){return STEP_ORDER.indexOf(k);}
-  function visibleSteps(){return autoPriority()?STEP_ORDER.filter(function(k){return k!==ST_ADJ;}):STEP_ORDER;}
-  function nextStep(k){var order=visibleSteps(),i=order.indexOf(k);return k===ST_ADJ?ST_STOPS:order[Math.min(order.length-1,i+1)];}
-  function prevStep(k){var order=visibleSteps(),i=order.indexOf(k);return k===ST_ADJ?ST_COMPARE:order[Math.max(0,i-1)];}
+  function basicMode(){return S.trip.plannerMode==='basic';}
+  function visibleSteps(){if(basicMode())return STEP_ORDER.filter(function(k){return k!==ST_ADJ&&k!==ST_COMPARE;});return autoPriority()?STEP_ORDER.filter(function(k){return k!==ST_ADJ;}):STEP_ORDER;}
+  function nextStep(k){var order=visibleSteps();return order.find(function(n){return rank(n)>rank(k);})||order[order.length-1];}
+  function prevStep(k){var order=visibleSteps();return order.filter(function(n){return rank(n)<rank(k);}).pop()||order[0];}
   var queueEngine=null,queueWorking=false,queueSwitching=false,queueViewCar=null;
   var compareEntries=new Map(),compareOwner=null,compareReviewed=0,compareReviewKey=null,compareEditing=false,compareSwitching=false,compareCalculating=null;
   var compareView={sort:'cost',scope:'trip',leg:0,open:{}},compareJourney=null;
@@ -1274,6 +1275,55 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   /** Adjustments and Stops both show the plan (and the map). */
   function onPlan(k) { return k === ST_ADJ || k === ST_STOPS; }
   function tpBody() { return $('tpBody'); }
+  function showAdvanced(){
+    if(jobBlocks()||compareLocked())return;
+    collectSafe();
+    S.trip.plannerMode='advanced';A.save();
+    resetSteps();renderStep();
+  }
+  function basicDefaults(car){
+    var ev=Garage.kind(car)==='ev', saved=car.basicTripDefaults;
+    return Object.assign({reserve:ev?15:40,detour:ev?20:10,priority:'cost',tolls:false,types:AltFuel.tripTypes(),chargeLimit:80},saved||{});
+  }
+  function applyBasicDefaults(car){
+    var d=basicDefaults(car), t=S.trip;
+    t.bufferMi=Garage.kind(car)==='ev'?d.reserve/100*Garage.tank()*Garage.carModel(car).comb:d.reserve;
+    t.maxDetourMin=d.detour;
+    t.avoid={tolls:!d.tolls,highways:false,ferries:false};
+    t.costAvoidTolls=!d.tolls;
+    t.evChargers=Object.assign({},d.types);
+    t.evNetworksOff={};t.evDestinations=null;
+    t.fillUp=false;t.minSave=0;t.arrive='buffer';t.tankPrice='';
+  }
+  function editBasicDefaults(car,done){
+    var d=basicDefaults(car),ev=Garage.kind(car)==='ev';
+    var close=A.subPage('Basic trip defaults',
+      '<h3>'+esc(Garage.shortName(car))+'</h3>'+
+      '<form id="basicDefaultsForm">'+num('basicReserve',ev?'Minimum arrival charge (%)':'Distance in reserve (mi)',d.reserve,1,'',1,ev?95:500)+
+      num('basicDetour','Maximum extra driving per stop (min)',d.detour,1,'',1,30)+
+      '<label class="nf"><span>Prefer</span><select id="basicPriority"><option value="cost">Save money</option><option value="time"'+(d.priority==='time'?' selected':'')+'>Save time</option></select></label>'+
+      '<label class="nf chk"><span>Allow toll roads</span><input type="checkbox" id="basicTolls"'+(d.tolls?' checked':'')+'></label>'+
+      (ev?num('basicChargeLimit','Maximum charge at a stop (%)',d.chargeLimit,1,'',5,100)+
+       '<fieldset><legend>Compatible charging options</legend>'+[['dc','DC fast'],['l2','Level 2'],['l1','Level 1']].map(function(x){
+        return '<label class="nf chk"><span>'+x[1]+'</span><input type="checkbox" name="chargerType" value="'+x[0]+'"'+(d.types[x[0]]?' checked':'')+'></label>';
+       }).join('')+'</fieldset>':'')+
+      '<p class="warn" id="basicDefaultsError" role="alert"></p><button type="submit" class="btn primary">Save defaults</button></form>',
+      function(body){
+       body.querySelector('form').onsubmit=function(event){
+        event.preventDefault();
+        var next={reserve:+$('basicReserve').value,detour:+$('basicDetour').value,priority:$('basicPriority').value,tolls:$('basicTolls').checked,
+         types:AltFuel.tripTypes(),chargeLimit:ev?+$('basicChargeLimit').value:80};
+        if(!next.reserve||!next.detour){$('basicDefaultsError').textContent='Enter your reserve and detour limit.';return;}
+        if(ev){
+         body.querySelectorAll('[name="chargerType"]').forEach(function(control){next.types[control.value]=control.checked;});
+         if(!Object.values(next.types).some(Boolean)||next.chargeLimit<=next.reserve){$('basicDefaultsError').textContent='Choose a charger type and a charge limit above your reserve.';return;}
+        }
+        car.basicTripDefaults=next;
+        if(basicMode()&&Garage.car()===car){applyBasicDefaults(car);result=null;built[ST_ROUTE]=null;}
+        A.save();close();if(done)done();
+       };
+      });
+  }
   function openTrip(st) {
     A.closeDetail();
     if (st) step = st;
@@ -1350,8 +1400,9 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     pg.classList.toggle('full', full); document.body.classList.toggle('trip-full', full);
     if (!full && step !== ST_HAZ && (loadingTrip || (model && !(map.hasLayer(layer) && drawn.model === model)))) mapLoading(loadingTrip ? 'Opening your trip' : 'Drawing the route');
     if (full) mapLoaded();
+    pg.classList.toggle('basic-trip',basicMode());
     $('tpSteps').innerHTML = visibleSteps().map(function (k, i) {
-      var n=STEPS[k-1],sh = { Advisory: 'Advice', Hazards: 'Hazards', Parameters: 'Params', Adjustments: 'Adjust', Departure: 'Depart', Timing: 'Times' }[n] || n;
+      var n=basicMode()&&k===ST_HAZ?'Routes':basicMode()&&k===ST_PARAMS?'Fuel or charge':STEPS[k-1],sh = { Advisory: 'Advice', Hazards: 'Hazards', Parameters: 'Params', Adjustments: 'Adjust', Departure: 'Depart', Timing: 'Times' }[n] || n;
       var attn = k === ST_ADVISORY && window.Advisory && Advisory.attention() > 0;   // something worth a look
       return '<button data-step="' + k + '" aria-label="Step '+(i+1)+': '+n+'" title="'+n+'" class="' + (k === step ? 'on' : rank(k) < rank(step) ? 'done' : '') + (rank(k) > rank(reach()) ? ' dim' : '') + (attn ? ' attn' : '') + '"><b>' + (i+1) + '</b><span class="lf">' + n + '</span><span class="ls">' + sh + '</span></button>';
     }).join('');
@@ -1410,14 +1461,18 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     }
     nav.innerHTML = (step > 1 ? '<button class="btn tonal" id="tBack">Back</button>' : '<span></span>') +
       (ord(step) < ST_DEPART ? '<button class="btn primary" id="tNext">Next</button>' : '<button class="btn primary" id="tOpen">' + MAPS_ICON + 'Open in Google Maps</button>');
-    if(step===ST_HAZ&&routeReview){nav.insertAdjacentHTML('afterbegin','<button type="button" class="btn tonal route-review-back" id="tReviewBack" aria-label="Back to previous route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>');$('tReviewBack').onclick=reviewBack;$('tBack').textContent='No';$('tNext').textContent='Yes';$('tBack').onclick=function(){reviewAnswer(false);};$('tNext').onclick=function(){reviewAnswer(true);};routeGate();return;}
+    if(step===ST_HAZ&&routeReview){nav.insertAdjacentHTML('afterbegin','<button type="button" class="btn tonal route-review-back" id="tReviewBack" aria-label="Back to previous route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>');$('tReviewBack').onclick=reviewBack;$('tBack').textContent='Skip route';$('tNext').textContent='Include route';$('tBack').onclick=function(){reviewAnswer(false);};$('tNext').onclick=function(){reviewAnswer(true);};routeGate();return;}
     if ($('tBack')) $('tBack').onclick = function () { if (speedMode()) { discardSpeedMode(); return; } if (step === ST_HAZ && hzLeg > 0) { hzGoLeg(hzLeg - 1); return; } var previous=prevStep(step);while(rank(previous)>rank(ST_ADVISORY)&&jobLocked(previous))previous=prevStep(previous);if (jobLocked(previous)) return; leaveAsk(function () { closeLegs(); collectSafe(); step=previous; renderStep(); }); };
     if(step===ST_COMPARE&&restPending()&&$('tNext'))$('tNext').textContent='Set rest departure times';
     else if(step===ST_STOPS&&restPending()&&$('tNext'))$('tNext').textContent='Calculate rest timing';
     else if(step===ST_STOPS&&route&&route.priceRestReview&&$('tNext'))$('tNext').textContent='Choose rest stops';
-    if ($('tNext')) $('tNext').onclick = async function () {if(step===ST_STOPS&&restPending()){restUI.calculate();return;}if(onPlan(step)&&failedPlan()){if(step===ST_ADJ&&evRecovery&&evRecovery.base===result&&evRecovery.options.length)step=ST_STOPS;else step=ST_PARAMS;renderStep();return;} if (speedMode()) { leaveSpeedMode(); return; }if(recommendationActive()){stopRecommendations();choiceComplete=true;renderStep();return;} if(step===ST_HAZ&&windows&&windows.enabled()){if(windows.ready())advance(ST_COMPARE);else windows.review();return;} if (step === ST_HAZ && hzLeg < hzLegs() - 1) { var i=hzLeg,a=hzAlts(i)[hzSel(i)];if(await hzConfirmRisk(a,i,function(){return step===ST_HAZ&&hzLeg===i&&hzAlts(i)[hzSel(i)]===a;}))hzGoLeg(i + 1); return; } advance(nextStep(step)); };
+    if ($('tNext')) $('tNext').onclick = async function () {if(step===ST_STOPS&&restPending()){restUI.calculate();return;}if(onPlan(step)&&failedPlan()){if(basicMode()){editBasicDefaults(Garage.car(),function(){renderStep();});return;}if(step===ST_ADJ&&evRecovery&&evRecovery.base===result&&evRecovery.options.length)step=ST_STOPS;else step=ST_PARAMS;renderStep();return;} if (speedMode()) { leaveSpeedMode(); return; }if(recommendationActive()){stopRecommendations();choiceComplete=true;renderStep();return;} if(step===ST_HAZ&&windows&&windows.enabled()){if(windows.ready())advance(ST_COMPARE);else windows.review();return;} if (step === ST_HAZ && hzLeg < hzLegs() - 1) { var i=hzLeg,a=hzAlts(i)[hzSel(i)];if(await hzConfirmRisk(a,i,function(){return step===ST_HAZ&&hzLeg===i&&hzAlts(i)[hzSel(i)]===a;}))hzGoLeg(i + 1); return; } advance(nextStep(step)); };
     // Two or more ticked vehicles (or plans): Next plans them all; Back is the usual Back (untick or ✕ to drop one).
     if(step===ST_COMPARE&&!restPending()&&queueEngine&&queueEngine.state().jobs.length>1&&$('tNext')){$('tNext').textContent='Plan queued vehicles';$('tNext').disabled=compareLocked();$('tNext').onclick=queueStart;}
+    if(basicMode()&&step!==ST_GARAGE){
+      var mode=document.createElement('button');mode.type='button';mode.className='btn tonal sm basic-advanced';mode.textContent='Open in Advanced';
+      mode.onclick=showAdvanced;nav.prepend(mode);
+    }
     if ($('tOpen')) $('tOpen').onclick = openMaps;
     backMode(); routeGate();
   }
@@ -1475,6 +1530,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (k === ST_GARAGE) {
       var g = Garage.need && Garage.need();
       if (g) { flag(g.el, g.kind, g.msg); return false; }
+      if(basicMode()){
+        var car=Garage.car();
+        if(!car.basicTripDefaults){editBasicDefaults(car,function(){if(step===ST_GARAGE)advance(nextStep(step));});return false;}
+        applyBasicDefaults(car);
+      }
       return true;
     }
     if (k === ST_ADVISORY) {
@@ -1499,7 +1559,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (k === ST_TIMING) {
       var tollError=AutoTrip.tollInputError(tollPreference(),planningPriority(Garage.car()));if(tollError){flag($('tTollMax'),'box',tollError);return false;}
       var tm = timesNeed(); if (tm) { flag($(tm.id), 'box', tm.msg); return false; }
-      if(model&&planningPriority(Garage.car())==='time'&&!tollRoutesReady()){flag($('tUpdateTollRoutes')||$('tTolls'),'pick','Check toll prices or update routes for your toll preference.');return false;}
+      if(!basicMode()&&model&&planningPriority(Garage.car())==='time'&&!tollRoutesReady()){flag($('tUpdateTollRoutes')||$('tTolls'),'pick','Check toll prices or update routes for your toll preference.');return false;}
       return true;
     }
     if (k === ST_PARAMS) {
@@ -1642,7 +1702,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   }
   function stepHtml(k) {
     var t = S.trip;
-    if (k === ST_GARAGE) return '<div id="tGarage"></div>';
+    if (k === ST_GARAGE) return '<div id="tGarage"></div><button type="button" class="btn tonal" id="basicEditDefaults">Basic trip defaults</button>';
     if (k === ST_ADVISORY) return '<div id="tAdvisory"></div>';
     if (k === ST_ROUTE) {
       var src = srcOf();
@@ -1659,12 +1719,12 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
         return '<button data-av="' + k + '" class="' + (t.avoid[k] ? 'on' : '') + '">Avoid ' + k + '</button>'; }).join('') + '</div>' +
       '<div class="field"><div class="lbl">Round trip<small>Comes back to the start. The way back is its own leg, so you pick its roads too.</small></div>' + sw('tRound', !!t.returnTrip) + '</div>' +
       '</div><div id="tRouteGo"></div>' + (KIND()==='ev'?routeChargingHtml(t):'') +
-        '<div class="card"><h3>Other routes</h3><div class="field"><div class="lbl">Check Google\'s other routes too<small>After choosing your routes in Hazards, decide Yes or No for every remaining option. Only approved alternatives are searched, after your primary choices.</small></div>'+sw('tAltCmp',t.altCompare)+'</div><div class="field"><div class="lbl">Compare roads to and from added rest stops<small>Off by default: legs to and from a rest stop you add keep the road you were on, with no other routes to review. Turn on, then Get routes, to review Google\'s other roads there too.</small></div>'+sw('tRestRoutes',!!t.restRoutes)+'</div><div class="field"><div class="lbl">Remember alternative-route answers for this vehicle<small>Off by default. Saved trips only; a new trip always asks again. Forecasts change—review answers after an hour.</small></div>'+sw('tRememberRoutes',Garage.car().rememberRouteChoices===true)+'</div><div class="grid2'+(t.altCompare?'':' hidden')+'" id="tAltBox">'+num('tAltSave','Worth switching if it saves at least ($)',t.altMinSave,0.01,'for the whole trip')+'<span></span></div></div>'+
+        '<div class="card trip-other-routes"><h3>Other routes</h3><div class="field"><div class="lbl">Check Google\'s other routes too<small>After choosing your routes in Hazards, decide Yes or No for every remaining option. Only approved alternatives are searched, after your primary choices.</small></div>'+sw('tAltCmp',t.altCompare)+'</div><div class="field"><div class="lbl">Compare roads to and from added rest stops<small>Off by default: legs to and from a rest stop you add keep the road you were on, with no other routes to review. Turn on, then Get routes, to review Google\'s other roads there too.</small></div>'+sw('tRestRoutes',!!t.restRoutes)+'</div><div class="field"><div class="lbl">Remember alternative-route answers for this vehicle<small>Off by default. Saved trips only; a new trip always asks again. Forecasts change—review answers after an hour.</small></div>'+sw('tRememberRoutes',Garage.car().rememberRouteChoices===true)+'</div><div class="grid2'+(t.altCompare?'':' hidden')+'" id="tAltBox">'+num('tAltSave','Worth switching if it saves at least ($)',t.altMinSave,0.01,'for the whole trip')+'<span></span></div></div>'+
         '<div id="tRouteInfo"></div>';
     }
     if (k === ST_TIMING) {
       // 0.0.454: when you travel, kept off Route so reviewing a vehicle can't change the places
-      return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+(windows?windows.modeHtml():'')+'<div class="card'+(windows&&windows.enabled()&&!t.returnTrip?' hidden':'')+'" id="tExactTiming"><div class="field col'+(windows&&windows.enabled()?' hidden':'')+'" id="tLeaveBox"><div class="lbl">Leaving<span class="req" aria-label="required">*</span><small>Discounts that only apply on certain days (like Club CITGO\'s Tuesday and Friday bonuses) are counted for the day you\'ll reach each station. Now fills in this minute. Prices can change before you go.</small></div>' +
+      return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+(windows?'<div class="trip-time-mode">'+windows.modeHtml()+'</div>':'')+'<div class="card'+(windows&&windows.enabled()&&!t.returnTrip?' hidden':'')+'" id="tExactTiming"><div class="field col'+(windows&&windows.enabled()?' hidden':'')+'" id="tLeaveBox"><div class="lbl">Leaving<span class="req" aria-label="required">*</span><small>Discounts that only apply on certain days (like Club CITGO\'s Tuesday and Friday bonuses) are counted for the day you\'ll reach each station. Now fills in this minute. Prices can change before you go.</small></div>' +
         '<div class="dt-row"><input type="datetime-local" id="tDepart" value="' + esc(S.trip.departNow ? localNow() : futureDepart() ? localStamp(+futureDepart()) : '') + '"><button type="button" class="btn tonal sm" id="tNow">Now</button></div></div>' +
         '<div class="field' + (t.returnTrip ? '' : ' hidden') + '" id="tBackAutoBox"><div class="lbl">Head back right away<small>Starts the way back as soon as you arrive; the weather on that leg is worked out for then. Off: pick when you\'ll head back.</small></div>' + sw('tBackAuto', backAuto()) + '</div>' +
         '<div class="field col' + (t.returnTrip && !backAuto() ? '' : ' hidden') + '" id="tBackBox"><div class="lbl">Head back<span class="req" aria-label="required">*</span><small>When you\'ll start the way back, for the weather on that leg.</small></div>' +
@@ -1677,7 +1737,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
         (kd==='ev'?'<label class="nf"><span>Starting battery temperature (°C)</span><input id="tBatteryTemp" type="number" min="-40" max="65" step="1"></label><button type="button" class="btn tonal sm" id="tBatterySoak"></button>':'')+
         '<div class="grid2">' + num('tBuffer', 'Buffer (miles)', t.bufferMi, 5, 'never go below') +
         (kd==='gas'?num('tTankPrice',"Your tank’s gas ($/gal)",t.tankPrice||'',.01,'Blank uses typical prices on the route'):'')+'</div></div>' +
-        '<div class="card"><h3>' + (kd === 'ev' ? 'Charging stops' : 'Fuel stops') + '</h3>' +
+        '<div class="card trip-stop-options"><h3>' + (kd === 'ev' ? 'Charging stops' : 'Fuel stops') + '</h3>' +
       (kd==='ev'?'<button type="button" class="btn tonal" id="tRouteChargers">Charger types on Route</button>'+netListHtml():'')+
       '<div class="seg2" id="tMode"><button data-m="cheap" class="' + (!t.fillUp ? 'on' : '') + '">Cheapest overall</button><button data-m="fill" class="' + (t.fillUp ? 'on' : '') + '">' + (kd === 'ev' ? 'Charge to 80% each stop' : 'Fill up at each stop') + '</button></div>' +
       '<h4 class="card-h4">Is a stop or detour worth it?</h4>' +
@@ -1687,7 +1747,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       (kd==='ev'&&window.EVCharging?EVCharging.html(t,route&&route.stops||[],Garage.car(),ChargerData.referencePrice('ev'),esc):'')+
 
       '<div class="grid2' + (t.arrive === 'full' ? '' : ' hidden') + '" id="tTopBox">' + num('tTopMi', 'Top-up within (mi)', t.topUpMi, 0.1, 'for an optional last top-up') + '<span></span></div>' +
-      '</div><div class="card"><h3>Cruising speed</h3>' +
+      '</div><div class="card trip-cruise-options"><h3>Cruising speed</h3>' +
       '<div class="field"><div class="lbl">Go over the speed limit by default<small>Off: every road starts at its limit. On: +N over the limit, but never above a top speed — roads already at that limit or higher stay at the limit.</small></div>' + sw('tRule', !!(S.speed.rule && S.speed.rule.on)) + '</div>' +
       '<div class="grid2' + (S.speed.rule && S.speed.rule.on ? '' : ' hidden') + '" id="tRuleBox">' + num('tRuleOver', 'Over the limit by (mph)', S.speed.rule&&S.speed.rule.over!=null?S.speed.rule.over:0, 1) + num('tRuleCap', '…but no faster than (mph)', Garage.ruleCap(), 1) + '</div>' +
       '<div class="field"><div class="lbl">Keep me as slow as the trucks<small>Uses the large-truck limit where a state sets one lower than for cars — e.g. 70 on Arkansas Interstates (like I-57) posted 75. From state law as compiled by IIHS; no road database lists truck limits. Not covered: Illinois\' county truck limits.</small></div>' + sw('tTruck', !!S.speed.truck) + '</div>' +
@@ -1709,6 +1769,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function bindStep(k) {
     if (k === ST_ADVISORY) { Advisory.render($('tAdvisory'), call); return; }
     if (k === ST_GARAGE) {
+      $('basicEditDefaults').onclick=function(){if(!Garage.car().id){A.toast('Add a vehicle first.');return;}editBasicDefaults(Garage.car());};
       Garage.render($('tGarage'), null, function () {
         if(compareGarageChanged())return;if(savedPlanCurrent()){gateTabs();return;}
         if(compareReviewProof&&compareReviewProof.context===compareReviewContext()){gateTabs();return;}
@@ -4336,7 +4397,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var kd = KIND(), cap = Garage.tank(), curve = kd === 'ev' ? ChargeCurve.selected(Garage.car()) : null;
     if(kd==='ev'&&!curve)throw Error('Select your installed battery pack in Garage before planning.');
     var battery=kd==='ev'?batteryStart():null;
-    var options={ step: kd === 'ev' ? Math.max(0.1, Math.round(cap / 150 * 10) / 10) : kd === 'h2' ? 0.05 : 0.1, fillCap: kd === 'ev' ? cap * (S.trip.fillUp?0.8:1) : null,preferredFillCap:kd==='ev'&&!S.trip.fillUp?cap*.8:null,
+    var basic=basicMode()?basicDefaults(Garage.car()):null;
+    var options={ objective:basic&&basic.priority==='time'?'time':null, step: kd === 'ev' ? Math.max(0.1, Math.round(cap / 150 * 10) / 10) : kd === 'h2' ? 0.05 : 0.1, fillCap: kd === 'ev' ? cap * (basic?basic.chargeLimit/100:S.trip.fillUp?0.8:1) : null,preferredFillCap:kd==='ev'&&!S.trip.fillUp?Math.min(cap*.8,basic?cap*basic.chargeLimit/100:cap):null,
       priceAgeHours:kd==='ev'?Math.max(1,Math.min(720,+S.evPriceAgeHours||24)):0,priceNow:Date.now(),requireKnownPrice:kd==='ev'&&S.evAllowUnknownPrices!==true,
       model: model, cands: cands, startGal: startGal, capGal: Garage.tank(), bufferGal: tripBuf() * model.combGpm,
       propulsion:kd==='gas'?null:Object.assign({},Garage.car().propulsion,{kind:kd,capacity:cap,dcKw:curve?curve.peak:+Garage.car().dcKw||150,acKw:+Garage.car().acKw||7.2},kd==='ev'?Garage.evEnergy():{},curve?{curve:curve.points,initialTempC:battery.ambient?null:battery.temperature,ambientStart:battery.ambient===true}:{},S.trafficEnergy?{auxModel:true,preset:window.Climate&&Climate.current?Climate.current(Garage.car()):null}:{}),
@@ -5088,12 +5150,30 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     return h;
   }
   function renderHz() {
-    if(windows&&windows.enabled()){var host=$('tHz');if(host){host.innerHTML='<div class="card"><h3>Route hazard screening</h3><p class="lead keep">'+(windows.ready()?'Approved hazards and time windows are ready for planning.':'Choose acceptable roads, then review the hazards forecast within your windows.')+'</p><button class="btn tonal" id="twReviewResume">'+(windows.ready()?'Review choices':'Review route hazards')+'</button></div>';host.querySelector('button').onclick=function(){windows.review();};}return;}
+    if(windows&&windows.enabled()){var host=$('tHz');if(host){host.innerHTML='<div class="card"><h3>Route hazard screening</h3><p class="lead keep">'+(windows.ready()?'Departure times are ready for planning.':'Preview conditions and exclude departure times for each route.')+'</p><button class="btn tonal" id="twReviewResume">'+(windows.ready()?'Review choices':'Review route hazards')+'</button></div>';host.querySelector('button').onclick=function(){windows.review();};}return;}
     hereTolls();
     var el = $('tHz'); if (!el) return;
     var n = hzLegs(); if (hzLeg >= n) hzLeg = Math.max(0, n - 1);
     var list = hzAlts(hzLeg), sel = routeReview?routeReview.k:hzSel(hzLeg);
     if (!list.length) { el.innerHTML = '<div class="card empty-res">Get your routes first.</div>'; return; }
+    if(basicMode()){
+      var h='<h3>Choose a route'+(n>1?' · leg '+(hzLeg+1):'')+'</h3><div class="hz-opts">'+list.map(function(a,k){
+       var e=hzCache.get(a)||{},hazards=e.hz||[],issues=e.st==='done'?TimeWindows.coverageIssues({stats:e.stats,hazards:hazards}):[];
+       var summary=e.st==='error'?'Forecast unavailable':e.st!=='done'?'Checking forecast…':
+        hazards.length?hazards.map(RouteWx.title).filter(function(name,i,all){return all.indexOf(name)===i;}).join(' · '):'No hazards found in available forecasts';
+       if(issues.length)summary+=' · Forecast coverage incomplete';
+       return '<button type="button" class="hz-opt'+(k===sel?' on':'')+'" data-hzk="'+k+'" aria-pressed="'+(k===sel)+'"><b>'+
+        esc(a.description||'Route '+(k+1))+'</b><span>'+Math.round((a.distanceMeters||0)/1609.344)+' mi · '+fmtDur(parseFloat(a.duration)||0)+
+        (tollTag(a)?' · '+esc(tollTag(a)):'')+'</span><small>'+esc(summary)+'</small></button>';
+      }).join('')+'</div>';
+      var chosen=hzCache.get(list[sel]);
+      if(chosen&&chosen.st==='done'&&(chosen.hz||[]).some(function(hazard){return windowExtreme({hazards:[hazard]});}))h+='<p class="warn" role="status">Severe conditions on this route. Review the forecast before leaving.</p>';
+      if(chosen&&chosen.st==='done'&&(chosen.hz||[]).length)h+='<details class="card"><summary>Forecast details</summary>'+hzListHtml(chosen.hz,chosen.stats)+'</details>';
+      el.innerHTML=h+'<button type="button" class="btn tonal" id="hzTimeChange">Change departure</button>';
+      $('hzTimeChange').onclick=function(){step=ST_TIMING;renderStep();};
+      el.querySelectorAll('[data-hzk]').forEach(function(b){b.onclick=function(){hzChoose(+b.dataset.hzk);};});
+      fitHz();return;
+    }
     var car=Garage.car()||{},setup=window.TirePolicy&&window.TireMath?TirePolicy.snapshot(car,TireMath):null;
     var fit=RouteWx.rankOptions(list.map(function(a){var e=hzCache.get(a)||{};return {ready:e.st==='done',hazards:e.hz||[],stats:e.stats,miles:(a.distanceMeters||0)/1609.344};}),car,setup);
     var order=list.map(function(a,k){return k;});if(fit.complete)order.sort(function(a,b){return fit.rows[a].rank-fit.rows[b].rank||a-b;});
@@ -5111,7 +5191,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       return '<button class="hz-opt' + (k === sel ? ' on' : '') + '" data-hzk="' + k + '"><span class="hz-o1"><b>' + (a.description ? 'via ' + esc(a.description) : 'Route ' + (k + 1)) + '</b><span>' + mi.toLocaleString() + ' mi · ' + fmtDur(sec) + (tollTag(a) ? ' · ' + esc(tollTag(a)) : '') + '</span></span>' +
         (note ? '<span class="hz-note">' + esc(note) + '</span>' : '') + '<span class="hz-o2">' + chips + '</span><span class="hz-fit"><strong>'+(fit.complete?'Vehicle fit '+fit.rows[k].rank+' of '+list.length:'Not ranked — comparison incomplete')+'</strong>'+(e&&e.st==='done'?'<span>'+esc(fit.rows[k].fit.reasons.join(' · '))+'</span>':'')+'</span></button>';
     }).join('') + '</div>';
-    if(routeReview)h='<div class="card"><h3>'+(planningPriority(Garage.car())==='time'?'Would you consider this route for a faster trip?':'Would you consider this route if it were cheaper?')+'</h3><p class="lead small keep">Leg '+(hzLeg+1)+' · '+esc(legName(route,hzLeg))+'. No skips its station search; Yes includes it after your primary routes.</p></div>'+h;
+    if(routeReview)h='<div class="card"><h3>'+(planningPriority(Garage.car())==='time'?'Would you consider this route for a faster trip?':'Would you consider this route if it were cheaper?')+'</h3><p class="lead small keep">Leg '+(hzLeg+1)+' · '+esc(legName(route,hzLeg))+'. Include it to compare it with your selected route.</p></div>'+h;
     var e = hzCache.get(list[sel]);
     h += '<div class="card wx-card" id="tWx"><h3>On this route</h3>';
     if (!e || !e.st || e.st === 'loading') h += A.ldBar('Checking the forecast where and when you\'ll be');
@@ -5208,7 +5288,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function refreshPriorHazards(r,m){var out=[];if(r.schedule&&r.schedule.every(function(t){return !!t.reading;})){r.schedule.forEach(function(t){(t.reading.hazards||[]).forEach(function(h){out.push(Object.assign({},h,{fromMi:t.from+h.fromMi,toMi:t.from+h.toMi}));});});}else choiceLists().forEach(function(list,i){var e=hzCache.get(list[hzSel(i)]),offset=i?(m.legEnds||[])[i-1]||0:0;(e&&e.hz||[]).forEach(function(h){out.push(Object.assign({},h,{fromMi:offset+h.fromMi,toMi:offset+h.toMi}));});});return out;}
   async function reviewTrafficPending(){var r=result,d=r&&r.trafficReviewData;if(!d)return true;var owner=route,car=activeKey(),valid=function(){return result===r&&route===owner&&activeKey()===car&&step===ST_HAZ;};if(TimeWindows.screeningIssues(d.reading).length){var stops=trafficStops(r.plan,r.opts).map(function(x){return {mi:x.d,min:x.seconds/60};}).concat(d.timeline.map(function(t,i){return i&&t.waitMinutes>0?{mi:t.from,min:t.waitMinutes}:null;}).filter(Boolean));d.reading=await RouteWx.forRoute(r.opts.model,wxGet,{depart:r.opts.rewardDepartAt,stops:stops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});if(!valid())return false;if(TimeWindows.screeningIssues(d.reading).length){A.toast('Updated weather is still incomplete. Retry hazard review before driving.');return false;}}
     var changed=RestPlan.changedHazards(d.prior,d.priorModel,d.reading.hazards||[],r.opts.model);
-    if(windows&&windows.enabled()){var session=windows.current(),rows=d.timeline.map(function(t,i){var reading=Object.assign({},d.reading,{hazards:(d.reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row={leg:i,routeKey:t.routeKey,raw:t.raw,index:t.index,model:Traffic.slice(r.opts.model,t.from,t.to),depart:t.depart,reading:reading};var no=session.rows.some(function(old){return old.leg===i&&old.routeKey===t.routeKey&&t.depart>=old.depart&&t.depart<old.depart+TimeWindows.HOUR&&session.consent.decision(old)===false;});if(no)session.consent.answer({rows:[row],signature:TimeWindows.signature(reading)},false);return changed.some(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;})||no?row:null;}).filter(Boolean);if(rows.length&&!await windows.reviewChanges(rows))return false;if(!valid())return false;windows.acceptRest(d.timeline,d.reading);}
+    if(windows&&windows.enabled()){var session=windows.current(),rows=d.timeline.map(function(t,i){var reading=Object.assign({},d.reading,{hazards:(d.reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row={leg:i,routeKey:t.routeKey,raw:t.raw,index:t.index,model:Traffic.slice(r.opts.model,t.from,t.to),depart:t.depart,reading:reading};var no=session.rows.some(function(old){return old.leg===i&&old.routeKey===t.routeKey&&t.depart>=old.depart&&t.depart<old.depart+TimeWindows.slotWidth(old)&&session.consent.decision(old)===false;});if(no)session.consent.answer({rows:[row],signature:TimeWindows.signature(reading)},false);return changed.some(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;})||no?row:null;}).filter(Boolean);if(rows.length&&(!await windows.reviewChanges(rows)||rows.some(function(row){return windows.excluded(row);}))) {if(valid())A.toast('Review departure times before continuing with this update.');return false;}if(!valid())return false;windows.acceptRest(d.timeline,d.reading);}
     else if(RouteWx.pendingHazards(S.carId,RouteWx.hazardTypes(changed)).length&&!await A.confirmDel({always:true,title:'Changed conditions after traffic refresh',body:'<p>New or worse conditions at your updated arrival times:</p>'+changed.map(function(h){return '<p><b>'+esc(h.event||RouteWx.KINDS[h.kind]&&RouteWx.KINDS[h.kind][0]||h.kind)+'</b> · mi '+Math.round(h.fromMi||0)+'–'+Math.round(h.toMi||0)+'</p>';}).join(''),no:'Go back',action:'I understand',goClass:'primary'}))return false;
     if(!valid())return false;RouteWx.acknowledgeHazards(car,RouteWx.hazardTypes(changed));
     return true;
@@ -5228,7 +5308,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       else{
         var stops=trafficStops(p,opts).map(function(x){return {mi:x.d,min:x.seconds/60};}).concat(timeline.map(function(t,i){return i&&t.waitMinutes>0?{mi:t.from,min:t.waitMinutes}:null;}).filter(Boolean)),reading=await RouteWx.forRoute(opts.model,wxGet,{depart:depart,stops:stops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});if(!valid())return;
         var changed=RestPlan.changedHazards(prior,previous.opts.model,reading.hazards||[],opts.model),issues=TimeWindows.screeningIssues(reading),declined=false;
-        if(windows&&windows.enabled()){var session=windows.current();timeline.forEach(function(t,i){session.rows.filter(function(r){return r.leg===i&&r.routeKey===t.routeKey&&t.depart>=r.depart&&t.depart<r.depart+TimeWindows.HOUR;}).forEach(function(r){if(session.consent.decision(r)===false)declined=true;});});}
+        if(windows&&windows.enabled()){var session=windows.current();timeline.forEach(function(t,i){session.rows.filter(function(r){return r.leg===i&&r.routeKey===t.routeKey&&t.depart>=r.depart&&t.depart<r.depart+TimeWindows.slotWidth(r);}).forEach(function(r){if(session.consent.decision(r)===false)declined=true;});});}
         var accepted=!issues.length&&!changed.length&&!declined;
         if(!valid())return;result=next;model=opts.model;recompute();
         if(accepted){if(windows&&windows.enabled())windows.acceptRest(timeline,reading);result.schedule=timeline.map(function(t){return Object.assign({},t,{reading:Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})})});});compareReviewed=Date.now();compareReviewKey=compareSafetyKey();compareReviewProof={context:compareReviewContext(),routes:choiceLists().map(function(list,i){return [RouteChoices.key(i,list[hzSel(i)])];})};step=ST_DEPART;}
@@ -5376,7 +5456,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   }
   function stopName(st) { return st.current ? 'Your location' : (st.short || st.label || st.address || '?'); }
   var stationPositions=RoutePositions.create({get:function(k){var v=A.KV.get('trips',k);return v&&v.v;},put:function(k,v){A.KV.put('trips',k,v);}});
-  function plannedSettings(id){var car=planView(id==null?activeKey():id)||Garage.car(),out={};['walmartPlus','samsMode','cashbackPct','citgoTier','citgoUsed','citgoHistory','brands','blacklist','dieselRisk','staleHours','evPrice','evPriceAgeHours','evAllowUnknownPrices','trafficEnergy','googleTraffic','hereTraffic','limitLookup','hourlyHazardApproval','restSources','restRefreshDays'].forEach(function(k){out[k]=S[k];});out.grade=car.grade||gradeOf();out.planning=[car.planningPriority,car.autoTripPriority,car.autoTripEnabled,car.tollPreference,S.autoTripPriority];out.ignored=A.ignore?A.ignore.list():[];return out;}
+  function plannedSettings(id){var key=id==null?activeKey():id,car=planView(key)||Garage.car(),out={},entry=compareEntries.get(key);if((key===activeKey()?S.trip:entry&&entry.trip||{}).plannerMode==='basic')out.basicTripDefaults=car.basicTripDefaults;['walmartPlus','samsMode','cashbackPct','citgoTier','citgoUsed','citgoHistory','brands','blacklist','dieselRisk','staleHours','evPrice','evPriceAgeHours','evAllowUnknownPrices','trafficEnergy','googleTraffic','hereTraffic','limitLookup','hourlyHazardApproval','restSources','restRefreshDays'].forEach(function(k){out[k]=S[k];});out.grade=car.grade||gradeOf();out.planning=[car.planningPriority,car.autoTripPriority,car.autoTripEnabled,car.tollPreference,S.autoTripPriority];out.ignored=A.ignore?A.ignore.list():[];return out;}
   var savedStopsResults=new WeakSet(),stopsSnapshotPending=null,reviewCheckpoint=null;
   function approvedStopsRoads(choices){
     return JSON.stringify(RouteChoices.entries(choiceLists(),choiceSelections(),choices).map(function(row){
@@ -5485,10 +5565,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   /** Trip button: start a new trip or reopen a saved one (saved trips need no lookups). */
   function tripPicker() {
     var idx = histIndex(), cur = model && route;
-    if (!idx.length && !cur) { newTrip(); return; }
+
     var bg = document.createElement('div'); bg.className = 'tpick-bg'; bg.id = 'tripPick';
     bg.innerHTML = '<div class="tpick" role="dialog" aria-label="Plan a trip"><div class="tpick-h">Plan a trip</div>' +
-      '<button class="tpick-new" id="tpNew"><span class="plus">+</span><span><b>New trip</b><small>Start from scratch</small></span></button>' +
+      '<button class="tpick-new" id="tripModeBasic"><span><b>Basic</b><small>Pick a route and plan your stops</small></span></button>' +
+      '<button class="tpick-new" data-trip-advanced id="'+(idx.length||cur?'tpNew':'tripModeAdvanced')+'"><span><b>Advanced</b><small>Full route, timing and stop controls</small></span></button>' +
       (cur ? '<button class="tpick-new cont" id="tpCont"><span class="plus">↺</span><span><b>Continue</b>' + miniList(route.stops.map(function(p){return {name:stopName(p),rest:!!p.rest};})) + '</span></button>' : '') +
       (idx.length ? '<div class="tpick-sub">Recent trips <span>no lookups</span></div><div class="tpick-list">' + idx.map(function (x) {
         return '<div class="hist-row"><button class="hist-open" data-hist="' + x.id + '">' + miniList(histPts(x)) + '<small>' + x.mi + ' mi' +
@@ -5499,8 +5580,9 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     requestAnimationFrame(function () { bg.classList.add('on'); });
     var close = function () { bg.classList.remove('on'); setTimeout(function () { bg.remove(); }, 200); };
     bg.onclick = function (e) { if (e.target === bg) close(); };
-    $('tpNew').onclick = function () { close(); newTrip(); };
-    if ($('tpCont')) $('tpCont').onclick = function () { close(); openTrip(); };
+    $('tripModeBasic').onclick = function () { if(!jobBlocks()){closePicker();newTrip(null,'basic');} };
+    bg.querySelector('[data-trip-advanced]').onclick = function () { if(!jobBlocks()){closePicker();newTrip(null,'advanced');} };
+    if ($('tpCont')) $('tpCont').onclick = function () { closePicker(); openTrip(); };
     bg.querySelectorAll('[data-hist]').forEach(function (b) { b.onclick = function () { close(); openSaved(b.dataset.hist); }; });
     bg.querySelectorAll('[data-hdel]').forEach(function (b) {
       b.onclick = function () {
@@ -5528,13 +5610,20 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   /** A fresh trip: keep the car and your settings, forget the route. */
   /** Another trip (new, saved or shared from Maps) while a search runs would pull its route away from under it. */
   function jobBlocks() { if(priceReplanning)return true;if(trafficRefreshing){A.toast('Wait for traffic refresh to finish.');return true;}if(schedulePlanning){A.toast('Finish or cancel flexible-time planning first.');return true;}if(compareCalculating){A.toast('Wait for the vehicle recalculation to finish.');return true;}if (!busy || loadingTrip) return false; A.toast('Finish or cancel the station search first (the bar at the top).'); return true; }
-  function newTrip(link) {
+  function newTrip(link,mode) {
     if (jobBlocks()) return;
     compareReset();
     resetChoices();adjustError='';evRecovery=null;
     resetAdjust();
     route = null; model = null; rawRoute = null; result = null; replay = null; parsing = null; alts = []; altSel = 0; altSure = false;
     routeBounds = null; userMoved = false; layer.clearLayers(); drawn = {}; resetSteps(); opened = {};
+    S.trip.plannerMode=mode==='basic'?'basic':'advanced';
+    delete S.trip.hazardExclusions;
+    if(basicMode()){
+      S.trip.src='typed';S.trip.windowPlan=null;S.trip.legDepartures=null;S.trip.departNow=true;
+      S.trip.altCompare=false;S.trip.restRoutes=false;S.trip.backAuto=true;S.trip.evDestinations=null;
+      S.trip.fuel=null;S.trip.milesLeft='';
+    }
     S.trip.link = link || ''; S.trip.from = ''; S.trip.to = ''; S.trip.via = []; S.trip.returnTrip = false;delete S.trip.propulsionRoads;delete S.trip.propulsionOffset;delete S.trip.batteryStart; if (link) S.trip.src = 'link';
     if (link) autoRoute = true;   // a link shared from Google Maps: its routes come by themselves
     A.save();
@@ -5564,7 +5653,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     S.trip.restForecastExtensive=v.trip.restForecastExtensive===true;
     if(!restoredPlan){S.trip.batteryStart=VehicleCompare.clone(v.trip.batteryStart);S.trip.propulsionOffset=v.trip.propulsionOffset;S.trip.propulsionRoads=VehicleCompare.clone(v.trip.propulsionRoads);
     Object.assign(S.trip, { src: v.trip.link ? 'link' : 'typed', link: v.trip.link || '', from: v.trip.from || '', to: v.trip.to || '', via: (v.trip.via || []).slice(), avoid: Object.assign({ tolls: false, highways: false, ferries: false }, v.trip.avoid) });
-    S.trip.trafficDateShiftPending=VehicleCompare.clone(v.trip.trafficDateShiftPending);S.trip.restRoutes=v.trip.restRoutes===true;S.trip.priceReroute=v.trip.priceReroute!==false;S.trip.restScreen=v.trip.restScreen||null;S.trip.windowPlan=v.trip.windowPlan||null;S.trip.legDepartures=v.trip.legDepartures||null;S.trip.trafficForecast=v.trip.trafficForecast===true;S.trip.trafficPreset=v.trip.trafficPreset||'auto';S.trip.trafficJourney=v.trip.trafficJourney||null;S.trip.evChargers=v.trip.evChargers||null;if(v.trip.evNetworksOff)S.trip.evNetworksOff=v.trip.evNetworksOff;S.trip.evDestinations=v.trip.evDestinations||null;S.trip.arrive=v.trip.arrive||'buffer';S.trip.arriveSet=!!v.trip.arrive;resetChoices(id);S.trip.altCompare=!!v.trip.altCompare;S.trip.altMinSave=v.trip.altMinSave==null?5:v.trip.altMinSave;}
+    S.trip.plannerMode=v.trip.plannerMode==='basic'?'basic':'advanced';S.trip.hazardExclusions=VehicleCompare.clone(v.trip.hazardExclusions);S.trip.trafficDateShiftPending=VehicleCompare.clone(v.trip.trafficDateShiftPending);S.trip.restRoutes=v.trip.restRoutes===true;S.trip.priceReroute=v.trip.priceReroute!==false;S.trip.restScreen=v.trip.restScreen||null;S.trip.windowPlan=v.trip.windowPlan||null;S.trip.legDepartures=v.trip.legDepartures||null;S.trip.trafficForecast=v.trip.trafficForecast===true;S.trip.trafficPreset=v.trip.trafficPreset||'auto';S.trip.trafficJourney=v.trip.trafficJourney||null;S.trip.evChargers=v.trip.evChargers||null;if(v.trip.evNetworksOff)S.trip.evNetworksOff=v.trip.evNetworksOff;S.trip.evDestinations=v.trip.evDestinations||null;S.trip.arrive=v.trip.arrive||'buffer';S.trip.arriveSet=!!v.trip.arrive;resetChoices(id);S.trip.altCompare=!!v.trip.altCompare;S.trip.altMinSave=v.trip.altMinSave==null?5:v.trip.altMinSave;}
     routeReview=null;choiceComplete=false;choicePool=null;
     if (!hasFuel() && (v.trip.fuel || v.trip.milesLeft)) { S.trip.fuel = v.trip.fuel || { mode: 'miles', miles: String(v.trip.milesLeft) }; syncMilesLeft(); }
     A.save();

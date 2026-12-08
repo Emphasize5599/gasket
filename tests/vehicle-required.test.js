@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const fetch=__app.N.fetchJson;__app.N.fetchJson=(id,url)=>{if(/\/test-(auto|manual)$/.test(url)){window.__recordRequest=id;return;}fetch(id,url);};
   window.__record={id:'test-auto',year:2005,make:'Ford',model:'Test Coupe',city08:20,highway08:30,comb08:24,displ:4,cylinders:6,trany:'Automatic 5-spd',fuelType1:'Regular Gasoline'};
  });
- await p.click('#btnTrip');await p.click('[data-car="+"]');await p.fill('#gName','Test car');assert.equal(await p.isDisabled('#gSave'),true,'a name cannot bypass missing EPA selectors');
+ await require('./onboarding-ui').openTrip(p);await p.click('[data-car="+"]');await p.fill('#gName','Test car');assert.equal(await p.isDisabled('#gSave'),true,'a name cannot bypass missing EPA selectors');
  for(const [id,value] of [['eYear','2005'],['eMake','Ford'],['eModel','Test Coupe']]){await p.waitForFunction(([id,value])=>[...document.getElementById(id).options].some(o=>o.value===value),[id,value]);await p.selectOption('#'+id,value);}
  await p.waitForFunction(()=>document.querySelector('#eOpt').options.length===3);assert.equal(await p.isDisabled('#gSave'),true);
  assert.equal(await p.locator('.epa-grid .req').count(),4);assert.equal(await p.locator('.epa-grid select[required]').count(),4);
