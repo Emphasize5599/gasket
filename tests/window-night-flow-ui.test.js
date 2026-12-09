@@ -31,7 +31,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  const expectedRests=mode==='skip-both'?0:mode.startsWith('skip-')?1:2;
  assert.equal(forecast.stops.length,expectedRests,mode+': rest estimates are passed into weather timing');
  for(const rest of forecast.stops){assert(rest.mi>0&&rest.mi<30);assert(rest.min>=420&&rest.min<=480);}
- if(expectedRests){assert.equal(forecast.stops[0].min,450,'use the midpoint of seven and eight hours when both fit');assert.equal(await p.locator('#twMap .tw-rest-marker').count(),expectedRests);assert.match(await p.innerText('#twRestEstimate'),/includes the estimated rest/);}
+ assert(await p.locator('#twMap .tw-sunset-marker .ws-sun-icon').count()>0,'the map uses the itinerary sunset icon');
+ if(expectedRests){assert.equal(await p.locator('#twMap .tw-rest-marker .tw-event-dot').count(),expectedRests);assert.equal(forecast.stops[0].min,450,'use the midpoint of seven and eight hours when both fit');assert.equal(await p.locator('#twMap .tw-rest-marker').count(),expectedRests);assert.match(await p.innerText('#twRestEstimate'),/includes the estimated rest/);}
  assert.deepEqual(await p.locator('#twMap .tw-endpoint').allTextContents(),['A','B']);
  if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');await p.click('#twYes');
  await p.waitForSelector('#tCompare');await p.click('#tNext');

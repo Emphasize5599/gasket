@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.527 — 2026-12-09
+
+- Label each route’s Select all tile, point rest callouts to the route, and show where sunset falls along the estimated drive and overnight stays.
+
 ## 0.0.526 — 2026-12-09
 
 - Keep estimated rest markers clear of the start and destination labels on the hazard map.

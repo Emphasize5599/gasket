@@ -35,6 +35,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   const pinned=await p.evaluate(()=>{const grid=document.querySelector('#twSlots'),heading=grid.querySelector('.hazard-route-label'),tile=grid.querySelector('[data-tw-slot]');const a=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=170;const b=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=0;return a[0]===b[0]&&b[1]<b[0];});
   assert(pinned,'route name stays above the scrolling tiles');
   const selectAll=river.getByRole('button',{name:'Select all times for River Road'});
+  assert.match(await selectAll.innerText(),/Select\s+all/);
   await selectAll.click();
   assert.equal(await river.locator('[aria-checked="true"]').count(),4);
   assert.equal(await ridge.locator('[aria-checked="true"]').count(),0);

@@ -258,7 +258,7 @@
       position=Math.min(position,times.length-1);
       panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3>'+
        '<div id="twSlots" class="hazard-time-grid">'+options.map(function(r,i){
-        return '<div class="hazard-time-row" data-tw-road="'+i+'"><div class="hazard-route-label"><h4>'+A.esc(r.name)+'</h4><button type="button" class="hazard-select-all" data-tw-all="'+i+'" aria-label="'+A.esc('Select all times for '+r.name)+'" aria-pressed="false" title="Select all times">☑</button></div>'+
+        return '<div class="hazard-time-row" data-tw-road="'+i+'"><div class="hazard-route-label"><h4>'+A.esc(r.name)+'</h4><button type="button" class="hazard-select-all" data-tw-all="'+i+'" aria-label="'+A.esc('Select all times for '+r.name)+'" aria-pressed="false" title="Select all times"><span>Select<br>all</span><span aria-hidden="true">☑</span></button></div>'+
          '<div class="hazard-time-slots" role="group" aria-label="'+A.esc(r.name+' departure times')+'">'+times.map(function(t,j){
           var row=byRoute[i].get(t);
           if(!row)return '<span class="hazard-time-slot unavailable" aria-hidden="true">—</span>';
