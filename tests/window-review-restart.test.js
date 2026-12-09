@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
  await p.evaluate(()=>{const A=__app,start=Date.now()+86400000,local=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16),model={totalMi:100,durationSec:7200};
   A.S.trip.windowPlan={enabled:true,mode:'depart',start:local(start),end:local(start+3600000),destinations:[]};
   window.__key='before';window.__roads=[{key:'road',model,name:'Test road'}];window.__done=0;
-  window.__w=WindowPlanning.init(A,{key:()=>__key,routes:()=>[__roads],destinations:()=>['End'],rows:roads=>roads.map(r=>({leg:0,routeKey:r.routeKey,model,depart:start,reading:{hazards:[],stats:{points:2,weather:2,errors:0}}})),read:async r=>r.reading,canAuto:()=>true,confirm:async()=>true,reviewed:()=>__done++});__w.review();});
+  window.__w=WindowPlanning.init(A,{key:()=>__key,routes:()=>[__roads],destinations:()=>['End'],rows:roads=>roads.map(r=>({leg:0,routeKey:r.routeKey,model,depart:start,reading:{hazards:[{kind:'rain',level:1,fromMi:0,toMi:30}],stats:{points:2,weather:2,errors:0}}})),read:async r=>r.reading,canAuto:()=>true,confirm:async()=>true,reviewed:()=>__done++});__w.review();});
  await p.waitForSelector('[data-tw-slot]');
  // a toll-free route turns up while the question is on screen
  await p.evaluate(()=>{__key='after';__roads.push({key:'free',model:__roads[0].model,name:'Test road · no tolls'});});

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});
  try{
-  const p=await browser.newPage({viewport:{width:412,height:900},hasTouch:true}),errors=[];
+  const p=await browser.newPage({viewport:{width:412,height:650},hasTouch:true}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.route(/^https?:\/\//,r=>r.abort());
   await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
@@ -17,7 +17,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    window.__overview=WindowPlanning.init(A,{
     key:()=> 'fixture',routes:()=>[routes,[{key:'return',model,name:'Return Road'}]],pointZone:()=> 'UTC',destinations:()=>['Middle','End'],
     rows:roads=>roads.flatMap(r=>Array.from({length:9},(_,i)=>({...r,depart:start+i*Q,slotMs:Q}))),
-    read:async row=>{__reads.push([row.routeKey,row.depart]);return {hazards:[],stats:{points:2,weather:2,errors:row.depart===start+Q?1:0}};},
+    read:async row=>{__reads.push([row.routeKey,row.depart]);return {hazards:row.depart<start+H&&!(row.routeKey==='ridge'&&row.depart===start+Q)?[{kind:'rain',level:1,fromMi:0,toMi:50}]:[],stats:{points:2,weather:2,errors:row.depart===start+Q?1:0}};},
     conditions:r=>'<p>Wind and visibility forecast</p>',
     reviewed:()=>__reviewed++
    });__overview.review();
@@ -29,6 +29,11 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert(await p.isDisabled('#twExclude'));
   const river=p.locator('[data-tw-road="0"]'),ridge=p.locator('[data-tw-road="1"]');
   assert(await river.getByRole('checkbox').first().isVisible());
+  assert.equal(await river.locator('h4').innerText(),'River Road');
+  assert(await p.locator('#twExclude').evaluate(e=>e.closest('.btn-row').previousElementSibling.id==='twPreviewTimeSlider'));
+  assert(await river.getByRole('checkbox').nth(4).isDisabled());
+  const pinned=await p.evaluate(()=>{const grid=document.querySelector('#twSlots'),heading=grid.querySelector('h4'),tile=grid.querySelector('button');const a=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=170;const b=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=0;return a[0]===b[0]&&b[1]<b[0];});
+  assert(pinned,'route name stays above the scrolling tiles');
   assert(await p.locator('#twPreviewTimeSlider').evaluate(e=>e.previousElementSibling.id==='twSlots'));
   const first=await river.getByRole('checkbox').first().boundingBox(),third=await river.getByRole('checkbox').nth(2).boundingBox();
   await p.mouse.move(first.x+first.width/2,first.y+first.height/2);
@@ -42,10 +47,13 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   await river.getByRole('checkbox').first().click();
   await p.click('#twRestore');
   assert.equal(await p.locator('#twSlots .excluded').count(),2);
+  await p.locator('#twPreviewTimeSlider').fill('4');
+  assert.equal(await p.locator('#twSlots [data-tw-slot="4"]:disabled.current').count(),2);
   await p.locator('#twPreviewTimeSlider').fill('1');
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('#twConditions summary')).every(e=>e.textContent.includes('Incomplete forecast'))||__reads.length===11);
   assert.deepEqual(await p.evaluate(()=>__reads.slice(-2).map(r=>r[0]).sort()),['ridge','river']);
   assert.equal(await p.locator('#twSlots .current').count(),2);
+  assert(await ridge.getByRole('checkbox').nth(1).isEnabled(),'an incomplete forecast is not marked clear');
   await p.click('#twYes');
   assert.match(await p.innerText('#twLeg'),/Leg 2/);
   assert.equal(await p.locator('#twSlots [data-tw-road]').count(),1);

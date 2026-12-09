@@ -17,7 +17,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   Object.assign(cfg.destinations[0],{arriveOn:true,arriveStart:iso(first-30*M),arriveEnd:iso(first+H)});
   cfg.visualStarts=[start,back];const joined=Object.assign(Trip.joinRoutes(roads),{_sel:[0,0]}),trip={windowPlan:cfg,depart:iso(start),departNow:false,returnTrip:true,backAuto:false,backAt:iso(back),fuel:{mode:'pct',pct:'100'},milesLeft:'500',bufferMi:20,bufferFloor:20,minSave:0,tankPrice:4,trafficForecast:false,altCompare:false};
   A.KV.put('trips','trip|night-flow',{route,alts:[joined],altSel:0,altSure:true,trip,stations:{official:[],google:[{k:0,list:[]}],kind:'gas'},savedT:Date.now()});A.KV.put('trips','index',[{id:'night-flow',t:Date.now(),mi:60,n:3}]);
-  window.__nightFixture={start,back,first,last,all,key,mode};RouteWx.forRoute=async()=>({hazards:[],stats:{points:1,weather:1,errors:0},temperatures:[]});
+  window.__nightFixture={start,back,first,last,all,key,mode};RouteWx.forRoute=async()=>({hazards:mode==='return-shift'?[{kind:'rain',level:1,fromMi:0,toMi:10}]:[],stats:{points:1,weather:1,errors:0},temperatures:[]});
  },mode);
  await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="night-flow"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(10));await p.click('#twConfigure');await p.waitForSelector('#twSchedule .ws-drive');
  if(mode==='restore-second'){

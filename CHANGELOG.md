@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.524 — 2026-12-09
+
+- Compact the route hazard review for shorter phones, pin route names beside the time rows, and dim clear departures while keeping them available for preview.
+
 ## 0.0.523 — 2026-12-09
 
 - Compare all routes for one leg on the hazard map. The shared departure slider updates every route, and visible checkboxes make it easier to exclude or restore times for each one.

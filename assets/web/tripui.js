@@ -379,7 +379,7 @@
           return '<div class="hazard-key">'+(RouteWx.ORDER.filter(function(k){return kinds.has(k);}).map(function(k){
             return '<span>'+swatch(RouteWx.COLORS[k])+esc(RouteWx.KINDS[k][0])+'</span>';
           }).join('')||'<span>No hazard lines for this time</span>')+'</div><div class="hazard-key">'+roads.map(function(r,i){
-            return '<span>'+swatch(neutral,patterns[i%patterns.length])+esc((i+1)+'. '+r.name)+'</span>';
+            return '<span>'+swatch(neutral,patterns[i%patterns.length])+esc(r.name)+'</span>';
           }).join('')+'</div>';
         }
       };

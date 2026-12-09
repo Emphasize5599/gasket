@@ -228,6 +228,7 @@
     function bind(body){
      var page=body.parentElement;
      page.classList.add('time-review-page','hazard-timeline-page');
+     if(body._hint)body._hint.classList.add('hazard-scroll-hint');
      var panel=body.querySelector('#twReview'), yes=body.querySelector('#twYes'), end;
      var footer=body.querySelector('.time-review-actions'), back=footer.querySelector('#twBack');
      page.appendChild(footer);
@@ -240,7 +241,6 @@
      back.onclick=function(){if(legIndex)moveLeg(-1);else close();};
      function zone(leg){var z=C.pointZone&&C.pointZone(leg);return WindowClock.zone(z)?z:undefined;}
      function clock(row){return changedRows?(row.actualDepart||row.depart):row.depart;}
-     function routeName(road,i){return (i+1)+'. '+road.name;}
      function draw(){
       clearTimeout(previewTimer);previewToken++;
       clearTimeout(gesture&&gesture.timer);gesture=null;
@@ -251,16 +251,14 @@
       if(loading){panel.innerHTML='<p role="status">Checking route forecasts…</p>';return;}
       yes.textContent=legIndex<legs.length-1?'Next leg':'Use these times';
       var section=rows.filter(function(row){return row.leg===leg;}), times=Array.from(new Set(section.map(clock))).sort(function(a,b){return a-b;});
+      var timeLabels=times.map(function(t){return label(t,localZone);});
       var byRoute=options.map(function(r){return new Map(section.filter(function(row){return row.routeKey===r.routeKey;}).map(function(row){return [clock(row),row];}));});
       if(!map&&C.map)map=C.map(body.querySelector('#twMap'),options);
       if(!times.length){panel.innerHTML='<p class="warn">No departure times fit this leg’s windows.</p>';return;}
       position=Math.min(position,times.length-1);
       panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3>'+
-       '<p class="lead small keep">Select times on each route to exclude or restore them.</p>'+
-       '<div class="btn-row"><button class="btn tonal" id="twExclude" disabled>⊘ Don’t leave at these times</button>'+
-       '<button class="btn tonal" id="twRestore" disabled>Restore times</button></div>'+
        '<div id="twSlots" class="hazard-time-grid">'+options.map(function(r,i){
-        return '<div class="hazard-time-row" data-tw-road="'+i+'"><h4>'+A.esc(routeName(r,i))+'</h4>'+
+        return '<div class="hazard-time-row" data-tw-road="'+i+'"><h4>'+A.esc(r.name)+'</h4>'+
          '<div class="hazard-time-slots" role="group" aria-label="'+A.esc(r.name+' departure times')+'">'+times.map(function(t,j){
           var row=byRoute[i].get(t);
           if(!row)return '<span class="hazard-time-slot unavailable" aria-hidden="true">—</span>';
@@ -270,20 +268,29 @@
          }).join('')+'</div></div>';
        }).join('')+'</div>'+
        (times.length>1?'<input type="range" id="twPreviewTimeSlider" min="0" max="'+(times.length-1)+'" step="1" value="'+position+'" aria-label="Preview departure time on all routes">':'')+
+       '<div class="btn-row"><button class="btn tonal" id="twExclude" disabled>⊘ Don’t leave at these times</button>'+
+       '<button class="btn tonal" id="twRestore" disabled>Restore times</button></div>'+
        '<p id="twSlotStatus" role="status"></p><div id="twConditions"></div>';
       var slider=panel.querySelector('#twPreviewTimeSlider'), grid=panel.querySelector('#twSlots'), buttons=Array.from(grid.querySelectorAll('[data-tw-slot]'));
       var previewed=[];
       function rowAt(button){
        return byRoute[+button.closest('[data-tw-road]').dataset.twRoad].get(times[+button.dataset.twSlot]);
       }
+      function clearTime(row){
+       var reading=row.exactPreview||row.reading;
+       return allowed(row)&&reading&&!(reading.hazards||[]).length&&!TimeWindows.coverageIssues(reading).length;
+      }
       function paintSelection(){
        var available=0,blocked=0;
        buttons.forEach(function(button){
-        var row=rowAt(button),excluded=!allowed(row),marked=selected.has(row);
+        var row=rowAt(button),excluded=!allowed(row),clear=!!clearTime(row);
+        if(clear)selected.delete(row);
+        var marked=selected.has(row);
+        button.disabled=clear;
         if(marked){if(excluded)blocked++;else available++;}
         button.classList.toggle('excluded',excluded);
         button.setAttribute('aria-checked',String(marked));
-        button.setAttribute('aria-label',label(clock(row),localZone)+(excluded?', excluded':''));
+        button.setAttribute('aria-label',timeLabels[+button.dataset.twSlot]+(excluded?', excluded':clear?', no hazards found':''));
        });
        panel.querySelector('#twExclude').disabled=!available;
        panel.querySelector('#twRestore').disabled=!blocked;
@@ -302,7 +309,7 @@
         var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length;
         var hazardNames=C.hazardNames?C.hazardNames(reading):[];
         var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':'No hazards found';
-        return '<details class="card wx-card"'+(opened[i]?' open':'')+'><summary>'+A.esc(routeName(r,i))+' · '+summary+'</summary>'+
+        return '<details class="card wx-card"'+(opened[i]?' open':'')+'><summary>'+A.esc(r.name)+' · '+summary+'</summary>'+
           (pending&&row&&row.hourlyEstimate&&!row.exactPreview?'<p class="lead small keep">Checking this departure…</p>':'')+
           (incomplete?'<p class="warn tw-partial">Forecast coverage is incomplete for this departure.</p>':'')+
           (row&&C.conditions?C.conditions(reading):'')+'</details>';
@@ -315,7 +322,8 @@
        previewed=Array.from(grid.querySelectorAll('[data-tw-slot="'+position+'"]'));
        previewed.forEach(function(button){button.classList.add('current');button.setAttribute('aria-current','time');});
        var column=grid.querySelector('.hazard-time-row .hazard-time-slots').children[position].getBoundingClientRect(),viewport=grid.getBoundingClientRect();
-       if(column.left<viewport.left)grid.scrollLeft+=column.left-viewport.left;
+       var left=grid.querySelector('h4').getBoundingClientRect().right;
+       if(column.left<left)grid.scrollLeft+=column.left-left;
        if(column.right>viewport.right)grid.scrollLeft+=column.right-viewport.right;
        clearTimeout(previewTimer);
        var pending=alternatives.filter(function(row){return row&&row.hourlyEstimate&&!row.exactPreview;});
@@ -326,20 +334,20 @@
          try{var reading=await C.read(row,{valid:active,progress:function(){}});if(active())row.exactPreview=reading;}
          catch(e){if(active())row.exactPreview={error:e.message};}
         }));
-        if(active())paintForecast(alternatives,false);
+        if(active()){paintSelection();paintForecast(alternatives,false);}
        },220);
       }
       if(slider)slider.oninput=function(){position=+slider.value;preview();};
       grid.onclick=function(event){
        var button=event.target.closest('[data-tw-slot]');
-       if(!button||event.detail&&Date.now()<suppressClickUntil)return;
+       if(!button||button.disabled||event.detail&&Date.now()<suppressClickUntil)return;
        var row=rowAt(button);
        if(selected.has(row))selected.delete(row);else selected.add(row);
        position=+button.dataset.twSlot;paintSelection();preview();
       };
       grid.onpointerdown=function(event){
        var button=event.target.closest('[data-tw-slot]');
-       if(!button||event.button!==0)return;
+       if(!button||button.disabled||event.button!==0)return;
        suppressClickUntil=0;clearTimeout(gesture&&gesture.timer);
        gesture={x:event.clientX,start:+button.dataset.twSlot,y:event.clientY,
         route:button.closest('[data-tw-road]'),initial:new Set(selected),dragged:false,active:event.pointerType==='mouse',id:event.pointerId};
@@ -357,13 +365,14 @@
        gesture.dragged=true;
        var box=grid.getBoundingClientRect();
        if(event.clientX>box.right-24)grid.scrollLeft+=24;
-       if(event.clientX<box.left+24)grid.scrollLeft-=24;
-       var target=document.elementFromPoint(Math.max(box.left+1,Math.min(box.right-1,event.clientX)),gesture.y);
+       var left=gesture.route.querySelector('h4').getBoundingClientRect().right;
+       if(event.clientX<left+24)grid.scrollLeft-=24;
+       var target=document.elementFromPoint(Math.max(left+1,Math.min(box.right-1,event.clientX)),gesture.y);
        var hit=target&&target.closest('[data-tw-slot]');
        if(!hit)return;
        var at=+hit.dataset.twSlot,index=byRoute[+gesture.route.dataset.twRoad];
        selected=new Set(gesture.initial);
-       for(var i=Math.min(at,gesture.start);i<=Math.max(at,gesture.start);i++){var row=index.get(times[i]);if(row)selected.add(row);}
+       for(var i=Math.min(at,gesture.start);i<=Math.max(at,gesture.start);i++){var row=index.get(times[i]);if(row&&!clearTime(row))selected.add(row);}
        paintSelection();
       };
       grid.onpointerup=function(){if(gesture){clearTimeout(gesture.timer);if(gesture.dragged)suppressClickUntil=Date.now()+300;gesture=null;}};
