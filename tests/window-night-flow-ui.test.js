@@ -25,7 +25,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  }
  assert(await p.isEnabled('#twSave'),mode+': '+await p.innerText('#twError'));await p.click('#twSave');
  const choices=await p.evaluate(()=>__app.S.trip.windowPlan.driveThroughNights?.[__nightFixture.key]||[]);assert.equal(choices.length,mode==='skip-both'?2:/^skip-/.test(mode)?1:0);
- await p.evaluate(()=>__trip.step(5));await p.waitForSelector('[data-tw-slot]');if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');
+ await p.evaluate(()=>__trip.step(5));await p.waitForSelector('[data-tw-slot]');if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');await p.click('#twYes');
  await p.waitForSelector('#tCompare');await p.click('#tNext');
  await p.waitForFunction(()=>__trip.state().result?.schedule&&!__trip.state().busy,null,{timeout:45000}).catch(async e=>{console.error(mode,await p.evaluate(()=>FLog.entries().filter(e=>e.a==='timing'||e.a==='schedule').slice(-8)));throw e;});
  const result=await p.evaluate(()=>({schedule:__trip.state().result.schedule,fixture:__nightFixture,config:__app.S.trip.windowPlan}));

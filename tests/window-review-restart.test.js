@@ -13,9 +13,9 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
  // a toll-free route turns up while the question is on screen
  await p.evaluate(()=>{__key='after';__roads.push({key:'free',model:__roads[0].model,name:'Test road · no tolls'});});
  await p.click('#twYes');
- await p.waitForFunction(()=>document.querySelector('#twRoute')?.options.length===2 && !document.querySelector('#twYes').disabled,null,{timeout:5000});
+ await p.waitForFunction(()=>document.querySelectorAll('#twSlots [data-tw-road]').length===2 && !document.querySelector('#twYes').disabled,null,{timeout:5000});
  assert.equal(await p.locator('.time-review-page').count(),1,'one review page, started over with the current roads');
- await p.selectOption('#twRoute','1');await p.click('[data-tw-slot]');await p.click('#twExclude');await p.click('#twYes');
+ await p.click('[data-tw-road="1"] [data-tw-slot]');await p.click('#twExclude');await p.click('#twYes');
  await p.waitForFunction(()=>__done===1,null,{timeout:10000});
  assert(await p.evaluate(()=>__w.current().reviewed),'the review finishes once answered');
  assert.deepEqual(errors,[]);await p.close();

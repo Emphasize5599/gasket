@@ -15,35 +15,43 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    const routes=[{key:'river',model,name:'River Road'},{key:'ridge',model,name:'Ridge Road'}];
    window.__reads=[];window.__reviewed=0;
    window.__overview=WindowPlanning.init(A,{
-    key:()=> 'fixture',routes:()=>[routes],pointZone:()=> 'UTC',destinations:()=>['End'],
+    key:()=> 'fixture',routes:()=>[routes,[{key:'return',model,name:'Return Road'}]],pointZone:()=> 'UTC',destinations:()=>['Middle','End'],
     rows:roads=>roads.flatMap(r=>Array.from({length:9},(_,i)=>({...r,depart:start+i*Q,slotMs:Q}))),
-    read:async row=>{__reads.push(row.depart);return {hazards:[],stats:{points:2,weather:2,errors:row.depart===start+Q?1:0}};},
+    read:async row=>{__reads.push([row.routeKey,row.depart]);return {hazards:[],stats:{points:2,weather:2,errors:row.depart===start+Q?1:0}};},
     conditions:r=>'<p>Wind and visibility forecast</p>',
     reviewed:()=>__reviewed++
    });__overview.review();
   });
-  await p.waitForSelector('[data-tw-slot="0"]');
-  assert.equal(await p.locator('#twRoute option').count(),2);
-  assert.equal(await p.locator('#twSlots button').count(),9);
-  assert.equal(await p.evaluate(()=>__reads.length),6,'sample each hour once per route');
+  await p.waitForSelector('[data-tw-road="0"] [data-tw-slot="0"]');
+  assert.equal(await p.locator('#twSlots [data-tw-road]').count(),2);
+  assert.equal(await p.locator('#twSlots button').count(),18);
+  assert.equal(await p.evaluate(()=>__reads.length),9,'sample each hour once per route');
   assert(await p.isDisabled('#twExclude'));
-  const first=await p.locator('[data-tw-slot="0"]').boundingBox(),third=await p.locator('[data-tw-slot="2"]').boundingBox();
+  const river=p.locator('[data-tw-road="0"]'),ridge=p.locator('[data-tw-road="1"]');
+  assert(await river.getByRole('checkbox').first().isVisible());
+  assert(await p.locator('#twPreviewTimeSlider').evaluate(e=>e.previousElementSibling.id==='twSlots'));
+  const first=await river.getByRole('checkbox').first().boundingBox(),third=await river.getByRole('checkbox').nth(2).boundingBox();
   await p.mouse.move(first.x+first.width/2,first.y+first.height/2);
   await p.mouse.down();
   await p.mouse.move(third.x+third.width/2,third.y+third.height/2,{steps:6});
   await p.mouse.up();
-  assert.equal(await p.locator('#twSlots [aria-pressed="true"]').count(),3);
+  assert.equal(await p.locator('#twSlots [aria-checked="true"]').count(),3);
   await p.click('#twExclude');
   assert.equal(await p.locator('#twSlots .excluded').count(),3);
-  await p.selectOption('#twRoute','1');
-  assert.equal(await p.locator('#twSlots .excluded').count(),0);
-  await p.selectOption('#twRoute','0');
-  await p.click('[data-tw-slot="0"]');
+  assert.equal(await ridge.locator('.excluded').count(),0);
+  await river.getByRole('checkbox').first().click();
   await p.click('#twRestore');
   assert.equal(await p.locator('#twSlots .excluded').count(),2);
   await p.locator('#twPreviewTimeSlider').fill('1');
-  await p.waitForSelector('#twPartial');
+  await p.waitForFunction(()=>Array.from(document.querySelectorAll('#twConditions summary')).every(e=>e.textContent.includes('Incomplete forecast'))||__reads.length===11);
+  assert.deepEqual(await p.evaluate(()=>__reads.slice(-2).map(r=>r[0]).sort()),['ridge','river']);
+  assert.equal(await p.locator('#twSlots .current').count(),2);
   await p.click('#twYes');
+  assert.match(await p.innerText('#twLeg'),/Leg 2/);
+  assert.equal(await p.locator('#twSlots [data-tw-road]').count(),1);
+  await p.click('#twBack');
+  assert.equal(await river.locator('.excluded').count(),2);
+  await p.click('#twYes');await p.click('#twYes');
   assert.equal(await p.evaluate(()=>__reviewed),1);
   const result=await p.evaluate(async()=>{
    const s=__overview.current(), rows=s.rows.filter(r=>r.routeKey==='river');

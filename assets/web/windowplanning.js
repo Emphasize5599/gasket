@@ -215,148 +215,169 @@
    if(!roads.length){A.toast('Get routes before reviewing the forecast.');return;}
    var excludedKey=function(row){if(!changedRows)return exclusionKey(row);var t=row.actualDepart||row.depart,base=s.rows.find(function(r){return r.routeKey===row.routeKey&&r.leg===row.leg&&t>=r.depart&&t<r.depart+TimeWindows.slotWidth(r);});return exclusionKey(base||row);};
    var allowed=function(row){return !exclusions.has(excludedKey(row));};
-   var rows=changedRows||s.rows, road=0, position=0, selected=new Set(), map=null;
+   var rows=changedRows||s.rows, legs=lists.map(function(_,i){return i;}).filter(function(i){return !changedRows||changedRows.some(function(row){return row.leg===i;});});
+   var legIndex=0, position=0, selected=new Set(), map=null;
    var disposed=false, loading=false, previewTimer=0, previewToken=0, gesture=null, suppressClickUntil=0;
    open=true;
    return new Promise(function(resolve){
     var close=A.subPage('Route hazards',
-     '<div id="twMap" class="time-review-map" aria-label="Route and forecast hazards"></div>'+
-     '<label class="nf"><span>Route</span><select id="twRoute"></select></label>'+
+     '<h3 id="twLeg"></h3><div id="twMap" class="time-review-map" aria-label="Forecast hazards on all routes for this leg"></div>'+
+     '<div id="twLegend" class="hazard-timeline-legend" aria-label="Map legend"></div>'+
      '<div id="twReview"></div><div class="btn-row time-review-actions">'+
      '<button class="btn tonal" id="twBack">Back</button><button class="btn primary" id="twYes">Use these times</button></div>',bind);
     function bind(body){
      var page=body.parentElement;
      page.classList.add('time-review-page','hazard-timeline-page');
-     var routeMenu=body.querySelector('#twRoute'), panel=body.querySelector('#twReview'), yes=body.querySelector('#twYes'), end;
-     var footer=body.querySelector('.time-review-actions');
+     var panel=body.querySelector('#twReview'), yes=body.querySelector('#twYes'), end;
+     var footer=body.querySelector('.time-review-actions'), back=footer.querySelector('#twBack');
      page.appendChild(footer);
-     roads.forEach(function(r,i){
-      var option=document.createElement('option');
-      option.value=i;option.textContent=(C.legLabel?C.legLabel(r.leg):'Leg '+(r.leg+1))+' · '+r.name;
-      routeMenu.appendChild(option);
-     });
-     if(changedRows){var first=roads.findIndex(function(r){return r.routeKey===changedRows[0].routeKey;});if(first>=0)road=first;}
-     routeMenu.value=road;
-     routeMenu.onchange=function(){road=+routeMenu.value;position=0;selected.clear();draw();};
-     footer.querySelector('#twBack').onclick=function(){close();};
      var valid=function(){return !disposed&&body.isConnected&&current()===s;};
-     var routeRows=function(){return rows.filter(function(row){return row.leg===roads[road].leg&&row.routeKey===roads[road].routeKey;});};
-     function zone(row){var z=C.pointZone&&C.pointZone(row.leg);return WindowClock.zone(z)?z:undefined;}
-     function time(row){return label(row.actualDepart||row.depart,zone(row));}
-     function paint(row,reading,approximate){
+     function moveLeg(delta){
+      legIndex+=delta;position=0;selected.clear();
       if(map){map.remove();map=null;}
-      var readingBox=panel.querySelector('#twConditions');
-      if(!readingBox)return;
-      readingBox.innerHTML=(approximate?'<p class="lead small keep">Hourly forecast preview. Checking this departure…</p>':'')+
-       (TimeWindows.coverageIssues(reading).length?'<p class="warn" id="twPartial">Forecast coverage is incomplete for this departure.</p>':'')+
-       (C.conditions?C.conditions(reading):'');
-      if(C.map)map=C.map(body.querySelector('#twMap'),roads[road],reading,[]);
+      body.scrollTop=0;draw();
      }
+     back.onclick=function(){if(legIndex)moveLeg(-1);else close();};
+     function zone(leg){var z=C.pointZone&&C.pointZone(leg);return WindowClock.zone(z)?z:undefined;}
+     function clock(row){return changedRows?(row.actualDepart||row.depart):row.depart;}
+     function routeName(road,i){return (i+1)+'. '+road.name;}
      function draw(){
       clearTimeout(previewTimer);previewToken++;
-      var choices=routeRows();
+      clearTimeout(gesture&&gesture.timer);gesture=null;
+      var leg=legs[legIndex], options=roads.filter(function(r){return r.leg===leg;}), localZone=zone(leg);
+      body.querySelector('#twLeg').textContent=(C.legLabel?C.legLabel(leg):'Leg '+(leg+1))+' · '+(legIndex+1)+' of '+legs.length;
+      back.textContent=legIndex?'Previous leg':'Back';
+      body.querySelector('#twLegend').scrollLeft=0;
       if(loading){panel.innerHTML='<p role="status">Checking route forecasts…</p>';return;}
-      if(!choices.length){
-       if(map){map.remove();map=null;}
-       panel.innerHTML='<p class="warn">No departure times fit this route’s window.</p>';
-       if(C.map)map=C.map(body.querySelector('#twMap'),roads[road],null,[]);
-       return;
-      }
-      position=Math.min(position,choices.length-1);
-      panel.innerHTML='<h3>'+ (changedRows?'Updated conditions':'Forecast by departure')+'</h3>'+
-       '<p id="twPreviewTime" class="lead keep"></p>'+
-       (choices.length>1?'<input type="range" id="twPreviewTimeSlider" min="0" max="'+(choices.length-1)+'" step="1" value="'+position+'" aria-label="Preview departure time">':'')+
+      yes.textContent=legIndex<legs.length-1?'Next leg':'Use these times';
+      var section=rows.filter(function(row){return row.leg===leg;}), times=Array.from(new Set(section.map(clock))).sort(function(a,b){return a-b;});
+      var byRoute=options.map(function(r){return new Map(section.filter(function(row){return row.routeKey===r.routeKey;}).map(function(row){return [clock(row),row];}));});
+      if(!map&&C.map)map=C.map(body.querySelector('#twMap'),options);
+      if(!times.length){panel.innerHTML='<p class="warn">No departure times fit this leg’s windows.</p>';return;}
+      position=Math.min(position,times.length-1);
+      panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3>'+
+       '<p class="lead small keep">Select times on each route to exclude or restore them.</p>'+
        '<div class="btn-row"><button class="btn tonal" id="twExclude" disabled>⊘ Don’t leave at these times</button>'+
        '<button class="btn tonal" id="twRestore" disabled>Restore times</button></div>'+
-       '<div class="hazard-time-slots" id="twSlots" role="group" aria-label="Departure times">'+choices.map(function(row,i){
-        return '<button type="button" class="hazard-time-slot" data-tw-slot="'+i+'" title="'+A.esc(time(row))+'">'+
-         A.esc(new Date(row.depart).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',hour12:!A.S.clock24,timeZone:zone(row)}))+
-         '<small>'+A.esc(new Date(row.actualDepart||row.depart).toLocaleDateString([],{month:'short',day:'numeric',timeZone:zone(row)}))+'</small></button>';
-       }).join('')+'</div><p id="twSlotStatus" role="status"></p><div class="card wx-card" id="twConditions"></div>';
-      var slider=panel.querySelector('#twPreviewTimeSlider'), rail=panel.querySelector('#twSlots'),buttons=Array.from(rail.children);
+       '<div id="twSlots" class="hazard-time-grid">'+options.map(function(r,i){
+        return '<div class="hazard-time-row" data-tw-road="'+i+'"><h4>'+A.esc(routeName(r,i))+'</h4>'+
+         '<div class="hazard-time-slots" role="group" aria-label="'+A.esc(r.name+' departure times')+'">'+times.map(function(t,j){
+          var row=byRoute[i].get(t);
+          if(!row)return '<span class="hazard-time-slot unavailable" aria-hidden="true">—</span>';
+          return '<button type="button" class="hazard-time-slot" role="checkbox" data-tw-slot="'+j+'" aria-checked="false">'+
+           '<span class="hazard-time-check" aria-hidden="true"></span><span>'+A.esc(new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',hour12:!A.S.clock24,timeZone:localZone}))+
+           '<small>'+A.esc(new Date(t).toLocaleDateString([],{month:'short',day:'numeric',timeZone:localZone}))+'</small></span></button>';
+         }).join('')+'</div></div>';
+       }).join('')+'</div>'+
+       (times.length>1?'<input type="range" id="twPreviewTimeSlider" min="0" max="'+(times.length-1)+'" step="1" value="'+position+'" aria-label="Preview departure time on all routes">':'')+
+       '<p id="twSlotStatus" role="status"></p><div id="twConditions"></div>';
+      var slider=panel.querySelector('#twPreviewTimeSlider'), grid=panel.querySelector('#twSlots'), buttons=Array.from(grid.querySelectorAll('[data-tw-slot]'));
+      var previewed=[];
+      function rowAt(button){
+       return byRoute[+button.closest('[data-tw-road]').dataset.twRoad].get(times[+button.dataset.twSlot]);
+      }
       function paintSelection(){
        var available=0,blocked=0;
-       buttons.forEach(function(button,i){
-        var excluded=!allowed(choices[i]), marked=selected.has(i);
-        if(excluded&&marked)blocked++;
-        if(!excluded&&marked)available++;
+       buttons.forEach(function(button){
+        var row=rowAt(button),excluded=!allowed(row),marked=selected.has(row);
+        if(marked){if(excluded)blocked++;else available++;}
         button.classList.toggle('excluded',excluded);
-        button.classList.toggle('current',position===i);
-        button.setAttribute('aria-pressed',String(marked));
-        button.setAttribute('aria-label',time(choices[i])+(excluded?', excluded':''));
+        button.setAttribute('aria-checked',String(marked));
+        button.setAttribute('aria-label',label(clock(row),localZone)+(excluded?', excluded':''));
        });
        panel.querySelector('#twExclude').disabled=!available;
        panel.querySelector('#twRestore').disabled=!blocked;
-       panel.querySelector('#twSlotStatus').textContent=choices.some(allowed)?(selected.size?selected.size+' selected':''):'No departure times left on this route.';
+       panel.querySelector('#twSlotStatus').textContent=section.some(allowed)?(selected.size?selected.size+' selected':''):'No departure times left on this leg.';
+      }
+      function paintForecast(alternatives,pending){
+       var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
+       if(map){
+        map.forecast(readings);
+        var legend=body.querySelector('#twLegend'),html=map.legend(readings);
+        if(legend.innerHTML!==html){var scroll=legend.scrollLeft;legend.innerHTML=html;legend.scrollLeft=scroll;}
+       }
+       var readingBox=panel.querySelector('#twConditions');
+       var opened=Array.from(readingBox.querySelectorAll('details')).map(function(d){return d.open;});
+       readingBox.innerHTML=options.map(function(r,i){
+        var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length;
+        var hazardNames=C.hazardNames?C.hazardNames(reading):[];
+        var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':'No hazards found';
+        return '<details class="card wx-card"'+(opened[i]?' open':'')+'><summary>'+A.esc(routeName(r,i))+' · '+summary+'</summary>'+
+          (pending&&row&&row.hourlyEstimate&&!row.exactPreview?'<p class="lead small keep">Checking this departure…</p>':'')+
+          (incomplete?'<p class="warn tw-partial">Forecast coverage is incomplete for this departure.</p>':'')+
+          (row&&C.conditions?C.conditions(reading):'')+'</details>';
+       }).join('');
       }
       function preview(){
-       var row=choices[position],token=++previewToken;
-       panel.querySelector('#twPreviewTime').textContent=time(row);
-       if(slider){slider.value=position;slider.setAttribute('aria-valuetext',time(row));}
-       var item=buttons[position].getBoundingClientRect(),viewport=rail.getBoundingClientRect();
-       if(item.left<viewport.left)rail.scrollLeft+=item.left-viewport.left;
-       if(item.right>viewport.right)rail.scrollLeft+=item.right-viewport.right;
-       paintSelection();clearTimeout(previewTimer);
-       paint(row,row.exactPreview||row.reading||{},!!row.hourlyEstimate&&!row.exactPreview);
-       if(row.hourlyEstimate&&!row.exactPreview)previewTimer=setTimeout(async function(){
+       var token=++previewToken,t=times[position],alternatives=byRoute.map(function(index){return index.get(t);});
+       if(slider){slider.value=position;slider.setAttribute('aria-valuetext',label(t,localZone));}
+       previewed.forEach(function(button){button.classList.remove('current');button.removeAttribute('aria-current');});
+       previewed=Array.from(grid.querySelectorAll('[data-tw-slot="'+position+'"]'));
+       previewed.forEach(function(button){button.classList.add('current');button.setAttribute('aria-current','time');});
+       var column=grid.querySelector('.hazard-time-row .hazard-time-slots').children[position].getBoundingClientRect(),viewport=grid.getBoundingClientRect();
+       if(column.left<viewport.left)grid.scrollLeft+=column.left-viewport.left;
+       if(column.right>viewport.right)grid.scrollLeft+=column.right-viewport.right;
+       clearTimeout(previewTimer);
+       var pending=alternatives.filter(function(row){return row&&row.hourlyEstimate&&!row.exactPreview;});
+       paintForecast(alternatives,!!pending.length);
+       if(pending.length)previewTimer=setTimeout(async function(){
         var active=function(){return valid()&&token===previewToken;};
-        try{
-         var reading=await C.read(row,{valid:active,progress:function(){}});
-         if(!active())return;
-         if(!reading.error)row.exactPreview=reading;
-         paint(row,reading,false);
-        }catch(e){if(active())paint(row,{error:e.message},false);}
+        await Promise.all(pending.map(async function(row){
+         try{var reading=await C.read(row,{valid:active,progress:function(){}});if(active())row.exactPreview=reading;}
+         catch(e){if(active())row.exactPreview={error:e.message};}
+        }));
+        if(active())paintForecast(alternatives,false);
        },220);
       }
       if(slider)slider.oninput=function(){position=+slider.value;preview();};
-      rail.onclick=function(event){
+      grid.onclick=function(event){
        var button=event.target.closest('[data-tw-slot]');
-       if(!button)return;
-       if(event.detail&&Date.now()<suppressClickUntil)return;
-       var i=+button.dataset.twSlot;
-       if(selected.has(i))selected.delete(i);else selected.add(i);
-       position=i;preview();
+       if(!button||event.detail&&Date.now()<suppressClickUntil)return;
+       var row=rowAt(button);
+       if(selected.has(row))selected.delete(row);else selected.add(row);
+       position=+button.dataset.twSlot;paintSelection();preview();
       };
-      rail.onpointerdown=function(event){
+      grid.onpointerdown=function(event){
        var button=event.target.closest('[data-tw-slot]');
        if(!button||event.button!==0)return;
-       var start=+button.dataset.twSlot;
-       suppressClickUntil=0;
-       clearTimeout(gesture&&gesture.timer);
-       gesture={x:event.clientX,start:start,initial:new Set(selected),dragged:false,active:event.pointerType==='mouse',id:event.pointerId};
+       suppressClickUntil=0;clearTimeout(gesture&&gesture.timer);
+       gesture={x:event.clientX,start:+button.dataset.twSlot,y:event.clientY,
+        route:button.closest('[data-tw-road]'),initial:new Set(selected),dragged:false,active:event.pointerType==='mouse',id:event.pointerId};
        if(!gesture.active)gesture.timer=setTimeout(function(){
         if(!gesture||gesture.id!==event.pointerId)return;
-        gesture.active=true;rail.setPointerCapture(event.pointerId);
+        gesture.active=true;grid.setPointerCapture(event.pointerId);
        },280);
       };
-      rail.onpointermove=function(event){
+      grid.onpointermove=function(event){
        if(!gesture||gesture.id!==event.pointerId)return;
-       if(!gesture.active&&Math.abs(event.clientX-gesture.x)>9){clearTimeout(gesture.timer);gesture=null;return;}
-       if(!gesture.active||Math.abs(event.clientX-gesture.x)<5&&!gesture.dragged)return;
-       if(!rail.hasPointerCapture(event.pointerId))rail.setPointerCapture(event.pointerId);
+       var dx=Math.abs(event.clientX-gesture.x);
+       if(!gesture.active&&(dx>9||Math.abs(event.clientY-gesture.y)>9)){clearTimeout(gesture.timer);gesture=null;return;}
+       if(!gesture.active||dx<5&&!gesture.dragged)return;
+       if(!grid.hasPointerCapture(event.pointerId))grid.setPointerCapture(event.pointerId);
        gesture.dragged=true;
-       var box=rail.getBoundingClientRect();
-       if(event.clientX>box.right-24)rail.scrollLeft+=24;
-       if(event.clientX<box.left+24)rail.scrollLeft-=24;
-       var target=document.elementFromPoint(Math.max(box.left+1,Math.min(box.right-1,event.clientX)),event.clientY);
+       var box=grid.getBoundingClientRect();
+       if(event.clientX>box.right-24)grid.scrollLeft+=24;
+       if(event.clientX<box.left+24)grid.scrollLeft-=24;
+       var target=document.elementFromPoint(Math.max(box.left+1,Math.min(box.right-1,event.clientX)),gesture.y);
        var hit=target&&target.closest('[data-tw-slot]');
        if(!hit)return;
+       var at=+hit.dataset.twSlot,index=byRoute[+gesture.route.dataset.twRoad];
        selected=new Set(gesture.initial);
-       for(var i=Math.min(+hit.dataset.twSlot,gesture.start);i<=Math.max(+hit.dataset.twSlot,gesture.start);i++)selected.add(i);
+       for(var i=Math.min(at,gesture.start);i<=Math.max(at,gesture.start);i++){var row=index.get(times[i]);if(row)selected.add(row);}
        paintSelection();
       };
-      rail.onpointerup=function(){if(gesture){clearTimeout(gesture.timer);if(gesture.dragged)suppressClickUntil=Date.now()+300;gesture=null;}};
-      rail.addEventListener('touchmove',function(event){if(gesture&&gesture.active&&event.cancelable)event.preventDefault();},{passive:false});
-      rail.onpointercancel=function(){if(gesture)clearTimeout(gesture.timer);gesture=null;};
+      grid.onpointerup=function(){if(gesture){clearTimeout(gesture.timer);if(gesture.dragged)suppressClickUntil=Date.now()+300;gesture=null;}};
+      grid.addEventListener('touchmove',function(event){if(gesture&&gesture.active&&event.cancelable)event.preventDefault();},{passive:false});
+      grid.onpointercancel=function(){if(gesture)clearTimeout(gesture.timer);gesture=null;};
       function apply(restore){
-       selected.forEach(function(i){var key=excludedKey(choices[i]);if(restore)exclusions.delete(key);else exclusions.add(key);});
+       selected.forEach(function(row){var key=excludedKey(row);if(restore)exclusions.delete(key);else exclusions.add(key);});
        trip.hazardExclusions=Array.from(exclusions);A.save();
        if(!changedRows)s.reviewed=false;
-       selected.clear();paintSelection();
+       selected.clear();paintSelection();preview();
       }
       panel.querySelector('#twExclude').onclick=function(){apply(false);};
       panel.querySelector('#twRestore').onclick=function(){apply(true);};
-      preview();
+      paintSelection();preview();
      }
      async function load(){
       loading=true;yes.disabled=true;draw();
@@ -381,7 +402,7 @@
        });
        rows=s.rows;loading=false;yes.disabled=false;
        if(lists.some(function(_,leg){return !rows.some(function(row){return row.leg===leg;});})){
-        rows=[];yes.textContent='Retry forecasts';panel.innerHTML='<p class="warn">No departure samples fit one or more leg windows.</p>';
+        rows=s.rows=[];yes.textContent='Retry forecasts';panel.innerHTML='<p class="warn">No departure samples fit one or more leg windows.</p>';
        }else draw();
       }catch(e){if(valid()){loading=false;panel.textContent=e.message;yes.textContent='Retry forecasts';yes.disabled=false;}}
       finally{if(end){end();end=null;}}
@@ -390,9 +411,10 @@
       if(disposed||loading)return;
       if(current()!==s){close();review(changedRows);return;}
       if(!rows.length&&!changedRows){yes.textContent='Use these times';await load();return;}
-      if(!changedRows&&!lists.every(function(_,i){return s.rows.some(function(row){return row.leg===i&&allowed(row);});})){
-       A.toast('Leave at least one departure time available for each leg.');return;
+      if(!changedRows&&!rows.some(function(row){return row.leg===legs[legIndex]&&allowed(row);})){
+       A.toast('Leave at least one departure time available for this leg.');return;
       }
+      if(legIndex<legs.length-1){moveLeg(1);return;}
       yes.disabled=true;
       if(changedRows){
        if(changedRows.some(function(row){return !allowed(row);})&&!s.rows.length){close();return;}

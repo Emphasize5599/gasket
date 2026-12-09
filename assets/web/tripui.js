@@ -338,18 +338,51 @@
     canAuto:function(row){return !RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),row.reading.hazards||[]).tires.length;},
     reviewed:function(s){windowReviewComplete(s);if(restPending()){restResume();return;}step=ST_COMPARE;renderStep();},
     confirm:async function(row){var car=S.carId,risk=RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),row.reading.hazards||[]);if(!risk.tires.length||!RouteWx.pendingHazards(car,risk.kinds).length)return true;var ok=await A.confirmDel({always:true,title:'Low tread in these conditions',body:hzRiskHtml({risk:risk},row.raw,row.leg),no:'Choose another time',action:'I understand',goClass:'primary'});if(ok&&S.carId===car)RouteWx.acknowledgeHazards(car,risk.kinds);return ok&&S.carId===car;},
+    hazardNames:function(reading){return Array.from(new Set((reading.hazards||[]).map(function(h){return RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:'Weather warning';})));},
     conditions:function(reading){return hzListHtml(reading.hazards||[],reading.stats||{})+'<p class="wx-src">Weather and warnings: National Weather Service · Weather and air: Open-Meteo / Copernicus</p>';},
-    map:function(el,r,reading,others){
-      var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}),pts=r.model.pts.map(function(p){return [p.lat,p.lng];}),tips=[],leaders=L.layerGroup().addTo(mini),all=pts.slice();
-      mini.attributionControl.setPosition('topright');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(mini);
-      // The leg's other routes at the same hours: lighter blue (as on the old Hazards map), their hazards in color, under the route being asked about.
-      (others||[]).forEach(function(o){if(!o.r||!o.r.model)return;var op=o.r.model.pts.map(function(p){return [p.lat,p.lng];});all=all.concat(op);L.polyline(op,{color:'#fff',weight:10,interactive:false}).addTo(mini);L.polyline(op,{color:'#8ab4f8',weight:6,interactive:false,className:'tw-peer-line'}).addTo(mini);(o.reading&&o.reading.hazards||[]).forEach(function(h){var seg=hzPoints(o.r.model,h.fromMi,h.toMi);if(seg.length>1)L.polyline(seg,{color:RouteWx.COLORS[h.kind]||RouteWx.COLORS.alert,weight:6,opacity:.6,lineCap:'butt',interactive:false}).addTo(mini);});});
-      L.polyline(pts,{color:'#fff',weight:10,interactive:false}).addTo(mini);L.polyline(pts,{color:'#1a73e8',weight:6,interactive:false}).addTo(mini);
-      (reading&&reading.hazards||[]).forEach(function(h){var known=RouteWx.KINDS[h.kind],color=RouteWx.COLORS[h.kind]||RouteWx.COLORS.alert,seg=hzPoints(r.model,h.fromMi,h.toMi);if(seg.length<2)return;L.polyline(seg,{color:color,weight:6,lineCap:'butt',interactive:false}).addTo(mini);var cands=[.5,.3,.7,.15,.85].map(function(f){var p=seg[Math.min(seg.length-1,Math.floor(f*(seg.length-1)))];return L.latLng(p[0],p[1]);}),tip=L.tooltip({permanent:true,direction:'top',offset:[0,-6],className:'hzbub',interactive:false,opacity:1}).setLatLng(cands[0]).setContent('<i style="background:'+color+'"></i>'+(known?known[2]:'⚠')+'<span>'+esc(known?RouteWx.title(h):h.event||h.kind)+'</span>').addTo(mini);tips.push({k:tips.length,cands:cands,tip:tip,color:color});});
-      if(pts.length){[pts[0],pts[pts.length-1]].forEach(function(p,i){L.marker(p,{icon:L.divIcon({className:'pin',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),interactive:false}).addTo(mini);});}
-      function sheetHeight(){var sheet=el.parentElement.querySelector('.time-review-sheet');return sheet?sheet.getBoundingClientRect().height:0;}
-      function labels(){if(!el.isConnected||!mini._loaded||!mini._mapPane||!mini._mapPane.isConnected)return;var size=mini.getSize(),h=sheetHeight();placeLabels(mini,tips,-1,[{pts:pts}],[{x:0,y:size.y-h,w:size.x,h:h}],{leaders:leaders});}
-      mini.reviewResize=function(){if(!el.isConnected)return;mini.invalidateSize();if(all.length)mini.fitBounds(L.latLngBounds(all),{paddingTopLeft:[24,28],paddingBottomRight:[24,sheetHeight()+24],animate:false});setTimeout(labels,30);};mini.on('zoomend moveend',labels);mini.reviewResize();return mini;
+    map:function(el,roads){
+      var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}), bounds=L.latLngBounds([]);
+      var patterns=[null,'9 5','3 5','12 4 3 4'], neutral='#6697cf', overlay=L.layerGroup();
+      mini.attributionControl.setPosition('topright');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(mini);
+      roads.forEach(function(r,i){
+        var points=r.model.pts.map(function(p){return [p.lat,p.lng];});
+        bounds.extend(points);
+        L.polyline(points,{color:neutral,weight:5,opacity:.64,dashArray:patterns[i%patterns.length],interactive:false,className:'tw-road-line'}).addTo(mini);
+      });
+      overlay.addTo(mini);
+      if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
+      function swatch(color,pattern){
+        return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
+      }
+      return {
+        remove:function(){mini.remove();},
+        forecast:function(readings){
+          overlay.clearLayers();
+          var segments=[];
+          readings.forEach(function(reading,i){
+            (reading&&reading.hazards||[]).forEach(function(h){
+              segments.push({road:i,hazard:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'});
+            });
+          });
+          // Draw the most serious overlapping hazards on top.
+          segments.sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind);});
+          segments.forEach(function(item){
+            var i=item.road,h=item.hazard,segment=hzPoints(roads[i].model,h.fromMi,h.toMi);
+            if(segment.length<2)return;
+            L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.76,dashArray:patterns[i%patterns.length],lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
+          });
+        },
+        legend:function(readings){
+          var kinds=new Set();
+          readings.forEach(function(reading){(reading&&reading.hazards||[]).forEach(function(h){kinds.add(RouteWx.KINDS[h.kind]?h.kind:'alert');});});
+          return '<div class="hazard-key">'+(RouteWx.ORDER.filter(function(k){return kinds.has(k);}).map(function(k){
+            return '<span>'+swatch(RouteWx.COLORS[k])+esc(RouteWx.KINDS[k][0])+'</span>';
+          }).join('')||'<span>No hazard lines for this time</span>')+'</div><div class="hazard-key">'+roads.map(function(r,i){
+            return '<span>'+swatch(neutral,patterns[i%patterns.length])+esc((i+1)+'. '+r.name)+'</span>';
+          }).join('')+'</div>';
+        }
+      };
     }
   });
   function windowPointZone(i){var p=route&&route.stops[i];return p&&(p.timeZone||p.rest&&p.rest.site&&p.rest.site.timeZone||windowStopClocks.get(p));}

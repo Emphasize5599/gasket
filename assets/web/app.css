@@ -2275,20 +2275,6 @@ body.job-on:not(.job-map) .tpick-new:not(.cont), body.job-on:not(.job-map) .hist
 .key-secret.has-key-help .key-eye { right:40px; }
 .key-secret.has-key-help input { padding-right:84px; }
 
-/* Hourly hazard consent uses the same map-first presentation as Hazards. */
-.time-review-page > .sub-body { position:relative; padding:0; overflow:hidden; isolation:isolate; }
-.time-review-map { position:absolute; inset:0; z-index:0; }
-.time-review-sheet { position:absolute; z-index:800; inset:auto 0 0; height:38%; min-height:150px; overflow:auto; overscroll-behavior:contain; padding:6px 12px 12px; box-sizing:border-box; background:var(--bg); border-radius:28px 28px 0 0; box-shadow:0 -4px 18px #0003; }
-.review-expanded .time-review-sheet { height:82%; }
-.time-review-expand { display:grid; place-items:center; margin:0 auto 4px; width:44px; height:28px; padding:0; border:0; border-radius:12px; color:var(--ink-2); background:var(--surface); }
-.time-review-expand svg { width:24px; height:24px; fill:currentColor; }
-.review-expanded .time-review-expand svg { transform:rotate(180deg); }
-.time-review-sheet h3 { font-size:18px; }
-.time-review-sheet .lead { margin:6px 0; }
-.time-review-sheet #twRules > details { border-radius:18px; background:var(--surface); padding:12px; margin-top:12px; }
-.time-review-sheet .wx-card { margin-top:10px; }
-.time-review-page > .time-review-actions { padding-left:12px; padding-right:12px; }
-
 /* Calendar + time wheels: app theme, no numeric date-entry dialog. */
 .date-time-picker { width:100%; padding-top:4px; }
 .calendar-head { display:grid; grid-template-columns:36px minmax(0,1fr) 36px; align-items:center; gap:4px; }
@@ -2640,10 +2626,21 @@ details:not([open]) > summary .sum-edit { display:none; }
 .hazard-timeline-page > .time-review-actions { position:relative; background:var(--bg); }
 .hazard-timeline-page .btn-row { flex-wrap:wrap; }
 .hazard-timeline-page .btn-row .btn { white-space:normal; }
-#twPreviewTimeSlider { width:100%; }
-.hazard-time-slots { display:flex; overflow-x:auto; overscroll-behavior-inline:contain; gap:8px; padding:8px 2px; touch-action:pan-x pan-y; }
-.hazard-time-slot { position:relative; flex:0 0 70px; height:70px; display:grid; align-content:center; gap:3px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; user-select:none; }
-.hazard-time-slot small { color:var(--ink-2); }
+#twLeg { margin:8px 0; }
+.hazard-timeline-legend { display:grid; gap:5px; margin:8px 0 16px; font-size:.82rem; }
+.hazard-key { display:flex; min-width:0; overflow-x:auto; gap:14px; }
+.hazard-key > span { display:inline-flex; gap:5px; align-items:center; white-space:nowrap; }
+.hazard-timeline-legend svg { width:28px; height:8px; flex:none; }
+#twPreviewTimeSlider { width:100%; margin:12px 0 0; }
+.hazard-time-grid { overflow-x:auto; overscroll-behavior-inline:contain; touch-action:pan-x pan-y; }
+.hazard-time-row { width:max-content; }
+.hazard-time-row h4 { position:sticky; left:0; width:fit-content; max-width:calc(100vw - 26px); margin:6px 0 0; }
+.hazard-time-slots { display:flex; gap:6px; padding:4px 2px; }
+.hazard-time-slot { position:relative; width:96px; height:54px; display:flex; align-items:center; justify-content:center; gap:6px; padding:4px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:.84rem; user-select:none; }
+.hazard-time-slot.unavailable { opacity:.45; }
+.hazard-time-slot small { display:block; color:var(--ink-2); }
+.hazard-time-check { display:grid; place-items:center; width:16px; height:16px; border:1px solid var(--ink-2); border-radius:3px; flex:none; }
 .hazard-time-slot.current { border-color:var(--accent); }
-.hazard-time-slot[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:-3px; }
-.hazard-time-slot.excluded::after { content:""; position:absolute; inset:4px; pointer-events:none; background:linear-gradient(45deg,transparent calc(50% - 1px),var(--accent) 50%,transparent calc(50% + 1px)),linear-gradient(-45deg,transparent calc(50% - 1px),var(--accent) 50%,transparent calc(50% + 1px)); }
+.hazard-time-slot[aria-checked=true] .hazard-time-check { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+.hazard-time-slot[aria-checked=true] .hazard-time-check::before { content:"✓"; }
+.hazard-time-slot.excluded::after { content:""; position:absolute; inset:4px; pointer-events:none; background:linear-gradient(to bottom right,transparent calc(50% - .6px),var(--accent) 50%,transparent calc(50% + .6px)),linear-gradient(to top right,transparent calc(50% - .6px),var(--accent) 50%,transparent calc(50% + .6px)); }

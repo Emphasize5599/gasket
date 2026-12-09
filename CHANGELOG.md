@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.523 — 2026-12-09
+
+- Compare all routes for one leg on the hazard map. The shared departure slider updates every route, and visible checkboxes make it easier to exclude or restore times for each one.
+
 ## 0.0.522 — 2026-12-08
 
 - Keep distinct departure times in the shortlist so a tight arrival window can still find the lowest compatible traffic allowance.
