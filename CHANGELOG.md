@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.526 — 2026-12-09
+
+- Keep estimated rest markers clear of the start and destination labels on the hazard map.
+
 ## 0.0.525 — 2026-12-09
 
 - Select all eligible times for a route, see the start and destination on the hazard map, and preview weather after estimated overnight rests.

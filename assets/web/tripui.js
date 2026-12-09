@@ -365,11 +365,17 @@
         remove:function(){mini.remove();},
         forecast:function(readings){
           overlay.clearLayers();
-          var segments=[];
+          var segments=[], occupied=primary&&primary.length?[primary[0],primary[primary.length-1]].map(function(p){return mini.latLngToContainerPoint(p);}):[];
+          var directions=[['top',0,-24],['right',40,0],['left',-40,0],['bottom',0,24]],size=mini.getSize();
           readings.forEach(function(reading,i){
             (reading&&reading.restEstimates||[]).forEach(function(rest){
-              var road=roads[i].model,point=road.pointAt(rest.mi),nearEnd=rest.mi>road.totalMi*.8;
-              L.tooltip({permanent:true,direction:nearEnd?'bottom':'top',className:'hzbub tw-rest-marker',interactive:false,offset:[0,nearEnd?4:-4]})
+              var point=roads[i].model.pointAt(rest.mi),pixel=mini.latLngToContainerPoint(point);
+              var direction=directions.find(function(d){
+                var x=pixel.x+d[1],y=pixel.y+d[2];
+                return x>18&&x<size.x-18&&y>15&&y<size.y-15&&occupied.every(function(p){return Math.abs(p.x-x)>=36||Math.abs(p.y-y)>=38;});
+              })||directions[0];
+              occupied.push({x:pixel.x+direction[1],y:pixel.y+direction[2]});
+              L.tooltip({permanent:true,direction:direction[0],offset:[Math.sign(direction[1])*14,Math.sign(direction[2])*8],className:'hzbub tw-rest-marker',interactive:false})
                 .setLatLng(point).setContent('<span role="img" aria-label="'+esc('Estimated rest on '+roads[i].name+' · '+fmtDur(rest.min*60))+'">😴</span>').addTo(overlay);
             });
             (reading&&reading.hazards||[]).forEach(function(h){
