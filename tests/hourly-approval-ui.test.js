@@ -24,7 +24,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   });
   await p.waitForSelector('[data-tw-road="0"] [data-tw-slot="0"]');
   assert.equal(await p.locator('#twSlots [data-tw-road]').count(),2);
-  assert.equal(await p.locator('#twSlots button').count(),18);
+  assert.equal(await p.locator('#twSlots [data-tw-slot]').count(),18);
   assert.equal(await p.evaluate(()=>__reads.length),9,'sample each hour once per route');
   assert(await p.isDisabled('#twExclude'));
   const river=p.locator('[data-tw-road="0"]'),ridge=p.locator('[data-tw-road="1"]');
@@ -32,8 +32,14 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert.equal(await river.locator('h4').innerText(),'River Road');
   assert(await p.locator('#twExclude').evaluate(e=>e.closest('.btn-row').previousElementSibling.id==='twPreviewTimeSlider'));
   assert(await river.getByRole('checkbox').nth(4).isDisabled());
-  const pinned=await p.evaluate(()=>{const grid=document.querySelector('#twSlots'),heading=grid.querySelector('h4'),tile=grid.querySelector('button');const a=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=170;const b=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=0;return a[0]===b[0]&&b[1]<b[0];});
+  const pinned=await p.evaluate(()=>{const grid=document.querySelector('#twSlots'),heading=grid.querySelector('.hazard-route-label'),tile=grid.querySelector('[data-tw-slot]');const a=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=170;const b=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=0;return a[0]===b[0]&&b[1]<b[0];});
   assert(pinned,'route name stays above the scrolling tiles');
+  const selectAll=river.getByRole('button',{name:'Select all times for River Road'});
+  await selectAll.click();
+  assert.equal(await river.locator('[aria-checked="true"]').count(),4);
+  assert.equal(await ridge.locator('[aria-checked="true"]').count(),0);
+  await selectAll.click();
+  assert.equal(await river.locator('[aria-checked="true"]').count(),0);
   assert(await p.locator('#twPreviewTimeSlider').evaluate(e=>e.previousElementSibling.id==='twSlots'));
   const first=await river.getByRole('checkbox').first().boundingBox(),third=await river.getByRole('checkbox').nth(2).boundingBox();
   await p.mouse.move(first.x+first.width/2,first.y+first.height/2);

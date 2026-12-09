@@ -258,7 +258,7 @@
       position=Math.min(position,times.length-1);
       panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3>'+
        '<div id="twSlots" class="hazard-time-grid">'+options.map(function(r,i){
-        return '<div class="hazard-time-row" data-tw-road="'+i+'"><h4>'+A.esc(r.name)+'</h4>'+
+        return '<div class="hazard-time-row" data-tw-road="'+i+'"><div class="hazard-route-label"><h4>'+A.esc(r.name)+'</h4><button type="button" class="hazard-select-all" data-tw-all="'+i+'" aria-label="'+A.esc('Select all times for '+r.name)+'" aria-pressed="false" title="Select all times">☑</button></div>'+
          '<div class="hazard-time-slots" role="group" aria-label="'+A.esc(r.name+' departure times')+'">'+times.map(function(t,j){
           var row=byRoute[i].get(t);
           if(!row)return '<span class="hazard-time-slot unavailable" aria-hidden="true">—</span>';
@@ -270,9 +270,10 @@
        (times.length>1?'<input type="range" id="twPreviewTimeSlider" min="0" max="'+(times.length-1)+'" step="1" value="'+position+'" aria-label="Preview departure time on all routes">':'')+
        '<div class="btn-row"><button class="btn tonal" id="twExclude" disabled>⊘ Don’t leave at these times</button>'+
        '<button class="btn tonal" id="twRestore" disabled>Restore times</button></div>'+
+       (!changedRows&&C.overnightPreview&&C.overnightPreview()?'<p id="twRestEstimate" class="lead small keep"></p>':'')+
        '<p id="twSlotStatus" role="status"></p><div id="twConditions"></div>';
       var slider=panel.querySelector('#twPreviewTimeSlider'), grid=panel.querySelector('#twSlots'), buttons=Array.from(grid.querySelectorAll('[data-tw-slot]'));
-      var previewed=[];
+      var previewed=[],bulk=Array.from(grid.querySelectorAll('[data-tw-all]'));
       function rowAt(button){
        return byRoute[+button.closest('[data-tw-road]').dataset.twRoad].get(times[+button.dataset.twSlot]);
       }
@@ -292,6 +293,11 @@
         button.setAttribute('aria-checked',String(marked));
         button.setAttribute('aria-label',timeLabels[+button.dataset.twSlot]+(excluded?', excluded':clear?', no hazards found':''));
        });
+       bulk.forEach(function(button,i){
+        var eligible=Array.from(byRoute[i].values()).filter(function(row){return !clearTime(row);});
+        button.disabled=!eligible.length;
+        button.setAttribute('aria-pressed',String(!!eligible.length&&eligible.every(function(row){return selected.has(row);})));
+       });
        panel.querySelector('#twExclude').disabled=!available;
        panel.querySelector('#twRestore').disabled=!blocked;
        panel.querySelector('#twSlotStatus').textContent=section.some(allowed)?(selected.size?selected.size+' selected':''):'No departure times left on this leg.';
@@ -302,6 +308,11 @@
         map.forecast(readings);
         var legend=body.querySelector('#twLegend'),html=map.legend(readings);
         if(legend.innerHTML!==html){var scroll=legend.scrollLeft;legend.innerHTML=html;legend.scrollLeft=scroll;}
+       }
+       var restNote=panel.querySelector('#twRestEstimate');
+       if(restNote){
+        var hasRest=readings.some(function(r){return r&&r.restEstimates&&r.restEstimates.length;});
+        restNote.textContent=hasRest?'😴 Weather after each stop includes the estimated rest.':'No overnight rest estimated for this departure.';
        }
        var readingBox=panel.querySelector('#twConditions');
        var opened=Array.from(readingBox.querySelectorAll('details')).map(function(d){return d.open;});
@@ -322,7 +333,7 @@
        previewed=Array.from(grid.querySelectorAll('[data-tw-slot="'+position+'"]'));
        previewed.forEach(function(button){button.classList.add('current');button.setAttribute('aria-current','time');});
        var column=grid.querySelector('.hazard-time-row .hazard-time-slots').children[position].getBoundingClientRect(),viewport=grid.getBoundingClientRect();
-       var left=grid.querySelector('h4').getBoundingClientRect().right;
+       var left=grid.querySelector('.hazard-route-label').getBoundingClientRect().right;
        if(column.left<left)grid.scrollLeft+=column.left-left;
        if(column.right>viewport.right)grid.scrollLeft+=column.right-viewport.right;
        clearTimeout(previewTimer);
@@ -339,6 +350,15 @@
       }
       if(slider)slider.oninput=function(){position=+slider.value;preview();};
       grid.onclick=function(event){
+       var selectAll=event.target.closest('[data-tw-all]');
+       if(selectAll){
+        if(selectAll.disabled)return;
+        var clear=selectAll.getAttribute('aria-pressed')==='true';
+        byRoute[+selectAll.dataset.twAll].forEach(function(row){
+         if(clear)selected.delete(row);else if(!clearTime(row))selected.add(row);
+        });
+        paintSelection();return;
+       }
        var button=event.target.closest('[data-tw-slot]');
        if(!button||button.disabled||event.detail&&Date.now()<suppressClickUntil)return;
        var row=rowAt(button);
@@ -365,7 +385,7 @@
        gesture.dragged=true;
        var box=grid.getBoundingClientRect();
        if(event.clientX>box.right-24)grid.scrollLeft+=24;
-       var left=gesture.route.querySelector('h4').getBoundingClientRect().right;
+       var left=gesture.route.querySelector('.hazard-route-label').getBoundingClientRect().right;
        if(event.clientX<left+24)grid.scrollLeft-=24;
        var target=document.elementFromPoint(Math.max(left+1,Math.min(box.right-1,event.clientX)),gesture.y);
        var hit=target&&target.closest('[data-tw-slot]');

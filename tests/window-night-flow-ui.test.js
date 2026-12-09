@@ -17,7 +17,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   Object.assign(cfg.destinations[0],{arriveOn:true,arriveStart:iso(first-30*M),arriveEnd:iso(first+H)});
   cfg.visualStarts=[start,back];const joined=Object.assign(Trip.joinRoutes(roads),{_sel:[0,0]}),trip={windowPlan:cfg,depart:iso(start),departNow:false,returnTrip:true,backAuto:false,backAt:iso(back),fuel:{mode:'pct',pct:'100'},milesLeft:'500',bufferMi:20,bufferFloor:20,minSave:0,tankPrice:4,trafficForecast:false,altCompare:false};
   A.KV.put('trips','trip|night-flow',{route,alts:[joined],altSel:0,altSure:true,trip,stations:{official:[],google:[{k:0,list:[]}],kind:'gas'},savedT:Date.now()});A.KV.put('trips','index',[{id:'night-flow',t:Date.now(),mi:60,n:3}]);
-  window.__nightFixture={start,back,first,last,all,key,mode};RouteWx.forRoute=async()=>({hazards:mode==='return-shift'?[{kind:'rain',level:1,fromMi:0,toMi:10}]:[],stats:{points:1,weather:1,errors:0},temperatures:[]});
+  window.__nightFixture={start,back,first,last,all,key,mode};window.__nightWx=[];RouteWx.forRoute=async(m,get,o)=>{__nightWx.push({depart:o.depart,stops:o.stops});return {hazards:mode==='return-shift'?[{kind:'rain',level:1,fromMi:0,toMi:10}]:[],stats:{points:1,weather:1,errors:0},temperatures:[]};};
  },mode);
  await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="night-flow"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(10));await p.click('#twConfigure');await p.waitForSelector('#twSchedule .ws-drive');
  if(mode==='restore-second'){
@@ -25,7 +25,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  }
  assert(await p.isEnabled('#twSave'),mode+': '+await p.innerText('#twError'));await p.click('#twSave');
  const choices=await p.evaluate(()=>__app.S.trip.windowPlan.driveThroughNights?.[__nightFixture.key]||[]);assert.equal(choices.length,mode==='skip-both'?2:/^skip-/.test(mode)?1:0);
- await p.evaluate(()=>__trip.step(5));await p.waitForSelector('[data-tw-slot]');if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');await p.click('#twYes');
+ await p.evaluate(()=>__trip.step(5));await p.waitForSelector('[data-tw-slot]');
+ const forecast=await p.evaluate(()=>{const legs=__nightWx.filter(r=>r.depart>=__nightFixture.start-5*60000&&r.depart<=__nightFixture.start+30*60000&&Array.isArray(r.stops));return legs[0];});
+ assert(forecast,'route weather is requested with a rest-aware clock');
+ const expectedRests=mode==='skip-both'?0:mode.startsWith('skip-')?1:2;
+ assert.equal(forecast.stops.length,expectedRests,mode+': rest estimates are passed into weather timing');
+ for(const rest of forecast.stops){assert(rest.mi>0&&rest.mi<30);assert(rest.min>=420&&rest.min<=480);}
+ if(expectedRests){assert.equal(forecast.stops[0].min,450,'use the midpoint of seven and eight hours when both fit');assert.equal(await p.locator('#twMap .tw-rest-marker').count(),expectedRests);assert.match(await p.innerText('#twRestEstimate'),/includes the estimated rest/);}
+ assert.deepEqual(await p.locator('#twMap .tw-endpoint').allTextContents(),['A','B']);
+ if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');await p.click('#twYes');
  await p.waitForSelector('#tCompare');await p.click('#tNext');
  await p.waitForFunction(()=>__trip.state().result?.schedule&&!__trip.state().busy,null,{timeout:45000}).catch(async e=>{console.error(mode,await p.evaluate(()=>FLog.entries().filter(e=>e.a==='timing'||e.a==='schedule').slice(-8)));throw e;});
  const result=await p.evaluate(()=>({schedule:__trip.state().result.schedule,fixture:__nightFixture,config:__app.S.trip.windowPlan}));

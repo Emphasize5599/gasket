@@ -117,13 +117,18 @@
   if(!c)return parts;
   var out=[],at=depart,notBefore=depart,nights=0,skip=new Set(skipped||[]),lastStop=null,
       selected=new Set(parts.filter(function(p){return p.kind==='rest'&&p.night;}).map(function(p){return p.night;}));
+  function target(w){
+   var latest=Math.min(w.arrivalEnd,w.end-(leg.midpointRest?w.minimum:w.preferred)*MIN);
+   var earliest=Math.max(w.start,w.leaveStart-w.preferred*MIN);
+   return leg.midpointRest?(earliest+latest)/2:latest;
+  }
   // Rest at `at` for this night: the preferred length, moved later if needed and shortened to
   // the latest rest departure and the latest arrival. Less than the minimum = no rest (shown red).
   function settle(w,after,why){
    if(skip.has(w.date)){out.push({kind:'skip-rest',minutes:0,night:w.date,toggleNight:true});return;}
-   var planned=Math.min(w.arrivalEnd,w.end-w.preferred*MIN),room=(w.end-at)/MIN,stay=Math.min(w.preferred,room);
+   var planned=target(w),room=(w.end-at)/MIN,fits=(deadline-STEP-at-after)/MIN;
+   var upper=Math.min(w.preferred,room,leg.midpointRest?fits:Infinity),stay=leg.midpointRest&&upper>=w.minimum?(w.minimum+upper)/2:upper;
    if(at+stay*MIN<w.leaveStart)stay=Math.min(room,(w.leaveStart-at)/MIN);
-   var fits=(deadline-STEP-at-after)/MIN;
    if(why!=='depart'&&Math.min(stay,fits)>=w.minimum){
     stay=Math.min(stay,fits);
     out.push({kind:'rest',minutes:stay,night:w.date,toggleNight:true,shifted:at>planned+MIN||undefined,shortened:stay<w.preferred||undefined});
@@ -144,7 +149,7 @@
     // A fuel or charging stop was still going at this night's rest time: rest once it ends.
     if(lastStop&&nights<14){
      var w0=Overnight.nextWindow(Math.max(lastStop.start,notBefore),leg.zone,c,leg.point),
-         planned=w0&&Math.min(w0.arrivalEnd,w0.end-w0.preferred*MIN);
+         planned=w0&&target(w0);
      if(w0&&planned>=lastStop.start&&planned<at&&planned>=w0.start&&!selected.has(w0.date)&&at<w0.end){
       nights++;notBefore=Math.max(notBefore,Math.min(w0.arrivalEnd,w0.end-w0.minimum*MIN)+1,at+1);
       settle(w0,left*MIN+remaining,'stop');
@@ -154,10 +159,10 @@
     while(left>0&&nights<14){
      var w=Overnight.nextWindow(Math.max(at,notBefore),leg.zone,c,leg.point);
      if(!w)break;
-     var rest=Math.min(w.arrivalEnd,w.end-w.preferred*MIN);
+     var rest=target(w);
      if(at+left*MIN+remaining<=rest||at+left*MIN<rest)break;
      notBefore=Math.max(notBefore,Math.min(w.arrivalEnd,w.end-w.minimum*MIN)+1);nights++;
-     if(rest<w.start||rest+w.preferred*MIN<w.leaveStart||selected.has(w.date))continue;
+     if(rest<w.start||(!leg.midpointRest&&rest+w.preferred*MIN<w.leaveStart)||selected.has(w.date))continue;
      if(rest<at||rest===at&&at===depart){
       // Leaving during this night's rest hours: no rest before it ends unless the leg is over by then.
       if(at+left*MIN+remaining<=w.end-w.minimum*MIN)continue;

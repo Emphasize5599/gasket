@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.525 — 2026-12-09
+
+- Select all eligible times for a route, see the start and destination on the hazard map, and preview weather after estimated overnight rests.
+
 ## 0.0.524 — 2026-12-09
 
 - Compact the route hazard review for shorter phones, pin route names beside the time rows, and dim clear departures while keeping them available for preview.
