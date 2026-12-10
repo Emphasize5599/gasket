@@ -30,7 +30,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   const river=p.locator('[data-tw-road="0"]'),ridge=p.locator('[data-tw-road="1"]');
   assert(await river.getByRole('checkbox').first().isVisible());
   assert.equal(await river.locator('h4').innerText(),'River Road');
-  assert(await p.locator('#twExclude').evaluate(e=>e.closest('.btn-row').previousElementSibling.id==='twPreviewTimeSlider'));
+  assert(await p.locator('#twExclude').evaluate(e=>!!e.closest('.btn-row').previousElementSibling.querySelector('#twSlots')));
   assert(await river.getByRole('checkbox').nth(4).isDisabled());
   const pinned=await p.evaluate(()=>{const grid=document.querySelector('#twSlots'),heading=grid.querySelector('.hazard-route-label'),tile=grid.querySelector('[data-tw-slot]');const a=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=170;const b=[heading.getBoundingClientRect().left,tile.getBoundingClientRect().left];grid.scrollLeft=0;return a[0]===b[0]&&b[1]<b[0];});
   assert(pinned,'route name stays above the scrolling tiles');
@@ -41,7 +41,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert.equal(await ridge.locator('[aria-checked="true"]').count(),0);
   await selectAll.click();
   assert.equal(await river.locator('[aria-checked="true"]').count(),0);
-  assert(await p.locator('#twPreviewTimeSlider').evaluate(e=>e.previousElementSibling.id==='twSlots'));
+  assert(await p.locator('.hazard-time-frame').count());
   const first=await river.getByRole('checkbox').first().boundingBox(),third=await river.getByRole('checkbox').nth(2).boundingBox();
   await p.mouse.move(first.x+first.width/2,first.y+first.height/2);
   await p.mouse.down();
@@ -54,9 +54,16 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   await river.getByRole('checkbox').first().click();
   await p.click('#twRestore');
   assert.equal(await p.locator('#twSlots .excluded').count(),2);
-  await p.locator('#twPreviewTimeSlider').fill('4');
+  const preview=async index=>{
+   await p.locator('#twSlots').evaluate((grid,i)=>{const slots=grid.querySelector('.hazard-time-slots').children;grid.scrollLeft=(slots[1].offsetLeft-slots[0].offsetLeft)*i;},index);
+   await p.waitForFunction(i=>!!document.querySelector('[data-tw-slot="'+i+'"].current'),index);
+  };
+  await preview(8);
+  assert.equal(await p.locator('#twSlots [data-tw-slot="8"].current').count(),2);
+  await preview(4);
   assert.equal(await p.locator('#twSlots [data-tw-slot="4"]:disabled.current').count(),2);
-  await p.locator('#twPreviewTimeSlider').fill('1');
+  await preview(1);
+  assert.equal(await p.locator('#twSlots [aria-checked="true"]').count(),0,'scroll previews without selecting times');
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('#twConditions summary')).every(e=>e.textContent.includes('Incomplete forecast'))||__reads.length===11);
   assert.deepEqual(await p.evaluate(()=>__reads.slice(-2).map(r=>r[0]).sort()),['ridge','river']);
   assert.equal(await p.locator('#twSlots .current').count(),2);

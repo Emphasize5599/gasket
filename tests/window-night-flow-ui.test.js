@@ -33,7 +33,18 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  for(const rest of forecast.stops){assert(rest.mi>0&&rest.mi<30);assert(rest.min>=420&&rest.min<=480);}
  assert(await p.locator('#twMap .tw-sunset-marker .ws-sun-icon').count()>0,'the map uses the itinerary sunset icon');
  if(expectedRests){assert.equal(await p.locator('#twMap .tw-rest-marker .tw-event-dot').count(),expectedRests);assert.equal(forecast.stops[0].min,450,'use the midpoint of seven and eight hours when both fit');assert.equal(await p.locator('#twMap .tw-rest-marker').count(),expectedRests);assert.match(await p.innerText('#twRestEstimate'),/includes the estimated rest/);}
- assert.deepEqual(await p.locator('#twMap .tw-endpoint').allTextContents(),['A','B']);
+ assert.deepEqual(await p.locator('#twMap .tw-endpoint .tend').allTextContents(),['A','B']);
+ if(mode==='keep-both'){
+  assert.equal(await p.locator('#twMap .tw-endpoint-light').count(),2);
+  await p.click('#twEditWindows');await p.waitForSelector('#twSave');await p.click('.sub-page .sub-back');await p.waitForSelector('#twEditWindows');
+  const originalSlots=await p.locator('[data-tw-slot]').count();
+  await p.click('#twEditWindows');await p.waitForSelector('#twSave');
+  await p.locator('[data-tw-window="twDepart"]').evaluate(d=>d.open=true);
+  const extended=await p.evaluate(()=>new Date(Date.parse(__app.S.trip.windowPlan.windowTimes.depart.end)+15*60000).toISOString().slice(0,16));
+  await p.fill('#twDepartEnd',extended);
+  await p.click('#twSave');await p.waitForSelector('#twEditWindows');
+  await p.waitForFunction(count=>document.querySelectorAll('[data-tw-slot]').length===count+1,originalSlots);
+ }
  if(mode==='return-shift'){for(const square of await p.locator('[data-tw-slot]').all().then(list=>list.slice(1)))await square.click();await p.click('#twExclude');}await p.click('#twYes');await p.click('#twYes');
  await p.waitForSelector('#tCompare');await p.click('#tNext');
  await p.waitForFunction(()=>__trip.state().result?.schedule&&!__trip.state().busy,null,{timeout:45000}).catch(async e=>{console.error(mode,await p.evaluate(()=>FLog.entries().filter(e=>e.a==='timing'||e.a==='schedule').slice(-8)));throw e;});

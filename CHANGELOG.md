@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.528 — 2026-12-10
+
+- Scroll the departure tiles to preview hazards, edit time windows from the review, and see estimated light conditions at the start and destination. Keep legend icons with their labels as the legend wraps.
+
 ## 0.0.527 — 2026-12-09
 
 - Label each route’s Select all tile, point rest callouts to the route, and show where sunset falls along the estimated drive and overnight stays.

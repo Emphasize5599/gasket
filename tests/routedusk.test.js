@@ -4,6 +4,10 @@ const z='America/New_York',a={lat:40.71,lng:-74},m=model(a,{lat:40.72,lng:-74},6
 const west=model({lat:40.71,lng:-74},{lat:41,lng:-90},12*3600),range=D.range({routes:[{model:west,trafficKnown:true}],earliest:depart,latest:depart+5*3600000,zone:z});assert.equal(range.state,'ready');assert(range.end>range.start+10*60000,'different departure times change where dusk happens');assert(range.known>0);const east=model({lat:41,lng:-90},a,12*3600),back=D.range({routes:[east],earliest:depart,latest:depart+5*3600000,zone:'America/Chicago'});assert.equal(back.state,'ready');assert(back.end<range.end,'eastbound/westbound projections differ');
 const late=D.range({routes:[m],earliest:Date.parse('2030-06-02T02:00Z'),latest:Date.parse('2030-06-02T03:00Z'),zone:z});assert(late.allPast,'late starts do not misleadingly show tomorrow’s dusk');const polar=model({lat:78,lng:15},{lat:78.01,lng:15},60);assert.equal(D.range({routes:[polar],earliest:depart,latest:depart,zone:'Arctic/Longyearbyen'}).state,'unavailable');assert.equal(D.range({routes:[],earliest:NaN,latest:depart,zone:z}).state,'input');for(const date of ['2030-03-10','2030-11-03']){const t=Date.parse(date+'T15:00Z');assert(D.first(m,t,z));}
 const trip=model({lat:40.71,lng:-74},{lat:40.71,lng:-78},6*3600),evening=Date.parse('2030-06-01T21:00Z');
+assert.equal(D.lightAt(a,Date.parse('2030-06-01T16:00Z')),'daylight');
+assert.equal(D.lightAt(a,Date.parse('2030-06-01T06:00Z')),'nighttime');
+assert.equal(D.lightAt(a,N.event('2030-06-01',z,{kind:'sunrise'},a)),'sunrise');
+assert.equal(D.lightAt(a,N.event('2030-06-01',z,{kind:'sunset'},a)),'sunset');
 const moving=D.sunsets(trip,evening,[]);
 assert.equal(moving.length,1);
 assert(moving[0].lng<-74&&moving[0].lng>-78,'sunset is placed on the road');

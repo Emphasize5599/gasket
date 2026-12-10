@@ -2628,14 +2628,17 @@ details:not([open]) > summary .sum-edit { display:none; }
 .hazard-timeline-page .btn-row .btn { white-space:normal; }
 #twLeg { margin:8px 0; }
 .hazard-timeline-legend { display:grid; gap:5px; margin:6px 0 8px; font-size:.82rem; }
-.hazard-key { display:flex; min-width:0; overflow-x:auto; gap:14px; }
-.hazard-key > span { display:inline-flex; gap:5px; align-items:center; white-space:nowrap; }
+.hazard-key { display:flex; flex-wrap:wrap; min-width:0; gap:4px 14px; }
+.hazard-key > span { display:inline-flex; gap:5px; align-items:center; white-space:nowrap; max-width:100%; }
+.hazard-key .hazard-key-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .hazard-timeline-legend svg { width:28px; height:8px; flex:none; }
 .scroll-hint.hazard-scroll-hint { display:none; }
 #twReview > h3 { margin:4px 0; }
 #twSlotStatus:empty { display:none; }
-#twPreviewTimeSlider { width:100%; margin:8px 0 0; }
-.hazard-time-grid { --route-label-width:clamp(118px,32vw,158px); scroll-padding-left:var(--route-label-width); overflow-x:auto; overscroll-behavior-inline:contain; touch-action:pan-x pan-y; }
+
+.hazard-time-frame { --route-label-width:clamp(118px,32vw,158px); position:relative; }
+.hazard-time-frame::after { content:''; position:absolute; z-index:2; left:var(--route-label-width); top:0; bottom:0; width:100px; border-radius:9px; background:color-mix(in srgb,#1a8a55 22%,transparent); pointer-events:none; }
+.hazard-time-grid { scroll-snap-type:x proximity; scroll-padding-left:var(--route-label-width); overflow-x:auto; overscroll-behavior-inline:contain; touch-action:pan-x pan-y; }
 .hazard-time-row { display:flex; width:max-content; }
 .hazard-route-label { position:sticky; left:0; z-index:1; display:flex; align-items:center; width:var(--route-label-width); box-sizing:border-box; padding:3px 6px 3px 0; margin:0; background:var(--bg); gap:2px; font-size:.82rem; }
 .hazard-route-label h4 { margin:0; min-width:0; overflow-wrap:anywhere; }
@@ -2645,13 +2648,17 @@ details:not([open]) > summary .sum-edit { display:none; }
 .hazard-select-all:disabled { opacity:.4; }
 #twRestEstimate { margin:6px 0; }
 .hazard-time-slots { display:flex; gap:6px; padding:2px; }
+.hazard-time-row { padding-right:max(0px,calc(var(--hazard-grid-width) - var(--route-label-width) - 100px)); }
+.hazard-time-slot { scroll-snap-align:start; scroll-margin-left:2px; }
+.hazard-time-slot.current { box-shadow:inset 0 0 0 1px #29915a; }
+#twEditWindows { margin:0 0 6px; }
 .hazard-time-slot { position:relative; width:96px; height:47px; display:flex; align-items:center; justify-content:center; gap:6px; padding:4px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:.84rem; user-select:none; }
 .hazard-time-slot.unavailable, .hazard-time-slot:disabled { opacity:.55; }
 .hazard-time-slot:disabled { background:var(--surface-2,var(--surface)); }
 .hazard-time-slot:disabled .hazard-time-check { visibility:hidden; }
 .hazard-time-slot small { display:block; color:var(--ink-2); }
 .hazard-time-check { display:grid; place-items:center; width:16px; height:16px; border:1px solid var(--ink-2); border-radius:3px; flex:none; }
-.hazard-time-slot.current { border-color:var(--accent); }
+.hazard-time-slot.current { border-color:#29915a; }
 .hazard-time-slot[aria-checked=true] .hazard-time-check { background:var(--accent); color:var(--bg); border-color:var(--accent); }
 .hazard-time-slot[aria-checked=true] .hazard-time-check::before { content:"✓"; }
 .hazard-time-slot.excluded::after { content:""; position:absolute; inset:4px; pointer-events:none; background:linear-gradient(to bottom right,transparent calc(50% - .6px),var(--accent) 50%,transparent calc(50% + .6px)),linear-gradient(to top right,transparent calc(50% - .6px),var(--accent) 50%,transparent calc(50% + .6px)); }
@@ -2663,3 +2670,5 @@ details:not([open]) > summary .sum-edit { display:none; }
 .tw-event-dot { width:8px; height:8px; border:1px solid white; border-radius:50%; transform:translate(-50%,-50%); }
 .tw-event-bubble { min-width:29px; height:27px; display:grid; place-items:center; border-radius:999px; color:white; box-shadow:0 2px 8px #0004; font-size:14px; transform:translate(-50%,-50%); }
 .hazard-key .ws-sun-icon { width:16px; height:16px; }
+
+.tw-endpoint-light { position:absolute; top:0; left:16px; transform:translateY(-50%); display:flex; align-items:center; gap:3px; padding:2px 5px; border-radius:8px; background:var(--hzbub); color:#fff; font-size:13px; line-height:1.2; }

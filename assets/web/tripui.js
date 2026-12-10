@@ -339,7 +339,9 @@
     reviewed:function(s){windowReviewComplete(s);if(restPending()){restResume();return;}step=ST_COMPARE;renderStep();},
     confirm:async function(row){var car=S.carId,risk=RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),row.reading.hazards||[]);if(!risk.tires.length||!RouteWx.pendingHazards(car,risk.kinds).length)return true;var ok=await A.confirmDel({always:true,title:'Low tread in these conditions',body:hzRiskHtml({risk:risk},row.raw,row.leg),no:'Choose another time',action:'I understand',goClass:'primary'});if(ok&&S.carId===car)RouteWx.acknowledgeHazards(car,risk.kinds);return ok&&S.carId===car;},
     hazardNames:function(reading){return Array.from(new Set((reading.hazards||[]).map(function(h){return RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:'Weather warning';})));},
-    conditions:function(reading){return hzListHtml(reading.hazards||[],reading.stats||{})+'<p class="wx-src">Weather and warnings: National Weather Service · Weather and air: Open-Meteo / Copernicus</p>';},
+    conditions:function(reading){
+      var light=reading.endpointLight, names={daylight:'Daylight',nighttime:'Nighttime',sunrise:'Near sunrise',sunset:'Near sunset'};
+      return (light?'<p class="lead small keep">A · '+names[light[0]]+' &nbsp; B · '+names[light[1]]+'</p>':'')+hzListHtml(reading.hazards||[],reading.stats||{})+'<p class="wx-src">Weather and warnings: National Weather Service · Weather and air: Open-Meteo / Copernicus</p>';},
     overnightPreview:function(){return windows.config().planningMode==='overnight';},
     map:function(el,roads){
       var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}), bounds=L.latLngBounds([]);
@@ -354,9 +356,25 @@
       overlay.addTo(mini);
       mini.createPane('tw-endpoints').style.zIndex=660;
       var primary=roads[0]&&roads[0].model.pts;
-      if(primary&&primary.length)[primary[0],primary[primary.length-1]].forEach(function(p,i){
-        L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
-      });
+      var endpointNames={daylight:'Daylight',nighttime:'Nighttime',sunrise:'Near sunrise',sunset:'Near sunset'};
+      function lightIcon(light){
+        return light==='sunset'?WindowSchedule.sunIcon('sunsetStart'):light==='sunrise'?WindowSchedule.sunIcon('sunriseEnd'):light==='daylight'?'☀':'☾';
+      }
+      function endpointIcon(i,readings){
+        var states=new Map();
+        (readings||[]).forEach(function(r,k){
+          var light=r&&r.endpointLight&&r.endpointLight[i];
+          if(light){if(!states.has(light))states.set(light,[]);states.get(light).push(roads[k].name);}
+        });
+        return L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>'+
+          (states.size?'<span class="tw-endpoint-light">'+Array.from(states,function(entry){
+            var title=endpointNames[entry[0]]+' · '+entry[1].join(', ');
+            return '<span title="'+esc(title)+'" aria-label="'+esc(title)+'" role="img">'+lightIcon(entry[0])+'</span>';
+          }).join('')+'</span>':''),iconSize:null});
+      }
+      var endpoints=primary&&primary.length?[primary[0],primary[primary.length-1]].map(function(p,i){
+        return L.marker(p,{icon:endpointIcon(i),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
+      }):[];
       if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
       function swatch(color,pattern){
         return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
@@ -364,6 +382,7 @@
       return {
         remove:function(){mini.remove();},
         forecast:function(readings){
+          endpoints.forEach(function(pin,i){pin.setIcon(endpointIcon(i,readings));});
           overlay.clearLayers();
           var segments=[], occupied=primary&&primary.length?[primary[0],primary[primary.length-1]].map(function(p){return mini.latLngToContainerPoint(p);}):[];
           var directions=[['top',0,-30],['right',40,0],['left',-40,0],['bottom',0,30]],size=mini.getSize();
@@ -408,7 +427,7 @@
           return '<div class="hazard-key">'+(RouteWx.ORDER.filter(function(k){return kinds.has(k);}).map(function(k){
             return '<span>'+swatch(RouteWx.COLORS[k])+esc(RouteWx.KINDS[k][0])+'</span>';
           }).join('')||'<span>No hazard lines for this time</span>')+'</div><div class="hazard-key">'+roads.map(function(r,i){
-            return '<span>'+swatch(neutral,patterns[i%patterns.length])+esc(r.name)+'</span>';
+            return '<span>'+swatch(neutral,patterns[i%patterns.length])+'<span class="hazard-key-name" title="'+esc(r.name)+'">'+esc(r.name)+'</span></span>';
           }).join('')+(readings.some(function(r){return r&&r.sunsets&&r.sunsets.length;})?'<span>'+WindowSchedule.sunIcon('sunsetStart')+' Estimated sunset</span>':'')+'</div>';
         }
       };
@@ -489,7 +508,9 @@
     if(!session.parsed)session.parsed=new Map();
     async function checkedGet(url){if(!valid())throw Error('Weather reading cancelled');var r=await get(url);if(!valid())throw Error('Weather reading cancelled');return r;}
     var r=await RouteWx.forRoute(m,checkedGet,{depart:row.depart,stops:stops||estimates||[],prepared:prepared,parsed:session.parsed,valid:valid,onProg:control.progress,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];},compare:aiCan()&&Severity.state()==='ready'?Severity.compare:null});
-    if(!session.climate)session.climate=new Map();if(r.temperatures)session.climate.set(row.routeKey,r.temperatures);var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
+    var previewStops=stops||estimates||[],arrival=row.depart+(m.durationSec+60*previewStops.reduce(function(n,stop){return n+(stop.mi<m.totalMi?stop.min:0);},0))*1000;
+    var endpointLight=[RouteDusk.lightAt(m.pointAt(0),row.depart),RouteDusk.lightAt(m.pointAt(m.totalMi),arrival)];
+    if(!session.climate)session.climate=new Map();if(r.temperatures)session.climate.set(row.routeKey,r.temperatures);var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,endpointLight:endpointLight,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
   }
   function approvedWindowHours(s){return JSON.stringify(s.rows.filter(function(r){return s.consent.allowed(r);}).map(function(r){return [r.routeKey,r.depart];}).sort());}
   function windowReviewComplete(s){
