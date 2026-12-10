@@ -25,10 +25,10 @@ ctx.S.trip.legDepartures=[0,null,120000];assert(ctx.restWindowIssues([{}, {arriv
  const start=source.indexOf('  async function planningPreflight('),end=source.indexOf('  if(window.KeylessGas&&KeylessGas.askRefresh)',start),owner={},asked=[];
  const c={queueWorking:false,KIND:()=> 'gas',S:{priceRefreshMode:'ask',staleHours:24},priceAsk:{owner:null,answer:true},route:owner,replay:null,savedPriceReplay:()=>false,restSeedRows:()=>[],result:null,gradeOf:()=> 'regular',window:{KeylessGas:{needsPriceRefresh:()=>true}},A:{confirmDel:async q=>{asked.push(q);return false;}},LG:{info:()=>{}}};
  vm.createContext(c);vm.runInContext(source.slice(start,end),c);
- await c.planningPreflight();assert.equal(asked.length,1);assert.match(asked[0].body,/If this trip uses expired/);
+ await c.planningPreflight();assert.equal(asked.length,1);assert.equal(asked[0].title,'Refresh stations and prices?');assert.match(asked[0].body,/checks the route for stations and published prices again/);assert.equal(c.priceAsk.rediscover,false);
  assert.equal(await c.askPriceRefresh({stations:10}),false);assert.equal(asked.length,1,'later discovered prices reuse the preflight answer');
  c.route={};c.priceAsk={owner:null};c.replay={};await c.planningPreflight();assert.equal(asked.length,1,'reopening saved trips does not prompt');
- await c.planningPreflight('rest');assert.equal(asked.length,2,'new rest timing work resolves refresh consent before forecasts');
+ await c.planningPreflight('rest');assert.equal(asked.length,2,'new rest timing work resolves refresh consent before forecasts');assert.equal(asked[1].title,'Refresh saved prices?');
  console.log('Refresh preflight handles unknown coverage, preserves the decision and leaves saved replay uninterrupted');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.530 — 2026-12-10
+
+- Update the station refresh regression to cover the new discovery prompt.
+
 ## 0.0.529 — 2026-12-10
 
 - Update the hazard map during departure scrolling, keep rest and sunset labels clear of route lines, and simplify A and B pins.
