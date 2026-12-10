@@ -66,14 +66,37 @@
   function knownKey(s){return (s.brand||'')+'|'+(s.id||[s.lat,s.lng,s.address].join('|'));}
   function addressKey(s){return String(s||'').split(',')[0].toLowerCase().replace(/\b(street|road|avenue|boulevard|drive|highway)\b/g,function(w){return {street:'st',road:'rd',avenue:'ave',boulevard:'blvd',drive:'dr',highway:'hwy'}[w];}).replace(/[^a-z0-9]/g,'');}
   function officialRadius(w){return w.source==='walmart.com'?0.6:w.source==='murphyusa.com'?0.35:0.1;}
+  function stationNeighbors(stations){
+    var cells=new Map(),resolution=50;
+    function cell(n){return Math.floor(n*resolution);}
+    function wrap(x){var half=180*resolution;return ((x+half)%(2*half)+2*half)%(2*half)-half;}
+    stations.forEach(function(s){
+      if(s.lat==null||s.lng==null||!Number.isFinite(+s.lat)||!Number.isFinite(+s.lng))return;
+      var key=cell(s.lat)+'|'+wrap(cell(s.lng)),list=cells.get(key);
+      if(!list){list=[];cells.set(key,list);}
+      list.push(s);
+    });
+    return function(point){
+      if(point.lat==null||point.lng==null||!Number.isFinite(+point.lat)||!Number.isFinite(+point.lng))return [];
+      var x=cell(point.lng),y=cell(point.lat),out=[];
+      // All matching radii are at most 0.6 miles. Account for longitude convergence.
+      var span=Math.ceil(.6*resolution/(69*Math.max(.01,Math.cos((Math.abs(+point.lat)+.02)*Math.PI/180))));
+      for(var dy=-1;dy<=1;dy++)for(var dx=-span;dx<=span;dx++){
+        var lon=wrap(x+dx);
+        var list=cells.get((y+dy)+'|'+lon);if(list)out.push.apply(out,list);
+      }
+      return out;
+    };
+  }
   function updateKnown(known,web,P,observedAt,grade){
     grade=grade||'regular';
     var unique=Array.from(new Map(known.map(function(s){return [knownKey(s),s];})).values()),updates=new Map();
+    var neighbors=stationNeighbors(unique),matches=new Map();
     var candidates=web.map(function(w){
-      var brand=P.detectBrand(w.name,w.website);
-      var stable=unique.filter(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w)&&(!brand||brand===s.brand)&&(w.placeId&&w.placeId===s.id||w.featureId&&s.featureId===w.featureId||w.id&&w.id===s.id||w.wmStoreId&&(s.wmStoreId===w.wmStoreId||s.id==='wm-'+w.wmStoreId)||w.murphyStore&&s.murphyStore===w.murphyStore);});
+      var brand=P.detectBrand(w.name,w.website),near=neighbors(w);
+      var stable=near.filter(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w)&&(!brand||brand===s.brand)&&(w.placeId&&w.placeId===s.id||w.featureId&&s.featureId===w.featureId||w.id&&w.id===s.id||w.wmStoreId&&(s.wmStoreId===w.wmStoreId||s.id==='wm-'+w.wmStoreId)||w.murphyStore&&s.murphyStore===w.murphyStore);});
       if(stable.length)return stable;
-      return unique.filter(function(s){
+      return near.filter(function(s){
         if(w.wmStoreId&&s.wmStoreId&&String(w.wmStoreId)!==String(s.wmStoreId)||w.murphyStore&&s.murphyStore&&String(w.murphyStore)!==String(s.murphyStore))return false;
         var distance=P.haversineMi(s.lat,s.lng,w.lat,w.lng);
         if(!Number.isFinite(distance)||distance>officialRadius(w)||brand&&brand!==s.brand)return false;
@@ -83,17 +106,21 @@
         return sameAddress?distance<officialRadius(w):distance<(w.source==='walmart.com'?0.6:w.source==='murphyusa.com'?0.35:0.03);
       });
     });
+    candidates.forEach(function(list,i){list.forEach(function(s){var key=knownKey(s);matches.set(key,matches.has(key)?null:web[i]);});});
     web.forEach(function(w,i){
       var aliases=candidates[i].length>1&&(w.wmStoreId&&candidates[i].every(function(s){return s.wmStoreId===w.wmStoreId||s.id==='wm-'+w.wmStoreId;})||w.murphyStore&&candidates[i].every(function(s){return s.murphyStore===w.murphyStore;}));
       if(candidates[i].length!==1&&!aliases)return;
       var prices={};Object.keys(P.GRADES).forEach(function(g){var gp=w.prices&&w.prices[g];if(!gp||!Number.isFinite(gp.price)||gp.price<0.5||gp.price>20)return;prices[g]={price:gp.price,updated:gp.updated||null,observedAt:observedAt==null?(gp.observedAt||w.observedAt||null):observedAt,source:gp.source||w.source||'Google Maps web'};});
-      candidates[i].forEach(function(s){var key=knownKey(s);if(candidates.filter(function(c){return c.some(function(other){return knownKey(other)===key;});}).length===1&&(Object.keys(prices).length||w.wmStoreId||w.murphyStore))updates.set(key,prices);});
+      candidates[i].forEach(function(s){var key=knownKey(s);if(matches.get(key)===w&&(Object.keys(prices).length||w.wmStoreId||w.murphyStore))updates.set(key,prices);});
     });
-    return {updated:Array.from(updates.values()).filter(function(p){return p[grade];}).length,stations:known.map(function(s){
+    var changedStations=[];
+    var stations=known.map(function(s){
       var copy=Object.assign({},s,{prices:Object.assign({},s.prices)}),price=updates.get(knownKey(s));
-      if(price){Object.assign(copy.prices,price);var linked=web.filter(function(w,i){return candidates[i].some(function(t){return knownKey(t)===knownKey(s);});});if(linked.length===1)['wmStoreId','storeName','murphyStore'].forEach(function(k){if(linked[0][k]!=null)copy[k]=linked[0][k];});if(Object.keys(price).some(function(g){return price[g].source==='Google Maps web';}))copy.google=true;}
+      if(price){Object.assign(copy.prices,price);var linked=matches.get(knownKey(s));if(linked)['wmStoreId','storeName','murphyStore'].forEach(function(k){if(linked[k]!=null)copy[k]=linked[k];});if(Object.keys(price).some(function(g){return price[g].source==='Google Maps web';}))copy.google=true;}
+      if(price)changedStations.push(copy);
       return copy;
-    })};
+    });
+    return {updated:Array.from(updates.values()).filter(function(p){return p[grade];}).length,stations:stations,changedStations:changedStations};
   }
   function knownAreas(known,P,priority){
     var unique=Array.from(new Map(known.filter(function(s){return typeof s.lat==='number'&&typeof s.lng==='number';}).map(function(s){return [knownKey(s),s];})).values());
@@ -359,18 +386,28 @@
     return d.stopReason==='quiet'&&(d.scrolls||0)>=1&&r.code!=='no_feed'?'quiet':null;}
   // A searched cell's read covered its whole 8-mile circle, and each station was stored in its own grid cell, so the
   // replay gathers every cell under that circle (a station just over the line, in a cell off the route, is still found).
-  function rememberedArea(a,grade){var Store=root.StationStore;if(!Store||!a.cellId||!(Store.covered(a,'gasweb',grade)||Store.covered(a,'places','all')))return null;
-    var r=(a.radius||8)+1,dy=r/69,dx=r/(69.17*Math.max(.08,Math.cos(a.lat*Math.PI/180))),stores=[];
-    Store.cells([Math.max(-85,a.lat-dy),Math.max(-180,a.lng-dx),Math.min(85,a.lat+dy),Math.min(180,a.lng+dx)]).forEach(function(c){stores=stores.concat(Store.rows(c,'gas'));});
-    return {durable:true,v:{stores:stores,detail:{exhausted:true,stopReason:'remembered_cell'}}};}
+  function rememberedArea(a,grade){
+    var Store=root.StationStore;
+    return !!(Store&&a.cellId&&(Store.covered(a,'gasweb',grade)||Store.covered(a,'places','all')));
+  }
+  function rememberedRows(a,cells){
+    var Store=root.StationStore,r=(a.radius||8)+1,dy=r/69,dx=r/(69.17*Math.max(.08,Math.cos(a.lat*Math.PI/180))),stores=[];
+    Store.cells([Math.max(-85,a.lat-dy),Math.max(-180,a.lng-dx),Math.min(85,a.lat+dy),Math.min(180,a.lng+dx)]).forEach(function(c){
+      var rows=cells.get(c.id);
+      if(!rows){rows=Store.rows(c,'gas');if(cells.size>=256)cells.delete(cells.keys().next().value);cells.set(c.id,rows);}
+      stores.push.apply(stores,rows);
+    });
+    return {stores:stores,detail:{exhausted:true,stopReason:'remembered_cell'}};
+  }
   async function discover0(areas,onProgress,grade,force){
     if(busy)throw new Error('A keyless lookup is already running');
     grade=grade||'regular';var A=root.__app,P=A.P;if(!P.GRADES[grade])throw new Error('Unsupported fuel grade');
     var lanes=readerKeys(Math.min(readerCount(A),areas.maxLanes||50,Math.max(1,areas.length))),control={cancelled:false,wake:[],lanes:lanes};busy=control;scanChanged();
     var next=0,done=0,rows=[],errors=[],details=[],loads=0,blocked=false,started=Date.now(),timer,sourcesDone=false,chainLabel='Checking Walmart website prices';
     var recs=[],officialMs=null,mem0=memNow(A),LG=root.FLog,stored=[],storedSince=0;
-    var remembered=new Map();if(!force)areas.forEach(function(a){var c=rememberedArea(a,grade);if(c)remembered.set(a.cellId,c);});
-    var cachedAreas=force?0:areas.filter(function(a){var c=remembered.get(a.cellId)||A.KV.get('gasweb','discover-v1|'+grade+'|'+a.lat.toFixed(5)+'|'+a.lng.toFixed(5)+'|'+a.radius,15*60000);return c&&!(c.v&&c.v.detail&&c.v.detail.stopReason==='quiet');}).length;
+    var remembered=new Set(), rememberedCells=new Map(), durable={durable:true};
+    if(!force)areas.forEach(function(a){if(rememberedArea(a,grade))remembered.add(a.cellId);});
+    var cachedAreas=force?0:areas.filter(function(a){var c=(remembered.has(a.cellId)?durable:null)||A.KV.get('gasweb','discover-v1|'+grade+'|'+a.lat.toFixed(5)+'|'+a.lng.toFixed(5)+'|'+a.radius,15*60000);return c&&!(c.v&&c.v.detail&&c.v.detail.stopReason==='quiet');}).length;
     var newAreas=areas.filter(function(a){return !remembered.has(a.cellId);});
     var eta=root.__tripETA,et=eta&&eta.begin('discovery','discovery|'+Math.min(16,lanes.length),areas.length-cachedAreas,1600*16/Math.max(1,Math.min(16,lanes.length)),'Website discovery ('+cachedAreas+' cached areas)');
     if(LG)LG.info('keyless','Discovery started',{areas:areas.length,plan:areas.plan||null,lanes:lanes.length,aggressive:!!A.S.keylessAggressive,grade:grade,force:!!force,mem:mem0});
@@ -392,9 +429,9 @@
         // just after a check closed, only the first few lanes read: 50 pages at once would bring the check back
         while(control.calmUntil>Date.now()&&lanes.indexOf(key)>=RETRY_LANES&&!control.cancelled&&!control.pause)await new Promise(function(r){setTimeout(r,1000);});
         if(next>=queue.length||blocked||control.blocked||control.cancelled)break;
-        var idx=queue[next++],a=areas[idx],cacheKey='discover-v1|'+grade+'|'+a.lat.toFixed(5)+'|'+a.lng.toFixed(5)+'|'+a.radius,cache=!force&&(remembered.get(a.cellId)||A.KV.get('gasweb',cacheKey,15*60000)),r,wake,t0=Date.now();
+        var idx=queue[next++],a=areas[idx],cacheKey='discover-v1|'+grade+'|'+a.lat.toFixed(5)+'|'+a.lng.toFixed(5)+'|'+a.radius,cache=!force&&((remembered.has(a.cellId)?durable:null)||A.KV.get('gasweb',cacheKey,15*60000)),r,wake,t0=Date.now();
         if(cache&&cache.v&&cache.v.detail&&cache.v.detail.stopReason==='quiet')cache=null; // Older readers incorrectly cached silence as complete.
-        if(cache)r=cache.v;
+        if(cache)r=cache.durable?rememberedRows(a,rememberedCells):cache.v;
         else{
           loads++;audit.begin(key);var stopped=new Promise(function(resolve){wake=function(){resolve({cancelled:true});};control.wake.push(wake);});
           try{r=await Promise.race([scanRead(control,key,{url:webUrl(a),mode:'discover',grade:grade,area:{lat:a.lat,lng:a.lng,radius:a.radius},searchMethod:A.S&&A.S.keylessSearchMethod||'commands100'}),stopped]);}catch(e){r={error:e.message};}finally{audit.end(key);control.wake=control.wake.filter(function(f){return f!==wake;});}
@@ -408,7 +445,8 @@
         // a page that read its stations and then timed out on the slower full-page retry keeps them: not a failure
         if(r.error&&!r.blocked&&!(r.stores||[]).length)errors.push(r.error);
         if(tries[idx])retried++;
-        var found=dedupeDiscovery((r.stores||[]).filter(function(s){return contains(s,a,P);}),P);
+        var found=(r.stores||[]).filter(function(s){return contains(s,a,P);});
+        if(!cache||!cache.durable)found=dedupeDiscovery(found,P);
         if(root.StationStore){
           var how=searched(r);
           if(how){
@@ -437,7 +475,9 @@
       })();
       var finished=await Promise.all([chainWork,webWork]);
       if(stored.length)rows=dedupeDiscovery(rows.concat(stored),P);
-      var webRows=rows.length;rows=P.mergeSites(mergeOfficialDiscovery(rows,finished[0],P));recordObserved(rows);
+      var webRows=rows.length;rows=P.mergeSites(mergeOfficialDiscovery(rows,finished[0],P));
+      // Durable cache hits were already recorded, and official reads record their own observations.
+      if(recs.some(function(r){return !r.cache&&!r.cancelled;})||cachedAreas>remembered.size)recordObserved(rows);
       if(LG){
         var el=Date.now()-started,sum=discoveryReport(recs.filter(function(r){return !r.retry;}),{elapsedMs:el,areas:areas.length,lanes:lanes.length,stations:webRows,priced:rows.filter(function(s){return s.prices&&s.prices[grade];}).length,officialMs:officialMs,errors:Array.from(new Set(errors)).slice(0,5),mem:{start:mem0,end:memNow(A)}});
         LG.info('keyless','Discovery finished',Object.assign({withOfficial:rows.length,cancelled:control.cancelled,blocked:blocked||!!control.blocked,retriedAreas:retried,retryRounds:round,stillFailed:recs.filter(function(r){return r.err&&!r.retry&&!r.cancelled&&!r.found;}).length,partialAreas:recs.filter(function(r){return r.err&&!r.retry&&!r.cancelled&&r.found;}).length},sum));
@@ -540,18 +580,18 @@
     if(busy)throw new Error('A keyless lookup is already running');
     var A=root.__app,lanes=readerKeys(readerCount(A)),control={cancelled:false,wake:[],lanes:lanes};busy=control;scanChanged();
     var P=A.P,groups=knownAreas(known,P,priority),rows=new Map(),errors=[],reads=0,blocked=false,start=Date.now();
-    var buckets=new Map();known.forEach(function(s){var key=Math.floor(s.lat*50)+'|'+Math.floor(s.lng*50);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(s);});
-    function nearby(w){var x=Math.floor(w.lat*50),y=Math.floor(w.lng*50);for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){var candidates=buckets.get((x+dx)+'|'+(y+dy))||[];if(candidates.some(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);}))return true;}return false;}
+    var neighbors=stationNeighbors(known);
+    function nearby(w){return neighbors(w).some(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);});}
     var priceAgeHours=+(A.S||{}).staleHours||24;
     var cached=groups.map(function(g){var key='known-v3|'+grade+'|'+[g.lat.toFixed(4),g.lng.toFixed(4)].join('|')+'|'+JSON.stringify(g.stations.map(knownKey).sort()),hit=A.KV.get('gasweb',key,Math.min(15*60000,priceAgeHours*3600e3));if(hit&&(hit.v.stores||[]).some(function(s){var p=s.prices&&s.prices[grade];return p&&!P.priceFresh(Object.assign({},p,{observedAt:p.observedAt||hit.t}),priceAgeHours);}))hit=null;return {g:g,key:key,cache:hit};});
     // Dedicated readers; never overlap requests on the same WebView.
     var ordered=cached.filter(function(x){return x.cache;}).concat(cached.filter(function(x){return !x.cache;}));
-    var next=0,done=0,samples=0,totalMs=0,active=new Map();
+    var next=0,done=0,samples=0,totalMs=0,active=new Map(),remaining=ordered.reduce(function(n,x){return n+!x.cache;},0);
     var etaEngine=root.__tripETA,etaRefresh=etaEngine&&etaEngine.begin('refresh','refresh|'+grade+'|'+Math.min(16,lanes.length),cached.filter(function(x){return !x.cache;}).length,10000/Math.max(1,Math.min(16,lanes.length)),'Refreshing prices ('+cached.filter(function(x){return !!x.cache;}).length+' cached areas)');
     var audit=scanAudit(A,'refresh',lanes,groups.length,control),outcome='failed';
     var pool=readerPool(A,lanes,control,audit,function(){return next<ordered.length&&!blocked;});
     function report(){
-      var average=samples?totalMs/samples:null,remaining=ordered.slice(next).filter(function(x){return !x.cache;}).length;
+      var average=samples?totalMs/samples:null;
       var work=average==null?null:remaining*average;
       if(work!=null)active.forEach(function(t){work+=Math.max(1000,average-(Date.now()-t));});
       var eta=work==null?null:Math.ceil(work/Math.min(pool.target(),remaining+active.size||1)/1000);
@@ -568,8 +608,13 @@
       if(control.cancelled||blocked)return {cancelled:true};
       var suppliedAt=Date.now(),complete=updateKnown(x.g.stations,official,P,suppliedAt,grade);
       if(official.length&&complete.updated===x.g.stations.length)return {stores:official};
-      var g0=Date.now(),gr=await read(key,{url:webUrl(area(x.g.lat,x.g.lng,8)),grade:grade,targets:x.g.stations.map(function(s){return {id:s.id,featureId:s.featureId,brand:s.brand,lat:s.lat,lng:s.lng,address:s.address};})});
+      var args={url:webUrl(area(x.g.lat,x.g.lng,8)),grade:grade,targets:x.g.stations.map(function(s){return {id:s.id,featureId:s.featureId,brand:s.brand,lat:s.lat,lng:s.lng,address:s.address};})};
+      var g0=Date.now(),gr=await read(key,args);
       if(gr&&!gr.cancelled&&!gr.blocked)pool.outcome(!retryable(gr),Date.now()-g0);
+      if(retryable(gr)&&!control.cancelled){
+        g0=Date.now();gr=await read(key,args);
+        if(gr&&!gr.cancelled&&!gr.blocked)pool.outcome(!retryable(gr),Date.now()-g0);
+      }
       // Keep trusted official records separate; do not transfer a regular label to another grade.
       var supplied=new Set(complete.stations.filter(function(s){return s.prices&&s.prices[grade]&&s.prices[grade].observedAt===suppliedAt;}).map(knownKey));
       var google=(gr.stores||[]).filter(function(w){return !x.g.stations.some(function(s){return s.brand===(P.detectBrand(w.name,w.website)||w.brand)&&supplied.has(knownKey(s))&&P.haversineMi(s.lat,s.lng,w.lat,w.lng)<0.1;});});
@@ -582,6 +627,7 @@
         var x=ordered[next++],r,at;
         if(x.cache){r=x.cache.v;at=x.cache.t;}
         else{
+          remaining--;
           var began=Date.now(),wake;
           active.set(key,began);audit.begin(key);
           var stopped=new Promise(function(resolve){wake=function(){resolve({cancelled:true});};control.wake.push(wake);});
@@ -602,10 +648,11 @@
         // Flush successful observations after each area, not after a twenty-minute batch.
         if(root.PriceHistory&&added.length){
           var persistAt=Date.now();
-          var localKnown=known.filter(function(s){return added.some(function(w){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);});});
-          var localWeb=Array.from(rows.values()).filter(function(w){return localKnown.some(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);});});
+          var localKnown=Array.from(new Set(added.flatMap(function(w){return neighbors(w).filter(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);});})));
+          var localNeighbors=stationNeighbors(localKnown);
+          var localWeb=Array.from(rows.values()).filter(function(w){return localNeighbors(w).some(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);});});
           var checkpoint=updateKnown(localKnown,localWeb,P,null,grade);
-          recordObserved(checkpoint.stations);
+          if(checkpoint.changedStations.length)recordObserved(checkpoint.changedStations);
           audit.persist(Date.now()-persistAt);
         }
         done++;if(etaRefresh)etaRefresh.progress(samples);audit.complete(!!x.cache);
@@ -617,10 +664,8 @@
       var web=Array.from(rows.values());
       var result=updateKnown(known,web,P,null,grade);
       result.cancelled=control.cancelled;result.completedAreas=done;
-      if(root.PriceHistory){
-        root.PriceHistory.observe(result.stations.map(function(s){return Object.assign({},s,{prices:{}});}));
-        recordObserved(result.stations);
-      }
+      if(result.changedStations.length)recordObserved(result.changedStations);
+      delete result.changedStations;
       result.total=new Set(known.map(knownKey)).size;result.retained=result.total-result.updated;result.errors=Array.from(new Set(errors));result.blocked=blocked;result.websiteLoads=reads;result.areas=groups.length;result.apiCalls=0;result.at=Date.now();
       result.grade=grade;
       result.blockedSite=control.blockedSite;

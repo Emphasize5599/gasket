@@ -339,9 +339,7 @@
     reviewed:function(s){windowReviewComplete(s);if(restPending()){restResume();return;}step=ST_COMPARE;renderStep();},
     confirm:async function(row){var car=S.carId,risk=RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),row.reading.hazards||[]);if(!risk.tires.length||!RouteWx.pendingHazards(car,risk.kinds).length)return true;var ok=await A.confirmDel({always:true,title:'Low tread in these conditions',body:hzRiskHtml({risk:risk},row.raw,row.leg),no:'Choose another time',action:'I understand',goClass:'primary'});if(ok&&S.carId===car)RouteWx.acknowledgeHazards(car,risk.kinds);return ok&&S.carId===car;},
     hazardNames:function(reading){return Array.from(new Set((reading.hazards||[]).map(function(h){return RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:'Weather warning';})));},
-    conditions:function(reading){
-      var light=reading.endpointLight, names={daylight:'Daylight',nighttime:'Nighttime',sunrise:'Near sunrise',sunset:'Near sunset'};
-      return (light?'<p class="lead small keep">A · '+names[light[0]]+' &nbsp; B · '+names[light[1]]+'</p>':'')+hzListHtml(reading.hazards||[],reading.stats||{})+'<p class="wx-src">Weather and warnings: National Weather Service · Weather and air: Open-Meteo / Copernicus</p>';},
+    conditions:function(reading){return hzListHtml(reading.hazards||[],reading.stats||{})+'<p class="wx-src">Weather and warnings: National Weather Service · Weather and air: Open-Meteo / Copernicus</p>';},
     overnightPreview:function(){return windows.config().planningMode==='overnight';},
     map:function(el,roads){
       var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}), bounds=L.latLngBounds([]);
@@ -356,25 +354,49 @@
       overlay.addTo(mini);
       mini.createPane('tw-endpoints').style.zIndex=660;
       var primary=roads[0]&&roads[0].model.pts;
-      var endpointNames={daylight:'Daylight',nighttime:'Nighttime',sunrise:'Near sunrise',sunset:'Near sunset'};
-      function lightIcon(light){
-        return light==='sunset'?WindowSchedule.sunIcon('sunsetStart'):light==='sunrise'?WindowSchedule.sunIcon('sunriseEnd'):light==='daylight'?'☀':'☾';
-      }
-      function endpointIcon(i,readings){
-        var states=new Map();
-        (readings||[]).forEach(function(r,k){
-          var light=r&&r.endpointLight&&r.endpointLight[i];
-          if(light){if(!states.has(light))states.set(light,[]);states.get(light).push(roads[k].name);}
+      if(primary&&primary.length)[primary[0],primary[primary.length-1]].forEach(function(p,i){
+        L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
+      });
+      var routeLines=roads.map(function(road){return {pts:road.model.pts};});
+      var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],hazardPoints=new WeakMap();
+      function paintLabels(){
+        labels.clearLayers();
+        if(moving)return;
+        var size=mini.getSize(),occupied=Labels.rectsOf(mini,Array.from(el.querySelectorAll('.tw-endpoint .tend,.leaflet-control-attribution')),5);
+        if(!lineIndex)lineIndex=Labels.lineGrid(mini,routeLines,size);
+        function marker(point,name,icon,kind){
+          var anchor=mini.latLngToContainerPoint(point);
+          if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)return;
+          for(var distance of [34,49,68,90]){
+            for(var angle of [-Math.PI/2,0,Math.PI,Math.PI/2,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
+              var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
+              var box={x:anchor.x+dx-17,y:anchor.y+dy-16,w:34,h:32};
+              if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||lineIndex.cover(box,7,1))continue;
+              if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
+              occupied.push(box);
+              var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
+              L.polyline([point,end],{pane:'tw-event-leaders',color:kind==='rest'?'#4a4f57':'#875322',weight:2,interactive:false}).addTo(labels);
+              L.marker(end,{interactive:false,keyboard:false,icon:L.divIcon({className:'tw-route-event tw-'+kind+'-marker',iconSize:[0,0],iconAnchor:[0,0],
+                html:'<span class="tw-event-bubble" role="img" aria-label="'+esc(name)+'">'+icon+'</span>'})}).addTo(labels);
+              return;
+            }
+          }
+        }
+        lastReadings.forEach(function(reading,i){
+          var road=roads[i];
+          (reading&&reading.restEstimates||[]).forEach(function(rest){
+            marker(road.model.pointAt(rest.mi),'Estimated rest on '+road.name+' · '+fmtDur(rest.min*60),'😴','rest');
+          });
+          (reading&&reading.sunsets||[]).forEach(function(sunset){
+            var zone=window.PointZone&&PointZone.resolve(sunset);
+            var time=new Date(sunset.at).toLocaleString([],{hour:'numeric',minute:'2-digit',timeZone:zone||undefined,timeZoneName:'short'});
+            marker(sunset,'Estimated sunset on '+road.name+' · '+time,WindowSchedule.sunIcon('sunsetStart'),'sunset');
+          });
         });
-        return L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>'+
-          (states.size?'<span class="tw-endpoint-light">'+Array.from(states,function(entry){
-            var title=endpointNames[entry[0]]+' · '+entry[1].join(', ');
-            return '<span title="'+esc(title)+'" aria-label="'+esc(title)+'" role="img">'+lightIcon(entry[0])+'</span>';
-          }).join('')+'</span>':''),iconSize:null});
       }
-      var endpoints=primary&&primary.length?[primary[0],primary[primary.length-1]].map(function(p,i){
-        return L.marker(p,{icon:endpointIcon(i),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
-      }):[];
+      mini.createPane('tw-event-leaders').style.zIndex=350;
+      mini.on('movestart zoomstart',function(){moving=true;labels.clearLayers();lineIndex=null;});
+      mini.on('moveend',function(){moving=false;lineIndex=null;paintLabels();});
       if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
       function swatch(color,pattern){
         return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
@@ -382,41 +404,22 @@
       return {
         remove:function(){mini.remove();},
         forecast:function(readings){
-          endpoints.forEach(function(pin,i){pin.setIcon(endpointIcon(i,readings));});
+          if(readings.every(function(reading,i){return reading===lastReadings[i];})&&readings.length===lastReadings.length)return;
+          lastReadings=readings;
+          paintLabels();
+          var hazards=readings.map(function(r){return r&&r.hazards;});
+          if(hazards.length===lastHazards.length&&hazards.every(function(h,i){return h===lastHazards[i];}))return;
+          lastHazards=hazards;
           overlay.clearLayers();
-          var segments=[], occupied=primary&&primary.length?[primary[0],primary[primary.length-1]].map(function(p){return mini.latLngToContainerPoint(p);}):[];
-          var directions=[['top',0,-30],['right',40,0],['left',-40,0],['bottom',0,30]],size=mini.getSize();
-          function eventMarker(point,name,icon,kind){
-            var pixel=mini.latLngToContainerPoint(point);
-            var direction=directions.find(function(d){
-              var x=pixel.x+d[1],y=pixel.y+d[2];
-              return x>18&&x<size.x-18&&y>15&&y<size.y-15&&occupied.every(function(p){return Math.abs(p.x-x)>=36||Math.abs(p.y-y)>=38;});
-            })||directions[0];
-            occupied.push({x:pixel.x+direction[1],y:pixel.y+direction[2]});
-            L.marker(point,{interactive:false,keyboard:false,icon:L.divIcon({
-              className:'tw-route-event tw-'+kind+'-marker',iconSize:[0,0],iconAnchor:[0,0],
-              html:'<span class="tw-event-stem" style="--length:'+Math.hypot(direction[1],direction[2])+'px;--angle:'+Math.atan2(direction[2],direction[1])+'rad"></span>'+
-                '<span class="tw-event-dot"></span><span class="tw-event-bubble" role="img" aria-label="'+esc(name)+'" style="left:'+direction[1]+'px;top:'+direction[2]+'px">'+icon+'</span>'
-            })}).addTo(overlay);
-          }
-          readings.forEach(function(reading,i){
-            var road=roads[i];
-            (reading&&reading.restEstimates||[]).forEach(function(rest){
-              eventMarker(road.model.pointAt(rest.mi),'Estimated rest on '+road.name+' · '+fmtDur(rest.min*60),'😴','rest');
-            });
-            (reading&&reading.sunsets||[]).forEach(function(sunset){
-              var zone=window.PointZone&&PointZone.resolve(sunset);
-              var time=new Date(sunset.at).toLocaleString([],{hour:'numeric',minute:'2-digit',timeZone:zone||undefined,timeZoneName:'short'});
-              eventMarker(sunset,'Estimated sunset on '+road.name+' · '+time,WindowSchedule.sunIcon('sunsetStart'),'sunset');
-            });
-            (reading&&reading.hazards||[]).forEach(function(h){
-              segments.push({road:i,hazard:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'});
-            });
+          var segments=[];
+          hazards.forEach(function(list,i){
+            (list||[]).forEach(function(h){segments.push({road:i,hazard:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'});});
           });
           // Draw the most serious overlapping hazards on top.
           segments.sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind);});
           segments.forEach(function(item){
-            var i=item.road,h=item.hazard,segment=hzPoints(roads[i].model,h.fromMi,h.toMi);
+            var i=item.road,h=item.hazard,segment=hazardPoints.get(h);
+            if(!segment){segment=hzPoints(roads[i].model,h.fromMi,h.toMi);hazardPoints.set(h,segment);}
             if(segment.length<2)return;
             L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.76,dashArray:patterns[i%patterns.length],lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
           });
@@ -508,9 +511,7 @@
     if(!session.parsed)session.parsed=new Map();
     async function checkedGet(url){if(!valid())throw Error('Weather reading cancelled');var r=await get(url);if(!valid())throw Error('Weather reading cancelled');return r;}
     var r=await RouteWx.forRoute(m,checkedGet,{depart:row.depart,stops:stops||estimates||[],prepared:prepared,parsed:session.parsed,valid:valid,onProg:control.progress,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];},compare:aiCan()&&Severity.state()==='ready'?Severity.compare:null});
-    var previewStops=stops||estimates||[],arrival=row.depart+(m.durationSec+60*previewStops.reduce(function(n,stop){return n+(stop.mi<m.totalMi?stop.min:0);},0))*1000;
-    var endpointLight=[RouteDusk.lightAt(m.pointAt(0),row.depart),RouteDusk.lightAt(m.pointAt(m.totalMi),arrival)];
-    if(!session.climate)session.climate=new Map();if(r.temperatures)session.climate.set(row.routeKey,r.temperatures);var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,endpointLight:endpointLight,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
+    if(!session.climate)session.climate=new Map();if(r.temperatures)session.climate.set(row.routeKey,r.temperatures);var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
   }
   function approvedWindowHours(s){return JSON.stringify(s.rows.filter(function(r){return s.consent.allowed(r);}).map(function(r){return [r.routeKey,r.depart];}).sort());}
   function windowReviewComplete(s){
@@ -4564,12 +4565,17 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   // Ask me / Update them / Use saved prices). A comparison batch uses its own Update prices first switch.
   var SKIP_NOTE='Price update skipped; saved prices keep their original times.';
   var priceAsk={owner:null,answer:true};
-  async function planningPreflight(force){if(queueWorking||KIND()!=='gas'||force===true||force==='web'||force==='prices')return;if((S.priceRefreshMode||'ask')!=='ask'||priceAsk.owner===route||!force&&(replay||savedPriceReplay()))return;var rows=restSeedRows(result);var old=rows.filter(function(s){return window.KeylessGas&&KeylessGas.needsPriceRefresh(s,gradeOf(),S.staleHours);});await askPriceRefresh({stations:old.length,preflight:true});}
+  async function planningPreflight(force){if(queueWorking||KIND()!=='gas'||force===true||force==='web'||force==='prices')return;if((S.priceRefreshMode||'ask')!=='ask'||priceAsk.owner===route||!force&&(replay||savedPriceReplay()))return;var rows=restSeedRows(result);var old=rows.filter(function(s){return window.KeylessGas&&KeylessGas.needsPriceRefresh(s,gradeOf(),S.staleHours);});await askPriceRefresh({stations:old.length,rediscover:force!=='rest'});}
   async function askPriceRefresh(info){
     var mode=S.priceRefreshMode||'ask';if(queueWorking||mode==='always')return true;if(mode==='never')return false;
     if(priceAsk.owner&&priceAsk.owner===route)return priceAsk.answer;
-    var owner=route,ok=!!await A.confirmDel({always:true,title:'Refresh saved prices?',body:(info.stations?info.stations+' saved price'+(info.stations===1?' is':'s are')+' older than your '+(S.staleHours||24)+'-hour setting along this trip.':'If this trip uses expired saved prices, should Gasket refresh them? Fresh prices will be reused.')+' Refreshing reads those areas from the Maps website again and can take several minutes. On-device prices keep their original times.',no:'Use on-device data',action:'Refresh',goClass:'primary'});
-    priceAsk={owner:owner,answer:ok};LG.info('stations','Saved price update choice',{expired:info.stations,update:ok});return ok;
+    var owner=route,rediscover=!!info.rediscover;
+    var body=rediscover?'Refresh checks the route for stations and published prices again. This can take several minutes. Use on-device data reuses saved results and checks gaps in coverage.':
+      (info.stations?info.stations+' saved price'+(info.stations===1?' is':'s are')+' older than your '+(S.staleHours||24)+'-hour setting along this trip.':'Refresh expired saved prices for this trip?')+' On-device prices keep their original times.';
+    var ok=!!await A.confirmDel({always:true,title:rediscover?'Refresh stations and prices?':'Refresh saved prices?',body:body,no:'Use on-device data',action:'Refresh',goClass:'primary'});
+    priceAsk={owner:owner,answer:ok,rediscover:ok&&rediscover};
+    LG.info('stations','Saved price update choice',{expired:info.stations,update:ok,rediscover:priceAsk.rediscover});
+    return ok;
   }
   if(window.KeylessGas&&KeylessGas.askRefresh)KeylessGas.askRefresh(askPriceRefresh);
   var priceUpdating=0,pricesSkipped=false,queueSkipPrices=false;   // a skip during a batch holds for its other vehicles
@@ -4606,6 +4612,10 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function jobLocked(k) { return !!priceReplanning||trafficRefreshing||!!schedulePlanning||queueWorking || !!autoPlanning || busy && !loadingTrip && (k === ST_GARAGE || k === ST_ROUTE || k === ST_TIMING || k === ST_HAZ || k === ST_STOPS || k === ST_DEPART); }
   async function findStops1(force) {
     var preflightOwner=route,previousPlan=result,previousModel=model,previousContext=result&&result.plan&&result.plan.ok?PlannedTrip.identity(plannedSession(),plannedSettings()):null;await planningPreflight(force);if(route!==preflightOwner)return;
+    if(!force&&priceAsk.owner===route&&priceAsk.rediscover){
+      priceAsk.rediscover=false;
+      force='discover';
+    }
     if(restUI&&restUI.queuePlanned)restUI.queuePlanned({legs:route?TripStops.groups(route).length:1,kind:KIND(),forecast:(S.googleTraffic!==false||S.hereTraffic&&S.hereKey)&&!!(S.trip.trafficForecast||windows&&windows.enabled())});
     busy = true;adjustError=''; jobCancel = false; searchCancelled = false; bgJob = false;
     pricesSkipped=false;if(window.KeylessGas&&KeylessGas.priceRefresh)KeylessGas.priceRefresh(!batchSkipsPrices());
@@ -4649,7 +4659,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if ($('tsResults')) $('tsResults').innerHTML = skelStops('Finding stations');
     if ($('taResults')) $('taResults').innerHTML = skelAdjust('Finding stations');
     prog(0.01, webRefresh?'Starting price refresh · Estimating time…':'Finding stations');
-    LG.info('stations', 'Find the best stops pressed', { miles: Math.round(model.totalMi), points: model.pts.length, force: force === true });
+    LG.info('stations', 'Find the best stops pressed', { miles: Math.round(model.totalMi), points: model.pts.length, force: force === true||force==='discover', mode:force||'normal' });
     await new Promise(function (r) { setTimeout(r, 30); });
     var others = altCompareList();
     warmChoiceLimits(); // overlap approved-route limits with station discovery, not slider work

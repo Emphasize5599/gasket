@@ -32,10 +32,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(forecast.stops.length,expectedRests,mode+': rest estimates are passed into weather timing');
  for(const rest of forecast.stops){assert(rest.mi>0&&rest.mi<30);assert(rest.min>=420&&rest.min<=480);}
  assert(await p.locator('#twMap .tw-sunset-marker .ws-sun-icon').count()>0,'the map uses the itinerary sunset icon');
- if(expectedRests){assert.equal(await p.locator('#twMap .tw-rest-marker .tw-event-dot').count(),expectedRests);assert.equal(forecast.stops[0].min,450,'use the midpoint of seven and eight hours when both fit');assert.equal(await p.locator('#twMap .tw-rest-marker').count(),expectedRests);assert.match(await p.innerText('#twRestEstimate'),/includes the estimated rest/);}
+ if(expectedRests){assert.equal(forecast.stops[0].min,450,'use the midpoint of seven and eight hours when both fit');assert.equal(await p.locator('#twMap .tw-rest-marker').count(),expectedRests);assert.match(await p.innerText('#twRestEstimate'),/includes the estimated rest/);}
  assert.deepEqual(await p.locator('#twMap .tw-endpoint .tend').allTextContents(),['A','B']);
+ const clearLabels=await p.evaluate(()=>{
+  const paths=[...document.querySelectorAll('#twMap .tw-road-line,#twMap .tw-hazard-line')];
+  const boxes=[...document.querySelectorAll('#twMap .tw-event-bubble')].map(el=>el.getBoundingClientRect());
+  return paths.every(path=>{
+   const matrix=path.getScreenCTM(),length=path.getTotalLength();
+   for(let d=0;d<=length;d+=2){
+    const pt=path.getPointAtLength(d).matrixTransform(matrix);
+    if(boxes.some(b=>pt.x>=b.left-3&&pt.x<=b.right+3&&pt.y>=b.top-3&&pt.y<=b.bottom+3))return false;
+   }
+   return true;
+  });
+ });
+ assert(clearLabels,'map callouts leave every road and hazard stroke visible');
  if(mode==='keep-both'){
-  assert.equal(await p.locator('#twMap .tw-endpoint-light').count(),2);
+  assert.equal(await p.locator('#twMap .tw-endpoint-light').count(),0);
   await p.click('#twEditWindows');await p.waitForSelector('#twSave');await p.click('.sub-page .sub-back');await p.waitForSelector('#twEditWindows');
   const originalSlots=await p.locator('[data-tw-slot]').count();
   await p.click('#twEditWindows');await p.waitForSelector('#twSave');

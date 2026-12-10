@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.529 — 2026-12-10
+
+- Update the hazard map during departure scrolling, keep rest and sunset labels clear of route lines, and simplify A and B pins.
+- Run fresh station discovery when the planner’s refresh prompt is accepted. Speed up saved price matching and cancellation, and retry a transient empty price read once.
+
 ## 0.0.528 — 2026-12-10
 
 - Scroll the departure tiles to preview hazards, edit time windows from the review, and see estimated light conditions at the start and destination. Keep legend icons with their labels as the legend wraps.

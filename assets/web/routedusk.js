@@ -35,15 +35,6 @@
   });
   return events;
  }
- // Within 20 minutes of a horizon crossing, show the transition instead of day or night.
- function lightAt(point,at){
-  if(!SUN||!point||!Number.isFinite(at))return null;
-  function daylight(t){return SUN.getPosition(new Date(t),point.lat,point.lng).altitude>=-.833*Math.PI/180;}
-  var before=daylight(at-1200000),now=daylight(at),after=daylight(at+1200000);
-  if(before!==now)return now?'sunrise':'sunset';
-  if(now!==after)return after?'sunrise':'sunset';
-  return now?'daylight':'nighttime';
- }
  function range(o){var a=o.earliest,b=o.latest;if(!Number.isFinite(a)||!Number.isFinite(b)||b<a||b-a>14*86400000)return {state:'input'};var samples=[],past=[],missing=0,known=0,total=0;for(var i=0;i<=8;i++){var t=a+(b-a)*i/8,routes=typeof o.routes==='function'?o.routes(t):o.routes||[];routes.slice(0,3).forEach(function(row){var m=row.model||row,result=first(m,t,o.zone);total++;if(row.trafficKnown||m.traffic)known++;if(result)(result.past?past:samples).push(result.at);else missing++;});if(a===b)break;}var values=samples.length?samples:past;return values.length?{state:'ready',start:Math.min.apply(null,values),end:Math.max.apply(null,values),past:past.length,total:total,missing:missing,known:known,allPast:!samples.length}:{state:'unavailable',missing:missing,total:total};}
- var api={lightAt:lightAt,sunsets:sunsets,first:first,range:range,position:position};if(node)module.exports=api;else root.RouteDusk=api;
+ var api={sunsets:sunsets,first:first,range:range,position:position};if(node)module.exports=api;else root.RouteDusk=api;
 })(typeof window!=='undefined'?window:this);

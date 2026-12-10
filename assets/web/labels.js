@@ -209,5 +209,5 @@
         { color: t.color || '#18a957', weight: 2.5, opacity: 0.95, interactive: false, pane: o.leaderPane || 'overlayPane' }).addTo(o.leaders);
     });
   }
-  root.Labels = { place: place, rectsOf: rectsOf, GAP: GAP, _segRect: segRect, _segX: segX };
+  root.Labels = { place: place, lineGrid: lineGrid, rectsOf: rectsOf, GAP: GAP, _segRect: segRect, _segX: segX };
 })(this);

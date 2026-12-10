@@ -219,7 +219,7 @@
    var allowed=function(row){return !exclusions.has(excludedKey(row));};
    var rows=changedRows||s.rows, legs=lists.map(function(_,i){return i;}).filter(function(i){return !changedRows||changedRows.some(function(row){return row.leg===i;});});
    var legIndex=Math.max(0,legs.indexOf(requestedLeg)), position=0, selected=new Set(), map=null;
-   var disposed=false, loading=false, previewTimer=0, previewToken=0, gesture=null, suppressClickUntil=0;
+   var disposed=false, loading=false, previewTimer=0, detailTimer=0, previewToken=0, gesture=null, suppressClickUntil=0;
    open=true;
    return new Promise(function(resolve){
     var close=A.subPage('Route hazards',
@@ -253,7 +253,7 @@
      function zone(leg){var z=C.pointZone&&C.pointZone(leg);return WindowClock.zone(z)?z:undefined;}
      function clock(row){return changedRows?(row.actualDepart||row.depart):row.depart;}
      function draw(){
-      clearTimeout(previewTimer);previewToken++;
+      clearTimeout(previewTimer);clearTimeout(detailTimer);previewToken++;
       clearTimeout(gesture&&gesture.timer);gesture=null;
       var leg=legs[legIndex], options=roads.filter(function(r){return r.leg===leg;}), localZone=zone(leg);
       body.querySelector('#twLeg').textContent=(C.legLabel?C.legLabel(leg):'Leg '+(leg+1))+' · '+(legIndex+1)+' of '+legs.length;
@@ -312,13 +312,19 @@
        panel.querySelector('#twRestore').disabled=!blocked;
        panel.querySelector('#twSlotStatus').textContent=section.some(allowed)?(selected.size?selected.size+' selected':''):'No departure times left on this leg.';
       }
-      function paintForecast(alternatives,pending){
+      function paintForecast(alternatives,pending,scrolling){
        var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
        if(map){
         map.forecast(readings);
         var legend=body.querySelector('#twLegend'),html=map.legend(readings);
         if(legend.innerHTML!==html){var scroll=legend.scrollLeft;legend.innerHTML=html;legend.scrollLeft=scroll;}
        }
+       clearTimeout(detailTimer);
+       if(scrolling){detailTimer=setTimeout(function(){paintDetails(alternatives,pending);},70);return;}
+       paintDetails(alternatives,pending);
+      }
+      function paintDetails(alternatives,pending){
+       var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
        var restNote=panel.querySelector('#twRestEstimate');
        if(restNote){
         var hasRest=readings.some(function(r){return r&&r.restEstimates&&r.restEstimates.length;});
@@ -336,31 +342,31 @@
           (row&&C.conditions?C.conditions(reading):'')+'</details>';
        }).join('');
       }
-      function preview(){
+      function preview(scrolling){
        var token=++previewToken,t=times[position],alternatives=byRoute.map(function(index){return index.get(t);});
        previewed.forEach(function(button){button.classList.remove('current');button.removeAttribute('aria-current');});
        previewed=Array.from(grid.querySelectorAll('[data-tw-slot="'+position+'"]'));
        previewed.forEach(function(button){button.classList.add('current');button.setAttribute('aria-current','time');});
        clearTimeout(previewTimer);
        var pending=alternatives.filter(function(row){return row&&row.hourlyEstimate&&!row.exactPreview;});
-       paintForecast(alternatives,!!pending.length);
+       paintForecast(alternatives,!!pending.length,scrolling);
        if(pending.length)previewTimer=setTimeout(async function(){
         var active=function(){return valid()&&token===previewToken;};
         await Promise.all(pending.map(async function(row){
-         try{var reading=await C.read(row,{valid:active,progress:function(){}});if(active())row.exactPreview=reading;}
+         try{var reading=await C.read(row,{valid:active,progress:function(){}});if(active()){row.exactPreview=reading;paintForecast(alternatives,true,true);}}
          catch(e){if(active())row.exactPreview={error:e.message};}
         }));
         if(active()){paintSelection();paintForecast(alternatives,false);}
-       },220);
+       },65);
       }
       grid.style.setProperty('--hazard-grid-width',grid.clientWidth+'px');
       var columns=grid.querySelector('.hazard-time-slots').children, pitch=columns.length>1?columns[1].offsetLeft-columns[0].offsetLeft:0;
-      function changePreview(index){
+      function changePreview(index,scrolling){
        index=Math.max(0,Math.min(times.length-1,index));
        if(index===position)return;
-       position=index;preview();
+       position=index;preview(scrolling);
       }
-      grid.onscroll=function(){if(pitch)changePreview(Math.round(grid.scrollLeft/pitch));};
+      grid.onscroll=function(){if(pitch)changePreview(Math.round(grid.scrollLeft/pitch),true);};
       grid.onkeydown=function(event){
        if(event.target!==grid||!pitch||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
        event.preventDefault();
@@ -477,7 +483,7 @@
       if(!changedRows)C.reviewed(s);
      };
      if(rows.length)draw();else load();
-     return function(){disposed=true;open=false;if(end){end();end=null;}clearTimeout(previewTimer);if(gesture)clearTimeout(gesture.timer);if(map)map.remove();resolve(false);};
+     return function(){disposed=true;open=false;if(end){end();end=null;}clearTimeout(previewTimer);clearTimeout(detailTimer);if(gesture)clearTimeout(gesture.timer);if(map)map.remove();resolve(false);};
     }
    });
   }

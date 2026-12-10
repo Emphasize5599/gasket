@@ -51,6 +51,32 @@ async function cancelled(){
   callbacks.forEach(resolve=>resolve({stores:[{placeId:'saved0',name:'Exxon',lat:34,lng:-92,prices:{regular:{price:1.12}}}]}));
   await new Promise(r=>setImmediate(r));assert.equal(result.stations[0].prices.regular.price,3.12,'late cancelled results ignored');
 }
+async function cancelBeforeFirstPrice(){
+  let persisted=0,attempts=0;
+  const window={document:{},PriceHistory:{observe:rows=>{persisted+=rows.length;}},
+    __app:{P,S:{keylessWorkers:4},KV:{get:()=>null,put:()=>true},N:{}},
+    __trip:{call:()=>{attempts++;return new Promise(()=>{});}}};
+  vm.runInNewContext(source,{window,Date,setTimeout,clearTimeout,setInterval,clearInterval});
+  const known=Array.from({length:11553},(_,i)=>({id:'saved'+i,brand:'exxon',lat:34+i%100*.1,lng:-100+Math.floor(i/100)*.1,prices:{regular:{price:4}}}));
+  const work=window.KeylessGas.refreshKnown(known);
+  assert.equal(attempts,4);
+  window.KeylessGas.cancel();
+  const result=await work;
+  assert(result.cancelled);
+  assert.equal(result.retained,known.length);
+  assert.equal(persisted,0,'cancelling before results must not rewrite the saved station inventory');
+}
+async function retryRefresh(){
+  let attempts=0;
+  const station={id:'known',brand:'exxon',lat:34,lng:-92,prices:{regular:{price:4}}};
+  const window={document:{},__app:{P,S:{keylessWorkers:1},KV:{get:()=>null,put:()=>true},N:{}},
+    __trip:{call:async()=>++attempts===1?{error:'Page timed out',code:'timeout'}:{stores:[{...station,name:'Exxon',prices:{regular:{price:3}}}]}}};
+  vm.runInNewContext(source,{window,Date,setTimeout,clearTimeout,setInterval,clearInterval});
+  const result=await window.KeylessGas.refreshKnown([station]);
+  assert.equal(attempts,2);
+  assert.equal(result.updated,1);
+  assert.equal(result.stations[0].prices.regular.price,3);
+}
 const native=fs.readFileSync('src/com/bensanzone/fuelmap/MainActivity.java','utf8');
 async function pausedScan(discovery,cancelPaused){
  const active=new Map(),calls=[],checks=[],progress=[],cache=new Map();
@@ -159,4 +185,4 @@ async function calmAfterCheck(){
  assert(active.size>8,'after the calm period every reader works again ('+active.size+')');
  K.cancel();await task;
 }
-(async()=>{netCap();await timeoutsShrinkPool();await lostPages();await calmAfterCheck();await run(false);await run(true);await cancelled();await pausedScan(true,false);await pausedScan(false,false);await pausedScan(true,true);await pausedScan(false,true);await officialCheck('walmart');await officialCheck('murphy');console.log('Uncapped 231-area refresh, ETA, four readers, cancellation, partial results, restrictions and cache passed');})().catch(e=>{console.error(e);process.exit(1);});
+(async()=>{netCap();await timeoutsShrinkPool();await lostPages();await calmAfterCheck();await run(false);await run(true);await cancelled();await cancelBeforeFirstPrice();await retryRefresh();await pausedScan(true,false);await pausedScan(false,false);await pausedScan(true,true);await pausedScan(false,true);await officialCheck('walmart');await officialCheck('murphy');console.log('Uncapped 231-area refresh, ETA, four readers, cancellation, partial results, restrictions and cache passed');})().catch(e=>{console.error(e);process.exit(1);});

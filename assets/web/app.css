@@ -2665,10 +2665,5 @@ details:not([open]) > summary .sum-edit { display:none; }
 
 .tw-route-event { --event-color:var(--hzbub); }
 .tw-sunset-marker { --event-color:#875322; }
-.tw-event-stem, .tw-event-dot, .tw-event-bubble { position:absolute; display:block; background:var(--event-color); }
-.tw-event-stem { width:var(--length); height:2px; transform-origin:left center; transform:translateY(-50%) rotate(var(--angle)); }
-.tw-event-dot { width:8px; height:8px; border:1px solid white; border-radius:50%; transform:translate(-50%,-50%); }
 .tw-event-bubble { min-width:29px; height:27px; display:grid; place-items:center; border-radius:999px; color:white; box-shadow:0 2px 8px #0004; font-size:14px; transform:translate(-50%,-50%); }
 .hazard-key .ws-sun-icon { width:16px; height:16px; }
-
-.tw-endpoint-light { position:absolute; top:0; left:16px; transform:translateY(-50%); display:flex; align-items:center; gap:3px; padding:2px 5px; border-radius:8px; background:var(--hzbub); color:#fff; font-size:13px; line-height:1.2; }

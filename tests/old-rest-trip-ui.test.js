@@ -18,7 +18,7 @@ const root=path.resolve('assets/web/index.html'),setup=fs.readFileSync('tests/fi
  while(Date.now()<deadline){
   const state=await p.evaluate(()=>({step:__trip.state().step,busy:__trip.state().busy,rests:__trip.state().route.stops.filter(p=>p.rest).length,editing:__trip.state().route.restEditing,ok:__trip.state().result?.plan.ok,sub:document.querySelector('.sub-page')?.textContent}));
   if(state.rests>=targetRests&&!state.editing&&state.ok&&!state.busy&&!state.sub)break;
-  if(await p.locator('#cfm.on').count()){const text=await p.innerText('#cfm');if(/Refresh saved prices/.test(text))await p.click('#cfmNo');else await p.click('#cfmYes');}
+  if(await p.locator('#cfm.on').count()){const text=await p.innerText('#cfm');if(/Refresh (?:saved prices|stations and prices)/.test(text))await p.click('#cfmNo');else await p.click('#cfmYes');}
   else if(await p.locator('#restAddGo').count()){await p.check('#restPermission');await p.click('#restAddGo');await p.waitForFunction(()=>!document.getElementById('restAddGo')||!!document.getElementById('restAddError')?.textContent);if(await p.locator('#restAddGo').count())throw Error(await p.innerText('#restAddError'));added++;}
   else if(await p.locator('#restTimeSlider').count()&&await p.isEnabled('#restTimingGo')){await p.click('#restTimingGo');await p.waitForTimeout(100);if(await p.locator('#restTimingError').count()&&await p.innerText('#restTimingError'))throw Error(await p.innerText('#restTimingError'));}
   else if(await p.locator('#restReviewDone').count()&&await p.isEnabled('#restReviewDone')){await p.click('#restReviewDone');await p.waitForTimeout(100);if(await p.locator('#restReviewError').count()&&await p.innerText('#restReviewError'))throw Error(await p.innerText('#restReviewError'));}
