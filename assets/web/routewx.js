@@ -51,7 +51,7 @@
     for(var i=0;i<dense.length;i++){await cooperate(opts.valid);if(opts.stateAt)dense[i].state=opts.stateAt(dense[i].lat,dense[i].lng);}
     return {pts:pts,dense:dense,states:!!opts.stateAt};
   }
-  function retime(pts,depart,stops){return pts.map(function(p){var wait=(stops||[]).reduce(function(n,s){return n+(s.mi<p.mi?(s.min||0):0);},0);return Object.assign({},p,{eta:depart+p.eta-1+wait*60000});});}
+  function retime(pts,model,depart,stops){return pts.map(function(p){var wait=(stops||[]).reduce(function(n,s){return n+(s.mi<p.mi?(s.min||0):0);},0);return Object.assign({},p,{eta:depart+timeAt(model,p.mi)*1000+wait*60000});});}
 
   // ---------- what the forecast means for driving ----------
   // [key, label, the climate situation it goes with (ClimateMath.WEATHER), icon]
@@ -536,7 +536,7 @@
   async function forRoute(model, getJson, opts) {
     opts = opts || {};
     await cooperate(opts.valid);var prepared=opts.prepared||await prepare(model,opts),depart=opts.depart||Date.now();opts=Object.assign({},opts,{prepared:prepared});
-    var pts=retime(prepared.pts,depart,opts.stops),dense=retime(prepared.dense,depart,opts.stops);
+    var pts=retime(prepared.pts,model,depart,opts.stops),dense=retime(prepared.dense,model,depart,opts.stops);
     var half = pts.length > 1 ? (pts[1].mi - pts[0].mi) / 2 : 0;
     var res = await lookup(pts, getJson, Object.assign({}, opts, { dense: dense }));
     var wx = stretches(res.pts).map(function (x) { x.src = x.kind === 'air' ? 'air' : 'forecast'; x.fromMi = Math.max(0, x.fromMi - half); x.toMi = Math.min(model.totalMi, x.toMi + half); return x; });

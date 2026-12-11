@@ -180,6 +180,11 @@ assert.equal(W.alertOf({ properties: { event: 'Special Weather Statement', geoco
 // answer is shared instead of one request per hour.
 (async()=>{const W=require('../assets/web/routewx.js'),T=require('../assets/web/trip.js'),pts=[{lat:34,lng:-92},{lat:34.6,lng:-92}],mi=T.hav(...pts);
  const m=T.buildRoute({distanceMeters:mi*1609.344,duration:'3600s',polyline:{encodedPolyline:T.encodePolyline(pts)},legs:[]},{city:30,hwy:40,comb:35});
+ const prepared=await W.prepare(m);
+ const slow=T.buildRoute({distanceMeters:mi*1609.344,duration:'7200s',polyline:{encodedPolyline:T.encodePolyline(pts)},legs:[]},{city:30,hwy:40,comb:35});
+ const depart=Date.now();
+ const adjusted=await W.forRoute(slow,async()=>({error:'offline'}),{prepared,depart,stops:[{mi:mi/2,min:20}]});
+ assert.equal(adjusted.dense.at(-1).eta,depart+140*60000,'shared geometry uses the actual traffic clock and en-route stops');
  const seen=hour=>{const urls=new Set();return W.forRoute(m,async u=>{if(/open-meteo/.test(u))urls.add(u.replace(/latitude=[^&]*&longitude=[^&]*/,''));return {error:'offline'};},{depart:Date.now()+hour*3600000}).then(()=>urls);};
  const a=await seen(200),b=await seen(203),c=await seen(260);assert.deepEqual([...a],[...b],'hours of the same window share URLs');assert.deepEqual([...a],[...c]);assert(([...a].join(' ')).includes('forecast_days=16'));
  console.log('Stable forecast horizons shared across departure hours');})().catch(e=>{console.error(e);process.exitCode=1;});

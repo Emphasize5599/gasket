@@ -2621,6 +2621,8 @@ details:not([open]) > summary .sum-edit { display:none; }
 .basic-trip label:has(#tTankPrice) { display:none!important; }
 .basic-trip .hz-opt { gap:5px; }
 .basic-trip .hz-opt small { color:var(--ink-2); }
+#restHazardMap { height:clamp(125px,23dvh,280px); border-radius:12px; }
+#restHazardStatus:empty { display:none; }
 .hazard-timeline-page .time-review-map { position:relative; inset:auto; height:clamp(128px,29dvh,330px); flex:none; }
 .hazard-timeline-page > .sub-body { overflow:auto; padding:0 12px 24px; }
 .hazard-timeline-page > .time-review-actions { position:relative; background:var(--bg); }

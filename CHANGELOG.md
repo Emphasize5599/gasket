@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.534 — 2026-12-11
+
+- Preview route hazards in Rest timing as you adjust your departure, using the selected rest stop and its traffic forecast.
+
 ## 0.0.533 — 2026-12-11
 
 - Brighten overnight rest marker lines in dark mode.

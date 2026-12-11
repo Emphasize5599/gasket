@@ -150,14 +150,44 @@
       var miles=T.hav(point,site)*1.4+.2,sec=miles/30*3600;out={seconds:sec,meters:miles*1609.344,pts:null};back={seconds:sec,meters:miles*1609.344,pts:null};}else{out=await traffic.between(point,site,t,valid);if(RestAccess.returnTooLong(out.seconds,T.hav(point,site),RestSettings.limit(A))){var early=Error('Road access exceeds your rest-stop extra driving limit (outbound route and minimum return).');early.code='rest_detour_limit';throw early;}back=await traffic.between(site,point,t+out.seconds*1000,valid);}if((out.seconds+back.seconds)/60>RestSettings.limit(A)){var e=Error('Road access exceeds your rest-stop extra driving limit. Adjust it in Settings → Rest stops or choose a closer site.');e.code='rest_detour_limit';throw e;}return {outSeconds:out.seconds,backSeconds:back.seconds,outPts:out.pts,backPts:back.pts,outMeters:out.meters,backMeters:back.meters};},
     // 0.0.347: a rest's departure is compared over the rest of its own leg only (to the next destination or rest).
     horizon:function(d){return restHorizon(d);},
-    forecast:async function(d,t,valid,shared,restSite,extra){shared=shared||{};if(shared.raw!==rawRoute||shared.model!==model){shared.raw=rawRoute;shared.model=model;shared.base=T.buildRoute(rawRoute,carModel());shared.parts=new Map();}var hz=restHorizon(d),baseRest=shared.base,partKey=d+'|'+hz.to,m=shared.parts.get(partKey);if(!m){m=Traffic.slice(baseRest,d,Math.min(baseRest.totalMi,hz.to));shared.parts.set(partKey,m);}var ends=(model.legEnds||[model.totalMi]).filter(function(x){return x>d&&x<hz.to-.001;}).map(function(x){return x-d;}).concat([m.totalMi]);m.legEnds=ends;
-      var clock=restClockState(),stops=trafficStops(clock&&clock.plan,clock&&clock.opts).filter(function(x){return x.d>d&&x.d<hz.to-.001;}).map(function(x){return {d:x.d-d,seconds:x.seconds};}),wait=trafficWait(model),ws=restClockWaits(model).filter(function(w){return w.d>d&&w.d<hz.to-.001;}).map(function(w){return {d:w.d-d,at:w.at};});
-      var p=await readRestRoad(m,t,{stops:stops,waits:ws,waitAt:wait&&wait.d>d&&wait.d<hz.to-.001?{d:wait.d-d,at:wait.at}:null,avoid:S.trip.avoid,valid:valid,retryPartial:!!(extra&&extra.retryPartial)});
+    timingMap:restTimingMap,
+    forecast:async function(d,t,valid,shared,restSite,extra){
+      var road=restRoadTiming(d,shared||{}),hz=road.horizon;
+      var p=await readRestRoad(road.model,t,Object.assign({},road.options,{valid:valid,retryPartial:!!(extra&&extra.retryPartial)}));
       if(windows&&windows.enabled()){var arrivals=windows.arrivals();(model.legEnds||[]).forEach(function(end,i){if(end<=d||end>hz.to+.001)return;var leg=p.legs.find(function(l){return Math.abs(l.to-(end-d))<.001;});if(!leg)throw Error('A destination arrival could not be checked');var at=leg.arrival||(leg.departure||leg.depart)+leg.seconds*1000;var moreRests=restUI&&restUI.laterNight(restSnapshot(),i,t,at,restSite);if(arrivals[i]&&(!moreRests&&at<arrivals[i].start||at>arrivals[i].end))throw Error('This departure misses a destination time window');var stop=route.stops[i+1],chosen=(S.trip.legDepartures||[])[i+1];if(stop&&!stop.rest&&Number.isFinite(chosen)&&at>chosen+1000)throw Error('This departure misses the time window for your original later-leg departure');});}p.horizon=hz;return p;
     },
     confirm:async function(index){var p=route&&route.stops[index];if(!p||!p.rest||busy||queueWorking)return;var ok=await A.confirmDel({always:true,title:'Confirm parking permission?',body:p.label+': confirm this vehicle is allowed for the selected date and duration.',action:'I confirmed permission'});if(ok){p.rest.permissionCar=S.carId;p.rest.permissionAt=Date.now();p.rest.confirmedProfile=VehicleCompare.profile(Garage.car());p.rest=RestPlaces.acknowledge(p.rest,S.carId,p.rest.confirmedProfile,Date.now());A.save();trafficInvalidate();}},
     remove:async function(index){var p=route&&route.stops[index];if(!p||!p.rest||busy||queueWorking)return;if(!await A.confirmDel({title:'Remove rest stop?',body:p.label,action:'Remove stop'}))return;try{await restRemoveDraft(index);}catch(e){A.toast(e.message);}}
   });
+  function restRoadTiming(d,shared){
+    if(shared.raw!==rawRoute||shared.model!==model){
+      shared.raw=rawRoute;shared.model=model;shared.base=T.buildRoute(rawRoute,carModel());shared.parts=new Map();
+    }
+    var hz=restHorizon(d),partKey=d+'|'+hz.to,m=shared.parts.get(partKey);
+    if(!m){
+      m=Traffic.slice(shared.base,d,Math.min(shared.base.totalMi,hz.to));
+      m.legEnds=(model.legEnds||[model.totalMi]).filter(function(x){return x>d&&x<hz.to-.001;}).map(function(x){return x-d;}).concat([m.totalMi]);
+      shared.parts.set(partKey,m);
+    }
+    var clock=restClockState(),wait=trafficWait(model);
+    var stops=trafficStops(clock&&clock.plan,clock&&clock.opts).filter(function(x){return x.d>d&&x.d<hz.to-.001;}).map(function(x){return {d:x.d-d,seconds:x.seconds};});
+    var waits=restClockWaits(model).filter(function(w){return w.d>d&&w.d<hz.to-.001;}).map(function(w){return {d:w.d-d,at:w.at};});
+    return {model:m,horizon:hz,options:{stops:stops,waits:waits,waitAt:wait&&wait.d>d&&wait.d<hz.to-.001?{d:wait.d-d,at:wait.at}:null,avoid:S.trip.avoid}};
+  }
+  function restTimingMap(el,index,shared){
+    var owner=route,d=model.legEnds[index-1],road=restRoadTiming(d,shared);
+    if(!(road.model.totalMi>0))return null;
+    var map=hazardMap(el,[{name:'Road to '+stopName(route.stops[road.horizon.stop]),model:road.model}]);
+    var stops=road.options.stops.map(function(s){return {mi:s.d,min:s.seconds/60};});
+    map.read=async function(depart,valid){
+      var p=traffic&&traffic.cachedForecast(road.model,depart,road.options),m=Traffic.overlay(road.model,p);
+      var reading=await windowRead({depart:depart,model:m,actual:true},stops,{
+        valid:function(){return route===owner&&valid();},geometryModel:road.model,preview:true
+      });
+      return Object.assign(reading,{normalRoadTimes:!p});
+    };
+    return map;
+  }
   var restRoadKeys=new WeakMap(),restRoadForecasts=new Map();
   async function readRestRoad(m,t,opts){
     if(opts.valid&&!opts.valid())throw Error('Traffic lookup cancelled');
@@ -341,101 +371,102 @@
     hazardNames:function(reading){return Array.from(new Set((reading.hazards||[]).map(function(h){return RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:'Weather warning';})));},
     conditions:function(reading){return hzListHtml(reading.hazards||[],reading.stats||{})+'<p class="wx-src">Weather and warnings: National Weather Service · Weather and air: Open-Meteo / Copernicus</p>';},
     overnightPreview:function(){return windows.config().planningMode==='overnight';},
-    map:function(el,roads){
-      var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}), bounds=L.latLngBounds([]);
-      var patterns=[null,'9 5','3 5','12 4 3 4'], neutral='#6697cf', overlay=L.layerGroup();
-      mini.attributionControl.setPosition('topright');
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(mini);
-      roads.forEach(function(r,i){
-        var points=r.model.pts.map(function(p){return [p.lat,p.lng];});
-        bounds.extend(points);
-        L.polyline(points,{color:neutral,weight:5,opacity:.64,dashArray:patterns[i%patterns.length],interactive:false,className:'tw-road-line'}).addTo(mini);
-      });
-      overlay.addTo(mini);
-      mini.createPane('tw-endpoints').style.zIndex=660;
-      var primary=roads[0]&&roads[0].model.pts;
-      if(primary&&primary.length)[primary[0],primary[primary.length-1]].forEach(function(p,i){
-        L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
-      });
-      var routeLines=roads.map(function(road){return {pts:road.model.pts};});
-      var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],hazardPoints=new WeakMap();
-      function paintLabels(){
-        labels.clearLayers();
-        if(moving)return;
-        var size=mini.getSize(),occupied=Labels.rectsOf(mini,Array.from(el.querySelectorAll('.tw-endpoint .tend,.leaflet-control-attribution')),5);
-        if(!lineIndex)lineIndex=Labels.lineGrid(mini,routeLines,size);
-        function marker(point,name,icon,kind){
-          var anchor=mini.latLngToContainerPoint(point);
-          if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)return;
-          for(var distance of [34,49,68,90]){
-            for(var angle of [-Math.PI/2,0,Math.PI,Math.PI/2,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
-              var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
-              var box={x:anchor.x+dx-17,y:anchor.y+dy-16,w:34,h:32};
-              if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||lineIndex.cover(box,7,1))continue;
-              if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
-              occupied.push(box);
-              var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
-              L.polyline([point,end],{pane:'tw-event-leaders',color:kind==='rest'?'var(--tw-rest-leader)':'#875322',weight:2,interactive:false}).addTo(labels);
-              L.marker(end,{interactive:false,keyboard:false,icon:L.divIcon({className:'tw-route-event tw-'+kind+'-marker',iconSize:[0,0],iconAnchor:[0,0],
-                html:'<span class="tw-event-bubble" role="img" aria-label="'+esc(name)+'">'+icon+'</span>'})}).addTo(labels);
-              return;
-            }
+    map:hazardMap
+  });
+  function hazardMap(el,roads){
+    var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}), bounds=L.latLngBounds([]);
+    var patterns=[null,'9 5','3 5','12 4 3 4'], neutral='#6697cf', overlay=L.layerGroup();
+    mini.attributionControl.setPosition('topright');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(mini);
+    roads.forEach(function(r,i){
+      var points=r.model.pts.map(function(p){return [p.lat,p.lng];});
+      bounds.extend(points);
+      L.polyline(points,{color:neutral,weight:5,opacity:.64,dashArray:patterns[i%patterns.length],interactive:false,className:'tw-road-line'}).addTo(mini);
+    });
+    overlay.addTo(mini);
+    mini.createPane('tw-endpoints').style.zIndex=660;
+    var primary=roads[0]&&roads[0].model.pts;
+    if(primary&&primary.length)[primary[0],primary[primary.length-1]].forEach(function(p,i){
+      L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
+    });
+    var routeLines=roads.map(function(road){return {pts:road.model.pts};});
+    var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],hazardPoints=new WeakMap();
+    function paintLabels(){
+      labels.clearLayers();
+      if(moving)return;
+      var size=mini.getSize(),occupied=Labels.rectsOf(mini,Array.from(el.querySelectorAll('.tw-endpoint .tend,.leaflet-control-attribution')),5);
+      if(!lineIndex)lineIndex=Labels.lineGrid(mini,routeLines,size);
+      function marker(point,name,icon,kind){
+        var anchor=mini.latLngToContainerPoint(point);
+        if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)return;
+        for(var distance of [34,49,68,90]){
+          for(var angle of [-Math.PI/2,0,Math.PI,Math.PI/2,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
+            var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
+            var box={x:anchor.x+dx-17,y:anchor.y+dy-16,w:34,h:32};
+            if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||lineIndex.cover(box,7,1))continue;
+            if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
+            occupied.push(box);
+            var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
+            L.polyline([point,end],{pane:'tw-event-leaders',color:kind==='rest'?'var(--tw-rest-leader)':'#875322',weight:2,interactive:false}).addTo(labels);
+            L.marker(end,{interactive:false,keyboard:false,icon:L.divIcon({className:'tw-route-event tw-'+kind+'-marker',iconSize:[0,0],iconAnchor:[0,0],
+              html:'<span class="tw-event-bubble" role="img" aria-label="'+esc(name)+'">'+icon+'</span>'})}).addTo(labels);
+            return;
           }
         }
-        lastReadings.forEach(function(reading,i){
-          var road=roads[i];
-          (reading&&reading.restEstimates||[]).forEach(function(rest){
-            marker(road.model.pointAt(rest.mi),'Estimated rest on '+road.name+' · '+fmtDur(rest.min*60),'😴','rest');
-          });
-          (reading&&reading.sunsets||[]).forEach(function(sunset){
-            var zone=window.PointZone&&PointZone.resolve(sunset);
-            var time=new Date(sunset.at).toLocaleString([],{hour:'numeric',minute:'2-digit',timeZone:zone||undefined,timeZoneName:'short'});
-            marker(sunset,'Estimated sunset on '+road.name+' · '+time,WindowSchedule.sunIcon('sunsetStart'),'sunset');
-          });
+      }
+      lastReadings.forEach(function(reading,i){
+        var road=roads[i];
+        (reading&&reading.restEstimates||[]).forEach(function(rest){
+          marker(road.model.pointAt(rest.mi),'Estimated rest on '+road.name+' · '+fmtDur(rest.min*60),'😴','rest');
         });
-      }
-      mini.createPane('tw-event-leaders').style.zIndex=350;
-      mini.on('movestart zoomstart',function(){moving=true;labels.clearLayers();lineIndex=null;});
-      mini.on('moveend',function(){moving=false;lineIndex=null;paintLabels();});
-      if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
-      function swatch(color,pattern){
-        return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
-      }
-      return {
-        remove:function(){mini.remove();},
-        forecast:function(readings){
-          if(readings.every(function(reading,i){return reading===lastReadings[i];})&&readings.length===lastReadings.length)return;
-          lastReadings=readings;
-          paintLabels();
-          var hazards=readings.map(function(r){return r&&r.hazards;});
-          if(hazards.length===lastHazards.length&&hazards.every(function(h,i){return h===lastHazards[i];}))return;
-          lastHazards=hazards;
-          overlay.clearLayers();
-          var segments=[];
-          hazards.forEach(function(list,i){
-            (list||[]).forEach(function(h){segments.push({road:i,hazard:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'});});
-          });
-          // Draw the most serious overlapping hazards on top.
-          segments.sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind);});
-          segments.forEach(function(item){
-            var i=item.road,h=item.hazard,segment=hazardPoints.get(h);
-            if(!segment){segment=hzPoints(roads[i].model,h.fromMi,h.toMi);hazardPoints.set(h,segment);}
-            if(segment.length<2)return;
-            L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.76,dashArray:patterns[i%patterns.length],lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
-          });
-        },
-        legend:function(readings){
-          var kinds=new Set();
-          readings.forEach(function(reading){(reading&&reading.hazards||[]).forEach(function(h){kinds.add(RouteWx.KINDS[h.kind]?h.kind:'alert');});});
-          return '<div class="hazard-key">'+(RouteWx.ORDER.filter(function(k){return kinds.has(k);}).map(function(k){
-            return '<span>'+swatch(RouteWx.COLORS[k])+esc(RouteWx.KINDS[k][0])+'</span>';
-          }).join('')||'<span>No hazard lines for this time</span>')+'</div><div class="hazard-key">'+roads.map(function(r,i){
-            return '<span>'+swatch(neutral,patterns[i%patterns.length])+'<span class="hazard-key-name" title="'+esc(r.name)+'">'+esc(r.name)+'</span></span>';
-          }).join('')+(readings.some(function(r){return r&&r.sunsets&&r.sunsets.length;})?'<span>'+WindowSchedule.sunIcon('sunsetStart')+' Estimated sunset</span>':'')+'</div>';
-        }
-      };
+        (reading&&reading.sunsets||[]).forEach(function(sunset){
+          var zone=window.PointZone&&PointZone.resolve(sunset);
+          var time=new Date(sunset.at).toLocaleString([],{hour:'numeric',minute:'2-digit',timeZone:zone||undefined,timeZoneName:'short'});
+          marker(sunset,'Estimated sunset on '+road.name+' · '+time,WindowSchedule.sunIcon('sunsetStart'),'sunset');
+        });
+      });
     }
-  });
+    mini.createPane('tw-event-leaders').style.zIndex=350;
+    mini.on('movestart zoomstart',function(){moving=true;labels.clearLayers();lineIndex=null;});
+    mini.on('moveend',function(){moving=false;lineIndex=null;paintLabels();});
+    if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
+    function swatch(color,pattern){
+      return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
+    }
+    return {
+      remove:function(){mini.remove();},
+      forecast:function(readings){
+        if(readings.every(function(reading,i){return reading===lastReadings[i];})&&readings.length===lastReadings.length)return;
+        lastReadings=readings;
+        paintLabels();
+        var hazards=readings.map(function(r){return r&&r.hazards;});
+        if(hazards.length===lastHazards.length&&hazards.every(function(h,i){return h===lastHazards[i];}))return;
+        lastHazards=hazards;
+        overlay.clearLayers();
+        var segments=[];
+        hazards.forEach(function(list,i){
+          (list||[]).forEach(function(h){segments.push({road:i,hazard:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'});});
+        });
+        // Draw the most serious overlapping hazards on top.
+        segments.sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind);});
+        segments.forEach(function(item){
+          var i=item.road,h=item.hazard,segment=hazardPoints.get(h);
+          if(!segment){segment=hzPoints(roads[i].model,h.fromMi,h.toMi);hazardPoints.set(h,segment);}
+          if(segment.length<2)return;
+          L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.76,dashArray:patterns[i%patterns.length],lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
+        });
+      },
+      legend:function(readings,emptyMessage){
+        var kinds=new Set();
+        readings.forEach(function(reading){(reading&&reading.hazards||[]).forEach(function(h){kinds.add(RouteWx.KINDS[h.kind]?h.kind:'alert');});});
+        return '<div class="hazard-key">'+(RouteWx.ORDER.filter(function(k){return kinds.has(k);}).map(function(k){
+          return '<span>'+swatch(RouteWx.COLORS[k])+esc(RouteWx.KINDS[k][0])+'</span>';
+        }).join('')||'<span>'+esc(emptyMessage||'No hazard lines for this time')+'</span>')+'</div><div class="hazard-key">'+roads.map(function(r,i){
+          return '<span>'+swatch(neutral,patterns[i%patterns.length])+'<span class="hazard-key-name" title="'+esc(r.name)+'">'+esc(r.name)+'</span></span>';
+        }).join('')+(readings.some(function(r){return r&&r.sunsets&&r.sunsets.length;})?'<span>'+WindowSchedule.sunIcon('sunsetStart')+' Estimated sunset</span>':'')+'</div>';
+      }
+    };
+  }
   function windowPointZone(i){var p=route&&route.stops[i];return p&&(p.timeZone||p.rest&&p.rest.site&&p.rest.site.timeZone||windowStopClocks.get(p));}
   function windowLocal(t){return new Date(t).toISOString();}
   // The cruising-speed panel's own view state (open, sort, hidden roads) isn't a planning setting: keep it out of review keys.
@@ -495,23 +526,23 @@
   async function windowRerate(reading,valid){if(!reading||!reading.stats||!reading.stats.aiPending)return reading;if(!aiCan())return settledWords(reading);hzWarm();for(var t0=Date.now();Severity.state()!=='ready';){if(!aiCan())return settledWords(reading);if(valid&&!valid())throw Error('Weather reading cancelled');if(Date.now()-t0>180000)return reading;await new Promise(function(r){setTimeout(r,500);});}
     var r=await RouteWx.rerate(reading,Severity.compare,function(f){return window.US_COUNTIES&&US_COUNTIES[f];},90000);return Object.assign({},reading,r,{alerts:reading.alerts,dense:reading.dense,forecast:reading.forecast});}
   async function windowRead(row,stops,control){
-    hzWarm();var m=row.model||T.buildRoute(row.raw,carModel()),p=traffic&&traffic.profile(row.raw,row.depart);if(p&&!row.actual)m=Traffic.overlay(m,p);
+    control=control||{};hzWarm();var m=row.model||T.buildRoute(row.raw,carModel()),p=traffic&&traffic.profile(row.raw,row.depart);if(p&&!row.actual)m=Traffic.overlay(m,p);
     // A changed-condition acknowledgement reruns recommendation selection. Reuse
     // only this run's exact route, clocks, traffic sections and stop durations;
     // never infer that a different departure has the same forecast.
-    var run=schedulePlanning,memo=run&&row.actual&&(run.readings||(run.readings=new Map())),memoKey=memo&&JSON.stringify([row.routeKey,row.depart,m.totalMi,m.segs.map(function(s){return [s.from,s.to,s.t0,s.t1];}),stops||[]]),prior=memo&&memo.get(memoKey);
+    var run=schedulePlanning,memo=run&&row.actual&&!control.preview&&(run.readings||(run.readings=new Map())),memoKey=memo&&JSON.stringify([row.routeKey,row.depart,m.totalMi,m.segs.map(function(s){return [s.from,s.to,s.t0,s.t1];}),stops||[]]),prior=memo&&memo.get(memoKey);
     if(prior&&Date.now()-prior.at<600000)return prior.value;
     var session=windows.current();if(!session.wx)session.wx=new Map();function get(url){var hit=session.wx.get(url);if(!hit||Date.now()-hit.at>600000){var mine={at:Date.now(),value:wxGet(url)};hit=mine;session.wx.set(url,mine);mine.value.then(function(r){if((!(r&&r.body)||r.partialError)&&session.wx.get(url)===mine)session.wx.delete(url);},function(){if(session.wx.get(url)===mine)session.wx.delete(url);});}return hit.value;}
-    var control=control||{},sourceValid=control.valid||function(){return windows.current()===session;},validatedAt=0,stillValid=true;
+    var sourceValid=control.valid||function(){return windows.current()===session;},validatedAt=0,stillValid=true;
     function valid(){var now=Date.now();if(!validatedAt||now-validatedAt>=50){validatedAt=now;stillValid=sourceValid();}return stillValid;}
-    if(!session.geometry)session.geometry=new WeakMap();var geometry=session.geometry.get(m);
-    if(!geometry){geometry=RouteWx.prepare(m,{stateAt:window.Limits&&Limits.stateAt,valid:valid});session.geometry.set(m,geometry);geometry.catch(function(){session.geometry.delete(m);});}
+    if(!session.geometry)session.geometry=new WeakMap();var shape=control.geometryModel||m,geometry=session.geometry.get(shape);
+    if(!geometry){geometry=RouteWx.prepare(shape,{stateAt:window.Limits&&Limits.stateAt,valid:valid});session.geometry.set(shape,geometry);geometry.catch(function(){session.geometry.delete(shape);});}
     var prepared=await geometry;
     var estimates=stops==null&&!row.actual?windowRestPreview(row,m,session):null;
     if(!session.parsed)session.parsed=new Map();
     async function checkedGet(url){if(!valid())throw Error('Weather reading cancelled');var r=await get(url);if(!valid())throw Error('Weather reading cancelled');return r;}
     var r=await RouteWx.forRoute(m,checkedGet,{depart:row.depart,stops:stops||estimates||[],prepared:prepared,parsed:session.parsed,valid:valid,onProg:control.progress,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];},compare:aiCan()&&Severity.state()==='ready'?Severity.compare:null});
-    if(!session.climate)session.climate=new Map();if(r.temperatures)session.climate.set(row.routeKey,r.temperatures);var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
+    if(!control.preview&&r.temperatures){if(!session.climate)session.climate=new Map();session.climate.set(row.routeKey,r.temperatures);}var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
   }
   function approvedWindowHours(s){return JSON.stringify(s.rows.filter(function(r){return s.consent.allowed(r);}).map(function(r){return [r.routeKey,r.depart];}).sort());}
   function windowReviewComplete(s){

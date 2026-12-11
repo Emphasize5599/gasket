@@ -56,12 +56,45 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(await p.evaluate(()=>__trip.state().step),7,'stays in Stops');assert.equal(await p.evaluate(()=>__restRouteCalls),routed,'the rest is spliced into the selected road, nothing rerouted');assert(await p.evaluate(()=>__trip.state().route.stops[1].rest.pendingTiming));
  assert.equal(await p.evaluate(()=>__trip.state().result),null,'draft is not an approved fuel plan');assert.equal(await p.evaluate(()=>__restPlannerCalls),plannedBefore,'adding a rest does not optimize fuel');await p.waitForFunction(()=>document.querySelector('#tNext').textContent==='Calculate rest timing');
  // timing: colored slider, a red time chosen with its warning
- await p.evaluate(()=>{window.__restHeavy=true;});await p.click('#tNext');await p.waitForSelector('#restTimeSlider',{timeout:30000});const bg=await p.locator('#restTimeSlider').evaluate(e=>e.style.background);assert(bg.includes('198, 40, 40')||bg.includes('#c62828'),'heavy times are red on the track');assert(!/158, 158, 158|#9e9e9e/.test(bg),'every time has a forecast, so none is gray');
+ await p.evaluate(()=>{
+  window.__restHeavy=true;
+  window.__restPreviewRead=[];
+  const read=RouteWx.forRoute;
+  RouteWx.forRoute=async function(m,get,o){
+   const r=await read(m,get,o);
+   if(o.prepared&&m.totalMi<__trip.state().model.totalMi){
+    __restPreviewRead.push({depart:o.depart,seconds:m.durationSec,miles:m.totalMi,hasTraffic:!!m.traffic});
+    r.hazards=m.durationSec/m.totalMi>120?[{kind:'rain',level:1,fromMi:0,toMi:m.totalMi}]:[];
+   }
+   return r;
+  };
+ });await p.click('#tNext');await p.waitForSelector('#restTimeSlider',{timeout:30000});const bg=await p.locator('#restTimeSlider').evaluate(e=>e.style.background);assert(bg.includes('198, 40, 40')||bg.includes('#c62828'),'heavy times are red on the track');assert(!/158, 158, 158|#9e9e9e/.test(bg),'every time has a forecast, so none is gray');
  assert.match(await p.locator('#restTimeRead').innerText(),/least traffic of these times/,'initial unsaved departure agrees with shortcut');
+ assert.deepEqual(await p.locator('.sub-body').evaluate(b=>{
+  const y=q=>b.querySelector(q).getBoundingClientRect().top;
+  return [y('#restHazardMap')<y('#restHazardLegend'),y('#restHazardLegend')<y('h3'),
+   y('h3')<y('#restTimeSlider'),y('#restTimeSlider')<y('.rest-legend'),y('.rest-legend')<y('#restLeast')];
+ }),[true,true,true,true,true],'map and controls appear in the requested order');
+ await p.waitForFunction(()=>__restPreviewRead.length>0&&document.querySelector('#restHazardLegend')?.textContent.includes('No hazard lines'));
+ assert.equal(await p.locator('#restHazardMap .tw-road-line').count(),1);
+ assert.deepEqual(await p.locator('#restHazardMap .tw-endpoint .tend').allTextContents(),['A','B']);
+ const trafficReads=await p.evaluate(()=>__restGoogleReads);
  const winners=await p.locator('#restTimeSlider').evaluate(el=>{let count=0;for(let i=0;i<=+el.max;i++){el.value=i;el.oninput();if(document.querySelector('#restTimeRead').textContent.includes('least traffic of these times'))count++;}return count;});
  assert.equal(winners,1,'only the shortcut departure carries the least-traffic label');
  const red=await p.evaluate(()=>{const el=document.querySelector('#restTimeSlider');for(let i=0;i<=+el.max;i++){el.value=i;el.dispatchEvent(new Event('input'));if(/heavier than your/.test(document.querySelector('#restTimeRead').textContent))return i;}return -1;});assert(red>=0,'a red time exists');assert.match(await p.locator('#restTimeRead').innerText(),/You can still choose it/);await p.click('#restLeast');assert.doesNotMatch(await p.locator('#restTimeRead').innerText(),/heavier than your/,'least-traffic button picks a light time');assert.match(await p.locator('#restTimeRead').innerText(),/least traffic of these times/);await p.evaluate(r=>{const el=document.querySelector('#restTimeSlider');el.value=r;el.dispatchEvent(new Event('input'));},red);
- await p.click('#restTimingGo');await p.waitForSelector('#restReviewDone');assert.equal(await p.evaluate(()=>__restPlannerCalls),plannedBefore,'forecast preparation and timing selection do not optimize fuel');const chosen=await p.evaluate(()=>__trip.state().route.stops[1].rest);assert.equal(chosen.pendingTiming,false);assert.equal(chosen.samples[red].zone,'red');assert.equal(chosen.leaveAt,chosen.samples[red].depart,'the red time is kept');assert(!('profile' in chosen.samples[0]),'compact samples only');
+ await p.waitForSelector('#restHazardMap .tw-hazard-line',{state:'attached'});
+ assert.match(await p.locator('#restHazardLegend').innerText(),/Rain/);
+ assert(await p.evaluate(()=>__restPreviewRead.at(-1).hasTraffic),'hazards use the cached traffic profile for the selected departure');
+ assert.equal(await p.evaluate(()=>__restGoogleReads),trafficReads,'moving the slider does not fetch traffic again');
+ if(width===320){
+  const timing=p.locator('.sub-body');
+  await timing.evaluate(b=>b.scrollTop=0);
+  await timing.screenshot({path:path.resolve('tmp/rest-timing-hazards-320.png')});
+ }
+ await p.click('#restLeast');
+ assert.equal(await p.locator('#restHazardMap .tw-hazard-line').count(),0,'the light-time shortcut restores the matching map');
+ await p.evaluate(r=>{const el=document.querySelector('#restTimeSlider');el.value=r;el.dispatchEvent(new Event('input'));},red);
+ await p.click('#restTimingGo');await p.waitForSelector('#restReviewDone');assert.equal(await p.locator('#restHazardMap').count(),0,'the timing map is removed when leaving the page');assert.equal(await p.evaluate(()=>__restPlannerCalls),plannedBefore,'forecast preparation and timing selection do not optimize fuel');const chosen=await p.evaluate(()=>__trip.state().route.stops[1].rest);assert.equal(chosen.pendingTiming,false);assert.equal(chosen.samples[red].zone,'red');assert.equal(chosen.leaveAt,chosen.samples[red].depart,'the red time is kept');assert(!('profile' in chosen.samples[0]),'compact samples only');
  if(width===320)assert(!await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'timing review fits');
  // finish: hazards are read with the rest wait, and only new conditions are asked about
  await p.evaluate(()=>{__restHz=[{kind:'rain',level:2,fromMi:1,toMi:4,from:Date.now()+3600000}];});const stopsBefore=await p.evaluate(()=>__restStops.length);await p.click('#restReviewDone');await p.waitForSelector('#cfm.on').catch(async e=>{console.error(await p.evaluate(()=>({error:document.querySelector('#restReviewError')?.textContent,plan:__trip.state().result?.plan.propulsionReason,logs:FLog.entries().filter(x=>x.a==='rest').slice(-5)})));throw e;});assert.match(await p.locator('#cfm').innerText(),/Changed conditions/);await p.click('#cfm.on #cfmYes');await p.waitForFunction(()=>!__trip.state().route.restEditing);assert.equal(await p.evaluate(()=>__app.KV.get('trips','trip|'+__trip.state().route.histId).v.route.restRecords.length),1,'rest commit persists independent identity records');assert(await p.evaluate(n=>__restPlannerCalls>n,plannedBefore),'finishing timing starts the fuel optimizer');
