@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.537 — 2026-12-11
+
+- Includes the full-leg rest timing map and return to Stops from 0.0.536.
+- Show the provider cooldown in the status bar when opening a rest list that is still waiting on checks.
+
 ## 0.0.536 — 2026-12-11
 
 - Show the entire selected leg and its rest stops on the rest timing hazard map. Highlight the stop being edited, and return to Stops after saving its departure.

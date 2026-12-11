@@ -11,8 +11,9 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
  // waiting in leg 1 until details (incl. road access) are compiled; no rows to touch meanwhile
  await p.waitForSelector('[data-rest-list] [data-rest-wait]');assert.equal(await p.locator('[data-rest-list] [data-rest-row]').count(),0,'nothing to interact with while compiling');assert.equal(await p.locator('[data-rest-screen]').count(),0,'no screening prompt');
  await p.waitForFunction(()=>/Checking road access/.test(document.querySelector('[data-rest-wait]')?.textContent||''));
- await p.evaluate(()=>{__cool=45000;__ui.openLeg(0,{wait:true});});await p.waitForFunction(()=>document.querySelector('#taskHub .jb-pause'),null,{timeout:5000}).catch(()=>{});
- const pause=await p.evaluate(()=>({icon:!!document.querySelector('.jb-pause'),text:document.body.innerText.includes('provider cooldown')}));assert(pause.icon&&pause.text,'cooldown is a status-bar row with a pause icon');assert.equal(await p.locator('[data-rest-list] .rest-access-status').count(),0,'no cooldown tile in the list');
+ await p.evaluate(()=>{__cool=45000;__ui.openLeg(0,{wait:true});});
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('#taskHub [data-task-id="rest-cooldown"]')).some(row=>row.querySelector('.jb-pause')&&row.textContent.includes('provider cooldown')));
+ assert.equal(await p.locator('[data-rest-list] .rest-access-status').count(),0,'no cooldown tile in the list');
  await p.evaluate(()=>{__cool=0;__release();});await p.waitForSelector('[data-rest-list] [data-rest-row="1"] .rest-tools');assert.equal(await p.locator('[data-rest-wait]').count(),0);
  const row=p.locator('[data-rest-row="1"]');
  // clear buttons
