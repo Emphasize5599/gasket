@@ -230,7 +230,11 @@
    * (every 8 s at most), never below 4. tests/slow-link.test.js simulates links from 6 to 200 Mbps and picked these:
    * within ~15% of the best fixed reader count at each. ok = the page loaded, ms = its time.
    */
-  function networkDuration(ms,d){return d&&d.bulkPages>0&&!d.bulkFallback?(d.bulkMs>0?d.bulkMs:ms)/Math.max(1,Math.min(4,d.bulkPages)):ms;}
+  // A scrolled list (no command answer, or a fallback) spends most of its time in deliberate scrolls and quiet waits,
+  // 30-60 s even on a fast link; only the wait for the list to appear measures the connection. Judging the whole read
+  // against the 16/22 s limits cut every scroll-read scan to 4 readers (0.0.530 log: list shown in 10.6 s, read 30 s).
+  function networkDuration(ms,d){if(d&&d.bulkPages>0&&!d.bulkFallback)return (d.bulkMs>0?d.bulkMs:ms)/Math.max(1,Math.min(4,d.bulkPages));
+    return d&&d.firstFeedMs>0&&d.firstFeedMs<ms?d.firstFeedMs:ms;}
   function netStep(state,ok,now,max,ms){
     var floor=Math.min(4,max),since=now-(state.cut==null?-1e9:state.cut);if(state.cap==null)state.cap=Math.min(max,8);
     if(!ok){if(since>=8000&&state.cap>floor){state.cap=Math.max(floor,Math.floor(state.cap*0.6));state.cut=now;return 'cut';}return null;}

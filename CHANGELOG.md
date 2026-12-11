@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.531 — 2026-12-11
+
+- Station discovery keeps more website readers working: Google Maps changed how its last results page looks, which made every area fall back to slow scrolling, and slow scrolling was mistaken for a busy connection.
+- A website reader that never starts reading is freed after 60 seconds instead of 3.5 minutes.
+- Bug fixes
+
 ## 0.0.530 — 2026-12-10
 
 - Update the station refresh regression to cover the new discovery prompt.

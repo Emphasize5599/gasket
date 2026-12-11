@@ -2833,7 +2833,7 @@ public class MainActivity extends Activity {
                         public void run() {
                             if (fw.readReq != fr) return;
                             String detail = "";
-                            if ("xom".equals(key)) {
+                            if ("xom".equals(key) || isGasWorker(key)) {
                                 // No query, cookies or credentials: distinguish a redirect from a stalled API reader.
                                 String at = fw.view == null ? "" : String.valueOf(fw.view.getUrl());
                                 String page = at.split("[?#]", 2)[0];
@@ -2849,6 +2849,17 @@ public class MainActivity extends Activity {
                         discoveryRead = "discover".equals(arguments.optString("mode"));
                     } catch (Exception ignored) { }
                     main.postDelayed(fw.readDeadline, braveReader ? 150000 : "restmaps".equals(key) ? 35000 : "campendium".equals(key) ? 60000 : "xom".equals(key) || isOemVin(key) ? 35000 : "tirerack".equals(key) ? 75000 : isGasWorker(key) ? (discoveryRead ? 210000 : 40000) : "nhtsa".equals(key) ? 120000 : 90000);
+                    if (isGasWorker(key) && discoveryRead) main.postDelayed(new Runnable() {
+                        // A discovery page whose reader never started (the page never reached Maps) is a lost read:
+                        // free the lane after 60 s instead of holding it to the 210 s deadline (0.0.530 log: every second
+                        // read on a lane sat out the full deadline). Say where the page was, without query or cookies.
+                        public void run() {
+                            if (fw.readReq != fr || fw.readerDispatched || verifying == fw) return;
+                            String at = fw.view == null ? "" : String.valueOf(fw.view.getUrl());
+                            fw.finishRead(fr, "{\"error\":\"Page never started reading\",\"code\":\"timeout\",\"detail\":{\"readerDispatched\":false,\"page\":" + q(at.split("[?#]", 2)[0]) + "}}");
+                            fw.ready = false; if (fw.view != null) fw.view.stopLoading();
+                        }
+                    }, 60000);
                     main.postDelayed(new Runnable() {
                         public void run() {
                             if (fw.view == null) return;
