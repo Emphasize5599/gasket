@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.536 — 2026-12-11
+
+- Show the entire selected leg and its rest stops on the rest timing hazard map. Highlight the stop being edited, and return to Stops after saving its departure.
+
 ## 0.0.535 — 2026-12-11
 
 - Retry missing Google traffic after short connection interruptions. Update completed fallback plans when traffic becomes available again.

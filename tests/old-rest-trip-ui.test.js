@@ -26,7 +26,7 @@ const root=path.resolve('assets/web/index.html'),setup=fs.readFileSync('tests/fi
   else if(await p.locator('[data-rest-list]').count()){const candidates=p.locator('.rest-suggested [data-rest-add]');const any=p.locator('[data-rest-add]');if(await candidates.count())await candidates.first().click();else if(await any.count())await any.first().click();else {if(await p.evaluate(()=>!Tasks.list().length&&document.querySelector('.sub-page')?.textContent.includes('Road access could not be verified')))throw Error('No eligible stops after access failures');await p.waitForTimeout(250);}}
   else if(await p.locator('.sub-page').count())await p.waitForTimeout(250);
   else if(state.busy)await p.waitForTimeout(250);
-  else if((await p.innerText('#tNext')).includes('Calculate rest timing'))await p.click('#tNext');
+  else if(/^(Calculate|Review) rest timing$/.test(await p.innerText('#tNext')))await p.click('#tNext');
   else if(await p.locator('[data-rest-need]').count())await p.locator('[data-rest-need]').first().click();
   else if(await p.locator('[data-rest-screen-go]').count())await p.locator('[data-rest-screen-go]').first().click();
   else if(await p.locator('[data-rest-leg]').count())await p.locator('[data-rest-leg]').first().click();

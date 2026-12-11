@@ -86,7 +86,7 @@
   var restWeatherUI=RestWeatherUI.init(A,{load:restWeather.load});
   window.addEventListener('cacheclear',function(){restWeather.clear();});
   var restUI=window.RestUI&&RestUI.init(A,{
-    dormant:function(){return savedPlanCurrent()&&!savedRestBrowsing;},activate:function(){savedRestBrowsing=true;},trafficEnabled:function(){return !!(traffic&&traffic.enabled()&&(!savedPlanCurrent()||savedRestBrowsing));},addDraft:restAddDraft,setTime:restSetTime,commit:restCommit,departLate:function(){var e=departWindowPassed();return e?{at:e,note:departWindowNote(e)}:null;},tolerance:function(d){return restTolerance(d);},trafficSegments:function(){return restSegments();},restTraffic:function(){return restTrafficCfg();},setRestTraffic:function(c){S.trip.restTraffic=Object.assign({},c,{sig:restSegSig()});A.save();},
+    dormant:function(){return savedPlanCurrent()&&!savedRestBrowsing;},activate:function(){savedRestBrowsing=true;},trafficEnabled:function(){return !!(traffic&&traffic.enabled()&&(!savedPlanCurrent()||savedRestBrowsing));},addDraft:restAddDraft,setTime:restSetTime,timingSaved:navRender,commit:restCommit,departLate:function(){var e=departWindowPassed();return e?{at:e,note:departWindowNote(e)}:null;},tolerance:function(d){return restTolerance(d);},trafficSegments:function(){return restSegments();},restTraffic:function(){return restTrafficCfg();},setRestTraffic:function(c){S.trip.restTraffic=Object.assign({},c,{sig:restSegSig()});A.save();},
     weather:function(stay){restWeatherUI.open(stay);},
     prepareForecasts:function(){if(!S.trip.trafficForecast&&(S.googleTraffic!==false||S.hereTraffic===true&&S.hereKey)){S.trip.trafficForecast=true;A.save();}},
     waitForPlan:restPrepareTiming,call:call,timezoneFetch:timezoneFetch,snapshot:restSnapshot,
@@ -176,14 +176,41 @@
     return {model:m,horizon:hz,options:{stops:stops,waits:waits,waitAt:wait&&wait.d>d&&wait.d<hz.to-.001?{d:wait.d-d,at:wait.at}:null,avoid:S.trip.avoid}};
   }
   function restTimingMap(el,index,shared){
-    var owner=route,d=model.legEnds[index-1],road=restRoadTiming(d,shared);
-    if(!(road.model.totalMi>0))return null;
-    var map=hazardMap(el,[{name:'Road to '+stopName(route.stops[road.horizon.stop]),model:road.model}]);
-    var stops=road.options.stops.map(function(s){return {mi:s.d,min:s.seconds/60};});
+    var owner=route,g=TripStops.group(owner,index-1),ends=model.legEnds,d=ends[index-1];
+    if(!g)return null;
+    var from=g.from?ends[g.from-1]:0,to=ends[g.to];
+    if(!(to>from))return null;
+    var road=restRoadTiming(d,shared),leg=Traffic.slice(model,from,to),clock=restClockState(),row=clock&&clock.schedule&&clock.schedule[g.from];
+    var rests=owner.stops.slice(g.start+1,g.end).map(function(point,i){
+      var at=g.start+1+i;
+      return {mi:ends[at-1]-from,name:stopName(point),editing:at===index,rest:point.rest};
+    });
+    var times=trafficStops(clock&&clock.plan,clock&&clock.opts).filter(function(st){
+      return st.d>from&&st.d<to&&!rests.some(function(rest){return Math.abs(rest.mi-(st.d-from))<.001;});
+    }).map(function(st){return {mi:st.d-from,min:st.seconds/60};}).concat(rests).sort(function(a,b){return a.mi-b.mi;});
+    var first=row&&Number.isFinite(row.depart)?row.depart:hzDepart(g.from);
+    var map=hazardMap(el,[{name:stopName(owner.stops[g.start])+' → '+stopName(owner.stops[g.end]),model:leg,rests:rests}]);
     map.read=async function(depart,valid){
-      var p=traffic&&traffic.cachedForecast(road.model,depart,road.options),m=Traffic.overlay(road.model,p);
-      var reading=await windowRead({depart:depart,model:m,actual:true},stops,{
-        valid:function(){return route===owner&&valid();},geometryModel:road.model,preview:true
+      var p=traffic&&traffic.cachedForecast(road.model,depart,road.options),offset=d-from;
+      var m=p?Traffic.overlay(leg,{rows:p.rows.map(function(r){return Object.assign({},r,{from:r.from+offset,to:r.to+offset});})}):leg;
+      var start=first,wait=0,stops=times.map(function(stop){
+        var minutes=stop.min;
+        if(stop.rest){
+          var r=stop.rest,arrive=start+m.timeTo(stop.mi)*1000+wait*60000;
+          if(stop.editing){
+            // If the approach estimate runs late, keep the chosen departure as the anchor.
+            if(arrive>depart){start-=arrive-depart;arrive=depart;}
+            minutes=(depart-arrive)/60000;
+          }else{
+            var rest=+r.minimumRest||0,charge=+r.chargeMinutes||0,minimum=r.overlap===false?rest+charge:Math.max(rest,charge);
+            minutes=Math.max(minimum,((r.leaveAt||0)-arrive)/60000);
+          }
+        }
+        wait+=minutes;
+        return {mi:stop.mi,min:minutes};
+      });
+      var reading=await windowRead({depart:start,model:m,actual:true},stops,{
+        valid:function(){return route===owner&&valid();},geometryModel:leg,preview:true
       });
       return Object.assign(reading,{normalRoadTimes:!p});
     };
@@ -214,6 +241,7 @@
   var savedRestBrowsing=false,savedAdjustments=false;
   var restGeneration=0,restPlanPromise=null,restSession=null,restDraft=null,restSaveTimer=null;
   function restRows(){return route?(route.stops||[]).map(function(p,i){return p.rest?{index:i,point:p,rest:p.rest}:null;}).filter(Boolean):[];}
+  function restTimingAction(){return restRows().some(function(x){return x.rest.pendingTiming;})?'Calculate rest timing':'Review rest timing';}
   function restPending(){return !!(route&&route.restEditing)||restRows().some(function(x){return TripStops.needsTiming(x.rest);});}
   // the same plan, saved stations and road give the same merged list: rest add / timing / commit each asked for it
   var seedMemo=null;
@@ -397,25 +425,31 @@
       if(moving)return;
       var size=mini.getSize(),occupied=Labels.rectsOf(mini,Array.from(el.querySelectorAll('.tw-endpoint .tend,.leaflet-control-attribution')),5);
       if(!lineIndex)lineIndex=Labels.lineGrid(mini,routeLines,size);
-      function marker(point,name,icon,kind){
+      function marker(point,name,icon,kind,editing){
         var anchor=mini.latLngToContainerPoint(point);
         if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)return;
-        for(var distance of [34,49,68,90]){
+        var width=editing?93:34;
+      for(var distance of [34,49,68,90]){
           for(var angle of [-Math.PI/2,0,Math.PI,Math.PI/2,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
             var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
-            var box={x:anchor.x+dx-17,y:anchor.y+dy-16,w:34,h:32};
+            var box={x:anchor.x+dx-width/2,y:anchor.y+dy-16,w:width,h:32};
             if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||lineIndex.cover(box,7,1))continue;
             if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
             occupied.push(box);
             var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
-            L.polyline([point,end],{pane:'tw-event-leaders',color:kind==='rest'?'var(--tw-rest-leader)':'#875322',weight:2,interactive:false}).addTo(labels);
-            L.marker(end,{interactive:false,keyboard:false,icon:L.divIcon({className:'tw-route-event tw-'+kind+'-marker',iconSize:[0,0],iconAnchor:[0,0],
+            L.polyline([point,end],{pane:'tw-event-leaders',color:editing?'var(--save)':kind==='rest'?'var(--tw-rest-leader)':'#875322',weight:2,interactive:false}).addTo(labels);
+            L.marker(end,{interactive:false,keyboard:false,icon:L.divIcon({className:'tw-route-event tw-'+kind+'-marker'+(editing?' tw-rest-editing':''),iconSize:[0,0],iconAnchor:[0,0],
               html:'<span class="tw-event-bubble" role="img" aria-label="'+esc(name)+'">'+icon+'</span>'})}).addTo(labels);
             return;
           }
         }
       }
-      lastReadings.forEach(function(reading,i){
+      roads.forEach(function(road){
+      var rests=road.rests||[],edited=rests.find(function(rest){return rest.editing;});
+      if(edited)marker(road.model.pointAt(edited.mi),'Editing '+edited.name,'😴 <b>Editing</b>','rest',true);
+      rests.forEach(function(rest){if(!rest.editing)marker(road.model.pointAt(rest.mi),rest.name,'😴','rest');});
+    });
+    lastReadings.forEach(function(reading,i){
         var road=roads[i];
         (reading&&reading.restEstimates||[]).forEach(function(rest){
           marker(road.model.pointAt(rest.mi),'Estimated rest on '+road.name+' · '+fmtDur(rest.min*60),'😴','rest');
@@ -431,6 +465,7 @@
     mini.on('movestart zoomstart',function(){moving=true;labels.clearLayers();lineIndex=null;});
     mini.on('moveend',function(){moving=false;lineIndex=null;paintLabels();});
     if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
+    paintLabels();
     function swatch(color,pattern){
       return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
     }
@@ -1604,7 +1639,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if(step===ST_HAZ&&routeReview){nav.insertAdjacentHTML('afterbegin','<button type="button" class="btn tonal route-review-back" id="tReviewBack" aria-label="Back to previous route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>');$('tReviewBack').onclick=reviewBack;$('tBack').textContent='Skip route';$('tNext').textContent='Include route';$('tBack').onclick=function(){reviewAnswer(false);};$('tNext').onclick=function(){reviewAnswer(true);};routeGate();return;}
     if ($('tBack')) $('tBack').onclick = function () { if (speedMode()) { discardSpeedMode(); return; } if (step === ST_HAZ && hzLeg > 0) { hzGoLeg(hzLeg - 1); return; } var previous=prevStep(step);while(rank(previous)>rank(ST_ADVISORY)&&jobLocked(previous))previous=prevStep(previous);if (jobLocked(previous)) return; leaveAsk(function () { closeLegs(); collectSafe(); step=previous; renderStep(); }); };
     if(step===ST_COMPARE&&restPending()&&$('tNext'))$('tNext').textContent='Set rest departure times';
-    else if(step===ST_STOPS&&restPending()&&$('tNext'))$('tNext').textContent='Calculate rest timing';
+    else if(step===ST_STOPS&&restPending()&&$('tNext'))$('tNext').textContent=restTimingAction();
     else if(step===ST_STOPS&&route&&route.priceRestReview&&$('tNext'))$('tNext').textContent='Choose rest stops';
     if ($('tNext')) $('tNext').onclick = async function () {if(step===ST_STOPS&&restPending()){restUI.calculate();return;}if(onPlan(step)&&failedPlan()){if(basicMode()){editBasicDefaults(Garage.car(),function(){renderStep();});return;}if(step===ST_ADJ&&evRecovery&&evRecovery.base===result&&evRecovery.options.length)step=ST_STOPS;else step=ST_PARAMS;renderStep();return;} if (speedMode()) { leaveSpeedMode(); return; }if(recommendationActive()){stopRecommendations();choiceComplete=true;renderStep();return;} if(step===ST_HAZ&&windows&&windows.enabled()){if(windows.ready())advance(ST_COMPARE);else windows.review();return;} if (step === ST_HAZ && hzLeg < hzLegs() - 1) { var i=hzLeg,a=hzAlts(i)[hzSel(i)];if(await hzConfirmRisk(a,i,function(){return step===ST_HAZ&&hzLeg===i&&hzAlts(i)[hzSel(i)]===a;}))hzGoLeg(i + 1); return; } advance(nextStep(step)); };
     // Two or more ticked vehicles (or plans): Next plans them all; Back is the usual Back (untick or ✕ to drop one).
@@ -1762,7 +1797,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if ($('tRefreshRoutes')) $('tRefreshRoutes').onclick = refreshRoutes;
     }
     var n = $('tNext'); if (n){n.classList.toggle('dim', step === ST_ROUTE && !model);n.disabled=loadingTrip||busy&&onPlan(step)||routing&&step===ST_ROUTE;}
-    if(n&&step===ST_STOPS&&restPending()){n.textContent='Calculate rest timing';n.disabled=loadingTrip;}
+    if(n&&step===ST_STOPS&&restPending()){n.textContent=restTimingAction();n.disabled=loadingTrip;}
     else if(n&&onPlan(step)&&failedPlan()){var checking=evRecovery&&evRecovery.base===result&&evRecovery.state==='running';n.textContent=checking?'Checking other routes…':step===ST_ADJ&&evRecovery&&evRecovery.base===result&&evRecovery.options.length?'Routes that would work':'Adjust parameters';n.disabled=!!checking;}
     if($('tOpen'))$('tOpen').disabled=busy||loadingTrip||trafficRefreshing||!!(result&&result.trafficReviewPending);
     gateTabs();
@@ -6098,7 +6133,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (b && b._sub !== on) { b._sub = on; b.textContent = on ? 'Discard adjustments' : 'Back'; b.classList.toggle('discard', on); }
     if (n && !n.classList.contains('busy') && n._sub !== on) { n._sub = on; n.textContent = on ? 'Save adjustments' : 'Next'; }
     if(n&&!on&&step===ST_COMPARE&&restPending())n.textContent='Set rest departure times';
-    if (n && !on && step === ST_STOPS && restPending() && n.textContent !== 'Calculate rest timing') n.textContent = 'Calculate rest timing';
+    if (n && !on && step === ST_STOPS && restPending()) n.textContent = restTimingAction();
   }
   /** Save and continue: keep the speeds and close the per-road sliders. */
   function leaveSpeedMode() {
