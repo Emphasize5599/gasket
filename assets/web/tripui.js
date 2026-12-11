@@ -57,7 +57,7 @@
   }
   var LG = window.FLog || { error: function () {}, warn: function () {}, info: function () {}, debug: function () {}, trace: function () {} };
   if(window.PlannedTrip)PlannedTrip.onTooLarge=function(d){LG.warn("history","Completed plan too large to save; it will be rebuilt when the trip opens",d);};
-  var trafficRefreshing=false,trafficRefreshError='';
+  var trafficRefreshing=false,trafficRefreshError='',trafficRecoveryPending=null,trafficRecoverySignal=0,trafficRecoveryAt=0,trafficRecoveryAttempts=new WeakMap();
   function trafficJourneySeconds(){if(!route||!rawRoute)return 0;var key=JSON.stringify([!!S.trip.returnTrip,route.stops.filter(function(p){return !p.rest&&!p.ret;}).map(function(p){return [p.lat,p.lng,p.address||p.label||''];})]),held=S.trip.trafficJourney;if(held&&held.key===key&&held.seconds>0)return held.seconds;var seconds=TrafficPolicy.journey(T.buildRoute(rawRoute,carModel()),route.stops,!!S.trip.returnTrip);S.trip.trafficJourney={key:key,seconds:seconds};A.save();return seconds;}
   var traffic=window.TrafficFlow&&TrafficFlow.init(A,call,{journeySeconds:trafficJourneySeconds,timezoneFetch:timezoneFetch,restForecastChanged:function(){if(restUI)restUI.forecastModeChanged();},
     snapshot:function(){
@@ -68,6 +68,7 @@
       return {key:[S.carId,rawRoute.polyline,S.trip.depart,S.trip.departNow,S.trip.avoid,S.trip.backAt,S.trip.returnTrip,backAuto()],model:T.buildRoute(rawRoute,carModel()),depart:depart,stops:trafficStops(result&&result.plan,result&&result.opts),waitAt:wait,manualReturn:manual};
     },
     invalidate:trafficInvalidate,
+    available:function(){trafficRecoverySignal++;trafficRecoveryAt=Date.now();scheduleTrafficRecovery();},
     accept:function(value,back){if(back)S.trip.backAt=back;S.trip.depart=value;S.trip.departNow=false;S.trip.trafficForecast=true;trafficInvalidate();}
   });
   async function restChargerInventory(m,plugs,corridor,types,notice){
@@ -1575,6 +1576,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if (step === ST_DEPART) fitDepart();
       if (model && (ord(step) >= ST_ADJ || step === ST_HAZ) && !busy&&!choicePlanning) mapLoaded();
     }, 0); });
+    scheduleTrafficRecovery();
   }
   /** Departure: the panel only as tall as its content, and the whole route centered above it again. */
   var preDepartH = null;
@@ -5440,17 +5442,50 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if(!valid())return false;RouteWx.acknowledgeHazards(car,RouteWx.hazardTypes(changed));
     return true;
   }
-  async function refreshTraffic(){
+  function trafficFallback(){
+    if(!traffic||!traffic.enabled()||!result||!result.plan.ok||result.trafficReviewPending||!model)return null;
+    var warning=result.opts&&result.opts.model&&result.opts.model.trafficUnavailable||model.trafficUnavailable;
+    return warning&&TrafficFlow.networkFailure(warning.reason)?warning:null;
+  }
+  function trafficRecoveryReady(){
+    return (step===ST_STOPS||step===ST_DEPART)&&!planning&&!restPending()&&!compareLocked()&&!S.trip.trafficDateShiftPending&&
+      !$('trip').classList.contains('hidden')&&!document.querySelector('.sub-page,#cfm.on');
+  }
+  function scheduleTrafficRecovery(){
+    var warning=trafficFallback();
+    if(!warning||!trafficRecoveryReady())return;
+    var signal=trafficRecoverySignal,attempt=trafficRecoveryAttempts.get(warning);
+    if(attempt!=null&&attempt>=signal)return;
+    var pending=trafficRecoveryPending;
+    if(pending&&pending.warning===warning&&pending.signal===signal)return;
+    if(pending)clearTimeout(pending.timer);
+    // Probe once if no other request is available to show that the connection has recovered.
+    var immediate=attempt!=null&&signal>attempt||signal>0&&trafficRecoveryAt>=warning.at;
+    pending=trafficRecoveryPending={warning:warning,signal:signal};
+    pending.timer=setTimeout(function(){
+      trafficRecoveryPending=null;
+      if(trafficFallback()!==warning||!trafficRecoveryReady())return;
+      trafficRecoveryAttempts.set(warning,trafficRecoverySignal);
+      refreshTraffic(true);
+    },immediate?0:12000);
+  }
+  async function refreshTraffic(automatic){
     if(trafficRefreshing||compareLocked()||planning||restPending()||!traffic||!traffic.enabled()||!result||!result.plan.ok)return;
-    var previous=result,oldModel=model,owner=route,car=activeKey(),raw=rawRoute,started=Date.now(),depart=departAt().getTime(),prior=refreshPriorHazards(previous,previous.opts.model),base=T.buildRoute(raw,carModel()),valid=function(){return route===owner&&activeKey()===car&&result===previous&&!$('trip').classList.contains('hidden');},end=window.Tasks?Tasks.begin('traffic-refresh',{text:'Refreshing traffic and updating stops',estimateMs:Math.max(3000,Math.ceil(base.totalMi/100)*1800+TripETA.work(previous.opts)*eta.rate('kernel|'+KIND(),60)),priority:20}):function(){};
+    automatic=automatic===true;
+    var previous=result,oldModel=model,owner=route,car=activeKey(),raw=rawRoute,started=Date.now(),startStep=step,
+      depart=automatic&&Number.isFinite(previous.opts.rewardDepartAt)?previous.opts.rewardDepartAt:departAt().getTime(),
+      prior=refreshPriorHazards(previous,previous.opts.model),base=T.buildRoute(raw,carModel()),
+      valid=function(){return route===owner&&activeKey()===car&&result===previous&&!$('trip').classList.contains('hidden')&&(!automatic||step===startStep&&!document.querySelector('.sub-page,#cfm.on'));},
+      end=window.Tasks?Tasks.begin('traffic-refresh',{text:automatic?'Retrying missing traffic':'Refreshing traffic and updating stops',estimateMs:Math.max(3000,Math.ceil(base.totalMi/100)*1800+TripETA.work(previous.opts)*eta.rate('kernel|'+KIND(),60)),priority:20}):function(){};
     restForecastVersion++;if(oldModel._lim)base._lim=oldModel._lim;trafficRefreshing=true;trafficRefreshError='';renderStep();
     try{
       var refreshed=await TrafficRefresh.run({valid:valid,previous:previous.plan,options:function(){var o=Object.assign({},previous.opts,{rewardDepartAt:depart,priceNow:started,lite:false,_trafficExternal:true});return o;},stops:trafficStops,
-        forecast:function(stops,o,pass){var waits=(o.waits||[]).slice();(o.legDepartures||[]).slice(1).forEach(function(t,i){waits.push({d:base.legEnds[i],at:t});});return traffic.prepare(raw,base,depart,{force:pass===0,freshAfter:started,stops:stops,waits:waits,waitAt:trafficWait(base),valid:valid});},
+        forecast:function(stops,o,pass){var waits=(o.waits||[]).slice();(o.legDepartures||[]).slice(1).forEach(function(t,i){waits.push({d:base.legEnds[i],at:t});});return traffic.prepare(raw,base,depart,{force:!automatic&&pass===0,freshAfter:automatic?0:started,stops:stops,waits:waits,waitAt:trafficWait(base),valid:valid});},
         apply:function(o,m){if(base._lim)m._lim=base._lim;o.model=m;if(o.propulsionContext)o.propulsionContext=Object.assign(propulsionContext(m,raw),{departAt:depart,waits:o.waits||[]});else{var secs=flatSecs(m),sf=Garage.speedFn&&Garage.speedFn();if(sf&&secs.length){var offsets=previous.speedState&&previous.speedState.offsets||{};o.model=T.withSpeeds(m,T.speedRates(secs,secs.map(function(s,i){return offsets[i]==null?Garage.ruleOff(s.limit):offsets[i];}),sf.f,sf.lo,sf.hi));}}return o;},plan:function(o){return planAsync(o,valid,1);}});
       if(!valid())return;var opts=refreshed.opts,p=refreshed.plan,timeline=p.ok?T.scheduleTimeline(opts,p).map(function(t,i){var l=owner.legs&&owner.legs[i],a=l&&l.alts[l.sel||0];return Object.assign({},previous.schedule&&previous.schedule[i]||{},t,{raw:a,index:l&&l.sel||0,routeKey:a&&RouteChoices.key(i,a)});}):[],timingError='';delete opts._trafficExternal;Object.defineProperty(opts,'_trafficRaw',{value:raw,configurable:true});
       if(p.ok&&windows&&windows.enabled()){var arrivals=windows.arrivals(),ds=windows.config().destinations||[];timeline.forEach(function(t,i){var b=arrivals[i];if(b&&(t.arrive<b.start||t.arrive>b.end))timingError='Updated traffic misses an arrival window. Adjust your time windows.';var d=i&&ds[i-1];if(d&&d.leaveStart&&d.leaveEnd&&(t.depart<+new Date(d.leaveStart)||t.depart>+new Date(d.leaveEnd)))timingError='Updated traffic misses a departure window. Adjust your time windows.';if((opts.legDepartures||[])[i]!=null&&t.depart>(opts.legDepartures[i]+1000))timingError='Updated traffic no longer reaches leg '+(i+1)+' before its chosen departure. Adjust your time windows.';});}
       var next=Object.assign({},previous,{opts:opts,plan:p,cands:opts.cands,topSel:-1,sweep:null,dsweep:null,schedule:timeline});
+      if(automatic&&(!p.ok||timingError))throw Error(timingError||p.propulsionReason||'Recovered traffic needs different trip parameters.');
       if(!p.ok||timingError){if(timingError){p.ok=false;p.propulsionReason=timingError;}result=next;model=opts.model;recompute();step=timingError?ST_TIMING:ST_STOPS;trafficRefreshError=timingError||p.propulsionReason||'Updated traffic needs different trip parameters.';A.toast(trafficRefreshError);}
       else{
         var stops=trafficStops(p,opts).map(function(x){return {mi:x.d,min:x.seconds/60};}).concat(timeline.map(function(t,i){return i&&t.waitMinutes>0?{mi:t.from,min:t.waitMinutes}:null;}).filter(Boolean)),reading=await RouteWx.forRoute(opts.model,wxGet,{depart:depart,stops:stops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});if(!valid())return;
@@ -5458,11 +5493,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
         if(windows&&windows.enabled()){var session=windows.current();timeline.forEach(function(t,i){session.rows.filter(function(r){return r.leg===i&&r.routeKey===t.routeKey&&t.depart>=r.depart&&t.depart<r.depart+TimeWindows.slotWidth(r);}).forEach(function(r){if(session.consent.decision(r)===false)declined=true;});});}
         var accepted=!issues.length&&!changed.length&&!declined;
         if(!valid())return;result=next;model=opts.model;recompute();
-        if(accepted){if(windows&&windows.enabled())windows.acceptRest(timeline,reading);result.schedule=timeline.map(function(t){return Object.assign({},t,{reading:Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})})});});compareReviewed=Date.now();compareReviewKey=compareSafetyKey();compareReviewProof={context:compareReviewContext(),routes:choiceLists().map(function(list,i){return [RouteChoices.key(i,list[hzSel(i)])];})};step=ST_DEPART;}
+        if(accepted){if(windows&&windows.enabled())windows.acceptRest(timeline,reading);result.schedule=timeline.map(function(t){return Object.assign({},t,{reading:Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})})});});compareReviewed=Date.now();compareReviewKey=compareSafetyKey();compareReviewProof={context:compareReviewContext(),routes:choiceLists().map(function(list,i){return [RouteChoices.key(i,list[hzSel(i)])];})};step=automatic?startStep:ST_DEPART;}
         else{result.trafficReviewPending=true;result.trafficReviewData={reading:reading,timeline:timeline,prior:prior,priorModel:previous.opts.model,declined:declined};compareReviewed=0;hzCache=new WeakMap();hzModels=new WeakMap();hzRiskAcks=new WeakMap();step=ST_HAZ;trafficRefreshError=issues.length?'Some updated hazard forecasts could not be checked. Review hazards before driving.':'Review changed hazards before driving.';}
       }
       compareCapture();A.save();var seed=restSeedRows(result);saveTrip({official:seed,google:[[]],kind:KIND()},[0]);LG.info('traffic','Departure traffic refresh finished',{ok:p.ok,passes:refreshed.passes,hazardReview:!!result.trafficReviewPending,milliseconds:Date.now()-started,stationDiscovery:false});
-    }catch(e){if(valid()){model=oldModel;trafficRefreshError=String(e.message||e);LG.warn('traffic','Departure refresh failed; previous plan retained',{reason:trafficRefreshError});A.toast('Traffic refresh failed. Your previous plan is retained.');}}
+    }catch(e){if(valid()){model=oldModel;trafficRefreshError=String(e.message||e);LG.warn('traffic','Departure refresh failed; previous plan retained',{reason:trafficRefreshError});if(!automatic)A.toast('Traffic refresh failed. Your previous plan is retained.');}}
     finally{end();trafficRefreshing=false;if(route===owner&&activeKey()===car&&!$('trip').classList.contains('hidden'))renderStep();}
   }
   function bindDeparture() {
@@ -6196,6 +6231,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var pg = $('trip'); if (pg) pg.classList.remove('submode', 'tall');
   }
   function closeTrip() {
+    if(trafficRecoveryPending){clearTimeout(trafficRecoveryPending.timer);trafficRecoveryPending=null;}
     if(queueWorking){queueCancel();return;}
     if(autoPlanning)autoPlanning.cancelled=true;if(schedulePlanning)schedulePlanning.cancelled=true;
     collectSafe();compareCapture();if(window.VehicleCompareUI)VehicleCompareUI.dispose();

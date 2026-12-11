@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.535 — 2026-12-11
+
+- Retry missing Google traffic after short connection interruptions. Update completed fallback plans when traffic becomes available again.
+
 ## 0.0.534 — 2026-12-11
 
 - Preview route hazards in Rest timing as you adjust your departure, using the selected rest stop and its traffic forecast.

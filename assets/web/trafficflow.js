@@ -2,6 +2,9 @@
  * native HERE monthly reservation as tolls; cached answers are not trip-specific. */
 (function(root){
   'use strict';
+  function networkFailure(error){
+    return /UnknownHostException|ConnectException|SocketTimeoutException|SocketException|ERR_(?:NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED|CONNECTION_(?:CLOSED|RESET|FAILED|TIMED_OUT))/i.test(String(error&&error.message||error||''));
+  }
   function init(A,call,context){
     var profiles=new WeakMap(),running=new Map(),failure='',coverage=null,sequence=0,settingsEpoch=0;
     var dateConsent=null,dateConsentTrip=null;
@@ -50,6 +53,23 @@
       return new Promise(function(resolve,reject){var wait=verifyWait,timer=setInterval(function(){if(!valid()){clearInterval(timer);reject(Error('Traffic lookup cancelled'));}},500);wait.promise.then(function(ok){clearInterval(timer);if(ok&&valid())resolve();else reject(Error('Traffic lookup cancelled'));});});}
     root.addEventListener('trafficverified',function(){browserMode=true;if(verifyWait){var w=verifyWait;verifyWait=null;if(w.end)w.end();w.resolve(true);}});
     root.addEventListener('trafficcancel',function(){if(verifyWait){var w=verifyWait;verifyWait=null;if(w.end)w.end();w.resolve(false);}});
+    var interrupted=false,networkWaiters=new Set();
+    function connectionAvailable(){
+      networkWaiters.forEach(function(wake){wake();});
+      if(interrupted&&context.available)context.available();
+      interrupted=false;
+    }
+    root.addEventListener('online',function(){
+      interrupted=true;
+      connectionAvailable();
+    });
+    function waitForConnection(valid){
+      return new Promise(function(resolve,reject){
+        function wake(){networkWaiters.delete(wake);clearInterval(check);clearTimeout(timeout);if(valid())resolve();else reject(Error('Traffic lookup cancelled'));}
+        var check=setInterval(function(){if(!valid())wake();},150),timeout=setTimeout(wake,4500);
+        networkWaiters.add(wake);
+      });
+    }
     async function googleFetch(q,valid,onStart){
       await authorizeNewDates();if(!enabled())throw Error('Traffic lookup cancelled');
       for(var attempt=0;attempt<3;attempt++){
@@ -59,7 +79,7 @@
         if(browserMode){browserQueued++;var run=browserChain.then(async function(){browserQueued--;if(!valid())throw Error('Traffic lookup cancelled');browserActive++;try{if(onStart)onStart();return await call('siteRead','traffic',JSON.stringify({url:'https://www.google.com/maps',pb:q}));}finally{browserActive--;}});browserChain=run.catch(function(){});return run;}
         nativeActive++;try{if(onStart)onStart();var answer=await call('fetchGoogleTraffic',q);if(answer.error){var e=Error(answer.error);e.status=answer.status;e.retryAfter=answer.retryAfter;throw e;}return answer;}finally{nativeActive--;}
        },valid);
-       if(!r.blocked)return r;await verification(valid);
+       if(!r.blocked){if(r.body)connectionAvailable();return r;}await verification(valid);
       }throw Error('Google traffic still needs verification; retry when ready');
     }
     // Lazy reads: a fresh matching record must not be hidden behind four expired/incompatible entries. Include
@@ -98,7 +118,30 @@
     function analysisIdentity(m,t,o){var shape=analysisShapes.get(m);if(!shape){shape=JSON.stringify([Trip.encodePolyline(m.pts),m.totalMi,m.durationSec,m.legEnds,(m.segs||[]).map(function(s){return [s.from,s.to,s.t0,s.t1];})]);analysisShapes.set(m,shape);}return JSON.stringify([shape,identity(t,o&&o.stops,[o&&o.waitAt,o&&o.waits])]);}
     function freshForecast(p,m){return !!(p&&Number.isFinite(p.at)&&Date.now()-p.at<policy(m).ttl);}
     function cachedForecast(m,t,o){o=o||{};if(!enabled()||o.force)return null;var id=analysisIdentity(m,t,o),held=analysisCache.get('analysis-v1|'+GoogleTraffic.hash(id),policy(m).ttl),p=held&&held.v&&held.v.identity===id&&held.v.profile;if(!freshForecast(p,m)||p.at<(o.freshAfter||0)||!Array.isArray(p.rows)||!p.rows.length||!(p.seconds>0)||!(p.coverage>=.999999)||!p.rows.every(function(r){return Number.isFinite(r.from)&&Number.isFinite(r.to)&&Number.isFinite(r.seconds)&&r.seconds>=0;}))return null;return Object.assign({},p,{cached:true,analysisCached:true,cachedPieces:(p.cachedPieces||0)+(p.fetchedPieces||0),cachedSections:(p.cachedSections||0)+(p.fetchedSections||0),fetchedPieces:0,fetchedSections:0,readMs:0});}
-    async function analyzedForecast(m,t,o){o=o||{};var epoch=settingsEpoch;if(o.valid&&!o.valid())throw Error('Traffic lookup cancelled');var held=cachedForecast(m,t,o);if(held){analysisCounts.reused++;return held;}analysisCounts.analyzed++;var p=await chosen().forecast(m,t,Object.assign({avoid:A.S.trip.avoid},o));if(epoch!==settingsEpoch||o.valid&&!o.valid())throw Error('Traffic lookup cancelled');if(p&&p.coverage>=.999999&&Number.isFinite(p.at)&&p.seconds>0&&Array.isArray(p.rows)&&p.rows.length){var id=analysisIdentity(m,t,o);analysisCache.put('analysis-v1|'+GoogleTraffic.hash(id),{identity:id,profile:p});}return p;}
+    async function analyzedForecast(m,t,o){
+      o=o||{};
+      var epoch=settingsEpoch,valid=function(){return epoch===settingsEpoch&&enabled()&&(!o.valid||o.valid());};
+      if(!valid())throw Error('Traffic lookup cancelled');
+      var held=cachedForecast(m,t,o);if(held){analysisCounts.reused++;return held;}
+      analysisCounts.analyzed++;
+      var service=chosen(),options=Object.assign({avoid:A.S.trip.avoid},o,{valid:valid}),p;
+      if(options.force&&!options.freshAfter)options.freshAfter=Date.now();
+      try{p=await service.forecast(m,t,options);}
+      catch(e){
+        if(service!==google||!networkFailure(e)||!valid())throw e;
+        interrupted=true;
+        await waitForConnection(valid);
+        if(root.FLog)FLog.info('traffic','Retrying missing traffic after a connection error',{reason:e.message});
+        try{p=await service.forecast(m,t,Object.assign({},options,{force:false}));}
+        catch(retryError){if(valid()&&networkFailure(retryError))interrupted=true;throw retryError;}
+      }
+      if(!valid())throw Error('Traffic lookup cancelled');
+      if(p&&p.coverage>=.999999&&Number.isFinite(p.at)&&p.seconds>0&&Array.isArray(p.rows)&&p.rows.length){
+        var id=analysisIdentity(m,t,o);
+        analysisCache.put('analysis-v1|'+GoogleTraffic.hash(id),{identity:id,profile:p});
+      }
+      return p;
+    }
     async function prepare(raw,base,depart,options){
       if(!enabled())return base;var o=options||{};if(o.valid&&!o.valid())throw Error('Traffic lookup cancelled');var id=identity(depart,o.stops,[o.waitAt,o.waits]),shape=analysisIdentity(base,depart,o),current=profiles.get(raw);if(!o.force&&current&&current.shape===shape&&current.id===id&&current.at>=(o.freshAfter||0)&&profile(raw,depart))return model(raw,base,depart);var saved=cachedForecast(base,depart,o);if(saved){analysisCounts.reused++;failure='';coverage=saved.coverage;profiles.set(raw,{shape:shape,id:id,time:Math.floor(depart/60000),avoid:JSON.stringify(A.S.trip.avoid),at:saved.at,value:saved});if(root.FLog)FLog.debug('traffic','Stored traffic analysis reused',{minutes:Math.round(saved.seconds/60),phase:o.phase||'route',analysisCached:true,cachedSections:saved.cachedSections,fetchedSections:0});return Traffic.overlay(base,saved);}
       var key=JSON.stringify([shape,o.force||false,o.freshAfter||0]),epoch=settingsEpoch,valid=function(){return enabled()&&settingsEpoch===epoch&&(!o.valid||o.valid());};
@@ -115,5 +158,5 @@
     function bind(){var extensive=document.getElementById('tRestForecastExtensive');if(extensive)extensive.onchange=function(){A.S.trip.restForecastExtensive=extensive.checked;A.save();if(context.restForecastChanged)context.restForecastChanged();};var details=document.getElementById('tTrafficOptions');if(details)details.addEventListener('toggle',function(){if(details.isConnected)trafficOptionsOpen=details.open;});var select=document.getElementById('tTrafficPreset');if(select)select.onchange=function(){A.S.trip.trafficPreset=select.value;A.save();context.invalidate();};var t=document.getElementById('tTraffic');if(t)t.onchange=function(){A.S.trip.trafficForecast=t.checked;A.save();context.invalidate();};}
     return {authorizeNewDates:authorizeNewDates,enabled:enabled,profile:profile,model:model,prepare:prepare,html:html,bind:bind,forecast:async function(m,t,o){if(!enabled())throw Error('Enable Forecast traffic in Timing to compare rest times');return analyzedForecast(m,t,o||{});},probeForecast:function(m,t,missing,valid){return chosen().forecast(m,t,{missing:missing,valid:valid,avoid:A.S.trip.avoid});},cachedForecast:cachedForecast,freshForecast:freshForecast,analysisStats:function(){return Object.assign({},analysisCounts);},between:between,warmAccess:warmAccess,cachedBetween:function(a,b){return provider()?access.peek(RestAccess.geometryIdentity(provider(),a,b,A.S.trip.avoid||{}),RestAccess.refreshMs(A.S)):null;},accessStats:accessStats};
   }
-  root.TrafficFlow={init:init};
+  root.TrafficFlow={init:init,networkFailure:networkFailure};
 })(window);

@@ -12,6 +12,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  });
  await p.evaluate(()=>__trip.close());await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="traffic-main"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>{__app.S.trip.departNow=true;__trip.step(5);});await p.waitForFunction(()=>__trip.state().model.traffic).catch(async e=>{console.error('Traffic fixture diagnostic',errors,await p.evaluate(()=>FLog.entries().filter(e=>e.c==='traffic'||e.a==='traffic').slice(-5)));throw e;});assert(await p.evaluate(()=>__mainTrafficQueries.length>0));
  await p.evaluate(()=>__trip.find());await p.waitForFunction(()=>__trip.state().result&&!__trip.state().busy);assert(await p.evaluate(()=>__trip.state().result.plan.ok));assert(await p.evaluate(()=>__trip.state().result.opts.model.segs.every(s=>s.mph<=20.01)));
+ // Connectivity returning on a completed fallback plan should actually replace its timings and remove the warning.
+ await p.evaluate(()=>{
+  const {model,result}=__trip.state();
+  const warning={reason:'Google traffic request failed: UnknownHostException',at:Date.now()};
+  result.opts.model.trafficUnavailable=model.trafficUnavailable=warning;
+  window.__planBeforeTrafficRecovery=result;
+  __trip.step(9);
+ });
+ await p.waitForSelector('#tpS9 .est-note');
+ await p.evaluate(()=>dispatchEvent(new Event('online')));
+ await p.waitForFunction(()=>{
+  const {result,model}=__trip.state();
+  return result!==__planBeforeTrafficRecovery&&result?.plan.ok&&model.traffic&&!model.trafficUnavailable;
+ });
+ assert.equal(await p.locator('#tpS9 .est-note').count(),0,'the fallback warning disappears after a valid plan is restored');
+ assert.equal(await p.evaluate(()=>__trip.state().step),9,'automatic recovery keeps the user on Depart');
  // Global traffic switch is in Connections, persists, cancels application of old overlays and leaves the HERE key intact.
  await p.evaluate(()=>__trip.close());await require('./settings-ui')(p,'connections');await require('./settings-ui').openTiles(p,['hereTraffic']);assert(await p.locator('#hereTraffic').isChecked());await p.uncheck('#hereTraffic');await p.click('#sDone');
  assert.equal(await p.evaluate(()=>__app.S.hereTraffic),false);assert.equal(await p.evaluate(()=>__app.S.hereKey),'TEST-HERE');
