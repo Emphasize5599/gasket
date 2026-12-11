@@ -150,6 +150,7 @@ function netCap(){
  assert.equal(K.netStep(st,false,t+=8000,50),'cut');assert.equal(st.cap,5);
  assert.equal(K.netStep(st,false,t+1000,50),null,'one cut per 8 s');
  K.netStep(st,false,t+=9000,50);assert.equal(st.cap,4,'never below four');
+ const cached={};K.netStep(cached,true,0,50,3000);assert.equal(K.netStep(cached,true,1000,50,4),null,'a cache-served page is ignored');assert.equal(cached.base,3000,'and never becomes the reference');for(let i=0;i<6;i++)K.netStep(cached,true,2000+i*1000,50,3200);assert(cached.cap>9,'real pages after a cached one still add readers ('+cached.cap+')');
  const few={};K.netStep(few,true,0,3,1000);assert.equal(few.cap,3,'never above the readers you set');
  const drift={};K.netStep(drift,true,0,50,4000);for(let i=0;i<80;i++)K.netStep(drift,true,i*1000,50,9000);assert(drift.base>8000,'one quick outlier fades from the base ('+Math.round(drift.base)+')');
 }

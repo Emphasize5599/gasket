@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.532 — 2026-12-11
+
+- Station discovery no longer gets stuck at 4 website readers after one page comes back from the cache.
+- Bug fixes
+
 ## 0.0.531 — 2026-12-11
 
 - Station discovery keeps more website readers working: Google Maps changed how its last results page looks, which made every area fall back to slow scrolling, and slow scrolling was mistaken for a busy connection.

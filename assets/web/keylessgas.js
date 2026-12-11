@@ -235,10 +235,14 @@
   // against the 16/22 s limits cut every scroll-read scan to 4 readers (0.0.530 log: list shown in 10.6 s, read 30 s).
   function networkDuration(ms,d){if(d&&d.bulkPages>0&&!d.bulkFallback)return (d.bulkMs>0?d.bulkMs:ms)/Math.max(1,Math.min(4,d.bulkPages));
     return d&&d.firstFeedMs>0&&d.firstFeedMs<ms?d.firstFeedMs:ms;}
+  // A page under MIN_PAGE_MS came from the HTTP cache (fetchSearch uses force-cache) and says nothing about the connection.
+  // 0.0.531 log: one 4 ms page became the fastest-page reference, every real page after it looked "slow" and the cap sat
+  // at 4 readers for the rest of the scan.
+  var MIN_PAGE_MS=400;
   function netStep(state,ok,now,max,ms){
     var floor=Math.min(4,max),since=now-(state.cut==null?-1e9:state.cut);if(state.cap==null)state.cap=Math.min(max,8);
     if(!ok){if(since>=8000&&state.cap>floor){state.cap=Math.max(floor,Math.floor(state.cap*0.6));state.cut=now;return 'cut';}return null;}
-    if(!(ms>0))return null;
+    if(!(ms>=MIN_PAGE_MS))return null;
     state.base=state.base==null?ms:Math.min(ms,state.base*1.01);
     if(ms>Math.min(state.base*1.8,22000)){if(since>=4000&&state.cap>floor){state.cap=Math.max(floor,Math.floor(state.cap*0.8));state.cut=now;return 'slow';}return null;}
     if(ms<=Math.min(state.base*1.3,16000)&&state.cap<max){state.cap++;return state.cap%4?'':'grow';}
