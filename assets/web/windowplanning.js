@@ -219,7 +219,7 @@
    var allowed=function(row){return !exclusions.has(excludedKey(row));};
    var rows=changedRows||s.rows, legs=lists.map(function(_,i){return i;}).filter(function(i){return !changedRows||changedRows.some(function(row){return row.leg===i;});});
    var legIndex=Math.max(0,legs.indexOf(requestedLeg)), position=0, selected=new Set(), map=null;
-   var disposed=false, loading=false, previewTimer=0, detailTimer=0, previewToken=0, gesture=null, suppressClickUntil=0;
+   var disposed=false, loading=false, previewTimer=0, detailTimer=0, previewToken=0, stopDrag=function(){}, suppressClickUntil=0;
    open=true;
    return new Promise(function(resolve){
     var close=A.subPage('Route hazards',
@@ -254,7 +254,7 @@
      function clock(row){return changedRows?(row.actualDepart||row.depart):row.depart;}
      function draw(){
       clearTimeout(previewTimer);clearTimeout(detailTimer);previewToken++;
-      clearTimeout(gesture&&gesture.timer);gesture=null;
+      stopDrag();
       var leg=legs[legIndex], options=roads.filter(function(r){return r.leg===leg;}), localZone=zone(leg);
       body.querySelector('#twLeg').textContent=(C.legLabel?C.legLabel(leg):'Leg '+(leg+1))+' · '+(legIndex+1)+' of '+legs.length;
       back.textContent=legIndex?'Previous leg':'Back';
@@ -366,7 +366,14 @@
        if(index===position)return;
        position=index;preview(scrolling);
       }
-      grid.onscroll=function(){if(pitch)changePreview(Math.round(grid.scrollLeft/pitch),true);};
+      var gesture=null;
+      function previewScroll(){
+       if(pitch)changePreview(Math.round(grid.scrollLeft/pitch),true);
+       if(!gesture||!gesture.dragged)return;
+       var row=byRoute[gesture.route].get(times[position]);
+       if(row&&!clearTime(row)&&!selected.has(row)){selected.add(row);paintSelection();}
+      }
+      grid.onscroll=previewScroll;
       grid.onkeydown=function(event){
        if(event.target!==grid||!pitch||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
        event.preventDefault();
@@ -385,43 +392,75 @@
        }
        var button=event.target.closest('[data-tw-slot]');
        if(!button||button.disabled||event.detail&&Date.now()<suppressClickUntil)return;
+       var index=+button.dataset.twSlot;
+       if(index!==position){grid.scrollLeft=index*pitch;changePreview(index);}
        var row=rowAt(button);
        if(selected.has(row))selected.delete(row);else selected.add(row);
        paintSelection();
       };
+      function scrollDrag(now){
+       var drag=gesture;
+       if(!drag||!valid())return;
+       var elapsed=Math.min(now-(drag.lastFrame||now),32);
+       drag.lastFrame=now;
+       drag.target=Math.max(0,Math.min(drag.limit,drag.target+drag.edge*elapsed));
+       // Render each crossed slot before it can be selected, even after a large pointer move.
+       var step=Math.max(-pitch/2,Math.min(pitch/2,drag.target-grid.scrollLeft));
+       if(step){grid.scrollLeft+=step;previewScroll();}
+       drag.frame=grid.scrollLeft!==Math.round(drag.target)||drag.edge&&drag.target>0&&drag.target<drag.limit
+        ? requestAnimationFrame(scrollDrag) : 0;
+      }
+      stopDrag=function(){
+       var drag=gesture;
+       if(!drag)return;
+       gesture=null;
+       clearTimeout(drag.timer);
+       cancelAnimationFrame(drag.frame);
+       if(drag.dragged){
+        suppressClickUntil=Date.now()+300;
+        grid.scrollLeft=position*pitch;
+        grid.classList.remove('dragging');
+       }
+       if(grid.hasPointerCapture(drag.id))grid.releasePointerCapture(drag.id);
+      };
       grid.onpointerdown=function(event){
-       var button=event.target.closest('[data-tw-slot]');
-       if(!button||button.disabled||event.button!==0)return;
-       suppressClickUntil=0;clearTimeout(gesture&&gesture.timer);
-       gesture={x:event.clientX,start:+button.dataset.twSlot,y:event.clientY,
-        route:button.closest('[data-tw-road]'),initial:new Set(selected),dragged:false,active:event.pointerType==='mouse',id:event.pointerId};
-       if(!gesture.active)gesture.timer=setTimeout(function(){
-        if(!gesture||gesture.id!==event.pointerId)return;
-        gesture.active=true;grid.setPointerCapture(event.pointerId);
-       },280);
+       var slots=event.target.closest('.hazard-time-slots');
+       if(!slots||!pitch||event.button!==0||!event.isPrimary)return;
+       stopDrag();
+       suppressClickUntil=0;
+       var drag=gesture={x:event.clientX,y:event.clientY,route:+slots.parentElement.dataset.twRoad,
+        armed:event.pointerType==='mouse',id:event.pointerId};
+       if(!drag.armed)drag.timer=setTimeout(function(){drag.armed=true;},280);
       };
       grid.onpointermove=function(event){
-       if(!gesture||gesture.id!==event.pointerId)return;
-       var dx=Math.abs(event.clientX-gesture.x);
-       if(!gesture.active&&(dx>9||Math.abs(event.clientY-gesture.y)>9)){clearTimeout(gesture.timer);gesture=null;return;}
-       if(!gesture.active||dx<5&&!gesture.dragged)return;
-       if(!grid.hasPointerCapture(event.pointerId))grid.setPointerCapture(event.pointerId);
-       gesture.dragged=true;
-       var box=grid.getBoundingClientRect();
-       if(event.clientX>box.right-24)grid.scrollLeft+=24;
-       var left=gesture.route.querySelector('.hazard-route-label').getBoundingClientRect().right;
-       if(event.clientX<left+24)grid.scrollLeft-=24;
-       var target=document.elementFromPoint(Math.max(left+1,Math.min(box.right-1,event.clientX)),gesture.y);
-       var hit=target&&target.closest('[data-tw-slot]');
-       if(!hit)return;
-       var at=+hit.dataset.twSlot,index=byRoute[+gesture.route.dataset.twRoad];
-       selected=new Set(gesture.initial);
-       for(var i=Math.min(at,gesture.start);i<=Math.max(at,gesture.start);i++){var row=index.get(times[i]);if(row&&!clearTime(row))selected.add(row);}
-       paintSelection();
+       var drag=gesture;
+       if(!drag||drag.id!==event.pointerId)return;
+       var dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+       if(!drag.dragged&&Math.abs(dy)>9&&Math.abs(dy)>Math.abs(dx)){stopDrag();return;}
+       if(!drag.armed){if(Math.abs(dx)>9)stopDrag();return;}
+       if(!drag.dragged){
+        if(Math.abs(dx)<5)return;
+        grid.setPointerCapture(event.pointerId);
+        grid.classList.add('dragging');
+        drag.dragged=true;
+        drag.target=grid.scrollLeft;
+        drag.limit=Math.min((times.length-1)*pitch,grid.scrollWidth-grid.clientWidth);
+        drag.edge=0;
+        previewScroll();
+       }
+       drag.target=Math.max(0,Math.min(drag.limit,drag.target-dx));
+       drag.x=event.clientX;
+       var box=grid.getBoundingClientRect(),edge=38;
+       drag.edge=dx<0&&event.clientX<box.left+edge ? .45 : dx>0&&event.clientX>box.right-edge ? -.45 : 0;
+       if(!drag.frame){drag.lastFrame=0;drag.frame=requestAnimationFrame(scrollDrag);}
       };
-      grid.onpointerup=function(){if(gesture){clearTimeout(gesture.timer);if(gesture.dragged)suppressClickUntil=Date.now()+300;gesture=null;}};
-      grid.addEventListener('touchmove',function(event){if(gesture&&gesture.active&&event.cancelable)event.preventDefault();},{passive:false});
-      grid.onpointercancel=function(){if(gesture)clearTimeout(gesture.timer);gesture=null;};
+      grid.onpointerup=grid.onpointercancel=function(event){
+       if(gesture&&gesture.id===event.pointerId)stopDrag();
+      };
+      grid.onlostpointercapture=function(event){if(event.target===grid)grid.onpointercancel(event);};
+      grid.addEventListener('touchmove',function(event){
+       if(gesture&&gesture.armed&&event.cancelable)event.preventDefault();
+      },{passive:false});
       function apply(restore){
        selected.forEach(function(row){var key=excludedKey(row);if(restore)exclusions.delete(key);else exclusions.add(key);});
        trip.hazardExclusions=Array.from(exclusions);A.save();
@@ -483,7 +522,7 @@
       if(!changedRows)C.reviewed(s);
      };
      if(rows.length)draw();else load();
-     return function(){disposed=true;open=false;if(end){end();end=null;}clearTimeout(previewTimer);clearTimeout(detailTimer);if(gesture)clearTimeout(gesture.timer);if(map)map.remove();resolve(false);};
+     return function(){disposed=true;open=false;if(end){end();end=null;}clearTimeout(previewTimer);clearTimeout(detailTimer);stopDrag();if(map)map.remove();resolve(false);};
     }
    });
   }

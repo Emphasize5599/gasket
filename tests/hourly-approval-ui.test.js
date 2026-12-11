@@ -13,11 +13,12 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    A.S.trip.windowPlan={enabled:true,mode:'depart',start:local(start),end:local(start+3*H),destinations:[]};
    const model={durationSec:3600,totalMi:50};
    const routes=[{key:'river',model,name:'River Road'},{key:'ridge',model,name:'Ridge Road'}];
-   window.__reads=[];window.__reviewed=0;
+   window.__reads=[];window.__reviewed=0;window.__mapSlots=new Set();
    window.__overview=WindowPlanning.init(A,{
     key:()=> 'fixture',routes:()=>[routes,[{key:'return',model,name:'Return Road'}]],pointZone:()=> 'UTC',destinations:()=>['Middle','End'],
     rows:roads=>roads.flatMap(r=>Array.from({length:9},(_,i)=>({...r,depart:start+i*Q,slotMs:Q}))),
     read:async row=>{__reads.push([row.routeKey,row.depart]);return {hazards:row.depart<start+H&&!(row.routeKey==='ridge'&&row.depart===start+Q)?[{kind:'rain',level:1,fromMi:0,toMi:50}]:[],stats:{points:2,weather:2,errors:row.depart===start+Q?1:0}};},
+    map:()=>({forecast:()=>__mapSlots.add(Number(document.querySelector('[data-tw-slot].current')?.dataset.twSlot)),legend:()=>'',remove:()=>{}}),
     conditions:r=>'<p>Wind and visibility forecast</p>',
     reviewed:()=>__reviewed++
    });__overview.review();
@@ -42,12 +43,24 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   await selectAll.click();
   assert.equal(await river.locator('[aria-checked="true"]').count(),0);
   assert(await p.locator('.hazard-time-frame').count());
-  const first=await river.getByRole('checkbox').first().boundingBox(),third=await river.getByRole('checkbox').nth(2).boundingBox();
-  await p.mouse.move(first.x+first.width/2,first.y+first.height/2);
-  await p.mouse.down();
-  await p.mouse.move(third.x+third.width/2,third.y+third.height/2,{steps:6});
-  await p.mouse.up();
-  assert.equal(await p.locator('#twSlots [aria-checked="true"]').count(),3);
+  const grid=p.locator('#twSlots'),firstTile=river.getByRole('checkbox').first();
+  await grid.scrollIntoViewIfNeeded();
+  const box=await grid.boundingBox(),first=await firstTile.boundingBox();
+  const cdp=await p.context().newCDPSession(p);
+  const touch=async(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{
+   type,touchPoints:type==='touchEnd'?[]:[{x:Math.round(x),y:Math.round(y)}]
+  });
+  const x=first.x+first.width/2,y=first.y+first.height/2;
+  await p.evaluate(()=>__mapSlots.clear());
+  await touch('touchStart',x,y);
+  await p.waitForTimeout(330);
+  assert.equal(await river.locator('[aria-checked="true"]').count(),0,'holding without dragging does not select');
+  await touch('touchMove',x-17,y);
+  await touch('touchMove',box.x+8,y);
+  await p.waitForFunction(()=>!!document.querySelector('[data-tw-slot="2"].current'));
+  await touch('touchEnd');
+  assert.deepEqual(await river.locator('[aria-checked="true"]').evaluateAll(items=>items.map(e=>+e.dataset.twSlot)),[0,1,2]);
+  assert(await p.evaluate(()=>[1,2].every(i=>__mapSlots.has(i))),'edge scrolling previews each new selected time on the map');
   await p.click('#twExclude');
   assert.equal(await p.locator('#twSlots .excluded').count(),3);
   assert.equal(await ridge.locator('.excluded').count(),0);
@@ -58,6 +71,17 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    await p.locator('#twSlots').evaluate((grid,i)=>{const slots=grid.querySelector('.hazard-time-slots').children;grid.scrollLeft=(slots[1].offsetLeft-slots[0].offsetLeft)*i;},index);
    await p.waitForFunction(i=>!!document.querySelector('[data-tw-slot="'+i+'"].current'),index);
   };
+  await preview(3);
+  const third=await river.getByRole('checkbox').nth(3).boundingBox();
+  const reverseY=third.y+third.height/2;
+  await p.mouse.move(third.x+third.width/2,reverseY);
+  await p.mouse.down();
+  await p.mouse.move(box.x+box.width-8,reverseY,{steps:6});
+  await p.waitForFunction(()=>!!document.querySelector('[data-tw-slot="1"].current'));
+  await p.mouse.up();
+  assert.deepEqual(await river.locator('[aria-checked="true"]').evaluateAll(items=>items.map(e=>+e.dataset.twSlot)),[1,2,3]);
+  await selectAll.click();
+  await selectAll.click();
   await preview(8);
   assert.equal(await p.locator('#twSlots [data-tw-slot="8"].current').count(),2);
   await preview(4);
@@ -68,6 +92,14 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert.deepEqual(await p.evaluate(()=>__reads.slice(-2).map(r=>r[0]).sort()),['ridge','river']);
   assert.equal(await p.locator('#twSlots .current').count(),2);
   assert(await ridge.getByRole('checkbox').nth(1).isEnabled(),'an incomplete forecast is not marked clear');
+  await preview(8);
+  const last=await river.getByRole('checkbox').nth(8).boundingBox();
+  const swipeX=last.x+last.width/2,swipeY=last.y+last.height/2;
+  await touch('touchStart',swipeX,swipeY);
+  for(let i=1;i<=5;i++)await touch('touchMove',swipeX+i*22,swipeY);
+  await touch('touchEnd');
+  await p.waitForFunction(()=>!document.querySelector('[data-tw-slot="8"].current'));
+  assert.equal(await river.locator('[aria-checked="true"]').count(),0,'a quick touch swipe previews without selecting');
   await p.click('#twYes');
   assert.match(await p.innerText('#twLeg'),/Leg 2/);
   assert.equal(await p.locator('#twSlots [data-tw-road]').count(),1);

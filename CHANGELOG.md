@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.533 — 2026-12-11
+
+- Brighten overnight rest marker lines in dark mode.
+- Scroll through departure times while drag-selecting, and select times as their forecasts appear in the green preview column.
+
 ## 0.0.532 — 2026-12-11
 
 - Station discovery no longer gets stuck at 4 website readers after one page comes back from the cache.

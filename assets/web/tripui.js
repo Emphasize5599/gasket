@@ -375,7 +375,7 @@
               if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
               occupied.push(box);
               var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
-              L.polyline([point,end],{pane:'tw-event-leaders',color:kind==='rest'?'#4a4f57':'#875322',weight:2,interactive:false}).addTo(labels);
+              L.polyline([point,end],{pane:'tw-event-leaders',color:kind==='rest'?'var(--tw-rest-leader)':'#875322',weight:2,interactive:false}).addTo(labels);
               L.marker(end,{interactive:false,keyboard:false,icon:L.divIcon({className:'tw-route-event tw-'+kind+'-marker',iconSize:[0,0],iconAnchor:[0,0],
                 html:'<span class="tw-event-bubble" role="img" aria-label="'+esc(name)+'">'+icon+'</span>'})}).addTo(labels);
               return;

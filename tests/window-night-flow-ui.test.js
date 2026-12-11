@@ -48,6 +48,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  });
  assert(clearLabels,'map callouts leave every road and hazard stroke visible');
  if(mode==='keep-both'){
+  const leader=p.locator('#twMap path[stroke="var(--tw-rest-leader)"]').first();
+  assert.equal(await leader.evaluate(e=>{document.documentElement.dataset.theme='dark';return getComputedStyle(e).stroke;}),'rgb(199, 213, 234)');
+  assert.equal(await leader.evaluate(e=>{document.documentElement.dataset.theme='light';return getComputedStyle(e).stroke;}),'rgb(74, 79, 87)');
   assert.equal(await p.locator('#twMap .tw-endpoint-light').count(),0);
   await p.click('#twEditWindows');await p.waitForSelector('#twSave');await p.click('.sub-page .sub-back');await p.waitForSelector('#twEditWindows');
   const originalSlots=await p.locator('[data-tw-slot]').count();
