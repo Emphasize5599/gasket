@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.538 — 2026-12-12
+
+- Regular-gas station searches now use one Google Maps page that runs 12 area searches at a time, instead of one page per area. In live tests that was as fast as separate pages with less than half the memory, and it slows down automatically if Google pushes back.
+- Fixed a bug that made each reused search page cover an area about four times too large, which dropped stations (up to a fifth of a busy area's stations in live tests).
+- The Website workers setting now applies to midgrade, premium and diesel searches, saved-price updates and the Scroll results method.
+
 ## 0.0.537 — 2026-12-11
 
 - Includes the full-leg rest timing map and return to Stops from 0.0.536.

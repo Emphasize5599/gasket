@@ -247,3 +247,25 @@ Discovery no longer reinjects pricing.js and keylessgas.js: these were only used
 Desktop Edge1280x900, same omission policy, actual patched worker: warm Bald Knob3.32s versus cold4.20s; warm Little Rock6.34s versus cold7.44s. All in-radius IDs matched paired runs (18/18 and178/178). Cold Bald Knob also briefly saw a DOM-only Phillips66 about25mi away; existing controller discards it, so it is not missing app coverage. Searcy first cold6.55s/41raw records. Earlier isolated commands across centers completed2.5-3.1s. Timing is sequential and cache/order/network-sensitive, NOT a phone or50-reader speedup claim. Narrower viewport exploratory samples retained40/40Searcy IDs but were not shipped: insufficient broader coverage evidence. Raw experiments in tmp, not bundled.
 
 Tests: command reuse recenter/zoom, no old DOM leak, explicit end, schema reload without coverage,429block, scoped price evidence; adaptive/slow-link, retries, cell reuse, station merge and grades. Phone check: same cold trip/settings, compare completed areas/minute and network/effective cap, warm count, dispatch gaps, prices and actual completion. Avoid comparing only the initial ETA. Freshly remembered cells and prices remain durable.
+
+## 0.0.538 — one command page, 12 areas at a time (live desktop tests 2026-12-11)
+
+Setup: headless Chromium 153 on a desktop, no user-agent override, signed out, the app's own `gasweb_worker.js` injected, 12–123 StationStore cells (8-mile radius) in central Arkansas. The lean-resource route stand-in was off for these runs (with it on, Playwright's empty fulfilment broke the worker's first reply; the app's native filter is unaffected). Not phone measurements; desktop RSS is not Android PSS.
+
+Reuse bug: a page opened at URL zoom 12 sends its own search at `!4f13.1`, 104,953 m wide. Command reuse (0.0.308) assumed the captured zoom equals the URL zoom, so it moved to 12.1 and doubled the width (209,907 m): about 4× the area against Google's ~400-result answer. Against a fresh page per cell, reused cells missed 109 in-cell stations across 11 of 12 cells (e.g. 25/148, 29/131). Fixed: the URL zoom is recorded when the search is captured and only the URL-zoom difference is applied; the same 12 cells then missed 1 (a price difference). `tests/gas-batch.test.js` fails on the old code with exactly the doubled width.
+
+Concurrency on one page (12 cells; then 48 and 123):
+
+| Mode | Time | Peak browser RSS |
+|---|---|---|
+| one page, 1 at a time (12 cells) | 88 s | ~810 MB |
+| one page, 4 at a time | 27 s | ~830 MB |
+| fresh page per cell, 4 lanes | 26 s | ~2,050 MB |
+| one page, 8 at a time (123 cells) | 88 s, 5.0 searches/s | ~1,020 MB |
+| one page, 12 at a time (123 cells) | 61 s, 6.6 searches/s | ~1,055 MB |
+
+Consistency: 4/8/12/24 at a time matched fresh pages exactly on 1,108 in-cell stations (0 missing, 0 extra, 0 price changes); 8 vs 12 over 123 cells agreed on 2,392 in-cell stations, 1 missing and 5 price changes minutes apart.
+
+Limits: 24 at a time reached ~8.2 searches/s in a 21 s burst; the next page load then got a non-JSON answer (16 and 32 at a time failed on their first request after heavy steps). After about 2,000 searches from one IP in about 16 minutes, the next page load went to `/sorry/` (CAPTCHA, not touched). So Google watches a budget over time as well as the rate; one block doesn't fix the window. A long trip (~300 cells, ~1,000 searches) at 12 at a time is about 2.5 minutes.
+
+Shipped: `assets/gasbatch_worker.js` runs the unchanged single-area reader per cell on one page (each call gets its own result channel), 24 cells a read, 12 at a time, seeding from the first area's own page when nothing is captured. Discovery (`batchLane` in keylessgas.js) uses it for regular grade when the native bridge has `gasBatch()`; an HTML answer in place of search results is `throttled`: the batch stops, concurrency halves (≥2) and discovery waits 45 s. Cells with no in-cell command results are read on ordinary pages after the pass; a page that never offers the command hands the rest to the ordinary readers. Other grades, Scroll results and price refresh keep the Website workers setting. The exact non-JSON body before the block wasn't captured; only `<`-prefixed answers are treated as throttling.

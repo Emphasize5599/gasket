@@ -579,7 +579,7 @@ public class MainActivity extends Activity {
         int gasFirstRows;
         JSONArray partialGasStores = null;
         String gasRequestedGrade = "regular";
-        boolean gasCommandReady = false, gasCommandReusing = false;
+        boolean gasCommandReady = false, gasCommandReusing = false, gasBatchRead = false;
         String gasTargetUrl = null;
         String verificationUrl = null;
         final java.util.concurrent.atomic.AtomicIntegerArray omittedGasResources = new java.util.concurrent.atomic.AtomicIntegerArray(4);
@@ -626,10 +626,10 @@ public class MainActivity extends Activity {
             if (readReq != reqId) return;
             if (recoverNhtsa(reqId, json)) return;
             // Reused command lost its schema/session: reload THIS cell under the same request/deadline.
-            if (isGasWorker(key) && gasCommandReusing && view != null) try {
+            if (isGasWorker(key) && (gasCommandReusing || gasBatchRead) && view != null) try {
                 JSONObject reply = new JSONObject(json);
                 if ("command_reload".equals(reply.optString("code")) && gasTargetUrl != null) {
-                    gasCommandReusing = false; gasCommandReady = false; ready = false;
+                    gasCommandReusing = false; gasBatchRead = false; gasCommandReady = false; ready = false;
                     view.stopLoading(); view.loadUrl(gasTargetUrl); return;
                 }
             } catch (Exception ignored) { }
@@ -711,7 +711,8 @@ public class MainActivity extends Activity {
             if (isGasWorker(key) && view != null && verifying != this) {
                 completedReads++;
                 // One stable document per lane; periodically recycle, or immediately clear failed/grade-specific reads.
-                if (keepGasPage && completedReads % 16 != 0) {
+                // A batch read covers many areas on one page: recycle that page sooner.
+                if (keepGasPage && completedReads % (gasBatchRead ? 4 : 16) != 0) {
                     ready = true;
                     view.evaluateJavascript("performance.clearResourceTimings();", null);
                 } else {
@@ -1956,6 +1957,9 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean gasBatch() { return true; }
+
+        @JavascriptInterface
         public String memoryInfo() {
             JSONObject result = new JSONObject();
             try {
@@ -2774,8 +2778,10 @@ public class MainActivity extends Activity {
                     String script = w != null ? asset((isGasWorker(key) ? "gasweb" : isOemVin(key) ? "oemvin" : braveReader ? "brave" : key) + "_worker.js") : "";
                     if ("restmaps".equals(key) && script.length() > 0) script = "async function(reqId,args){\n" + asset("web/restmaps.js") + "\nreturn (" + script + ")(reqId,args);}";
                     if (braveReader && script.length() > 0) script = "async function(reqId,args){\n" + asset("web/trims.js") + "\nreturn (" + script + ")(reqId,args);}";
-                    boolean gasDiscovery = false;
-                    try { gasDiscovery = "discover".equals(new JSONObject(argsJson).optString("mode")); } catch (Exception ignored) { }
+                    boolean gasDiscovery = false, gasBatch = false;
+                    try { JSONObject a = new JSONObject(argsJson); gasDiscovery = "discover".equals(a.optString("mode")); gasBatch = gasDiscovery && a.has("areas"); } catch (Exception ignored) { }
+                    // Several areas on one page: the batch runner around the single-area reader (regular discovery only).
+                    if (isGasWorker(key) && gasBatch && script.length() > 0) script = asset("gasbatch_worker.js").replace("/*GASKET_ONE_AREA_READER*/", script);
                     // Only saved-station refresh needs the application matcher; discovery has no target list.
                     if (isGasWorker(key) && !gasDiscovery && script.length() > 0) script = "async function(reqId,args){\n" + asset("web/pricing.js") + "\n" + asset("web/keylessgas.js") + "\nreturn (" + script + ")(reqId,args);}";
                     String url;
@@ -2812,7 +2818,7 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < 4; i++) w.omittedGasResources.set(i, 0);
                     // once per page load (the page keeps a flag; a reload clears it and gets the reader again)
                     w.readCall = "if(window.__gasketRead!==" + reqId + "){window.__gasketRead=" + reqId + ";Promise.resolve((" + script + ")(" + reqId + "," + argsJson + ")).catch(function(){GasketSite.result(" + reqId + ",JSON.stringify({error:'Page reader failed',code:'reader'}));});}";
-                    w.gasTargetUrl = url;
+                    w.gasTargetUrl = url; w.gasBatchRead = isGasWorker(key) && gasBatch;
                     boolean reuseGas = false;
                     if (isGasWorker(key) && w.gasCommandReady && w.ready) try {
                         JSONObject arguments = new JSONObject(argsJson);
