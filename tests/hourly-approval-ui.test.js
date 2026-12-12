@@ -13,7 +13,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    A.S.trip.windowPlan={enabled:true,mode:'depart',start:local(start),end:local(start+3*H),destinations:[]};
    const model={durationSec:3600,totalMi:50};
    const routes=[{key:'river',model,name:'River Road'},{key:'ridge',model,name:'Ridge Road'}];
-   window.__reads=[];window.__reviewed=0;window.__mapSlots=new Set();
+   window.__reads=[];window.__slot1=start+Q;window.__reviewed=0;window.__mapSlots=new Set();
    window.__overview=WindowPlanning.init(A,{
     key:()=> 'fixture',routes:()=>[routes,[{key:'return',model,name:'Return Road'}]],pointZone:()=> 'UTC',destinations:()=>['Middle','End'],
     rows:roads=>roads.flatMap(r=>Array.from({length:9},(_,i)=>({...r,depart:start+i*Q,slotMs:Q}))),
@@ -88,7 +88,8 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert.equal(await p.locator('#twSlots [data-tw-slot="4"]:disabled.current').count(),2);
   await preview(1);
   assert.equal(await p.locator('#twSlots [aria-checked="true"]').count(),0,'scroll previews without selecting times');
-  await p.waitForFunction(()=>Array.from(document.querySelectorAll('#twConditions summary')).every(e=>e.textContent.includes('Incomplete forecast'))||__reads.length===11);
+  // Wait for this time's own reads, not a read count: on a slow runner the times passed while scrolling get read too.
+  await p.waitForFunction(()=>['river','ridge'].every(k=>__reads.some(r=>r[0]===k&&r[1]===__slot1))&&!document.querySelector('#twConditions').textContent.includes('Checking this departure'));
   assert.deepEqual(await p.evaluate(()=>__reads.slice(-2).map(r=>r[0]).sort()),['ridge','river']);
   assert.equal(await p.locator('#twSlots .current').count(),2);
   assert(await ridge.getByRole('checkbox').nth(1).isEnabled(),'an incomplete forecast is not marked clear');

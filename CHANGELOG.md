@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.539 — 2026-12-12
+
+- Includes the 0.0.538 changes (that build stopped at a test and published no APK)
+- Bug fixes
+
 ## 0.0.538 — 2026-12-12
 
 - Regular-gas station searches now use one Google Maps page that runs 12 area searches at a time, instead of one page per area. In live tests that was as fast as separate pages with less than half the memory, and it slows down automatically if Google pushes back.
