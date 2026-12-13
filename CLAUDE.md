@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.546 - departure times on the comprehensive map
+
+Owner: add the route's departure-time selector and Don't leave / Restore to the comprehensive map. windowplanning bind: a MutationObserver on document.body moves the live `.hazard-time-frame`, the Don't leave / Restore `.btn-row` and `#twSlotStatus` into an open `.hazard-sandwich-page` (before its first route tile, under an h3 "Departure times"), hides the other routes' `[data-tw-road]` rows (`.hazard-time-row[hidden]` display none), and moves them back before `#twConditions` (rows unhidden) when the page closes or is replaced. Same nodes, so selection/handlers are shared with the summary. Test windowplanning-ui visual mode checks one visible row + both buttons in the comprehensive map and the selector back on the summary. Not phone-verified.
+
+Phone checks: comprehensive map shows only that route's departure times; check one, Don't leave / Restore work; Save returns to the summary with the same choices.
+
 ## 0.0.545 - test parts keep the list order (543/544 published no APK)
 
 543/544's runs failed only in part 3, each time a different browser test timing out (tolls-ui twice, restui at line 22's 15 s wait); the same tests passed in the old single job. 542's `--shard` ran each part slowest-first, so every heavy browser test in a part started at once on the 4-core runner. Now parts are still assigned by duration, but inside a part tests run in the release-list order (as before 542), except tests over a minute (windowplanning-ui) start first so they don't make their part the long pole. No app change; 543/544 tags untouched.

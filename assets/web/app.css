@@ -2689,3 +2689,5 @@ details:not([open]) > summary .sum-edit { display:none; }
 .hazard-key .ws-sun-icon { width:16px; height:16px; }
 .hazard-sandwich-page .nw { white-space:nowrap; }
 .hazard-sandwich-page.time-review-page > .time-review-actions { grid-template-columns:1fr; }
+.hazard-time-row[hidden] { display:none !important; }
+.tw-sandwich-times { margin:10px 0 4px; }

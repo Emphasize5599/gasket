@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.546 — 2026-12-13
+
+- The comprehensive map shows that route's departure times with Don't leave and Restore, like the Summary map
+- Bug fixes
+
 ## 0.0.545 — 2026-12-13
 
 - Same as 0.0.544 (its build stopped on a test timing issue before publishing the app)

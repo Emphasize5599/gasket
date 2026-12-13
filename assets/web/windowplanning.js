@@ -242,6 +242,28 @@
      }
      var panel=body.querySelector('#twReview'), yes=body.querySelector('#twYes'), end;
      var footer=body.querySelector('.time-review-actions'), back=footer.querySelector('#twBack');
+     // The comprehensive map shows this leg's departure-time selector for its route (with Don't leave / Restore):
+     // the live controls move into it while it's open and come back when it closes.
+     var hosted=null,sandwichObs=new MutationObserver(function(){
+      if(!body.isConnected){sandwichObs.disconnect();return;}
+      var page=document.querySelector('.hazard-sandwich-page'),frame=panel.querySelector('.hazard-time-frame')||(hosted&&hosted.frame);
+      if(hosted&&(!page||page!==hosted.page)){
+       var conditions=panel.querySelector('#twConditions');
+       hosted.nodes.forEach(function(n){if(conditions)panel.insertBefore(n,conditions);});
+       hosted.frame.querySelectorAll('[data-tw-road]').forEach(function(r){r.hidden=false;});
+       hosted=null;
+      }
+      if(page&&!hosted&&frame&&frame.isConnected){
+       var tile=page.querySelector('.hazard-sandwich-tile[open]'),road=tile?tile.dataset.sandwichRoad:'0',status=panel.querySelector('#twSlotStatus');
+       var nodes=[frame,frame.nextElementSibling,status].filter(function(n){return n&&n.parentNode===panel;});
+       var anchor=page.querySelector('.hazard-sandwich-tile'),host=page.querySelector('.sub-body');
+       var head=document.createElement('h3');head.textContent='Departure times';head.className='tw-sandwich-times';
+       host.insertBefore(head,anchor);nodes.forEach(function(n){host.insertBefore(n,anchor);});
+       frame.querySelectorAll('[data-tw-road]').forEach(function(r){r.hidden=r.dataset.twRoad!==road;});
+       hosted={page:page,frame:frame,nodes:nodes};
+      }
+     });
+     sandwichObs.observe(document.body,{childList:true});
      page.appendChild(footer);
      var valid=function(){return !disposed&&body.isConnected&&current()===s;};
      function moveLeg(delta){
