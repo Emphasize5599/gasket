@@ -22,4 +22,4 @@ __pycache__/
 .vscode/
 node_modules/
 # UI tour output
-/tmp/ui-tour/
+/tmp/
