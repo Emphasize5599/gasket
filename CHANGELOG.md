@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.550 — 2026-12-13
+
+- Wait for the rest-tolerance editor redraw before exercising a second edit in the release UI test
+- Bug fixes
+
 ## 0.0.549 — 2026-12-13
 
 - Comprehensive hazard maps now refresh as departure times scroll and show only the selected route
