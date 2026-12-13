@@ -2653,7 +2653,23 @@ details:not([open]) > summary .sum-edit { display:none; }
 .hazard-time-row { padding-right:max(0px,calc(var(--hazard-grid-width) - var(--route-label-width) - 100px)); }
 .hazard-time-slot { scroll-snap-align:start; scroll-margin-left:2px; }
 .hazard-time-slot.current { box-shadow:inset 0 0 0 1px #29915a; }
-#twEditWindows { margin:0 0 6px; }
+#twEditWindows { margin:0; width:auto; flex:none; white-space:nowrap; }
+.tw-head { display:flex; align-items:flex-start; gap:8px; }
+.tw-head > h3 { flex:1; min-width:0; }
+.tw-overlap-marker { background:none; border:0; }
+.tw-overlap-label { display:flex; align-items:center; gap:7px; padding:5px 10px 5px 5px; border:0; border-radius:12px; background:var(--yellow); color:#2b2100; font:inherit; font-weight:650; text-align:left; line-height:1.15; box-shadow:0 2px 8px #0004; cursor:pointer; }
+.tw-overlap-marker .tw-overlap-label { position:absolute; transform:translate(-50%,-50%); min-height:38px; font-size:12px; }
+.tw-overlap-label > b, .tw-overlap-mark, .tw-overlap-note > b { display:grid; place-items:center; flex:none; width:22px; height:22px; border-radius:50%; background:#2b2100; color:var(--yellow); font-size:14px; font-weight:800; }
+.tw-overlap-label small { display:block; font-size:11px; font-weight:500; }
+.tw-has-overlap > summary { padding-right:60px !important; }
+.tw-overlap-mark { position:absolute; right:28px; top:50%; margin-top:-11px; background:var(--yellow); color:#2b2100; }
+.tw-overlap-note { display:flex; gap:10px; align-items:flex-start; margin:4px 0 10px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb,var(--yellow) 22%,var(--surface)); }
+.tw-overlap-note > b { background:var(--yellow); color:#2b2100; }
+.tw-overlap-note p { margin:0 0 8px; font-size:13.5px; }
+.tw-overlap-note .btn { width:auto; }
+.hazard-sandwich-page .sub-body { padding:0 12px 24px; }
+.hazard-sandwich-map { position:relative; height:clamp(220px,52dvh,520px); border-radius:14px; overflow:hidden; }
+.hazard-sandwich-key { margin:8px 0; }
 .hazard-time-slot { position:relative; width:96px; height:47px; display:flex; align-items:center; justify-content:center; gap:6px; padding:4px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:.84rem; user-select:none; }
 .hazard-time-slot.unavailable, .hazard-time-slot:disabled { opacity:.55; }
 .hazard-time-slot:disabled { pointer-events:none; background:var(--surface-2,var(--surface)); }

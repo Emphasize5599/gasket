@@ -222,8 +222,8 @@
    var disposed=false, loading=false, previewTimer=0, detailTimer=0, previewToken=0, stopDrag=function(){}, suppressClickUntil=0;
    open=true;
    return new Promise(function(resolve){
-    var close=A.subPage('Route hazards',
-     '<h3 id="twLeg"></h3><div id="twMap" class="time-review-map" aria-label="Forecast hazards on all routes for this leg"></div>'+
+    var close=A.subPage('Summary map',
+     '<div class="tw-head"><h3 id="twLeg"></h3></div><div id="twMap" class="time-review-map" aria-label="Forecast hazards on all routes for this leg"></div>'+
      '<div id="twLegend" class="hazard-timeline-legend" aria-label="Map legend"></div>'+
      '<div id="twReview"></div><div class="btn-row time-review-actions">'+
      '<button class="btn tonal" id="twBack">Back</button><button class="btn primary" id="twYes">Use these times</button></div>',bind);
@@ -233,7 +233,7 @@
      if(body._hint)body._hint.classList.add('hazard-scroll-hint');
      if(!changedRows){
       var edit=document.createElement('button');edit.type='button';edit.className='btn tonal sm';edit.id='twEditWindows';edit.textContent='Edit time windows';
-      body.querySelector('#twLeg').after(edit);
+      body.querySelector('.tw-head').appendChild(edit);
       edit.onclick=async function(){
        edit.disabled=true;
        try{await configure(function(){review(null,legs[legIndex]);},function(){return !disposed;});}
@@ -291,6 +291,8 @@
        var reading=row.exactPreview||row.reading;
        return allowed(row)&&reading&&!(reading.hazards||[]).length&&!TimeWindows.coverageIssues(reading).length;
       }
+      // Rest, sunset and sunrise markers stay off the map for a time you've checked or marked Don't leave.
+      function quietMarks(){if(map&&map.quiet)map.quiet(byRoute.map(function(index){var row=index.get(times[position]);return !!row&&(selected.has(row)||!allowed(row));}));}
       function paintSelection(){
        var available=0,blocked=0;
        buttons.forEach(function(button){
@@ -310,7 +312,12 @@
        });
        panel.querySelector('#twExclude').disabled=!available;
        panel.querySelector('#twRestore').disabled=!blocked;
-       panel.querySelector('#twSlotStatus').textContent=section.some(allowed)?(selected.size?selected.size+' selected':''):'No departure times left on this leg.';
+       quietMarks();
+       // Checked times need an answer before moving on: uncheck them, or choose Don't leave / Restore.
+       yes.disabled=!!selected.size;
+       var status=panel.querySelector('#twSlotStatus');
+       status.textContent=section.some(allowed)?(selected.size?selected.size+' selected · '+(available&&blocked?'Choose Don’t leave or Restore':available?'Choose Don’t leave':'Choose Restore')+', or uncheck '+(selected.size>1?'them':'it')+', to continue.':''):'No departure times left on this leg.';
+       status.classList.toggle('tw-pending-choice',!!selected.size);
       }
       function paintForecast(alternatives,pending,scrolling){
        var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
@@ -336,17 +343,21 @@
         var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length;
         var hazardNames=C.hazardNames?C.hazardNames(reading):[];
         var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':'No hazards found';
-        return '<details class="card wx-card"'+(opened[i]?' open':'')+'><summary>'+A.esc(r.name)+' · '+summary+'</summary>'+
+        var overlap=!!(map&&map.overlaps&&map.overlaps(i));
+        return '<details class="card wx-card'+(overlap?' tw-has-overlap':'')+'"'+(opened[i]?' open':'')+'><summary>'+A.esc(r.name)+' · '+summary+(overlap?'<span class="tw-overlap-mark" role="img" aria-label="Notice: overlapping hazards">!</span>':'')+'</summary>'+
+          (overlap?'<div class="tw-overlap-note"><b aria-hidden="true">!</b><div><p>Some hazards overlap on this route. The summary map shows only the most serious one where they do.</p><button type="button" class="btn tonal sm" data-tw-sandwich="'+i+'">View comprehensive map</button></div></div>':'')+
           (pending&&row&&row.hourlyEstimate&&!row.exactPreview?'<p class="lead small keep">Checking this departure…</p>':'')+
           (incomplete?'<p class="warn tw-partial">Forecast coverage is incomplete for this departure.</p>':'')+
           (row&&C.conditions?C.conditions(reading):'')+'</details>';
        }).join('');
+       readingBox.querySelectorAll('[data-tw-sandwich]').forEach(function(b){b.onclick=function(){if(map)map.openComprehensive(+b.dataset.twSandwich);};});
       }
       function preview(scrolling){
        var token=++previewToken,t=times[position],alternatives=byRoute.map(function(index){return index.get(t);});
        previewed.forEach(function(button){button.classList.remove('current');button.removeAttribute('aria-current');});
        previewed=Array.from(grid.querySelectorAll('[data-tw-slot="'+position+'"]'));
        previewed.forEach(function(button){button.classList.add('current');button.setAttribute('aria-current','time');});
+       quietMarks();
        clearTimeout(previewTimer);
        var pending=alternatives.filter(function(row){return row&&row.hourlyEstimate&&!row.exactPreview;});
        paintForecast(alternatives,!!pending.length,scrolling);
@@ -501,6 +512,7 @@
      }
      yes.onclick=async function(){
       if(disposed||loading)return;
+      if(selected.size)return;
       if(current()!==s){close();review(changedRows);return;}
       if(!rows.length&&!changedRows){yes.textContent='Use these times';await load();return;}
       if(!changedRows&&!rows.some(function(row){return row.leg===legs[legIndex]&&allowed(row);})){

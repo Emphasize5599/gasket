@@ -419,7 +419,7 @@
       L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
     });
     var routeLines=roads.map(function(road){return {pts:road.model.pts};});
-    var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],hazardPoints=new WeakMap();
+    var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],quietRoads=[],hazardPoints=new WeakMap();
     function paintLabels(){
       labels.clearLayers();
       if(moving)return;
@@ -444,6 +444,35 @@
           }
         }
       }
+      function overlapLabel(point,i,name){
+        var anchor=mini.latLngToContainerPoint(point),w=Math.min(168,size.x-8),h=38;
+        if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)return;
+        // first try spots off the route lines; on a narrow map the label may cover a route rather than not show at all
+        for(var pass=0;pass<2;pass++)for(var distance of [40,58,80,104]){
+          for(var angle of [-Math.PI/2,Math.PI/2,0,Math.PI,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
+            var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
+            var box={x:anchor.x+dx-w/2,y:anchor.y+dy-h/2,w:w,h:h};
+            if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||!pass&&lineIndex.cover(box,7,1))continue;
+            if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
+            occupied.push(box);
+            var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
+            L.polyline([point,end],{pane:'tw-event-leaders',color:'#b3261e',weight:2,interactive:false}).addTo(labels);
+            L.marker(end,{keyboard:false,icon:L.divIcon({className:'tw-overlap-marker',iconSize:[0,0],iconAnchor:[0,0],
+              html:'<button type="button" class="tw-overlap-label" style="width:'+w+'px" data-overlap-road="'+i+'" aria-label="'+esc('Overlapping hazards on '+name+'. View comprehensive map')+'"><b aria-hidden="true">!</b><span>Overlapping hazards<small>View comprehensive map ›</small></span></button>'})})
+              .on('click',function(){openSandwich(i);}).addTo(labels);
+            return;
+          }
+        }
+      }
+      // One tappable label per route where hazards of different kinds overlap: opens that route's comprehensive map.
+      var overlapAt=[];
+      lastReadings.forEach(function(reading,i){
+        var o=hazardOverlap(reading&&reading.hazards);if(!o||!roads[i])return;
+        var at=roads[i].model.pointAt((o.from+o.to)/2),px=mini.latLngToContainerPoint(at);
+        // routes sharing the road there share one label (the comprehensive map switches between routes)
+        if(overlapAt.some(function(q){return Math.abs(q.x-px.x)+Math.abs(q.y-px.y)<60;}))return;
+        overlapAt.push(px);overlapLabel(at,i,roads[i].name);
+      });
       roads.forEach(function(road){
       var rests=road.rests||[],edited=rests.find(function(rest){return rest.editing;});
       if(edited)marker(road.model.pointAt(edited.mi),'Editing '+edited.name,'😴 <b>Editing</b>','rest',true);
@@ -451,6 +480,7 @@
     });
     lastReadings.forEach(function(reading,i){
         var road=roads[i];
+        if(quietRoads[i])return;// a checked or excluded time: no rest or sun markers for it
         (reading&&reading.restEstimates||[]).forEach(function(rest){
           marker(road.model.pointAt(rest.mi),'Estimated rest on '+road.name+' · '+fmtDur(rest.min*60),'😴','rest');
         });
@@ -469,8 +499,67 @@
     function swatch(color,pattern){
       return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
     }
+    // Comprehensive map: one route, every hazard visible. Overlapping hazards are drawn as nested bands (a "sandwich"):
+    // the least serious is widest underneath and each more serious one sits narrower on top, so every color shows.
+    var sandwichClose=null;
+    function openSandwich(i){
+      var road=roads[i],reading=lastReadings[i];if(!road||!reading)return;
+      if(sandwichClose)sandwichClose(true);
+      var list=(reading.hazards||[]).map(function(h){return {h:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'};})
+        .sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind)||(a.h.fromMi-b.h.fromMi);});
+      var prev=window.__subClose,pg=document.createElement('section');
+      pg.className='page sub-page hazard-sandwich-page';
+      pg.innerHTML='<div class="sub-bar"><button type="button" class="sub-back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><h2>Comprehensive map</h2></div>'+
+        '<div class="sub-body">'+(roads.length>1?'<div class="seg2 hazard-sandwich-roads" role="tablist">'+roads.map(function(r,k){return '<button type="button" role="tab" data-sandwich-road="'+k+'" aria-selected="'+(k===i)+'"'+(k===i?' class="on"':'')+(lastReadings[k]?'':' disabled')+'>'+esc(r.name)+'</button>';}).join('')+'</div>':'')+'<h3>'+esc(road.name)+'</h3><p class="lead small keep">Every hazard on this route. The longest hazards stay on the road; overlapping ones stack beside it, longest first.</p>'+
+        '<div class="hazard-sandwich-map" aria-label="'+esc('All hazards on '+road.name)+'"></div><div class="hazard-key hazard-sandwich-key">'+
+        list.slice().reverse().map(function(x){return '<span>'+swatch(RouteWx.COLORS[x.kind])+esc(RouteWx.KINDS[x.kind][0])+' · mi '+Math.round(x.h.fromMi)+'–'+Math.round(x.h.toMi)+'</span>';}).join('')+'</div>'+
+        hzListHtml(reading.hazards||[],reading.stats||{})+'</div>';
+      document.body.appendChild(pg);
+      var host=pg.querySelector('.hazard-sandwich-map'),big=L.map(host,{zoomControl:false,attributionControl:true}),b=L.latLngBounds([]),pts=road.model.pts.map(function(p){return [p.lat,p.lng];});
+      big.attributionControl.setPosition('topright');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(big);
+      b.extend(pts);L.polyline(pts,{color:neutral,weight:5,opacity:.64,interactive:false,className:'tw-road-line'}).addTo(big);
+      // Lanes, longest hazard first: each takes the first lane where it overlaps nothing already there. Lane 0 is the
+      // road itself, so the longest hazards that don't overlap stay on it; the rest stack out to one side like a sandwich.
+      var LANE=9,placed=[],lines=[],side=0;
+      list.slice().sort(function(x,y){return (y.h.toMi-y.h.fromMi)-(x.h.toMi-x.h.fromMi)||RouteWx.ORDER.indexOf(x.kind)-RouteWx.ORDER.indexOf(y.kind);}).forEach(function(x){
+        var used=new Set(placed.filter(function(y){return y.h.fromMi<x.h.toMi&&x.h.fromMi<y.h.toMi;}).map(function(y){return y.lane;}));
+        for(var k=0;used.has(k);k++);x.lane=k;placed.push(x);
+      });
+      // Stack on the outside of the route's bend (the side it bulges toward), where there's room; straight: the right.
+      function pickSide(){
+        var q=pts.map(function(ll){return big.latLngToLayerPoint(ll);}),a=q[0],z=q[q.length-1],cx=z.x-a.x,cy=z.y-a.y,sum=0;
+        q.forEach(function(p){sum+=cx*(p.y-a.y)-cy*(p.x-a.x);});
+        return sum<0?-1:1;
+      }
+      function shift(latlngs,px){
+        if(!px)return latlngs;
+        var q=latlngs.map(function(ll){return big.latLngToLayerPoint(ll);});
+        return q.map(function(p,j){
+          var a=q[Math.max(0,j-1)],c=q[Math.min(q.length-1,j+1)],dx=c.x-a.x,dy=c.y-a.y,len=Math.hypot(dx,dy)||1;
+          return big.layerPointToLatLng(L.point(p.x-dy/len*px,p.y+dx/len*px));
+        });
+      }
+      list.forEach(function(x){
+        var seg=hazardPoints.get(x.h)||hzPoints(road.model,x.h.fromMi,x.h.toMi);hazardPoints.set(x.h,seg);
+        if(seg.length<2)return;
+        lines.push({seg:seg,lane:x.lane,line:L.polyline(seg,{color:RouteWx.COLORS[x.kind],weight:LANE-1,opacity:1,lineCap:'butt',interactive:false,className:'tw-hazard-line tw-sandwich-line'}).addTo(big)});
+      });
+      function relane(){if(!side)side=pickSide();lines.forEach(function(l){if(l.lane)l.line.setLatLngs(shift(l.seg,side*l.lane*LANE));});}
+      big.on('zoomend viewreset',relane);
+      if(b.isValid())big.fitBounds(b,{padding:[24,24],animate:false});
+      relane();
+      var close=function(force){if(!pg.isConnected)return true;big.remove();var hint=pg.querySelector('.sub-body')._hint;if(hint)hint._dispose();pg.remove();sandwichClose=null;window.__subClose=prev;if(force===true&&prev)prev(true);return true;};
+      sandwichClose=function(){if(!pg.isConnected)return;big.remove();pg.remove();sandwichClose=null;window.__subClose=prev;};
+      window.__subClose=close;pg.querySelector('.sub-back').onclick=function(){close();};
+      pg.querySelectorAll('[data-sandwich-road]').forEach(function(b){b.onclick=function(){var k=+b.dataset.sandwichRoad;if(k!==i){window.__subClose=prev;sandwichClose();openSandwich(k);}};});
+      if(A.scrollHint)A.scrollHint(pg.querySelector('.sub-body'));
+    }
     return {
-      remove:function(){mini.remove();},
+      quiet:function(flags){flags=(flags||[]).map(Boolean);if(flags.length===quietRoads.length&&flags.every(function(f,i){return f===quietRoads[i];}))return;quietRoads=flags;paintLabels();},
+      overlaps:function(i){return !!hazardOverlap(lastReadings[i]&&lastReadings[i].hazards);},
+      openComprehensive:openSandwich,
+      remove:function(){if(sandwichClose)sandwichClose();mini.remove();},
       forecast:function(readings){
         if(readings.every(function(reading,i){return reading===lastReadings[i];})&&readings.length===lastReadings.length)return;
         lastReadings=readings;
@@ -489,7 +578,7 @@
           var i=item.road,h=item.hazard,segment=hazardPoints.get(h);
           if(!segment){segment=hzPoints(roads[i].model,h.fromMi,h.toMi);hazardPoints.set(h,segment);}
           if(segment.length<2)return;
-          L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.76,dashArray:patterns[i%patterns.length],lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
+          L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.9,lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
         });
       },
       legend:function(readings,emptyMessage){
@@ -502,6 +591,16 @@
         }).join('')+(readings.some(function(r){return r&&r.sunsets&&r.sunsets.length;})?'<span>'+WindowSchedule.sunIcon('sunsetStart')+' Estimated sunset</span>':'')+'</div>';
       }
     };
+  }
+  // First stretch where two hazards of different kinds overlap on one route (null: none).
+  function hazardOverlap(list){
+    list=(list||[]).filter(function(h){return Number.isFinite(h.fromMi)&&Number.isFinite(h.toMi);});
+    for(var a=0;a<list.length;a++)for(var b=a+1;b<list.length;b++){
+      var x=list[a],y=list[b],ka=RouteWx.KINDS[x.kind]?x.kind:'alert',kb=RouteWx.KINDS[y.kind]?y.kind:'alert';
+      if(ka===kb)continue;var from=Math.max(x.fromMi,y.fromMi),to=Math.min(x.toMi,y.toMi);
+      if(to>from)return {from:from,to:to};
+    }
+    return null;
   }
   function windowPointZone(i){var p=route&&route.stops[i];return p&&(p.timeZone||p.rest&&p.rest.site&&p.rest.site.timeZone||windowStopClocks.get(p));}
   function windowLocal(t){return new Date(t).toISOString();}
