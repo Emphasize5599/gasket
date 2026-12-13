@@ -413,11 +413,17 @@
       L.polyline(points,{color:neutral,weight:5,opacity:.64,dashArray:patterns[i%patterns.length],interactive:false,className:'tw-road-line'}).addTo(mini);
     });
     overlay.addTo(mini);
+    mini.createPane('tw-endpoint-leaders').style.zIndex=650;
     mini.createPane('tw-endpoints').style.zIndex=660;
     var primary=roads[0]&&roads[0].model.pts;
+    var endpointMarks=[];
     if(primary&&primary.length)[primary[0],primary[primary.length-1]].forEach(function(p,i){
-      L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini);
+      var mark=L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini),
+          leader=L.polyline([p,p],{pane:'tw-endpoint-leaders',color:'#e8edf5',weight:2,opacity:.85,interactive:false}).addTo(mini);
+      endpointMarks.push({point:p,mark:mark,leader:leader,dx:i?-24:24});
     });
+    function placeEndpointMarks(){endpointMarks.forEach(function(x){var p=mini.latLngToLayerPoint(x.point),at=mini.layerPointToLatLng(L.point(p.x+x.dx,p.y-22));x.mark.setLatLng(at);x.leader.setLatLngs([x.point,at]);});}
+    mini.on('zoomend moveend',placeEndpointMarks);
     var routeLines=roads.map(function(road){return {pts:road.model.pts};});
     var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],quietRoads=[],hazardPoints=new WeakMap();
     function paintLabels(){
@@ -499,47 +505,47 @@
     mini.createPane('tw-event-leaders').style.zIndex=350;
     mini.on('movestart zoomstart',function(){moving=true;labels.clearLayers();lineIndex=null;});
     mini.on('moveend',function(){moving=false;lineIndex=null;paintLabels();});
-    if(bounds.isValid())mini.fitBounds(bounds,{padding:[24,24],animate:false});
+    if(bounds.isValid())mini.fitBounds(bounds,{padding:[48,48],animate:false});
+    placeEndpointMarks();
     paintLabels();
     function swatch(color,pattern){
       return '<svg viewBox="0 0 28 8" aria-hidden="true"><path d="M0 4h28" stroke="'+color+'" stroke-width="4"'+(pattern?' stroke-dasharray="'+pattern+'"':'')+' /></svg>';
     }
     // Comprehensive map: one route, every hazard visible. Overlapping hazards are drawn as nested bands (a "sandwich"):
     // the least serious is widest underneath and each more serious one sits narrower on top, so every color shows.
-    var sandwichClose=null;
+    var sandwichClose=null,sandwichRefresh=null,sandwichRoad=-1;
     function openSandwich(i){
       var road=roads[i],reading=lastReadings[i];if(!road||!reading)return;
       if(sandwichClose)sandwichClose(true);
-      var list=(reading.hazards||[]).map(function(h){return {h:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'};})
-        .sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind)||(a.h.fromMi-b.h.fromMi);});
+      sandwichRoad=i;
+      var hazardItems=function(rd){return (rd&&rd.hazards||[]).map(function(h){return {h:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'};})
+        .sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind)||(a.h.fromMi-b.h.fromMi);});};
+      var list=hazardItems(reading);
       var prev=window.__subClose,pg=document.createElement('section');
       pg.className='page sub-page hazard-sandwich-page time-review-page hazard-timeline-page';
-      // Laid out like the Summary map: the map, its key, a tile per route (the open one is drawn), and Save at the bottom.
-      var tile=function(r,k){
-        var rd=lastReadings[k];if(!rd)return '';
-        var names=[];(rd.hazards||[]).forEach(function(h){var n=(RouteWx.KINDS[h.kind]||RouteWx.KINDS.alert)[0];if(names.indexOf(n)<0)names.push(n);});
-        return '<details class="card wx-card hazard-sandwich-tile" data-sandwich-road="'+k+'"'+(k===i?' open':'')+'><summary>'+roadWrap(r.name)+' · '+esc(names.length?names.join(', '):'No hazards found')+'</summary>'+
-          (k===i?hzListHtml(rd.hazards||[],rd.stats||{}):'')+'</details>';
-      };
+      var legendHtml=function(items){return items.slice().reverse().map(function(x){return '<span>'+swatch(RouteWx.COLORS[x.kind])+esc(RouteWx.KINDS[x.kind][0])+' · mi '+Math.round(x.h.fromMi)+'–'+Math.round(x.h.toMi)+'</span>';}).join('')||'<span>No hazards found for this departure</span>';};
+      var hazardNames=function(items){var names=[];items.forEach(function(x){var n=RouteWx.KINDS[x.kind][0];if(names.indexOf(n)<0)names.push(n);});return names;};
       pg.innerHTML='<div class="sub-bar"><button type="button" class="sub-back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><h2>Comprehensive map</h2></div>'+
         '<div class="sub-body"><div class="tw-head"><h3>'+roadWrap(road.name)+'</h3></div>'+
         '<div class="time-review-map hazard-sandwich-map" aria-label="'+esc('All hazards on '+road.name+'. The longest hazards stay on the road; overlapping ones stack beside it, longest first.')+'"></div>'+
-        '<div class="hazard-timeline-legend"><div class="hazard-key hazard-sandwich-key">'+
-        list.slice().reverse().map(function(x){return '<span>'+swatch(RouteWx.COLORS[x.kind])+esc(RouteWx.KINDS[x.kind][0])+' · mi '+Math.round(x.h.fromMi)+'–'+Math.round(x.h.toMi)+'</span>';}).join('')+'</div></div>'+
-        roads.map(tile).join('')+'</div>'+
+        '<div class="hazard-timeline-legend"><div class="hazard-key hazard-sandwich-key">'+legendHtml(list)+'</div></div>'+
+        '<details class="card wx-card hazard-sandwich-tile" data-sandwich-road="'+i+'" open><summary>'+roadWrap(road.name)+' · '+esc(hazardNames(list).join(', ')||'No hazards found')+'</summary><div class="hazard-sandwich-details">'+hzListHtml(reading.hazards||[],reading.stats||{})+'</div></details></div>'+
         '<div class="btn-row time-review-actions"><button type="button" class="btn primary" data-sandwich-save>Save</button></div>';
       document.body.appendChild(pg);
       var host=pg.querySelector('.hazard-sandwich-map'),big=L.map(host,{zoomControl:false,attributionControl:true}),b=L.latLngBounds([]),pts=road.model.pts.map(function(p){return [p.lat,p.lng];});
       big.attributionControl.setPosition('topright');
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(big);
       b.extend(pts);L.polyline(pts,{color:neutral,weight:5,opacity:.64,interactive:false,className:'tw-road-line'}).addTo(big);
-      // Lanes, longest hazard first: each takes the first lane where it overlaps nothing already there. Lane 0 is the
-      // road itself, so the longest hazards that don't overlap stay on it; the rest stack out to one side like a sandwich.
-      var LANE=9,placed=[],lines=[],side=0;
-      list.slice().sort(function(x,y){return (y.h.toMi-y.h.fromMi)-(x.h.toMi-x.h.fromMi)||RouteWx.ORDER.indexOf(x.kind)-RouteWx.ORDER.indexOf(y.kind);}).forEach(function(x){
-        var used=new Set(placed.filter(function(y){return y.h.fromMi<x.h.toMi&&x.h.fromMi<y.h.toMi;}).map(function(y){return y.lane;}));
-        for(var k=0;used.has(k);k++);x.lane=k;placed.push(x);
+      // A/B badges sit beside the true endpoints, joined by short leaders so the route ends remain visible.
+      big.createPane('tw-endpoint-leaders').style.zIndex=650;big.createPane('tw-endpoints').style.zIndex=660;
+      var endpointMarks=[];[road.model.pts[0],road.model.pts[road.model.pts.length-1]].forEach(function(p,j){
+        var ll=[p.lat,p.lng],mark=L.marker(ll,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(j?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(big),
+            leader=L.polyline([ll,ll],{pane:'tw-endpoint-leaders',color:'#e8edf5',weight:2,opacity:.85,interactive:false}).addTo(big);
+        endpointMarks.push({point:ll,mark:mark,leader:leader,dx:j?-24:24});
       });
+      function placeEndpointMarks(){endpointMarks.forEach(function(x){var p=big.latLngToLayerPoint(x.point),at=big.layerPointToLatLng(L.point(p.x+x.dx,p.y-22));x.mark.setLatLng(at);x.leader.setLatLngs([x.point,at]);});}
+      // Lane 0 is the road; overlapping hazard sections take lanes just outside it.
+      var LANE=9,lines=[],side=0;
       // Stack on the outside of the route's bend (the side it bulges toward), where there's room; straight: the right.
       function pickSide(){
         var q=pts.map(function(ll){return big.latLngToLayerPoint(ll);}),a=q[0],z=q[q.length-1],cx=z.x-a.x,cy=z.y-a.y,sum=0;
@@ -554,20 +560,29 @@
           return big.layerPointToLatLng(L.point(p.x-dy/len*px,p.y+dx/len*px));
         });
       }
-      list.forEach(function(x){
-        var seg=hazardPoints.get(x.h)||hzPoints(road.model,x.h.fromMi,x.h.toMi);hazardPoints.set(x.h,seg);
-        if(seg.length<2)return;
-        lines.push({seg:seg,lane:x.lane,line:L.polyline(seg,{color:RouteWx.COLORS[x.kind],weight:LANE-1,opacity:1,lineCap:'butt',interactive:false,className:'tw-hazard-line tw-sandwich-line'}).addTo(big)});
-      });
       function relane(){if(!side)side=pickSide();lines.forEach(function(l){if(l.lane)l.line.setLatLngs(shift(l.seg,side*l.lane*LANE));});}
-      big.on('zoomend viewreset',relane);
-      if(b.isValid())big.fitBounds(b,{padding:[24,24],animate:false});
-      relane();
-      var close=function(force){if(!pg.isConnected)return true;big.remove();var hint=pg.querySelector('.sub-body')._hint;if(hint)hint._dispose();pg.remove();sandwichClose=null;window.__subClose=prev;if(force===true&&prev)prev(true);return true;};
-      sandwichClose=function(){if(!pg.isConnected)return;big.remove();pg.remove();sandwichClose=null;window.__subClose=prev;};
+      function drawHazards(){
+        lines.forEach(function(l){big.removeLayer(l.line);});lines=[];var placed=[];
+        list.slice().sort(function(x,y){return (y.h.toMi-y.h.fromMi)-(x.h.toMi-x.h.fromMi)||RouteWx.ORDER.indexOf(x.kind)-RouteWx.ORDER.indexOf(y.kind);}).forEach(function(x){
+          var used=new Set(placed.filter(function(y){return y.h.fromMi<x.h.toMi&&x.h.fromMi<y.h.toMi;}).map(function(y){return y.lane;}));
+          for(var k=0;used.has(k);k++);x.lane=k;placed.push(x);
+        });
+        list.forEach(function(x){var seg=hazardPoints.get(x.h)||hzPoints(road.model,x.h.fromMi,x.h.toMi);hazardPoints.set(x.h,seg);if(seg.length<2)return;lines.push({seg:seg,lane:x.lane,line:L.polyline(seg,{color:RouteWx.COLORS[x.kind],weight:LANE-1,opacity:1,lineCap:'butt',interactive:false,className:'tw-hazard-line tw-sandwich-line'}).addTo(big)});});
+        relane();
+      }
+      function refreshComprehensive(next){
+        reading=next||{hazards:[],stats:{}};list=hazardItems(reading);
+        var tile=pg.querySelector('.hazard-sandwich-tile'),summary=tile.querySelector('summary');
+        summary.innerHTML=roadWrap(road.name)+' · '+esc(hazardNames(list).join(', ')||'No hazards found');
+        tile.querySelector('.hazard-sandwich-details').innerHTML=hzListHtml(reading.hazards||[],reading.stats||{});
+        pg.querySelector('.hazard-sandwich-key').innerHTML=legendHtml(list);
+        drawHazards();
+      }
+      if(b.isValid())big.fitBounds(b,{padding:[48,48],animate:false});
+      big.on('zoomend viewreset',relane);big.on('zoomend moveend',placeEndpointMarks);placeEndpointMarks();drawHazards();sandwichRefresh=refreshComprehensive;
+      var close=function(force){if(!pg.isConnected)return true;big.remove();var hint=pg.querySelector('.sub-body')._hint;if(hint)hint._dispose();pg.remove();sandwichClose=null;sandwichRefresh=null;sandwichRoad=-1;window.__subClose=prev;if(force===true&&prev)prev(true);return true;};
+      sandwichClose=function(){if(!pg.isConnected)return;big.remove();pg.remove();sandwichClose=null;sandwichRefresh=null;sandwichRoad=-1;window.__subClose=prev;};
       window.__subClose=close;pg.querySelector('.sub-back').onclick=function(){close();};
-      // Opening another route's tile shows that route's comprehensive map.
-      pg.querySelectorAll('[data-sandwich-road]').forEach(function(d){var k=+d.dataset.sandwichRoad;if(k!==i)d.addEventListener('toggle',function(){if(d.open){window.__subClose=prev;sandwichClose();openSandwich(k);}});});
       pg.querySelector('[data-sandwich-save]').onclick=function(){close();};
       if(A.scrollHint)A.scrollHint(pg.querySelector('.sub-body'));
     }
@@ -575,6 +590,7 @@
       quiet:function(flags){flags=(flags||[]).map(Boolean);if(flags.length===quietRoads.length&&flags.every(function(f,i){return f===quietRoads[i];}))return;quietRoads=flags;paintLabels();},
       overlaps:function(i){return !!hazardOverlap(lastReadings[i]&&lastReadings[i].hazards);},
       openComprehensive:openSandwich,
+      previewComprehensive:function(readings){if(sandwichRefresh&&sandwichRoad>=0)sandwichRefresh(readings&&readings[sandwichRoad]);},
       remove:function(){if(sandwichClose)sandwichClose();mini.remove();},
       forecast:function(readings){
         if(readings.every(function(reading,i){return reading===lastReadings[i];})&&readings.length===lastReadings.length)return;

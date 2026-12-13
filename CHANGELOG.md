@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.549 — 2026-12-13
+
+- Comprehensive hazard maps now refresh as departure times scroll and show only the selected route
+- Added spaced hazard details and offset A/B endpoint markers so route ends remain visible
+- Bug fixes
+
 ## 0.0.547 — 2026-12-13
 
 - Stabilized the planned-trip UI test event sequence

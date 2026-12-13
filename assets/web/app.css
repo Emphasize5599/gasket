@@ -2633,6 +2633,12 @@ details:not([open]) > summary .sum-edit { display:none; }
 .hazard-key > span { display:inline-flex; gap:5px; align-items:center; white-space:nowrap; max-width:100%; }
 .hazard-key .hazard-key-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .hazard-timeline-legend svg { width:28px; height:8px; flex:none; }
+.hazard-sandwich-page .hazard-timeline-legend { margin:14px 0 18px; padding:0 8px; }
+.hazard-sandwich-page .hazard-sandwich-key { gap:10px 18px; padding:5px 0; }
+.hazard-sandwich-page .hazard-sandwich-key > span { gap:8px; min-height:26px; line-height:1.35; }
+.hazard-sandwich-page .hazard-sandwich-tile { margin-top:12px; padding:14px 16px; }
+.hazard-sandwich-page .hazard-sandwich-tile > summary { line-height:1.4; padding:2px 0 8px; }
+.hazard-sandwich-page .hazard-sandwich-details .wx-x { padding:12px 0; }
 .scroll-hint.hazard-scroll-hint { display:none; }
 #twReview > h3 { margin:4px 0; }
 #twSlotStatus:empty { display:none; }

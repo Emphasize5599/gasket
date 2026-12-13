@@ -304,7 +304,8 @@
        '<button class="btn tonal" id="twRestore" disabled>Restore times</button></div>'+
        (!changedRows&&C.overnightPreview&&C.overnightPreview()?'<p id="twRestEstimate" class="lead small keep"></p>':'')+
        '<p id="twSlotStatus" role="status"></p><div id="twConditions"></div>';
-      var grid=panel.querySelector('#twSlots'), buttons=Array.from(grid.querySelectorAll('[data-tw-slot]'));
+      var grid=panel.querySelector('#twSlots'), buttons=Array.from(grid.querySelectorAll('[data-tw-slot]')),
+          excludeButton=panel.querySelector('#twExclude'),restoreButton=panel.querySelector('#twRestore'),slotStatus=panel.querySelector('#twSlotStatus');
       var previewed=[],bulk=Array.from(grid.querySelectorAll('[data-tw-all]'));
       function rowAt(button){
        return byRoute[+button.closest('[data-tw-road]').dataset.twRoad].get(times[+button.dataset.twSlot]);
@@ -332,19 +333,19 @@
         button.disabled=!eligible.length;
         button.setAttribute('aria-pressed',String(!!eligible.length&&eligible.every(function(row){return selected.has(row);})));
        });
-       panel.querySelector('#twExclude').disabled=!available;
-       panel.querySelector('#twRestore').disabled=!blocked;
+       excludeButton.disabled=!available;
+       restoreButton.disabled=!blocked;
        quietMarks();
        // Checked times need an answer before moving on: uncheck them, or choose Don't leave / Restore.
        yes.disabled=!!selected.size;
-       var status=panel.querySelector('#twSlotStatus');
-       status.textContent=section.some(allowed)?(selected.size?selected.size+' selected · '+(available&&blocked?'Choose Don’t leave or Restore':available?'Choose Don’t leave':'Choose Restore')+', or uncheck '+(selected.size>1?'them':'it')+', to continue.':''):'No departure times left on this leg.';
-       status.classList.toggle('tw-pending-choice',!!selected.size);
+       slotStatus.textContent=section.some(allowed)?(selected.size?selected.size+' selected · '+(available&&blocked?'Choose Don’t leave or Restore':available?'Choose Don’t leave':'Choose Restore')+', or uncheck '+(selected.size>1?'them':'it')+', to continue.':''):'No departure times left on this leg.';
+       slotStatus.classList.toggle('tw-pending-choice',!!selected.size);
       }
       function paintForecast(alternatives,pending,scrolling){
        var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
        if(map){
         map.forecast(readings);
+        if(map.previewComprehensive)map.previewComprehensive(readings);
         var legend=body.querySelector('#twLegend'),html=map.legend(readings);
         if(legend.innerHTML!==html){var scroll=legend.scrollLeft;legend.innerHTML=html;legend.scrollLeft=scroll;}
        }
@@ -500,8 +501,8 @@
        if(!changedRows)s.reviewed=false;
        selected.clear();paintSelection();preview();
       }
-      panel.querySelector('#twExclude').onclick=function(){apply(false);};
-      panel.querySelector('#twRestore').onclick=function(){apply(true);};
+      excludeButton.onclick=function(){apply(false);};
+      restoreButton.onclick=function(){apply(true);};
       paintSelection();preview();
      }
      async function load(){
