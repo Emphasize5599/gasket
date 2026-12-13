@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.543 — 2026-12-13
+
+- Same as 0.0.542 (its build stopped on a test timing issue before publishing the app)
+- Bug fixes
+
 ## 0.0.542 — 2026-12-13
 
 - Faster releases: the release tests now run on four machines at once while the APK builds, instead of one after the other
