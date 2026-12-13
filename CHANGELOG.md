@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.558 — 2026-12-13
+
+- Keep saved-rest coverage focused on the existing-rest manager, without relying on background discovery
+- Bug fixes
+
 ## 0.0.557 — 2026-12-13
 
 - Update saved-rest itinerary checks to recognize rest entries in the new per-leg numbered list
