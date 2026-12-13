@@ -2,7 +2,12 @@
 
 ## 0.0.547 — 2026-12-13
 
-- Stabilized the planned-trip UI regression by emitting one change event per test edit, avoiding overlapping asynchronous redraws
+- Stabilized the planned-trip UI test event sequence
+
+## 0.0.548 — 2026-12-13
+
+- Stabilized rest-tolerance UI tests by emitting one change event per edit, avoiding overlapping asynchronous redraws
+- Opened the warnings tile in the saved-prices test before checking its retry action
 - Bug fixes
 
 ## 0.0.546 — 2026-12-13
