@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.557 — 2026-12-13
+
+- Update saved-rest itinerary checks to recognize rest entries in the new per-leg numbered list
+- Bug fixes
+
 ## 0.0.556 — 2026-12-13
 
 - Align the itinerary regression check with the new per-leg numbered layout
