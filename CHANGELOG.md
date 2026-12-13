@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.551 — 2026-12-13
+
+- Window-based trips now wait for the user to start rest-site discovery
+- Added optional daytime rest planning to the open work list
+- Bug fixes
+
 ## 0.0.550 — 2026-12-13
 
 - Wait for the rest-tolerance editor redraw before exercising a second edit in the release UI test
