@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.547 — 2026-12-13
+
+- Stabilized the planned-trip UI regression by emitting one change event per test edit, avoiding overlapping asynchronous redraws
+- Bug fixes
+
 ## 0.0.546 — 2026-12-13
 
 - The comprehensive map shows that route's departure times with Don't leave and Restore, like the Summary map
