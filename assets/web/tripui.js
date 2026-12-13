@@ -444,34 +444,39 @@
           }
         }
       }
-      function overlapLabel(point,i,name){
-        var anchor=mini.latLngToContainerPoint(point),w=Math.min(168,size.x-8),h=38;
-        if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)return;
-        // first try spots off the route lines; on a narrow map the label may cover a route rather than not show at all
-        for(var pass=0;pass<2;pass++)for(var distance of [40,58,80,104]){
-          for(var angle of [-Math.PI/2,Math.PI/2,0,Math.PI,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
-            var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
-            var box={x:anchor.x+dx-w/2,y:anchor.y+dy-h/2,w:w,h:h};
-            if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||!pass&&lineIndex.cover(box,7,1))continue;
-            if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
-            occupied.push(box);
-            var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
-            L.polyline([point,end],{pane:'tw-event-leaders',color:'#b3261e',weight:2,interactive:false}).addTo(labels);
-            L.marker(end,{keyboard:false,icon:L.divIcon({className:'tw-overlap-marker',iconSize:[0,0],iconAnchor:[0,0],
-              html:'<button type="button" class="tw-overlap-label" style="width:'+w+'px" data-overlap-road="'+i+'" aria-label="'+esc('Overlapping hazards on '+name+'. View comprehensive map')+'"><b aria-hidden="true">!</b><span>Overlapping hazards<small>View comprehensive map ›</small></span></button>'})})
-              .on('click',function(){openSandwich(i);}).addTo(labels);
-            return;
+      // Kept clear of the route lines like the other labels: tries points along the overlapping stretch, a wide then a
+      // compact label, and farther spots; with no clear spot there is no label (the route tile's ! still opens the map).
+      function overlapLabel(points,i,name){
+        var sizes=[[Math.min(176,size.x-8),38],[Math.min(124,size.x-8),52]];
+        for(var sz of sizes)for(var point of points){
+          var anchor=mini.latLngToContainerPoint(point),w=sz[0],h=sz[1];
+          if(anchor.x<0||anchor.x>size.x||anchor.y<0||anchor.y>size.y)continue;
+          for(var distance of [40,58,80,104,132]){
+            for(var angle of [-Math.PI/2,Math.PI/2,0,Math.PI,-Math.PI/4,-3*Math.PI/4,Math.PI/4,3*Math.PI/4]){
+              var dx=Math.round(Math.cos(angle)*distance),dy=Math.round(Math.sin(angle)*distance);
+              var box={x:anchor.x+dx-w/2,y:anchor.y+dy-h/2,w:w,h:h};
+              if(box.x<0||box.y<0||box.x+box.w>size.x||box.y+box.h>size.y||lineIndex.cover(box,7,1))continue;
+              if(occupied.some(function(other){return box.x<other.x+other.w&&box.x+box.w>other.x&&box.y<other.y+other.h&&box.y+box.h>other.y;}))continue;
+              occupied.push(box);
+              var end=mini.containerPointToLatLng([anchor.x+dx,anchor.y+dy]);
+              L.polyline([point,end],{pane:'tw-event-leaders',color:'#8a6a00',weight:2,interactive:false}).addTo(labels);
+              L.marker(end,{keyboard:false,icon:L.divIcon({className:'tw-overlap-marker',iconSize:[0,0],iconAnchor:[0,0],
+                html:'<button type="button" class="tw-overlap-label" style="width:'+w+'px" data-overlap-road="'+i+'" aria-label="'+esc('Overlapping hazards on '+name+'. View comprehensive map')+'"><b aria-hidden="true">!</b><span>Overlapping hazards<small>View comprehensive map ›</small></span></button>'})})
+                .on('click',function(){openSandwich(i);}).addTo(labels);
+              return true;
+            }
           }
         }
+        return false;
       }
       // One tappable label per route where hazards of different kinds overlap: opens that route's comprehensive map.
       var overlapAt=[];
       lastReadings.forEach(function(reading,i){
         var o=hazardOverlap(reading&&reading.hazards);if(!o||!roads[i])return;
-        var at=roads[i].model.pointAt((o.from+o.to)/2),px=mini.latLngToContainerPoint(at);
+        var m=roads[i].model,at=m.pointAt((o.from+o.to)/2),px=mini.latLngToContainerPoint(at);
         // routes sharing the road there share one label (the comprehensive map switches between routes)
         if(overlapAt.some(function(q){return Math.abs(q.x-px.x)+Math.abs(q.y-px.y)<60;}))return;
-        overlapAt.push(px);overlapLabel(at,i,roads[i].name);
+        overlapAt.push(px);overlapLabel([.5,.25,.75,0,1].map(function(f){return m.pointAt(o.from+(o.to-o.from)*f);}),i,roads[i].name);
       });
       roads.forEach(function(road){
       var rests=road.rests||[],edited=rests.find(function(rest){return rest.editing;});

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.541 — 2026-12-13
+
+- Route hazards are now the Summary map: hazard lines are solid, the most serious drawn on top, and Edit time windows sits at the top right
+- Where hazards overlap on a route, a yellow label on the map and a ! on the route's tile open a comprehensive map for that route: the longest hazards stay on the road and overlapping ones stack beside it, longest first
+- Checked times must be marked Don't leave, restored or unchecked before moving on, and checked or excluded times no longer show rest or sunset markers
+- Bug fixes
+
 ## 0.0.540 — 2026-12-13
 
 - Prefer stations known for good restrooms (Trip defaults or a trip's Fuel stops): Buc-ee's, QuikTrip, Wawa, Sheetz, Kwik Trip / Kwik Star, Maverik, and the truck-stop chains Love's, Pilot / Flying J and TA / Petro. A trip stops at one of them when it's within your max extra time, otherwise at the cheapest station. Untick any brand you don't want.
