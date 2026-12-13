@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.554 — 2026-12-13
+
+- Keep the isolated empty-rest fixture in fixed-time mode so it exercises the intended automatic discovery path
+- Bug fixes
+
 ## 0.0.553 — 2026-12-13
 
 - Stabilized remaining rest-tolerance UI test redraw timing and explicitly restart discovery after rest edits in window mode
