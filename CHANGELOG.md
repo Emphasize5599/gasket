@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.552 — 2026-12-13
+
+- Set the window-based rest UI test's traffic-tolerance fixture to match the app's global default
+- Bug fixes
+
 ## 0.0.551 — 2026-12-13
 
 - Window-based trips now wait for the user to start rest-site discovery
