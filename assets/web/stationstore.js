@@ -1,14 +1,14 @@
 /* Durable, sparse world grid. Locations, search coverage and price observations
  * are separate facts; a known station is never proof an area was fully read. */
 (function(root){'use strict';
- var NS='stationstore',STEP=10/69,VERSION=1;
+ var NS='stationstore',STEP=10/69,VERSION=1,MAX_CELLS=50000;
  function band(y){var s=-90+y*STEP,n=Math.min(90,s+STEP),near=s<=0&&n>=0?0:Math.min(Math.abs(s),Math.abs(n));return {south:s,north:n,cols:Math.max(1,Math.ceil(360*69.17*Math.cos(near*Math.PI/180)/10))};}
  function cell(y,x){var b=band(y),west=-180+x*360/b.cols,east=-180+(x+1)*360/b.cols;return {id:'g1|'+y+'|'+x,cellId:'g1|'+y+'|'+x,lat:(b.south+b.north)/2,lng:(west+east)/2,radius:8,bounds:[b.south,west,b.north,east]};}
  function valid(p){return p&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)&&Math.abs(+p.lat)<=85&&Math.abs(+p.lng)<=180;}
  function at(p){if(!valid(p))return null;var y=Math.floor((+p.lat+90)/STEP),b=band(y),x=Math.max(0,Math.min(b.cols-1,Math.floor((+p.lng+180)/360*b.cols)));return cell(y,x);}
  function cells(b){if(!b||b.length!==4||!b.every(Number.isFinite)||b[0]>b[2]||b[1]>b[3]||b[0]<-85||b[2]>85||b[1]<-180||b[3]>180)throw Error('Zoom in to a supported map area (no date-line crossing).');
-  var out=[],y0=Math.floor((b[0]+90)/STEP),y1=Math.floor((b[2]+90)/STEP);if(y1-y0>10000)throw Error('Zoom in: more than 10,000 search cells.');
-  for(var y=y0;y<=y1;y++){var row=band(y),x0=Math.max(0,Math.floor((b[1]+180)/360*row.cols)),x1=Math.min(row.cols-1,Math.floor((b[3]+180)/360*row.cols));if(out.length+x1-x0+1>10000)throw Error('Zoom in: more than 10,000 search cells.');for(var x=x0;x<=x1;x++)out.push(cell(y,x));}return out;
+  var out=[],y0=Math.floor((b[0]+90)/STEP),y1=Math.floor((b[2]+90)/STEP);if(y1-y0>MAX_CELLS)throw Error('Zoom in: more than 50,000 search cells.');
+  for(var y=y0;y<=y1;y++){var row=band(y),x0=Math.max(0,Math.floor((b[1]+180)/360*row.cols)),x1=Math.min(row.cols-1,Math.floor((b[3]+180)/360*row.cols));if(out.length+x1-x0+1>MAX_CELLS)throw Error('Zoom in: more than 50,000 search cells.');for(var x=x0;x<=x1;x++)out.push(cell(y,x));}return out;
  }
  function routeCells(models,T,P,pad){var found=new Map(),spacing=4;pad=pad==null?8:pad;
   models.forEach(function(m){T.samplePoints(m,spacing).forEach(function(p){var r=pad+spacing/2,dy=r/69,dx=r/(69.17*Math.max(.08,Math.cos(p.lat*Math.PI/180)));

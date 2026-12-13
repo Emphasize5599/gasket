@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.560 - wider Search this area
+
+Owner: zoomed out to all of Arkansas plus the area southwest of it, Search this area refused. StationStore.cells (10-mile cells) and KeylessGas.mapAreas' fallback refused views needing more than 10,000 cells; a portrait phone at that zoom needs ~10–15k. Limit is now `MAX_CELLS` 50,000 (whole-world views still refused, nothing silently cropped). Remembered cells are still reused, so only new ones are read; a cold scan of such a view is long (cancel keeps completed cells). Test stationstore (a 24–40°N, 108–86°W view = 14,519 cells is planned). Not phone-verified.
+
+Phone checks: zoom out to Arkansas + north Texas/Louisiana → Search this area starts (no "Zoom in" message), progress counts the areas; cancel and search again reuses what was read.
+
 ## 0.0.559 - rest search only on request outside overnight planning
 
 Owner: rest-stop searching auto-started on exact-time trips too; outside overnight planning, adding rests should be an option but the work never queued. restui gates were `windowBased()` (window mode only); now `!nightly()`: queuePlanned adds no pending rest tasks, bindTile's automatic `search({reuse:true})` runs only when nightly (or the test hook `window.__restAutoSearch`), and the tile shows `[data-rest-find]` Find rest stops whenever not nightly and not searched. Opening a leg / Find / settings still search on tap. Tests that relied on auto-search set `__restAutoSearch` via addInitScript (restui, plannedtrip-ui, rest-access-ui, rest-vehicle-ui, rest-persistence-ui, windowplanning-ui); restui checks an exact-time trip shows Find and queues no rest-* task. Not phone-verified.

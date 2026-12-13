@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.560 — 2026-12-13
+
+- Search this area works on much wider map views (a whole state and its neighbors)
+- Bug fixes
+
 ## 0.0.559 — 2026-12-13
 
 - Rest stops are searched only when you plan around overnight rests; otherwise Find rest stops starts the search when you tap it, and nothing is queued in the background

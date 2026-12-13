@@ -22,7 +22,7 @@
       var nearest=south<=0&&north>=0?0:Math.min(Math.abs(south),Math.abs(north));
       var cols=Math.max(1,Math.ceil((b[3]-b[1])*69.17*Math.cos(nearest*Math.PI/180)/6));
       // Refuse an unsafe continent-scale plan explicitly, never scan a subset.
-      if(out.length+cols>10000||rows>10000)throw new Error('This view needs over 10,000 search areas. Zoom in to scan the entire visible map safely. No search was started.');
+      if(out.length+cols>50000||rows>50000)throw new Error('This view needs over 50,000 search areas. Zoom in to scan the entire visible map safely. No search was started.');
       for(var x=0;x<cols;x++)out.push(area((south+north)/2,b[1]+(b[3]-b[1])*(x+0.5)/cols,8));
     }
     out.sort(function(a,c){return P.haversineMi(lat,lng,a.lat,a.lng)-P.haversineMi(lat,lng,c.lat,c.lng);});
