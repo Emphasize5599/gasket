@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.556 — 2026-12-13
+
+- Align the itinerary regression check with the new per-leg numbered layout
+- Bug fixes
+
 ## 0.0.555 — 2026-12-13
 
 - Place A/B map badges outside route lines using route direction and nearby route geometry
