@@ -1917,6 +1917,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       '<div class="seg2" id="tMode"><button data-m="cheap" class="' + (!t.fillUp ? 'on' : '') + '">Cheapest overall</button><button data-m="fill" class="' + (t.fillUp ? 'on' : '') + '">' + (kd === 'ev' ? 'Charge to 80% each stop' : 'Fill up at each stop') + '</button></div>' +
       '<h4 class="card-h4">Is a stop or detour worth it?</h4>' +
       '<div class="grid2">' + num('tMinSave', 'Min. savings ($)', t.minSave, 0.25, 'per stop or detour') + num('tMaxMin', 'Max. extra time (1.0–30.0 min)', t.maxDetourMin, 0.1, 'extra driving per stop',1,30) + '</div>' +
+      (kd==='gas'&&window.Restrooms?Restrooms.html(t,esc,'tRr'):'')+
       '<div class="sub-h">When you get there <button type="button" class="qi" id="tArriveQ" aria-label="More info">?</button></div>' +
       '<div class="seg2 arrive-seg'+(kd==='ev'?' ev-arrival-selector':'')+'" id="tArrive">'+(kd==='ev'?'<button data-a="destination" class="'+(arriveNow()==='destination'?'on':'')+'">At least one of my destinations will have a charger</button>':'')+'<button data-a="buffer" class="' + (arriveNow() === 'buffer' ? 'on' : '') + '">Just keep my buffer</button><button data-a="full" class="' + (arriveNow() === 'full' ? 'on' : '') + '">Arrive with the most ' + (kd === 'ev' ? 'charge' : kd === 'h2' ? 'hydrogen' : 'gas') + '</button></div>' +
       (kd==='ev'&&window.EVCharging?EVCharging.html(t,route&&route.stops||[],Garage.car(),ChargerData.referencePrice('ev'),esc):'')+
@@ -2108,6 +2109,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     $('tRule').onchange = ruleSave; $('tRuleOver').onchange = ruleSave; $('tRuleCap').onchange = ruleSave;
     if (speedOff()) grayOut($('tRule').closest('.card'));
     $('tTruck').onchange = function () { S.speed.truck = this.checked; A.save(); LG.info('speed', 'Truck limits ' + (this.checked ? 'on' : 'off')); again(); };
+    if(window.Restrooms&&$('tRrPrefer'))Restrooms.bind($('tRrPrefer').closest('.card'),S.trip,function(){A.save();LG.info('trip','Restroom brand preference',{on:!!S.trip.restroomPrefer,off:Object.keys(S.trip.restroomChains||{})});again();},'tRr');
     ['tBuffer', 'tMinSave', 'tMaxMin', 'tTopMi', 'tTankPrice', 'tMaxUnder', 'tAltSave'].forEach(function (id) {
       if ($(id)) $(id).addEventListener('input', function () { collectSafe(); again(); });
     });
@@ -3790,7 +3792,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
         var det = exact ? s.detourMi : est;
         var detMin = det < 0.15 ? 0 : det / 25 * 60 + 1;   // side roads ~25 mph, plus getting off and back on
         return Object.assign({ id: pr.leg ? s.id + '@' + pr.leg : s.id, d: pr.along, offset: pr.offset, detourMi: det, detourMin: detMin, detourExact: exact,
-          price: price, calc: calc, station: s, lat: s.lat, lng: s.lng, leg: pr.leg }, extra || {});
+          price: price, calc: calc, station: s, lat: s.lat, lng: s.lng, leg: pr.leg, chain: window.Restrooms ? Restrooms.chainOf(s.name, s.website) : '' }, extra || {});
       };
       var matchYield=performance.now();for (var si = 0; si < merged.length; si++) {
         if (performance.now()-matchYield>=8) {await breathe();matchYield=performance.now();if(si%25===0)pg(.95+.04*(mi+si/merged.length)/models.length,matchLabel);}   // bound UI-thread chunks on big trips
@@ -4593,6 +4595,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function restSpeedModel(m){var secs=flatSecs(m),sf=Garage.speedFn&&Garage.speedFn();return sf&&secs.length?T.withSpeeds(m,T.speedRates(secs,secs.map(function(x){return Garage.ruleOff(x.limit);}),sf.f,sf.lo,sf.hi)):m;}
   function breathe() { return new Promise(function (r) { setTimeout(r, 0); }); }
   async function planAsync(opts,valid,priority){
+    // good-restroom brands (restrooms.js): set or cleared on every plan, so switching the preference off takes effect
+    delete opts.preferChains;if(KIND()==='gas'&&window.Restrooms)Object.assign(opts,Restrooms.prefer(S.trip));
     // stations you told Gasket not to use (Station lists) never become stops
     if(A.ignore&&A.ignore.list().length&&opts.cands){var kept=opts.cands.filter(function(c){return !A.ignore.has(c.station);});if(kept.length!==opts.cands.length)opts.cands=kept;}
     // a closed trip (✕ / Cancel search) drops its queued plans: sweeps used to keep the workers and the page busy
@@ -5930,6 +5934,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     h += '<div class="s-body"><div class="s-buy"><b>' + money(s.cost) + '</b> for ' + s.buyGal.toFixed(1) + ' ' + UN() + (s.propulsion&&s.propulsion.billedKWh!=null?' stored · ~'+s.propulsion.billedKWh.toFixed(1)+' kWh billed':'') + (KIND() === 'ev' ? ' (to '+Math.max(0,Math.min(100,Math.round(s.departGal/Garage.tank()*100)))+'%)' : S.trip.fillUp || s.departGal >= Garage.tank() - 0.05 ? ' (fill up)' : '') +
       ' · <b>~' + Math.max(1, Math.round(T.serviceMinutes(s,result.opts.fuelKind))) + ' min '+(KIND()==='ev'?'charging':'refueling')+'</b>'+(c.kw?' at ~'+Math.round(KIND()==='ev'&&T.serviceMinutes(s,result.opts.fuelKind)>0?s.buyGal*60/T.serviceMinutes(s,result.opts.fuelKind):c.kw)+' kW average':'') + ' · ' + det + (c.detourMi >= 0.15 ? ' / +' + Math.max(1, Math.round(c.detourMin)) + ' min' : '') +
       ' · arrive with ~' + Math.round(s.arriveMi) + ' mi left · ' + fmtDur(s.etaSec) + ' in</div>';
+    if(result.opts&&result.opts.preferChains&&window.Restrooms)h+='<div class="lead small keep rr-note">'+(result.opts.preferChains[c.chain]?'Picked for good restrooms ('+esc(Restrooms.name(c.chain))+').':'None of your good-restroom brands is within your max extra time here, so Gasket picked this one by price.')+'</div>';
     if (s.why) h += '<div class="why-not"><b>Why not the cheaper one?</b> ' + esc(s.why) + '</div>';
     if(c.citgo){var redemption=s.citgoRedemption;
       h+='<div class="lead small keep">'+(redemption?(redemption.kind==='tuesday'?'Triple Tuesday':'Five Cent Friday')+' · '+esc(redemption.month):'Everyday Club CITGO reward')+' '+A.qBtn('Monthly specials apply to the first planned eligible purchase, once per month. Later CITGO stops use everyday rewards. Club rewards cover up to 30 gallons; the price shown is the purchase average above that amount. Arrival dates include estimated fuel-stop time and use your phone’s timezone. Verify the reward in Club CITGO. Planning does not record a real fill-up.')+'</div>';

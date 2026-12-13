@@ -486,6 +486,8 @@
       return memo[key]=t;
     };
   }
+  /** A stop away from the trip's preferred chains (restrooms.js) costs extra, so a preferred one wins when it's in reach. */
+  function prefCost(o, c) { return o.preferChains && !o.preferChains[c.chain] ? (o.preferPenalty || 0) : 0; }
   function optimize(o, priceFn, stopCostFn) {
     // Ordinary Club discounts are linear when a tank cannot exceed the purchase
     // cap. Only actual monthly eligibility or a reachable cap needs reward states.
@@ -510,7 +512,7 @@
     // Extra time has to pay for itself: every stop must save at least stopPenalty, and leaving the road for a
     // station (more than ~1.5 min of detour) must save at least detourPenalty more than staying on the route.
     var stopCost = stopCostFn || function (c) {
-      return (o.stopPenalty || 0) + (c.penalty || 0) + Math.max(0,+c.sessionFee||0) + ((c.detourMin || 0) > 1.5 ? (o.detourPenalty || 0) : 0) +
+      return (o.stopPenalty || 0) + (c.penalty || 0) + prefCost(o, c) + Math.max(0,+c.sessionFee||0) + ((c.detourMin || 0) > 1.5 ? (o.detourPenalty || 0) : 0) +
         (o.timeValue || 0) * ((c.detourMin || 0) + (o.stopMinutes || 0)) / 60;
     };
     var detGal = function (n) { return n.kind === 'stop' ? (n.c.detourMi || 0) * model.cityGpm : 0; };
@@ -653,7 +655,7 @@
         var burn=Math.ceil((rg[j]-rg[i]+det(i)+det(j))/step-1e-9),reserve=dest?o.arriveGal:i===0&&o.firstDip?0:legPolicy(o,nodes[j].d).bufferGal;
         var min=Math.ceil(reserveAt(nodes[i].d,nodes[j].d,reserve,det(j),rg[j])/step-1e-9);
         if(lv-burn<min)continue;
-        var cj=nodes[j].c,pen=cj?(stopCostFn?stopCostFn(cj):(o.stopPenalty||0)+(cj.penalty||0)+((cj.detourMin||0)>1.5?(o.detourPenalty||0):0)+(o.timeValue||0)*((cj.detourMin||0)+(o.stopMinutes||0))/60):0;
+        var cj=nodes[j].c,pen=cj?(stopCostFn?stopCostFn(cj):(o.stopPenalty||0)+(cj.penalty||0)+prefCost(o,cj)+((cj.detourMin||0)>1.5?(o.detourPenalty||0):0)+(o.timeValue||0)*((cj.detourMin||0)+(o.stopMinutes||0))/60):0;
         if(o.lastFull&&dest&&c)pen-=o.stopPenalty||0;
         var lo=o.lastFull&&dest&&c?fl:burn+min;
         var resetPeriod=period(i)&&period(j)&&period(i)!==period(j);
@@ -748,7 +750,7 @@
     // Time is a separate objective in minutes, not a hidden dollars/hour preference.
     // Nonlinear EV charging/thermal estimates are validated by propulsionPlan below.
     // With a charging curve the charging minutes come from it (optimize's chargeTimes), not a flat average kW.
-    function choose(){if(o.objective!=='time')return optimize(oo);var curve=!!chargeTimes(o,1,1);return optimize(Object.assign({},oo,{refPrice:0,stopPenalty:0}),function(c){return (curve?0:serviceMinutes({c:c,buyGal:1},o.fuelKind))+Math.max(0,c.price)*1e-8;},function(c){return (c.detourMin||0)+(o.stopMinutes||0);});}
+    function choose(){if(o.objective!=='time')return optimize(oo);var curve=!!chargeTimes(o,1,1);return optimize(Object.assign({},oo,{refPrice:0,stopPenalty:0}),function(c){return (curve?0:serviceMinutes({c:c,buyGal:1},o.fuelKind))+Math.max(0,c.price)*1e-8;},function(c){return (c.detourMin||0)+(o.stopMinutes||0)+(o.preferChains&&!o.preferChains[c.chain]?(o.preferMinutes||0):0);});}
     var best = choose();
     if (!best.ok) { oo.firstDip = true; best = choose(); }
     if (!best.ok) return { ok: false, reachMi: best.reachMi, noStopGal: noStopGal, refPrice: o.refPrice, tooFar: tooFar };

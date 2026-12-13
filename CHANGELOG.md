@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.540 — 2026-12-13
+
+- Prefer stations known for good restrooms (Trip defaults or a trip's Fuel stops): Buc-ee's, QuikTrip, Wawa, Sheetz, Kwik Trip / Kwik Star, Maverik, and the truck-stop chains Love's, Pilot / Flying J and TA / Petro. A trip stops at one of them when it's within your max extra time, otherwise at the cheapest station. Untick any brand you don't want.
+- Bug fixes
+
 ## 0.0.539 — 2026-12-12
 
 - Includes the 0.0.538 changes (that build stopped at a test and published no APK)
