@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.544 — 2026-12-13
+
+- The comprehensive map is laid out like the Summary map: the map, its key and a tile for each route (open another route's tile to see its map), with Save at the bottom to go back
+- Route names wrap only between roads, never in the middle of one, and keep every comma ("I-25 S, US-87 S, and US-287 S")
+- Bug fixes
+
 ## 0.0.543 — 2026-12-13
 
 - Same as 0.0.542 (its build stopped on a test timing issue before publishing the app)

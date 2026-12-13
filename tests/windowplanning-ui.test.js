@@ -30,6 +30,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const edit=await p.locator('#twEditWindows').boundingBox(),head=await p.locator('.tw-head').boundingBox();assert(edit.x+edit.width>head.x+head.width-2&&edit.width<head.width*.7,'Edit time windows sits top right, text width');
   await p.locator('.tw-has-overlap > summary').first().click();await p.locator('.tw-has-overlap [data-tw-sandwich]').first().click();await p.waitForSelector('.hazard-sandwich-map .tw-sandwich-line',{state:'attached'});
   assert.equal(await p.locator('.hazard-sandwich-map .tw-sandwich-line').count(),13,'every hazard drawn');assert.equal(await p.locator('[data-sandwich-road]').count(),2);
+  assert.equal(await p.locator('.hazard-sandwich-page .time-review-actions [data-sandwich-save]').count(),1,'Save at the bottom, like the summary page');assert.equal(await p.locator('.hazard-sandwich-page .seg2').count(),0,'routes are tiles, not tabs');
+  if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/comprehensive-'+p.viewportSize().width+'.png'});
+  await p.locator('.hazard-sandwich-tile[data-sandwich-road="1"] > summary').click();await p.waitForSelector('.hazard-sandwich-tile[data-sandwich-road="1"][open] .wx-list, .hazard-sandwich-tile[data-sandwich-road="1"][open] li',{state:'attached'}).catch(()=>{});await p.waitForFunction(()=>document.querySelectorAll('.hazard-sandwich-page').length===1&&document.querySelector('.hazard-sandwich-tile[open]').dataset.sandwichRoad==='1');
+  await p.click('[data-sandwich-save]');await p.waitForSelector('.hazard-sandwich-page',{state:'detached'});assert.equal(await p.innerText('.sub-page h2'),'Summary map','Save returns to the summary map');
+  await p.locator('.tw-has-overlap [data-tw-sandwich]').first().click();await p.waitForSelector('.hazard-sandwich-page');
   await p.click('.hazard-sandwich-page .sub-back');await p.waitForSelector('.hazard-sandwich-page',{state:'detached'});assert.equal(await p.innerText('.sub-page h2'),'Summary map','Back returns to the summary map');
   await p.click('[data-tw-slot="1"]');await p.waitForFunction(()=>document.querySelector('#twYes').disabled);assert.match(await p.innerText('#twSlotStatus'),/or uncheck it, to continue/);
   await p.click('[data-tw-slot="1"]');await p.waitForFunction(()=>!document.querySelector('#twYes').disabled);

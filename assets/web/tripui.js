@@ -513,12 +513,21 @@
       var list=(reading.hazards||[]).map(function(h){return {h:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'};})
         .sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind)||(a.h.fromMi-b.h.fromMi);});
       var prev=window.__subClose,pg=document.createElement('section');
-      pg.className='page sub-page hazard-sandwich-page';
+      pg.className='page sub-page hazard-sandwich-page time-review-page hazard-timeline-page';
+      // Laid out like the Summary map: the map, its key, a tile per route (the open one is drawn), and Save at the bottom.
+      var tile=function(r,k){
+        var rd=lastReadings[k];if(!rd)return '';
+        var names=[];(rd.hazards||[]).forEach(function(h){var n=(RouteWx.KINDS[h.kind]||RouteWx.KINDS.alert)[0];if(names.indexOf(n)<0)names.push(n);});
+        return '<details class="card wx-card hazard-sandwich-tile" data-sandwich-road="'+k+'"'+(k===i?' open':'')+'><summary>'+roadWrap(r.name)+' · '+esc(names.length?names.join(', '):'No hazards found')+'</summary>'+
+          (k===i?hzListHtml(rd.hazards||[],rd.stats||{}):'')+'</details>';
+      };
       pg.innerHTML='<div class="sub-bar"><button type="button" class="sub-back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button><h2>Comprehensive map</h2></div>'+
-        '<div class="sub-body">'+(roads.length>1?'<div class="seg2 hazard-sandwich-roads" role="tablist">'+roads.map(function(r,k){return '<button type="button" role="tab" data-sandwich-road="'+k+'" aria-selected="'+(k===i)+'"'+(k===i?' class="on"':'')+(lastReadings[k]?'':' disabled')+'>'+esc(r.name)+'</button>';}).join('')+'</div>':'')+'<h3>'+esc(road.name)+'</h3><p class="lead small keep">Every hazard on this route. The longest hazards stay on the road; overlapping ones stack beside it, longest first.</p>'+
-        '<div class="hazard-sandwich-map" aria-label="'+esc('All hazards on '+road.name)+'"></div><div class="hazard-key hazard-sandwich-key">'+
-        list.slice().reverse().map(function(x){return '<span>'+swatch(RouteWx.COLORS[x.kind])+esc(RouteWx.KINDS[x.kind][0])+' · mi '+Math.round(x.h.fromMi)+'–'+Math.round(x.h.toMi)+'</span>';}).join('')+'</div>'+
-        hzListHtml(reading.hazards||[],reading.stats||{})+'</div>';
+        '<div class="sub-body"><div class="tw-head"><h3>'+roadWrap(road.name)+'</h3></div>'+
+        '<div class="time-review-map hazard-sandwich-map" aria-label="'+esc('All hazards on '+road.name+'. The longest hazards stay on the road; overlapping ones stack beside it, longest first.')+'"></div>'+
+        '<div class="hazard-timeline-legend"><div class="hazard-key hazard-sandwich-key">'+
+        list.slice().reverse().map(function(x){return '<span>'+swatch(RouteWx.COLORS[x.kind])+esc(RouteWx.KINDS[x.kind][0])+' · mi '+Math.round(x.h.fromMi)+'–'+Math.round(x.h.toMi)+'</span>';}).join('')+'</div></div>'+
+        roads.map(tile).join('')+'</div>'+
+        '<div class="btn-row time-review-actions"><button type="button" class="btn primary" data-sandwich-save>Save</button></div>';
       document.body.appendChild(pg);
       var host=pg.querySelector('.hazard-sandwich-map'),big=L.map(host,{zoomControl:false,attributionControl:true}),b=L.latLngBounds([]),pts=road.model.pts.map(function(p){return [p.lat,p.lng];});
       big.attributionControl.setPosition('topright');
@@ -557,7 +566,9 @@
       var close=function(force){if(!pg.isConnected)return true;big.remove();var hint=pg.querySelector('.sub-body')._hint;if(hint)hint._dispose();pg.remove();sandwichClose=null;window.__subClose=prev;if(force===true&&prev)prev(true);return true;};
       sandwichClose=function(){if(!pg.isConnected)return;big.remove();pg.remove();sandwichClose=null;window.__subClose=prev;};
       window.__subClose=close;pg.querySelector('.sub-back').onclick=function(){close();};
-      pg.querySelectorAll('[data-sandwich-road]').forEach(function(b){b.onclick=function(){var k=+b.dataset.sandwichRoad;if(k!==i){window.__subClose=prev;sandwichClose();openSandwich(k);}};});
+      // Opening another route's tile shows that route's comprehensive map.
+      pg.querySelectorAll('[data-sandwich-road]').forEach(function(d){var k=+d.dataset.sandwichRoad;if(k!==i)d.addEventListener('toggle',function(){if(d.open){window.__subClose=prev;sandwichClose();openSandwich(k);}});});
+      pg.querySelector('[data-sandwich-save]').onclick=function(){close();};
       if(A.scrollHint)A.scrollHint(pg.querySelector('.sub-body'));
     }
     return {
@@ -597,8 +608,11 @@
       }
     };
   }
+  // A route name like "I-25 S, US-87 S and US-287 S" shows as "I-25 S, US-87 S, and US-287 S" and wraps only after a road
+  // name or its comma, never inside a road's name.
+function roadWrap(name){return String(name||'').split(/,\s+|\s+(?=and\s)/).map(function(part,k,all){return '<span class="nw">'+esc(part)+(k<all.length-1&&(all.length>2||!/^and\s/.test(all[k+1]))?',':'')+'</span>';}).join(' ');}
   // First stretch where two hazards of different kinds overlap on one route (null: none).
-  function hazardOverlap(list){
+function hazardOverlap(list){
     list=(list||[]).filter(function(h){return Number.isFinite(h.fromMi)&&Number.isFinite(h.toMi);});
     for(var a=0;a<list.length;a++)for(var b=a+1;b<list.length;b++){
       var x=list[a],y=list[b],ka=RouteWx.KINDS[x.kind]?x.kind:'alert',kb=RouteWx.KINDS[y.kind]?y.kind:'alert';
