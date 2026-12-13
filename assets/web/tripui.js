@@ -420,9 +420,9 @@
     if(primary&&primary.length)[primary[0],primary[primary.length-1]].forEach(function(p,i){
       var mark=L.marker(p,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(i?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(mini),
           leader=L.polyline([p,p],{pane:'tw-endpoint-leaders',color:'#e8edf5',weight:2,opacity:.85,interactive:false}).addTo(mini);
-      endpointMarks.push({point:p,mark:mark,leader:leader,dx:i?-24:24});
+      endpointMarks.push({point:p,mark:mark,leader:leader,index:i});
     });
-    function placeEndpointMarks(){endpointMarks.forEach(function(x){var p=mini.latLngToLayerPoint(x.point),at=mini.layerPointToLatLng(L.point(p.x+x.dx,p.y-22));x.mark.setLatLng(at);x.leader.setLatLngs([x.point,at]);});}
+    function placeEndpointMarks(){placeRouteEndpoints(mini,endpointMarks,roads);}
     mini.on('zoomend moveend',placeEndpointMarks);
     var routeLines=roads.map(function(road){return {pts:road.model.pts};});
     var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],quietRoads=[],hazardPoints=new WeakMap();
@@ -541,9 +541,9 @@
       var endpointMarks=[];[road.model.pts[0],road.model.pts[road.model.pts.length-1]].forEach(function(p,j){
         var ll=[p.lat,p.lng],mark=L.marker(ll,{icon:L.divIcon({className:'pin tw-endpoint',html:'<div class="tend">'+(j?'B':'A')+'</div>',iconSize:null}),pane:'tw-endpoints',interactive:false,keyboard:false}).addTo(big),
             leader=L.polyline([ll,ll],{pane:'tw-endpoint-leaders',color:'#e8edf5',weight:2,opacity:.85,interactive:false}).addTo(big);
-        endpointMarks.push({point:ll,mark:mark,leader:leader,dx:j?-24:24});
+        endpointMarks.push({point:ll,mark:mark,leader:leader,index:j});
       });
-      function placeEndpointMarks(){endpointMarks.forEach(function(x){var p=big.latLngToLayerPoint(x.point),at=big.layerPointToLatLng(L.point(p.x+x.dx,p.y-22));x.mark.setLatLng(at);x.leader.setLatLngs([x.point,at]);});}
+      function placeEndpointMarks(){placeRouteEndpoints(big,endpointMarks,[road]);}
       // Lane 0 is the road; overlapping hazard sections take lanes just outside it.
       var LANE=9,lines=[],side=0;
       // Stack on the outside of the route's bend (the side it bulges toward), where there's room; straight: the right.
@@ -623,6 +623,17 @@
         }).join('')+(readings.some(function(r){return r&&r.sunsets&&r.sunsets.length;})?'<span>'+WindowSchedule.sunIcon('sunsetStart')+' Estimated sunset</span>':'')+'</div>';
       }
     };
+  }
+  // Keep endpoint badges legible and on the outside of the route. The closest candidate is chosen
+  // against every displayed route line, not a fixed left/right offset that can land on another road.
+  function placeRouteEndpoints(map,marks,roads){
+    var lines=(roads||[]).map(function(r){return r.model&&r.model.pts||[];}).filter(function(p){return p.length>1;}).map(function(line){return line.map(function(p){return map.latLngToLayerPoint([p.lat,p.lng]);});});
+    marks.forEach(function(m){var pts=lines[0]||[],idx=m.index||0,ref=pts.length>1?(idx?pts.length-2:1):0,anchor=map.latLngToLayerPoint(m.point),neighbor=pts[ref],dx=neighbor?anchor.x-neighbor.x:(idx?-1:1),dy=neighbor?anchor.y-neighbor.y:0,len=Math.hypot(dx,dy)||1,base=Math.atan2(dy,dx),best=null,bestScore=-Infinity,size=map.getSize();
+      for(var radius of [34,42,52])for(var turn of [0,-30,30,-60,60,-90,90,-120,120,180]){var angle=base+turn*Math.PI/180,x=anchor.x+Math.cos(angle)*radius,y=anchor.y+Math.sin(angle)*radius;if(x<17||y<17||x>size.x-17||y>size.y-17)continue;var nearest=Infinity;
+        lines.forEach(function(route){for(var i=1;i<route.length;i++){var a=route[i-1],b=route[i],vx=b.x-a.x,vy=b.y-a.y,t=Math.max(0,Math.min(1,((x-a.x)*vx+(y-a.y)*vy)/(vx*vx+vy*vy||1)));nearest=Math.min(nearest,Math.hypot(x-(a.x+t*vx),y-(a.y+t*vy)));}});
+        var outward=(Math.cos(angle)*dx+Math.sin(angle)*dy)/len,score=Math.min(nearest,80)*2+outward*24-radius*.08;if(score>bestScore){bestScore=score;best=L.point(x,y);}}
+      if(!best)best=L.point(anchor.x+dx/len*34,anchor.y+dy/len*34);var at=map.layerPointToLatLng(best);m.mark.setLatLng(at);m.leader.setLatLngs([m.point,at]);
+    });
   }
   // A route name like "I-25 S, US-87 S and US-287 S" shows as "I-25 S, US-87 S, and US-287 S" and wraps only after a road
   // name or its comma, never inside a road's name.
@@ -5209,10 +5220,14 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function glue(t) { return String(t).replace(/(\d) (?=[a-z])/g, '$1\u00a0'); }   // "5 h 0 min" wraps as "5 h" / "0 min", never "5 h 0" / "min"
   var departScope='trip',departLeg=0,departOwner=null;
   // flexible-time trips: when to leave on each leg and which road it was checked on (owner: "for each leg, tell the user when to leave and what route to take")
+  var departureItineraryPoints=[];
   function scheduleHtml(r){
     var rows=r&&r.schedule;if((!rows||!rows.length)&&r&&r.plan&&r.plan.ok&&r.opts)rows=T.scheduleTimeline(r.opts,r.plan);if(!rows||!rows.length||!route)return '';
+    departureItineraryPoints=[];
     var when=function(t,i){var z=windowPointZone(i),opts={weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'};if(WindowClock.zone(z))opts.timeZone=z;return new Date(t).toLocaleString([],opts);};
-    return '<div class="card dep-schedule"><h3>When to leave</h3>'+TripStops.groups(route).map(function(g){var first=rows[g.from],last=rows[g.to];if(!first||!last)return '';var name=first.raw&&first.raw.description||'Selected road',rests='',events=[];var planned=(r.plan.stops||[]).concat(r.top?[{c:r.top.c}]:[]);planned.filter(function(st){return st.c.d>first.from&&st.c.d<=last.to;}).forEach(function(st){events.push({d:st.c.d,html:'<div class="dep-fuel"><b>'+esc(KIND()==='ev'?'Charge':'Fuel')+' · '+esc(st.c.station&&st.c.station.name||'Selected stop')+'</b><small>Route mile '+Math.round(st.c.d)+'</small></div>'});});for(var i=g.from+1;i<=g.to;i++){var p=route.stops[i],arrival=rows[i-1],leave=rows[i];events.push({d:arrival.to,html:'<div class="dep-rest"><b>Rest · '+esc(stopName(p))+'</b><div>Arrive '+esc(when(arrival.arrive,i))+'</div><div>Leave '+esc(when(leave.depart,i))+'</div></div>'});}rests=events.sort(function(a,b){return a.d-b.d;}).map(function(x){return x.html;}).join('');return '<div class="dep-leg" data-schedule-leg="'+g.index+'"><b>Leg '+(g.index+1)+' · '+esc(stopName(route.stops[g.start])+' → '+stopName(route.stops[g.end]))+'</b><div>Leave '+esc(when(first.depart,g.start))+'</div><div>Take '+esc(name)+'</div>'+rests+'<div class="lead small keep">'+(restUI&&restUI.unresolved(g.to)?'Arrival after rest planning':'Arrive about '+esc(when(last.arrive,g.end)))+'</div></div>';}).join('')+'<p class="lead small keep">Times are estimates from the forecast and your stops. Check conditions again before each leg.</p></div>';
+    function item(label,point,detail,rest){var n=departureItineraryPoints.push(point&&Object.assign({name:label},point))-1;return {rest:!!rest,html:'<li'+(rest?' class="route-rest"':'')+'><span class="nn">'+(rest?'R':'')+'</span><div class="nl-a"><b>'+esc(label)+'</b>'+(detail?'<small>'+esc(detail)+'</small>':'')+'<span class="dep-itin-actions" data-itin-point="'+n+'"></span></div></li>'};}
+    return '<div class="card dep-schedule"><h3>Stops by leg</h3>'+TripStops.groups(route).map(function(g){var first=rows[g.from],last=rows[g.to];if(!first||!last)return '';var name=first.raw&&first.raw.description||'Selected road',events=[],start=route.stops[g.start],end=route.stops[g.end];events.push({d:first.from,order:0,row:item(stopName(start),start,'Leave '+when(first.depart,g.start),false)});var planned=(r.plan.stops||[]).concat(r.top?[{c:r.top.c}]:[]);planned.filter(function(st){return st.c.d>first.from&&st.c.d<=last.to;}).forEach(function(st){var c=st.c,site=c.station||{},point={lat:Number.isFinite(c.lat)?c.lat:site.lat,lng:Number.isFinite(c.lng)?c.lng:site.lng};events.push({d:c.d,order:1,row:item(site.name||'Selected stop',point,(KIND()==='ev'?'Charge':'Fuel')+' · Route mile '+Math.round(c.d),false)});});for(var i=g.from+1;i<=g.to;i++){var p=route.stops[i],arrival=rows[i-1],leave=rows[i];events.push({d:arrival.to,order:1,row:item(stopName(p),p,'Arrive '+when(arrival.arrive,i)+' · Leave '+when(leave.depart,i),true)});}events.push({d:last.to,order:2,row:item(stopName(end),end,'Arrive about '+when(last.arrive,g.end),false)});events.sort(function(a,b){return a.d-b.d||a.order-b.order;});var rowsHtml=events.map(function(x){return x.row.html;}).join(''),flags=events.map(function(x){return x.row.rest;});
+      rowsHtml=events.map(function(x,i){return x.row.html.replace('class="nn">'+(x.row.rest?'R':'')+'</span>','class="nn">'+(x.row.rest?TripStops.restTag(flags,i):events.slice(0,i+1).filter(function(y){return !y.row.rest;}).length)+'</span>');}).join('');return '<section class="dep-leg" data-schedule-leg="'+g.index+'"><h4>Leg '+(g.index+1)+' · '+esc(stopName(start)+' → '+stopName(end))+'</h4><p class="lead small keep">Take '+esc(name)+'</p><ol class="nlist sm dep-itin-list">'+rowsHtml+'</ol></section>';}).join('')+'<p class="lead small keep">Times are estimates from the forecast and your stops. Check conditions again before each leg.</p></div>';
   }
 
   function departureHtml() {
@@ -5674,6 +5689,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     finally{end();trafficRefreshing=false;if(route===owner&&activeKey()===car&&!$('trip').classList.contains('hidden'))renderStep();}
   }
   function bindDeparture() {
+    if(restUI&&restUI.bindItinerary)restUI.bindItinerary(document.querySelector('#tItinerary'),departureItineraryPoints);
     document.querySelectorAll('[data-depart-scope]').forEach(function(b){b.onclick=function(){departScope=b.dataset.departScope;renderStep();};});
     if($('tDepartLeg'))$('tDepartLeg').onchange=function(){departLeg=+$('tDepartLeg').value;renderStep();};
     if ($('tsReport')) $('tsReport').onclick = function (e) { e.preventDefault(); shareReport(e); };

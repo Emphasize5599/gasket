@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.555 — 2026-12-13
+
+- Place A/B map badges outside route lines using route direction and nearby route geometry
+- Keep window-based rest discovery and follow-up tasks out of the pending queue until requested
+- Show each trip leg as a numbered itinerary with map links and Street View links only where available
+- Bug fixes
+
 ## 0.0.554 — 2026-12-13
 
 - Keep the isolated empty-rest fixture in fixed-time mode so it exercises the intended automatic discovery path

@@ -931,6 +931,11 @@ details.g-obs[open] { padding-bottom: 12px; }
 .dep-route { padding-top: 12px; padding-bottom: 12px; }
 .dep-schedule .dep-leg { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .dep-schedule .dep-leg:first-of-type { border-top: 0; }
+.dep-schedule .dep-leg h4 { margin: 0; font-size: 15px; }
+.dep-itin-actions { display:flex; gap:6px; margin-top:6px; }
+.dep-itin-actions .rest-external { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; color:var(--ink); background:var(--surface-2); }
+.dep-itin-actions .rest-external svg { width:20px; height:20px; fill:currentColor; }
+.dep-itin-list { margin-top:8px !important; }
 .depart-scope { margin-top: 12px; }
 .dep-sum { font-size: 13px; color: var(--ink-2); margin: 4px 0 0 36px; }
 .kpis.four { grid-template-columns: repeat(3, minmax(0, 1fr)) 58px; }
