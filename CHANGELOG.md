@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.553 — 2026-12-13
+
+- Stabilized remaining rest-tolerance UI test redraw timing and explicitly restart discovery after rest edits in window mode
+- Bug fixes
+
 ## 0.0.552 — 2026-12-13
 
 - Set the window-based rest UI test's traffic-tolerance fixture to match the app's global default
