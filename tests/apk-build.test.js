@@ -5,7 +5,7 @@ assert.match(gradle,/splits\s*\{\s*abi\s*\{\s*enable true\s*reset\(\)\s*include 
 assert(!/versionCodeOverride|abiCodes/.test(gradle),'sideloaded architecture choices use the same version code');
 assert.match(script,/for ABI in arm64-v8a universal/);assert.match(script,/Gasket-\$ABI-release-unsigned\.apk/);assert.equal((script.match(/assembleRelease/g)||[]).length,1,'compile/dex once for both published APKs');
 assert.match(workflow,/GASKET_APK_VERIFY=1 node tests\/apk-build\.test\.js/);
-assert.match(workflow,/asset="Gasket-\$\{\{ steps\.version\.outputs\.name \}\}-\$abi\.apk"/);assert(!/keyless-test/.test(workflow),'main builds Gasket only; the keyless test app was promoted in 0.0.218');
+assert.match(workflow,/asset="Gasket-\$VERSION-\$abi\.apk"/);assert(!/keyless-test/.test(workflow),'main builds Gasket only; the keyless test app was promoted in 0.0.218');
 assert.match(manifest,/package="com\.bensanzone\.fuelmap"/);
 const pixelFilter=/^Gasket-\d+\.\d+\.\d+-arm64-v8a\.apk$/;
 assert(readme.includes(pixelFilter.source),'documented force-ARM64 filter must stay in sync');

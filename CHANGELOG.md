@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.542 — 2026-12-13
+
+- Faster releases: the release tests now run on four machines at once while the APK builds, instead of one after the other
+- Removed old build steps and tools for the abandoned GPU runtime experiment
+- Bug fixes
+
 ## 0.0.541 — 2026-12-13
 
 - Route hazards are now the Summary map: hazard lines are solid, the most serious drawn on top, and Edit time windows sits at the top right

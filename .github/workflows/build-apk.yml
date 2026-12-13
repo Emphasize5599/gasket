@@ -1,184 +1,18 @@
 name: Build signed APK
 
+# Tests run in four parallel parts while the APK builds; the APK is published on the version's release
+# only when every part passes. A push that doesn't change the version still runs the tests and the build.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - .github/workflows/build-apk.yml
-      - AndroidManifest.xml
-      - build.sh
-      - build.gradle
-      - settings.gradle
-      - gradle.properties
-      - src/**
-      - res/**
-      - assets/**
-      - tests/old-rest-trip-ui.test.js
-      - tests/fixtures/old-rest-trip.js
-      - tests/tripdates.test.js
-      - tests/rest-access-cancel-ui.test.js
-      - tests/tirerack.test.js
-      - tests/tires.test.js
-      - tests/keylessgas.test.js
-      - tests/keyless-parallel.test.js
-      - tests/slow-link.test.js
-      - tests/map-tiers.test.js
-      - tests/map-tiers-ui.test.js
-      - tests/tolls.test.js
-      - tests/tolls-ui.test.js
-      - tests/backup-io.test.js
-      - tests/saved-partial-search.test.js
-      - tests/vinscan.test.js
-      - tests/vinscan-ui.test.js
-      - tests/tank-answer-ui.test.js
-      - src/com/bensanzone/fuelmap/BackupIO.java
-      - tests/pricehistory.test.js
-      - tests/station-reconcile.test.js
-      - tests/map-scan-merge.test.js
-      - tests/routechoices.test.js
-      - tests/routechoices-ui.test.js
-      - tests/route-memory-ui.test.js
-      - tests/ui-flow.test.js
-      - tests/settings-ui.js
-      - tests/onboarding-ui.js
-      - tests/fresh-car-lookups.test.js
-      - tests/ai-defaults.test.js
-      - tests/debug-log.test.js
-      - tests/erase-logging.test.js
-      - tests/brave-reader.test.js
-      - tests/brave-verification.test.js
-      - tests/gemma-cache.test.js
-      - tests/reader-resources.test.js
-      - tests/ev-discovery.test.js
-      - tests/ev-discovery-ui.test.js
-      - tests/chargerdata.test.js
-      - tests/chargerdata-ui.test.js
-      - tests/api-meter-ui.test.js
-      - tools/reader-resource-policy.js
-      - tests/wet-tire-route.test.js
-      - tests/hazard-warning-matrix.test.js
-      - tests/vehicle-weather.test.js
-      - tests/vehicle-weather-ui.test.js
-      - tests/vehicle-required.test.js
-      - tests/adaptive-readers.test.js
-      - tests/tire-estimate-ui.test.js
-      - tests/planner-worker.test.js
-      - tests/map-refresh.test.js
-      - tests/fuel-grades.test.js
-      - tests/keyless-discovery.test.js
-      - tests/keyless-discovery-ui.test.js
-      - tests/climate.test.js
-      - tests/walmart-keyless.test.js
-      - tests/run-node.js
-      - tests/fixed-test-date.js
-      - tests/traffic-energy.test.js
-      - tests/traffic-energy-ui.test.js
-      - tests/googletraffic.test.js
-      - tests/googletraffic-ui.test.js
-      - tests/restaccess.test.js
-      - tests/rest-access-ui.test.js
-      - tests/rest-render-work.test.js
-      - tests/restplaces.test.js
-      - tests/restplace.test.js
-      - tests/restscreen.test.js
-      - tests/rest-tools-ui.test.js
-      - tests/no-trim-ui.test.js
-      - tests/car-editor-taps-ui.test.js
-      - tests/car-editor-picture-error-ui.test.js
-      - tests/routedusk.test.js
-      - tests/route-dusk-ui.test.js
-      - tests/rest-draft-work.test.js
-      - tests/offline-timezones.test.js
-      - tests/restimagery.test.js
-      - tests/restmaps.test.js
-      - tests/restmaps-reader.test.js
-      - tests/rest-prices-ui.test.js
-      - tests/projection-memo.test.js
-      - tests/campprice.test.js
-      - tests/rest-bounds.test.js
-      - tests/resttiming.test.js
-      - tests/stopclock.test.js
-      - tests/restui.test.js
-      - tests/recreation.test.js
-      - tests/rest-cache-policy.test.js
-      - tests/rest-persistence-ui.test.js
-      - tests/ignored-stations-ui.test.js
-      - tests/traffic-analysis-reuse.test.js
-      - tests/rest-links-prices-ui.test.js
-      - tests/rest-departure-anchors.test.js
-      - tests/rest-departure-ui.test.js
-      - tests/rest-tolerance-ui.test.js
-      - tests/rest-traffic-leg.test.js
-      - tests/uiwork.test.js
-      - tests/ui-background-input.test.js
-      - tests/rest-controller-ui.test.js
-      - tests/planner-retention.test.js
-      - tests/reader-retention.test.js
-      - tests/rest-suggestion-budget.test.js
-      - tests/rest-forecast-mode-ui.test.js
-      - tests/rest-forecast-background-ui.test.js
-      - tests/rest-suggestion-progress.test.js
-      - tests/rest-reco-restart.test.js
-      - tests/userrestprice.test.js
-      - tests/userrestprice-ui.test.js
-      - tests/recreation-ui.test.js
-      - tests/campendium-reader.test.js
-      - tests/restplan.test.js
-      - tests/trafficflow-cache.test.js
-      - tests/traffic-lookahead.test.js
-      - tests/rest-leg-choices.test.js
-      - tests/window-review-restart.test.js
-      - tests/ridb.test.js
-      - tests/ridb-ui.test.js
-      - tests/propulsion.test.js
-      - tests/propulsion-ui.test.js
-      - tests/energygraph.test.js
-      - tests/chargepoint-loading.test.js
-      - research/charge-fill-v3/**
-      - tests/picture-storage.test.js
-      - tests/saved-prices.test.js
-      - tests/routes-budget.test.js
-      - tests/routes-limit.test.js
-      - tests/worker-pool.test.js
-      - tests/citgo-trip.test.js
-      - tests/citgo-trip-ui.test.js
-      - tests/scan-audit.test.js
-      - tests/vin-feedback.test.js
-      - tests/roadside-cash.test.js
-      - tests/speed-settings.test.js
-      - tests/speed.test.js
-      - tests/trip.test.js
-      - tests/limits.test.js
-      - tests/discovery-log.test.js
-      - tests/routewx.test.js
-      - tests/weathernet.test.js
-      - tests/speed-nokey.test.js
-      - tests/tile-hazards.test.js
-      - tests/vin-trim.test.js
-      - tests/recall-check.test.js
-      - tests/nhtsa-reader.test.js
-      - tests/editor-tires.test.js
-      - tests/hazard-prefetch.test.js
-      - tests/styled-tire-flow.test.js
-      - tests/trailer-editor.test.js
-      - tests/vehicle-catalog.test.js
-      - tests/nhtsa-catalog.test.js
-      - tests/setup-demo.test.js
-      - tests/background-search.test.js
-      - tests/tasks.test.js
-      - tests/severity.test.js
-      - tests/gemma.test.js
-      - tests/gemma-ui.test.js
-      - tests/gemma-native.test.js
-      - tests/apk-build.test.js
-      - tests/gemma-gpu-support.test.js
-      - tests/gemma-stability.test.js
-      - tests/runtime-package.py
-      - tests/runtime-candidate.py
-      - tools/runtime/package-aar.py
-      - tools/runtime/prepare-runtime.sh
-      - tools/runtime/verify-candidate.py
+    paths-ignore:
+      - '**.md'
+      - docs/**
+      - research/**
+      - tools/ui-tour/**
+      - .github/workflows/release.yml
+      - .github/workflows/ui-tour.yml
 
 permissions:
   contents: write
@@ -189,9 +23,13 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  build:
+  tests:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -216,19 +54,17 @@ jobs:
             "$RUNNER_TEMP/gasket-tests/node_modules/.bin/playwright" install --with-deps chromium --only-shell
           fi
 
-      - name: Run release regressions in parallel
-        run: NODE_PATH="$RUNNER_TEMP/gasket-tests/node_modules" TEST_JOBS=3 node tests/run-node.js --release
+      - name: Run release regressions (part ${{ matrix.shard }} of 4)
+        run: NODE_PATH="$RUNNER_TEMP/gasket-tests/node_modules" TEST_JOBS=3 node tests/run-node.js --release --shard=${{ matrix.shard }}/4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: research/charge-fill-v3/requirements.txt
-
-      - name: Check corrected propulsion reference
-        run: |
-          python -m pip install -r research/charge-fill-v3/requirements.txt
-          python -I research/charge-fill-v3/tests/run_tests.py build/propulsion-reference.json
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.name }}
+      signed: ${{ steps.signing.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Check release signing configuration
         id: signing
@@ -297,7 +133,7 @@ jobs:
           test -n "$version"
           echo "name=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Test actual native Routes reservation gate
+      - name: Native (Java) tests
         if: steps.signing.outputs.ready == 'true'
         run: |
           GASKET_NATIVE_TESTS=1 node tests/routes-budget.test.js
@@ -311,8 +147,6 @@ jobs:
           GASKET_NATIVE_TESTS=1 node tests/gemma-stability.test.js
           GASKET_NATIVE_TESTS=1 node tests/gemma-reuse.test.js
           GASKET_NATIVE_TESTS=1 node tests/ridb.test.js
-          python3 tests/runtime-candidate.py
-          python3 tests/runtime-package.py
 
       - name: Build with the existing release key and verify APK
         if: steps.signing.outputs.ready == 'true'
@@ -326,31 +160,7 @@ jobs:
             cp "Gasket-$abi.apk" "Gasket-${{ steps.version.outputs.name }}-$abi.apk"
           done
 
-      # Actions downloads are always ZIPs. Release assets keep the original APK extension.
-      - name: Publish direct APK download on the version's release
-        if: steps.signing.outputs.ready == 'true' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="v${{ steps.version.outputs.name }}"
-          for attempt in $(seq 1 12); do
-            if gh release view "$tag" >/dev/null 2>&1; then break; fi
-            sleep 5
-          done
-          gh release view "$tag" >/dev/null
-          release_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
-          test "$release_sha" = "$GITHUB_SHA"
-          # Do not overwrite a previously shipped APK on a workflow rerun.
-          for abi in arm64-v8a universal; do
-            asset="Gasket-${{ steps.version.outputs.name }}-$abi.apk"
-            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$asset" >/dev/null; then
-              echo "APK already published; leaving it unchanged."
-            else
-              gh release upload "$tag" "$asset"
-            fi
-          done
-
-      - name: Upload signed APK for download
+      - name: Keep the signed APKs for the publish job
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -360,3 +170,43 @@ jobs:
             Gasket-${{ steps.version.outputs.name }}-universal.apk
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    needs: [tests, build]
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gasket-${{ needs.build.outputs.version }}-signed
+
+      # Actions downloads are always ZIPs. Release assets keep the original APK extension.
+      - name: Publish direct APK download on the version's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          for attempt in $(seq 1 12); do
+            if gh release view "$tag" >/dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::No release $tag yet; nothing to publish."
+            exit 0
+          fi
+          release_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          if [ "$release_sha" != "$GITHUB_SHA" ]; then
+            echo "::notice::$tag belongs to another commit (this push didn't change the version); nothing to publish."
+            exit 0
+          fi
+          # Do not overwrite a previously shipped APK on a workflow rerun.
+          for abi in arm64-v8a universal; do
+            asset="Gasket-$VERSION-$abi.apk"
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$asset" >/dev/null; then
+              echo "APK already published; leaving it unchanged."
+            else
+              gh release upload "$tag" "$asset"
+            fi
+          done

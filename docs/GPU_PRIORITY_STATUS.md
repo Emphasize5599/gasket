@@ -121,3 +121,5 @@ Remaining integration gates:
    switch menus and open notification shade. Confirm actual backend and priority
    identity in logs. Compare CPU-only as a control. Low priority is a driver
    request, not a guarantee. Do not declare flicker fixed until tested.
+
+> The runtime build tooling (gpu-runtime workflow, tools/runtime, its tests) was removed in 0.0.542; it is in git history before that release.
