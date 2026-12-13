@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.559 — 2026-12-13
+
+- Rest stops are searched only when you plan around overnight rests; otherwise Find rest stops starts the search when you tap it, and nothing is queued in the background
+- Bug fixes
+
 ## 0.0.558 — 2026-12-13
 
 - Keep saved-rest coverage focused on the existing-rest manager, without relying on background discovery

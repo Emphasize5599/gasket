@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.559 - rest search only on request outside overnight planning
+
+Owner: rest-stop searching auto-started on exact-time trips too; outside overnight planning, adding rests should be an option but the work never queued. restui gates were `windowBased()` (window mode only); now `!nightly()`: queuePlanned adds no pending rest tasks, bindTile's automatic `search({reuse:true})` runs only when nightly (or the test hook `window.__restAutoSearch`), and the tile shows `[data-rest-find]` Find rest stops whenever not nightly and not searched. Opening a leg / Find / settings still search on tap. Tests that relied on auto-search set `__restAutoSearch` via addInitScript (restui, plannedtrip-ui, rest-access-ui, rest-vehicle-ui, rest-persistence-ui, windowplanning-ui); restui checks an exact-time trip shows Find and queues no rest-* task. Not phone-verified.
+
+Phone checks: exact-time trip → Stops: Rest stops tile with Find rest stops, no rest task in the status bar; tap it → search runs. Overnight-mode trip: searches by itself as before.
+
 ## 0.0.546 - departure times on the comprehensive map
 
 Owner: add the route's departure-time selector and Don't leave / Restore to the comprehensive map. windowplanning bind: a MutationObserver on document.body moves the live `.hazard-time-frame`, the Don't leave / Restore `.btn-row` and `#twSlotStatus` into an open `.hazard-sandwich-page` (before its first route tile, under an h3 "Departure times"), hides the other routes' `[data-tw-road]` rows (`.hazard-time-row[hidden]` display none), and moves them back before `#twConditions` (rows unhidden) when the page closes or is replaced. Same nodes, so selection/handlers are shared with the summary. Test windowplanning-ui visual mode checks one visible row + both buttons in the comprehensive map and the selector back on the summary. Not phone-verified.
