@@ -13,6 +13,10 @@ on:
       - tools/ui-tour/**
       - .github/workflows/release.yml
       - .github/workflows/ui-tour.yml
+      - .github/workflows/companion-image.yml
+      # The companion image's build files: no app code and no test reads them.
+      - umbrel-store/gasket-companion/Dockerfile
+      - umbrel-store/gasket-companion/.dockerignore
 
 permissions:
   contents: write

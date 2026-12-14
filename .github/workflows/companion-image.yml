@@ -29,8 +29,8 @@ jobs:
           test -n "$version"
           grep -Fxq "    image: ghcr.io/emphasize5599/gasket-companion:$version" umbrel-store/gasket-companion/docker-compose.yml
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
@@ -40,9 +40,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A version tag is published once. A push that changes companion files without bumping the version
+      # builds nothing (Umbrel pulls by version, so re-pushing would only change a tag users already have).
+      - name: Skip a version that is already published
+        id: seen
+        run: |
+          if docker buildx imagetools inspect "ghcr.io/emphasize5599/gasket-companion:${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
+            echo "::notice::gasket-companion:${{ steps.version.outputs.version }} is already published; bump the version in umbrel-app.yml to publish changes."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-qemu-action@v3
+        if: steps.seen.outputs.done != 'true'
+
+      # The layer cache (system packages, Chromium, npm) is kept in GitHub's Actions cache, so a release that
+      # changes only the app's files skips the emulated arm64 package install that takes most of the time.
       - name: Build and publish multi-architecture image
+        if: steps.seen.outputs.done != 'true'
         uses: docker/build-push-action@v6
         with:
+          cache-from: type=gha,scope=companion
+          cache-to: type=gha,scope=companion,mode=max
+          build-args: |
+            APT_REFRESH=${{ steps.version.outputs.week }}
           context: ./umbrel-store/gasket-companion
           platforms: linux/amd64,linux/arm64
           push: true
