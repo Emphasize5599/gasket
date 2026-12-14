@@ -69,9 +69,9 @@ async function runner(){
 }
 
 // --- discovery's batch lane ---
-function harness(answer){
+function harness(answer,extra){
   const cache=new Map(),calls=[];let timers=0;
-  const window={document:{},__app:{P,S:{keylessWorkers:4},siteOn:()=>false,showSiteCheck:()=>{},KV:{get:(n,k)=>cache.get(n+'|'+k),put:(n,k,v)=>cache.set(n+'|'+k,{v,t:Date.now()})},N:{gasBatch:()=>true}},
+  const window={document:{},__app:{P,S:Object.assign({keylessWorkers:4},extra||{}),siteOn:()=>false,showSiteCheck:()=>{},KV:{get:(n,k)=>cache.get(n+'|'+k),put:(n,k,v)=>cache.set(n+'|'+k,{v,t:Date.now()})},N:{gasBatch:()=>true}},
     __trip:{call:(fn,key,json)=>{const args=JSON.parse(json);calls.push({key,args});return Promise.resolve(answer(args,calls.length));}}};
   const quick=(f,ms)=>setTimeout(f,ms>=1000?(timers++,0):ms);
   vm.runInNewContext(keyless,{window,Date,setTimeout:quick,clearTimeout,setInterval,clearInterval});
@@ -114,4 +114,43 @@ async function otherGrades(){
   await h.K.discover([{lat:30,lng:-92,radius:8},{lat:31,lng:-92,radius:8}],null,'premium',true);
   assert(h.calls.every(c=>!c.args.areas),'other grades select the grade on the page: no batches');
 }
-(async()=>{await zoomFix();await runner();await lane();await fallback();await otherGrades();console.log('gas-batch ok');})().catch(e=>{console.error(e);process.exit(1);});
+
+// --- searches-per-second cap: one clock per page ---
+async function pacer(){
+  const line=fs.readFileSync(require.resolve('../assets/gasweb_worker.js'),'utf8').split('\n').find(l=>l.includes('const pace=async'));
+  const window={};const make=new Function('window','args','setTimeout',line+'\nreturn pace;');
+  const pace=make(window,{maxRate:5},setTimeout);const t0=Date.now(),at=[];
+  await Promise.all(Array.from({length:6},()=>pace().then(()=>at.push(Date.now()-t0))));
+  at.sort((a,b)=>a-b);assert(at[5]>=900,'six searches at 5 per second take about a second: '+at);
+  const free=make({}, {}, setTimeout),t1=Date.now();await Promise.all(Array.from({length:6},()=>free()));assert(Date.now()-t1<50,'no cap without maxRate');
+}
+async function rateArg(){
+  const h=harness(args=>args.areas?{code:'batch',cells:args.areas.map(()=>({stores:[],detail:{exhausted:true,stopReason:'command_end'}}))}:{stores:[]});
+  await h.K.discover([{lat:30,lng:-92,radius:8},{lat:31,lng:-92,radius:8}],null,'regular',true);
+  assert.equal(h.calls.find(c=>c.args.areas).args.maxRate,7.4,'default 7.4 searches per second');
+  const h2=harness(args=>args.areas?{code:'batch',cells:args.areas.map(()=>({stores:[]}))}:{stores:[]},{searchRate:3});
+  await h2.K.discover([{lat:30,lng:-92,radius:8}],null,'regular',true);
+  assert.equal(h2.calls.find(c=>c.args.areas).args.maxRate,3,'the setting is passed to the page');
+}
+// --- saved-price refresh batches regular prices too ---
+async function refresh(){
+  const known=Array.from({length:40},(_,i)=>({id:'k'+i,placeId:'p'+i,name:'Exxon',brand:'exxon',lat:30+i*.25,lng:-92,prices:{regular:{price:3,updated:'2020-01-01T00:00:00Z'}}}));
+  const at=lat=>known.findIndex(k=>Math.abs(k.lat-lat)<1e-6);
+  const latOf=url=>+/@(-?[\d.]+),/.exec(url)[1];
+  const stores=lat=>known.filter(k=>Math.abs(k.lat-lat)<0.12).map(k=>({placeId:k.placeId,name:'Exxon',brand:'exxon',lat:k.lat,lng:k.lng,prices:{regular:{price:2.5,updated:new Date().toISOString()}}}));
+  const h=harness(args=>{
+    if(!args.areas)return {stores:stores(latOf(args.url)),detail:{exhausted:true,stopReason:'end'}};
+    return {code:'batch',cells:args.areas.map(a=>{const i=at(a.area.lat);
+      if(i%10===3)return {stores:[],code:'command_reload',error:'Command reader needs a fresh page'};
+      return {stores:stores(a.area.lat),detail:{exhausted:true,stopReason:'command_end'}};})};
+  });
+  const r=await h.K.refreshKnown(known,null,null,'regular');
+  const batches=h.calls.filter(c=>c.args.areas),singles=h.calls.filter(c=>!c.args.areas);
+  assert(batches.length>=2&&batches.every(c=>c.key==='gasweb'&&c.args.areas.length<=24&&c.args.mode==='discover'&&c.args.maxRate===7.4),'regular refresh reads areas in batches on the command page');
+  assert(singles.length>0&&singles.length<=8,'only areas the page could not answer are read on their own: '+singles.length);
+  assert.equal(r.updated,40,'every saved station got its new price');
+  const prem=harness(args=>({stores:[]}));
+  await prem.K.refreshKnown(known.slice(0,3),null,null,'premium');
+  assert(prem.calls.every(c=>!c.args.areas),'other grades keep their page readers');
+}
+(async()=>{await zoomFix();await pacer();await rateArg();await refresh();await runner();await lane();await fallback();await otherGrades();console.log('gas-batch ok');})().catch(e=>{console.error(e);process.exit(1);});

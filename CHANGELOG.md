@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.564 — 2026-12-14
+
+- Faster saved-price refresh for regular gas: it reads 12 areas at a time on one page, like discovery
+- Settings → Map & stations: Google searches per second (1–7.4, default 7.4)
+- Bug fixes
+
 ## 0.0.563 — 2026-12-14
 
 - Faster station discovery over areas with no gas stations (no second read of each empty area)

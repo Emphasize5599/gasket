@@ -306,6 +306,7 @@
   // Regular discovery on one command page: 24 areas a read, 12 at a time (live test 2026-12: 6.5 searches/s held for a
   // minute; ~8/s drew non-JSON answers, then Google's check page). A non-JSON answer halves it and waits.
   var CMD_BATCH=24,CMD_CONC=12,CMD_MIN=2,THROTTLE_WAIT=45000;
+  function searchRate(A){var n=Number(A&&A.S&&A.S.searchRate);return n>=1&&n<=7.4?n:7.4;}
   function batchable(A,grade){var N=A.N;try{return grade==='regular'&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch();}catch(e){return false;}}
   /** A read that failed to load and found nothing: worth reading again (not a check, a cancel, or a real empty answer). */
   function retryable(r){return !!r&&!r.blocked&&!r.cancelled&&!!r.error&&!(r.stores||[]).length&&r.code!=='no_prices'&&(/^(network|timeout|http|unreadable|reader|throttled)$/.test(r.code||'')||/timed out|could not load|could not be read/i.test(r.error));}
@@ -495,7 +496,7 @@
             if(c.hit){await handle(key,idx,a,c.hit.durable?rememberedRows(a,rememberedCells):c.hit.v,Date.now(),c.hit,true);continue;}ids.push(idx);}
           if(!ids.length)return;
           var t0=Date.now(),wake,r,stopped=new Promise(function(resolve){wake=function(){resolve({cancelled:true});};control.wake.push(wake);});loads+=ids.length;audit.begin(key);
-          try{r=await Promise.race([scanRead(control,key,{url:webUrl(areas[ids[0]]),mode:'discover',grade:'regular',searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',concurrency:conc,budgetMs:120000,areas:ids.map(function(i){var a=areas[i];return {url:webUrl(a),area:{lat:a.lat,lng:a.lng,radius:a.radius}};})}),stopped]);}catch(e){r={error:e.message};}finally{audit.end(key);control.wake=control.wake.filter(function(f){return f!==wake;});}
+          try{r=await Promise.race([scanRead(control,key,{url:webUrl(areas[ids[0]]),mode:'discover',grade:'regular',searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',maxRate:searchRate(A),concurrency:conc,budgetMs:120000,areas:ids.map(function(i){var a=areas[i];return {url:webUrl(a),area:{lat:a.lat,lng:a.lng,radius:a.radius}};})}),stopped]);}catch(e){r={error:e.message};}finally{audit.end(key);control.wake=control.wake.filter(function(f){return f!==wake;});}
           if(r.cancelled){recs.push({i:ids[0],lane:0,at:t0-started,ms:Date.now()-t0,cancelled:true});return;}
           if(!Array.isArray(r.cells)||r.code==='no_template'){
             var first=r.code==='no_template'&&r.cells&&r.cells[0]&&!r.cells[0].notStarted?r.cells[0]:null;
@@ -651,23 +652,55 @@
       var average=samples?totalMs/samples:null;
       var work=average==null?null:remaining*average;
       if(work!=null)active.forEach(function(t){work+=Math.max(1000,average-(Date.now()-t));});
-      var eta=work==null?null:Math.ceil(work/Math.min(pool.target(),remaining+active.size||1)/1000);
+      var eta=work==null?null:Math.ceil(work/Math.min(useBatch?CMD_BATCH:pool.target(),remaining+active.size||1)/1000);
       var text=control.cancelled?'Cancelling; keeping completed prices':!done?'Preparing… · '+ordered.length+' areas to check':'Refreshing saved prices · '+done+'/'+ordered.length+' areas';
       text+=' · '+(eta==null?'Estimating time…':eta>=60?'~'+Math.ceil(eta/60)+' min remaining':'~'+eta+' sec remaining');
       text=pausedText(control)||text;if(onProgress)onProgress(ordered.length?done/ordered.length:1,text,{completed:done,total:ordered.length,remainingSeconds:eta});
     }
     control.report=report;var ticker=setInterval(function(){report();audit.tick();},1000);
     var chain=officialReader(control,function(){reads++;},function(e){errors.push(e);});
-    function read(key,args){if(control.cancelled||blocked||control.blocked)return Promise.resolve({cancelled:true});reads++;return scanRead(control,key,args);}
+    // One request at a time per reader page (lanes can share a page in batch mode).
+    var locks={};
+    function withKey(key,fn){var p=locks[key]?locks[key].then(function(){return fn();}):Promise.resolve(fn());var q=locks[key]=p.catch(function(){}).then(function(){if(locks[key]===q)delete locks[key];});return p;}
+    function read(key,args){return withKey(key,function(){if(control.cancelled||blocked||control.blocked)return {cancelled:true};reads++;return scanRead(control,key,args);});}
+    // Regular prices: many areas per read on one search page (like discovery). Unanswered areas fall back to read().
+    var useBatch=batchable(A,grade),batchOff=false,bq=[],bTimer=null,bConc=CMD_CONC,bHold=0,bRunning=false,batchReads=0,batchFallbacks=0,batchThrottles=0;
+    function batchRead(args){return new Promise(function(res){bq.push({args:args,res:res});kick();});}
+    function kick(){if(bRunning)return;if(bq.length>=CMD_BATCH)flush();else if(bq.length&&!bTimer)bTimer=setTimeout(flush,150);}
+    async function flush(){
+      clearTimeout(bTimer);bTimer=null;if(bRunning||!bq.length)return;bRunning=true;
+      var items=bq.splice(0,CMD_BATCH);
+      try{
+        if(bHold>Date.now())await new Promise(function(f){var w=function(){f();};control.wake.push(w);setTimeout(f,bHold-Date.now());});
+        if(control.cancelled||blocked||control.blocked){items.forEach(function(i){i.res({cancelled:true});});return;}
+        var r=await withKey(lanes[0],async function(){reads++;batchReads++;try{return await scanRead(control,lanes[0],{url:items[0].args.url,mode:'discover',grade:'regular',searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',maxRate:searchRate(A),concurrency:bConc,budgetMs:120000,areas:items.map(function(i){return {url:i.args.url,area:i.args.area};})});}catch(e){return {error:e.message};}});
+        if(r&&r.cancelled){items.forEach(function(i){i.res({cancelled:true});});return;}
+        if(!r||!Array.isArray(r.cells)||r.code==='no_template'){
+          var first=r&&r.cells&&r.cells[0]&&!r.cells[0].notStarted?r.cells[0]:null;
+          batchOff=true;if(root.FLog)root.FLog.info('keyless','Price refresh: command page unavailable, using website readers',{code:r&&r.code||null,error:r&&r.error||null});
+          items.forEach(function(i,j){i.res(j===0&&first?first:{fallback:true});});
+          bq.splice(0).forEach(function(i){i.res({fallback:true});});return;
+        }
+        var slow=false;
+        items.forEach(function(i,j){var c=r.cells[j]||{notStarted:true};
+          if(c.notStarted||c.code==='throttled'){if(c.code==='throttled')slow=true;bq.unshift(i);return;}
+          if(c.code==='command_reload'){batchFallbacks++;i.res({fallback:true});return;}
+          i.res(c);});
+        if(slow){batchThrottles++;bConc=Math.max(CMD_MIN,Math.floor(bConc/2));bHold=Date.now()+THROTTLE_WAIT;if(root.FLog)root.FLog.warn('keyless','Google is slowing searches: fewer at a time',{concurrency:bConc,throttles:batchThrottles,refresh:true});}
+      }finally{bRunning=false;kick();}
+    }
     async function areaRead(x,key){
       var official=x.g.stations.some(function(s){return s.brand==='walmart'||s.brand==='murphy';})?await chain(x.g.stations,[],false,false):[];
       if(control.blocked)return {blocked:true,blockedSite:control.blockedSite,stores:official};
       if(control.cancelled||blocked)return {cancelled:true};
       var suppliedAt=Date.now(),complete=updateKnown(x.g.stations,official,P,suppliedAt,grade);
       if(official.length&&complete.updated===x.g.stations.length)return {stores:official};
-      var args={url:webUrl(area(x.g.lat,x.g.lng,8)),grade:grade,targets:x.g.stations.map(function(s){return {id:s.id,featureId:s.featureId,brand:s.brand,lat:s.lat,lng:s.lng,address:s.address};})};
-      var g0=Date.now(),gr=await read(key,args);
+      var args={url:webUrl(area(x.g.lat,x.g.lng,8)),area:{lat:x.g.lat,lng:x.g.lng,radius:8},grade:grade,targets:x.g.stations.map(function(s){return {id:s.id,featureId:s.featureId,brand:s.brand,lat:s.lat,lng:s.lng,address:s.address};})};
+      var g0=Date.now(),gr=useBatch&&!batchOff?await batchRead(args):{fallback:true};
+      if(gr.fallback){
+      g0=Date.now();gr=await read(key,args);
       if(gr&&!gr.cancelled&&!gr.blocked)pool.outcome(!retryable(gr),Date.now()-g0);
+      }
       if(retryable(gr)&&!control.cancelled){
         g0=Date.now();gr=await read(key,args);
         if(gr&&!gr.cancelled&&!gr.blocked)pool.outcome(!retryable(gr),Date.now()-g0);
@@ -678,19 +711,19 @@
       return Object.assign({},gr,{stores:official.concat(google),error:gr.code==='no_prices'&&official.some(function(s){return s.prices[grade];})?null:gr.error});
     }
     try{
-      async function lane(key){while(next<ordered.length&&!blocked&&!control.blocked&&!control.cancelled){
-        if(lanes.indexOf(key)>=pool.target()&&!await pool.permit(key))break;
+      async function lane(key,id){id=id||key;while(next<ordered.length&&!blocked&&!control.blocked&&!control.cancelled){
+        if(!useBatch&&lanes.indexOf(key)>=pool.target()&&!await pool.permit(key))break;
         if(next>=ordered.length||blocked||control.blocked||control.cancelled)break;
         var x=ordered[next++],r,at;
         if(x.cache){r=x.cache.v;at=x.cache.t;}
         else{
           remaining--;
           var began=Date.now(),wake;
-          active.set(key,began);audit.begin(key);
+          active.set(id,began);audit.begin(id);
           var stopped=new Promise(function(resolve){wake=function(){resolve({cancelled:true});};control.wake.push(wake);});
           try{r=await Promise.race([areaRead(x,key),stopped]);}
           catch(e){r={error:e.message};}
-          finally{active.delete(key);audit.end(key);control.wake=control.wake.filter(function(f){return f!==wake;});}
+          finally{active.delete(id);audit.end(id);control.wake=control.wake.filter(function(f){return f!==wake;});}
           if(r.cancelled){if(r.code==='renderer'){errors.push(r.error||'Website renderer stopped');cancel();}break;}
           samples++;totalMs+=Date.now()-began;
           at=Date.now();
@@ -716,7 +749,9 @@
         report();
       }}
       report();
-      await Promise.all(lanes.map(lane));
+      // Batch mode: enough lanes waiting to fill a batch; each falls back on its own reader page.
+      if(useBatch)await Promise.all(Array.from({length:Math.max(lanes.length,CMD_BATCH*2)},function(_,i){return lane(lanes[i%lanes.length],'b'+i);}));
+      else await Promise.all(lanes.map(function(k){return lane(k);}));
       // Overlapping areas can return the same Google station. Keep one row before matching.
       var web=Array.from(rows.values());
       var result=updateKnown(known,web,P,null,grade);
@@ -727,7 +762,7 @@
       result.grade=grade;
       result.blockedSite=control.blockedSite;
       if(samples)A.KV.put('gasmeta','timing|'+grade,{averageAreaMs:Math.round(totalMs/samples),samples:samples,at:Date.now()});
-      if(root.FLog)FLog.info('keyless','Saved trip price refresh',{updated:result.updated,total:result.total,retained:result.retained,websiteLoads:reads,areas:groups.length,readerConcurrency:lanes.length,averageAreaMs:samples?Math.round(totalMs/samples):null,blocked:blocked,errors:errors,elapsedMs:Date.now()-start});
+      if(root.FLog)FLog.info('keyless','Saved trip price refresh',{updated:result.updated,total:result.total,retained:result.retained,websiteLoads:reads,areas:groups.length,readerConcurrency:lanes.length,batch:useBatch,batchOff:batchOff,batchReads:batchReads,batchFallbacks:batchFallbacks,throttles:batchThrottles,averageAreaMs:samples?Math.round(totalMs/samples):null,blocked:blocked,errors:errors,elapsedMs:Date.now()-start});
       outcome=control.cancelled?'cancelled':blocked||control.blocked?'restricted':errors.length?'partial':'finished';
       return result;
     }finally{if(etaRefresh)etaRefresh.finish(outcome==='finished');clearInterval(ticker);audit.finish(outcome);busy=null;releaseReaders();scanChanged();}

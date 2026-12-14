@@ -15,7 +15,7 @@ async function (reqId, args) {
   const read = (a, reuse) => new Promise(resolve => {
     const id = reqId * 1000 + (++seq);
     waiting.set(id, s => { try { resolve(JSON.parse(s)); } catch (e) { resolve({error: 'Unreadable area reply', code: 'reader', stores: []}); } });
-    Promise.resolve(one(id, {url: a.url, mode: 'discover', grade: 'regular', area: a.area, searchMethod: args.searchMethod, reuseCommands: reuse}))
+    Promise.resolve(one(id, {url: a.url, mode: 'discover', grade: 'regular', area: a.area, searchMethod: args.searchMethod, reuseCommands: reuse, maxRate: args.maxRate}))
       .catch(() => GasketSite.result(id, JSON.stringify({error: 'Page reader failed', code: 'reader', stores: []})));
   });
   try {
