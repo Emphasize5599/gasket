@@ -62,6 +62,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .refresh-menu { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 10px; padding: 12px; width: 300px; }
 .refresh-menu .btn { height: auto; min-height: 48px; padding: 8px 14px; font-size: 15px; line-height: 1.2; white-space: normal; }
 .refresh-menu .btn:disabled { opacity: .45; }
+.refresh-menu .btn.rf-off { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.refresh-menu .btn .rf-why { font-size: 12px; font-weight: 500; }
 .refresh-menu .qi { margin: 0; }
 .price-refresh-card .parse-load { margin-bottom: 12px; }
 .scan-launches { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto; align-items: center; column-gap: 8px; row-gap: 10px; margin: 14px 0; }

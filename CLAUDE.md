@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.561 - Rediscover grayed out when zoomed out too far
+
+Owner: gray out the map's Rediscover stations buttons when too zoomed out, label on top and "Disabled - Zoom in to re-enable" below. app.js refreshMenu: `wide` = KeylessGas.mapAreas(map bounds) throws (over 50,000 cells / unsupported view); then both Rediscover rows (No API, API) are disabled with `.rf-off` (flex column) `.rf-l` label + `.rf-why` note. Refresh prices stays available. Test map-refresh (zoom 3: both disabled with the note below the label; zoom 12: enabled, no note). Not phone-verified.
+
+Phone checks: zoom far out → refresh pill: both Rediscover buttons gray with the note under the label; zoom in → they work again.
+
 ## 0.0.560 - wider Search this area
 
 Owner: zoomed out to all of Arkansas plus the area southwest of it, Search this area refused. StationStore.cells (10-mile cells) and KeylessGas.mapAreas' fallback refused views needing more than 10,000 cells; a portrait phone at that zoom needs ~10–15k. Limit is now `MAX_CELLS` 50,000 (whole-world views still refused, nothing silently cropped). Remembered cells are still reused, so only new ones are read; a cold scan of such a view is long (cancel keeps completed cells). Test stationstore (a 24–40°N, 108–86°W view = 14,519 cells is planned). Not phone-verified.

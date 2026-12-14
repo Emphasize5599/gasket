@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.561 — 2026-12-14
+
+- Rediscover stations is grayed out when the map is zoomed out too far to scan, with a note to zoom in
+- Bug fixes
+
 ## 0.0.560 — 2026-12-13
 
 - Search this area works on much wider map views (a whole state and its neighbors)

@@ -1696,10 +1696,12 @@
     var old=$('refreshMenu');if(old){old.remove();return;}
     var menu=document.createElement('div');menu.id='refreshMenu';menu.className='refresh-menu';menu.setAttribute('role','menu');
     // the same blue buttons as the trip's refresh card, each with its (?) beside it; a tap anywhere else closes it
-    var row=function(k,label,off,help){return '<button class="btn primary" data-refresh="'+k+'" role="menuitem"'+(off?' disabled':'')+'>'+label+'</button>'+qBtn(help);};
+    var row=function(k,label,off,help,why){return '<button class="btn primary'+(why?' rf-off':'')+'" data-refresh="'+k+'" role="menuitem"'+(off||why?' disabled':'')+'><span class="rf-l">'+label+'</span>'+(why?'<small class="rf-why">'+why+'</small>':'')+'</button>'+qBtn(help);};
+    // a view too wide to scan whole (more search cells than allowed) can't be rediscovered
+    var wide='';try{var mb=map.getBounds();if(mb.isValid()&&window.KeylessGas)KeylessGas.mapAreas([mb.getSouth(),mb.getWest(),mb.getNorth(),mb.getEast()],P);}catch(e){wide='Disabled - Zoom in to re-enable';}
     menu.innerHTML=row('web','Refresh prices · No API',!allowWeb,'Updates the prices of the stations already on the map from the Google Maps website, Walmart and Murphy USA. No API calls.'+(!allowWeb?' Nothing on the map to refresh yet.':''))+
-      row('discover','Rediscover stations · No API',false,'Scans this area again, including remembered cells, for new or changed stations. Slower: websites can omit stations or prices. Ordinary Search this area only discovers unknown cells.')+
-      row('api','Rediscover stations · API',!S.apiKey,'Scans this area again with Google\'s Places API, including remembered cells. Uses your monthly budget; incomplete pages remain eligible for another search.'+(!S.apiKey?' Add the recommended API key in Settings to use this.':''));
+      row('discover','Rediscover stations · No API',false,'Scans this area again, including remembered cells, for new or changed stations. Slower: websites can omit stations or prices. Ordinary Search this area only discovers unknown cells.',wide)+
+      row('api','Rediscover stations · API',!S.apiKey,'Scans this area again with Google\'s Places API, including remembered cells. Uses your monthly budget; incomplete pages remain eligible for another search.'+(!S.apiKey?' Add the recommended API key in Settings to use this.':''),wide);
     document.body.appendChild(menu);
     var away=function(e){if(menu.contains(e.target)||anchor.contains(e.target)||e.target.closest('.qpop'))return;menu.remove();document.removeEventListener('pointerdown',away,true);};
     document.addEventListener('pointerdown',away,true);   // opened on click: this tap's pointerdown is already past

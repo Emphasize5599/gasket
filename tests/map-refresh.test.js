@@ -37,6 +37,15 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert.deepEqual(lay,{n:3,q:3,close:false,fit:true,beside:true});
   if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+'/menu.png'});
   await p.mouse.click(40,600);await p.waitForSelector('#refreshMenu',{state:'detached'});
+  // too zoomed out to scan whole: both Rediscover buttons grayed with the note under the label
+  await p.evaluate(()=>__app.map.setView([33,-95],3,{animate:false}));await p.click('#btnRefresh');await p.waitForSelector('#refreshMenu');
+  const far=await p.evaluate(()=>['discover','api'].map(k=>{const b=document.querySelector('[data-refresh="'+k+'"]'),l=b.querySelector('.rf-l'),w=b.querySelector('.rf-why');return {off:b.disabled,why:w&&w.textContent,below:!!(w&&l&&w.getBoundingClientRect().top>=l.getBoundingClientRect().bottom-1)};}));
+  assert.deepEqual(far,[{off:true,why:'Disabled - Zoom in to re-enable',below:true},{off:true,why:'Disabled - Zoom in to re-enable',below:true}]);
+  assert.equal(await p.isDisabled('[data-refresh="web"]'),false,'price refresh stays available');
+  await p.mouse.click(40,600);await p.waitForSelector('#refreshMenu',{state:'detached'});
+  await p.evaluate(()=>__app.map.setView([33,-95],12,{animate:false}));await p.click('#btnRefresh');await p.waitForSelector('#refreshMenu');
+  assert.equal(await p.isDisabled('[data-refresh="discover"]'),false);assert.equal(await p.locator('#refreshMenu .rf-why').count(),0,'zoomed in: no note');
+  await p.mouse.click(40,600);await p.waitForSelector('#refreshMenu',{state:'detached'});
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('320px map pill: explicit choices, zero paid refresh, other grades, cancel, history and cache-clear retention passed');
  }finally{await browser.close();}
