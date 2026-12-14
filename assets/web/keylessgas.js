@@ -280,7 +280,8 @@
   if(typeof module!=='undefined'&&module.exports)module.exports=math;
   if(!root.document)return;
   function homeCompanion(A){var C=root.Companion;return !!(C&&C.configured(A&&A.S));}
-  function limitLanes(A,lanes){return homeCompanion(A)?lanes.slice(0,1):lanes;}
+  // The home companion keeps one warm tab per reader key, so it gets the phone's own reader count (0.0.570).
+  function limitLanes(A,lanes){return lanes;}
   var busy=null,lastOsm=0,lastWeb=0;
   function scanChanged(){if(root.dispatchEvent&&root.Event)root.dispatchEvent(new root.Event('keylessscanchange'));}
   function releaseReaders(){var N=root.__app.N;if(N&&N.releaseGasReaders)N.releaseGasReaders();}
@@ -309,7 +310,7 @@
   // minute; ~8/s drew non-JSON answers, then Google's check page). A non-JSON answer halves it and waits.
   var CMD_BATCH=24,CMD_CONC=12,CMD_MIN=2,THROTTLE_WAIT=45000;
   function searchRate(A){var n=Number(A&&A.S&&A.S.searchRate);return n>=1&&n<=7.4?n:7.4;}
-  function batchable(A,grade){var N=A.N;try{return grade==='regular'&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch();}catch(e){return false;}}
+  function batchable(A,grade){var N=A.N;try{return grade==='regular'&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&(homeCompanion(A)||!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch());}catch(e){return false;}}
   /** A read that failed to load and found nothing: worth reading again (not a check, a cancel, or a real empty answer). */
   function retryable(r){return !!r&&!r.blocked&&!r.cancelled&&!!r.error&&!(r.stores||[]).length&&r.code!=='no_prices'&&(/^(network|timeout|http|unreadable|reader|throttled)$/.test(r.code||'')||/timed out|could not load|could not be read/i.test(r.error));}
   function verified(key){
@@ -774,7 +775,7 @@
   function recordObserved(stations){if(root.StationStore)root.StationStore.observe(stations,'gas');if(!root.PriceHistory)return;root.PriceHistory.observe(stations.map(function(s){var prices={};Object.keys(s.prices||{}).forEach(function(g){if(s.prices[g].observedAt)prices[g]=s.prices[g];});return Object.assign({},s,{prices:prices});}));}
   function estimate(known,grade){
     var A=root.__app,groups=knownAreas(known,A.P),o=A.KV.get('gasmeta','timing|'+(grade||'regular')),ms=o&&o.v.averageAreaMs||10000;
-    var readers=homeCompanion(A)?1:readerCount(A);return {areas:groups.length,seconds:Math.ceil(groups.length*ms/readers/1000),measured:!!o,readers:readers};
+    var readers=readerCount(A);return {areas:groups.length,seconds:Math.ceil(groups.length*ms/readers/1000),measured:!!o,readers:readers};
   }
   root.KeylessGas=Object.assign(math,{search:search,discover:discover,discoverAPI:discoverAPI,refreshKnown:refreshKnown,needsPriceRefresh:needsPriceRefresh,priceChecked:priceChecked,priceRefresh:priceRefresh,askRefresh:askRefresh,skipRefresh:skipRefresh,cancel:cancel,estimate:estimate,isBusy:function(){return !!busy;},onVerified:verified,isPaused:function(){return !!(busy&&busy.pause);}});
 })(typeof window!=='undefined'?window:globalThis);

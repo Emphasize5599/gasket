@@ -57,7 +57,8 @@ assert.deepEqual(sum.params, ['tbm', 'q', 'pb']);
 for (const [src, copy] of [
   ['assets/gasweb_worker.js', 'umbrel-store/gasket-companion/readers/gasweb_worker.js'],
   ['assets/web/pricing.js', 'umbrel-store/gasket-companion/readers/pricing.js'],
-  ['assets/web/keylessgas.js', 'umbrel-store/gasket-companion/readers/keylessgas.js']
+  ['assets/web/keylessgas.js', 'umbrel-store/gasket-companion/readers/keylessgas.js'],
+  ['assets/gasbatch_worker.js', 'umbrel-store/gasket-companion/readers/gasbatch_worker.js']
 ]) {
   assert.equal(fs.readFileSync(src, 'utf8'), fs.readFileSync(copy, 'utf8'), copy);
 }
@@ -67,6 +68,23 @@ for (const mode of ['discover', undefined]) {
   assert.match(source, /^var module = undefined;/);
   new Function('args', source);
 }
+const batchSource = S.readerSource('discover', true);
+assert.match(batchSource, /Several search areas on ONE Google Maps page/);
+assert.doesNotMatch(batchSource, /GASKET_ONE_AREA_READER\*\//, 'the single-area reader is composed in');
+new Function('args', batchSource);
+assert.doesNotMatch(S.readerSource('discover', false), /Several search areas/);
+const batchArgs = S.cleanArgs({ url: good, mode: 'discover', grade: 'regular', concurrency: 12, maxRate: 7.4, budgetMs: 120000, areas: [{ url: good, area: { lat: 34.1, lng: -92.2, radius: 8 } }] });
+assert.equal(batchArgs.args.areas.length, 1);
+assert.deepEqual([batchArgs.args.concurrency, batchArgs.args.maxRate, batchArgs.args.budgetMs], [12, 7.4, 120000]);
+assert.ok(S.cleanArgs({ url: good, mode: 'discover', grade: 'diesel', areas: [{ url: good, area: { lat: 34.1, lng: -92.2, radius: 8 } }] }).error, 'batch is regular only');
+assert.ok(S.cleanArgs({ url: good, mode: 'discover', areas: [{ url: 'https://example.com', area: { lat: 34.1, lng: -92.2, radius: 8 } }] }).error);
+assert.equal(S.cleanArgs({ url: good, concurrency: 99, maxRate: 0 }).args.concurrency, undefined);
+const GB = 1024 * 1024 * 1024;
+assert.equal(S.maxTabs(undefined, 4 * GB), 7, '4 GB free: 7 warm tabs');
+assert.equal(S.maxTabs(undefined, 40 * GB), 50, 'capped at the phone\'s 50 readers');
+assert.equal(S.maxTabs(undefined, 0.2 * GB), 2);
+assert.equal(S.maxTabs('12', 4 * GB), 12, 'GASKET_MAX_TABS wins');
+assert.ok(S.chromeArgs().includes('--disable-background-timer-throttling'));
 const refreshSource = S.readerSource(undefined);
 assert.match(refreshSource, /\)\(window\);/);
 assert.doesNotMatch(refreshSource, /\)\(this\);/);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.570 — 2026-12-14
+
+- Gasket Companion 0.1.6 reads as fast as the phone: the phone uses its usual number of readers and batched regular searches with the companion, and the companion keeps one warm Maps tab per reader instead of opening a new tab for every search.
+- The companion sizes its tab count from the Umbrel's free memory (2–50; `GASKET_MAX_TABS` overrides it).
+
 ## 0.0.569 — 2026-12-14
 
 - Ships 0.0.568's signed-in Maps fix (0.0.568 published no APK): only Google's binary search answer is retried or skipped; any other unreadable answer is still reported as a reader error. Gasket Companion 0.1.5.

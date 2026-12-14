@@ -130,9 +130,28 @@ async function withFetch(fetchImpl, fn) {
   vm.runInNewContext(fs.readFileSync('assets/web/keylessgas.js', 'utf8'), { window, Date, setInterval, clearInterval, setTimeout, clearTimeout, Map, Set, Promise, URL });
   const found = await window.KeylessGas.discover(areas, null, 'diesel', true);
   assert.equal(found.blocked, false);
-  assert.equal(peak, 1, 'one home browser, one lane');
-  assert.deepEqual(seen, ['gasweb', 'gasweb', 'gasweb', 'gasweb']);
-  assert.equal(window.KeylessGas.estimate([{ lat: 34, lng: -92, brand: 'exxon', id: 's' }], 'diesel').readers, 1);
+  assert.equal(peak, 4, 'the phone\'s reader count (8) over four areas: four warm companion tabs at once');
+  assert.equal(new Set(seen).size, 4, 'one reader key per lane');
+  assert(seen.every((k) => C.gasKey(k)));
+  assert.equal(window.KeylessGas.estimate([{ lat: 34, lng: -92, brand: 'exxon', id: 's' }], 'diesel').readers, 8);
+
+  // Regular discovery goes to the companion as one batch read, like the phone's own command page.
+  const bodies = [];
+  global.fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    const cells = (body.args.areas || [body.args]).map(() => ({ stores: [], code: 'limited', error: null, detail: { exhausted: true, stopReason: 'command_end', commandReusable: true, bulkPages: 1 } }));
+    return { status: 200, json: async () => (body.args.areas ? { cells, code: 'batch', error: null, detail: { commandReusable: true } } : cells[0]) };
+  };
+  const regularAreas = [0, 1, 2, 3, 4].map((i) => K.area(40 + i, -95, 8));
+  const regular = await window.KeylessGas.discover(regularAreas, null, 'regular', true);
+  assert.equal(regular.blocked, false);
+  const batch = bodies.find((b) => Array.isArray(b.args.areas));
+  assert(batch, 'a batch read went to the companion');
+  assert.equal(batch.args.mode, 'discover');
+  assert.equal(batch.args.concurrency, 12);
+  assert(batch.args.maxRate > 0, 'the searches-per-second cap travels with it');
+  assert.equal(bodies.reduce((n, b) => n + (b.args.areas ? b.args.areas.length : 1), 0), 5, 'every area read once');
   assert.equal(checks.length, 0);
 
   global.fetch = async () => ({ status: 200, json: async () => ({ blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' }) });
@@ -140,5 +159,5 @@ async function withFetch(fetchImpl, fn) {
   assert.equal(blocked.blocked, true);
   assert.equal(checks.length, 0, 'the check stays on the Umbrel browser');
 
-  console.log('Companion client, auth retry, one lane, and home checks passed');
+  console.log('Companion client, auth retry, phone reader count, batch reads, and home checks passed');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

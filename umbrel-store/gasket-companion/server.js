@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -46,6 +47,13 @@ function clip(value, max) {
   return s.length > max ? s.slice(0, max) : s;
 }
 
+function cleanArea(input) {
+  if (!input || typeof input !== 'object') return null;
+  const lat = Number(input.lat), lng = Number(input.lng), radius = Number(input.radius);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(radius) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180 && radius > 0 && radius <= 15) return { lat, lng, radius };
+  return null;
+}
+
 function cleanArgs(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'Missing read' };
   if (!allowedGasUrl(input.url)) return { error: 'That Maps search is not one Gasket reads' };
@@ -65,12 +73,21 @@ function cleanArgs(input) {
     if (!METHODS.has(method)) return { error: 'Unsupported search method' };
     args.searchMethod = method;
   }
-  if (input.area && typeof input.area === 'object') {
-    const lat = Number(input.area.lat), lng = Number(input.area.lng), radius = Number(input.area.radius);
-    if (Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(radius) && Math.abs(lat) <= 85 && Math.abs(lng) <= 180 && radius > 0 && radius <= 15) {
-      args.area = { lat, lng, radius };
-    }
+  const area = cleanArea(input.area);
+  if (area) args.area = area;
+  // The phone's batch read: many regular-discovery areas on one page (gasbatch_worker.js).
+  if (Array.isArray(input.areas)) {
+    if (mode !== 'discover' || grade !== 'regular') return { error: 'Batch reads are regular discovery only' };
+    const areas = input.areas.slice(0, 64).map((a) => (a && allowedGasUrl(a.url) && cleanArea(a.area) ? { url: String(a.url), area: cleanArea(a.area) } : null));
+    if (!areas.length || areas.some((a) => !a)) return { error: 'That Maps search is not one Gasket reads' };
+    args.areas = areas;
   }
+  const concurrency = Number(input.concurrency);
+  if (Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 16) args.concurrency = concurrency;
+  const maxRate = Number(input.maxRate);
+  if (Number.isFinite(maxRate) && maxRate > 0 && maxRate <= 20) args.maxRate = maxRate;
+  const budgetMs = Number(input.budgetMs);
+  if (Number.isFinite(budgetMs) && budgetMs >= 10000 && budgetMs <= 150000) args.budgetMs = budgetMs;
   if (Array.isArray(input.targets)) {
     args.targets = input.targets.slice(0, 1000).map((t) => {
       if (!t || typeof t !== 'object') return null;
@@ -228,6 +245,10 @@ function chromeArgs() {
     '--disable-gpu',
     '--disable-dev-shm-usage',
     '--no-sandbox',
+    // Readers work in background tabs side by side; keep their timers and rendering running like a visible tab.
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
     '--window-size=1280,900',
     'https://accounts.google.com/ServiceLogin?hl=en&continue=https%3A%2F%2Fwww.google.com%2Fmaps'
   ];
@@ -280,12 +301,14 @@ async function refreshAccount() {
   }
 }
 
-function readerSource(mode) {
-  const gas = fs.readFileSync(path.join(READERS, 'gasweb_worker.js'), 'utf8');
+function readerSource(mode, batch) {
+  let gas = fs.readFileSync(path.join(READERS, 'gasweb_worker.js'), 'utf8');
+  // Several areas on one page, exactly as the phone composes it (MainActivity siteRead).
+  if (batch) gas = fs.readFileSync(path.join(READERS, 'gasbatch_worker.js'), 'utf8').replace('/*GASKET_ONE_AREA_READER*/', gas);
   const lines = [
     'var module = undefined;',
     'window.__gasketOut = null;',
-    'window.GasketSite = { result: function (_id, json) { window.__gasketOut = json; } };',
+    'window.GasketSite = { result: function (_id, json) { window.__gasketOut = json; }, progress: function () {} };',
     'window.__gasketLeanResources = false;'
   ];
   if (mode !== 'discover') {
@@ -296,40 +319,153 @@ function readerSource(mode) {
   return lines.join('\n');
 }
 
-async function runRead(args) {
+// Warm readers, like the phone's: one tab per reader key (gasweb … gasweb50), kept between reads.
+// A tab that captured Maps' search command answers the next regular discovery without reloading;
+// it is cleared every 16 reads (4 for batch pages) or after any other read, as the phone does.
+function memAvailableBytes() {
+  try {
+    const m = /MemAvailable:\s+(\d+)\s+kB/.exec(fs.readFileSync('/proc/meminfo', 'utf8'));
+    if (m) return Number(m[1]) * 1024;
+  } catch (e) { /* not Linux */ }
+  return os.freemem();
+}
+
+function maxTabs(env, available) {
+  const fixed = Number(env);
+  if (Number.isInteger(fixed) && fixed >= 1 && fixed <= 50) return fixed;
+  // About 400 MB per Maps tab, three quarters of what is free when the app starts, 2 to 50 (the phone's cap).
+  return Math.max(2, Math.min(50, Math.floor((available * 0.75) / (400 * 1024 * 1024))));
+}
+
+const MAX_TABS = maxTabs(process.env.GASKET_MAX_TABS, memAvailableBytes());
+const IDLE_CLOSE_MS = 10 * 60 * 1000;
+const readers = new Map();
+const slots = { active: 0, waiting: [] };
+
+function takeSlot() {
+  return new Promise((resolve) => {
+    const grant = () => { slots.active += 1; resolve(() => { slots.active -= 1; const next = slots.waiting.shift(); if (next) next(); }); };
+    if (slots.active < MAX_TABS) grant(); else slots.waiting.push(grant);
+  });
+}
+
+function readerFor(key) {
+  let r = readers.get(key);
+  if (!r) { r = { key, page: null, browser: null, ready: false, commandReady: false, completed: 0, chain: Promise.resolve(), lastUsed: 0, busy: false }; readers.set(key, r); }
+  return r;
+}
+
+async function readerPage(r) {
   const browser = await connectBrowser();
+  if (r.page && !r.page.isClosed() && r.browser === browser) return r.page;
+  r.page = await browser.newPage();
+  r.browser = browser;
+  r.ready = false;
+  r.commandReady = false;
+  return r.page;
+}
+
+async function dropPage(r) {
+  const page = r.page;
+  r.page = null; r.ready = false; r.commandReady = false;
+  if (page && page !== state.checkPage) await page.close().catch(() => {});
+}
+
+async function closeIdle() {
+  const now = Date.now();
+  const open = Array.from(readers.values()).filter((r) => r.page && !r.busy).sort((a, b) => a.lastUsed - b.lastUsed);
+  let count = Array.from(readers.values()).filter((r) => r.page).length;
+  for (const r of open) {
+    if (count > MAX_TABS || now - r.lastUsed > IDLE_CLOSE_MS) { await dropPage(r); count -= 1; }
+  }
+}
+
+function unreadable() {
+  return { stores: [], error: 'Google gas results could not be read', code: 'unreadable' };
+}
+
+async function attempt(r, args, navigate, deadline) {
+  const page = await readerPage(r);
+  if (navigate) {
+    r.ready = false;
+    await page.goto(args.url, { waitUntil: 'domcontentloaded', timeout: Math.max(5000, Math.min(45000, deadline - Date.now())) });
+    r.ready = true;
+  }
+  const runner = new Function('args', readerSource(args.mode, Array.isArray(args.areas)));
+  let timer;
+  try {
+    const json = await Promise.race([
+      page.evaluate(runner, args),
+      new Promise((_resolve, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('Site lookup timed out'), { code: 'timeout' })), Math.max(1000, deadline - Date.now())); })
+    ]);
+    let result;
+    try { result = JSON.parse(json); } catch (e) { result = unreadable(); }
+    return result && typeof result === 'object' ? result : unreadable();
+  } finally { clearTimeout(timer); }
+}
+
+async function readOn(r, args) {
   if (state.checkPage) {
+    if (r.page === state.checkPage) r.page = null;
     await state.checkPage.close().catch(() => {});
     state.checkPage = null;
   }
-  const page = await browser.newPage();
+  const discovery = args.mode === 'discover', batch = Array.isArray(args.areas);
+  const deadline = Date.now() + (discovery ? 200000 : 45000);
+  // The phone's rule: reuse only for regular discovery by command, on a tab that captured the command.
+  const reuse = r.commandReady && r.ready && discovery && args.grade === 'regular' && args.searchMethod !== 'scroll';
+  const runArgs = reuse ? Object.assign({}, args, { reuseCommands: true }) : args;
   try {
-    await page.goto(args.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.bringToFront();
-    const runner = new Function('args', readerSource(args.mode));
-    const timeout = args.mode === 'discover' ? 200000 : 45000;
-    const json = await Promise.race([
-      page.evaluate(runner, args),
-      new Promise((_resolve, reject) => setTimeout(() => reject(Object.assign(new Error('Site lookup timed out'), { code: 'timeout' })), timeout))
-    ]);
-    let result;
-    try { result = JSON.parse(json); } catch (e) { result = { stores: [], error: 'Google gas results could not be read', code: 'unreadable' }; }
-    if (!result || typeof result !== 'object') result = { stores: [], error: 'Google gas results could not be read', code: 'unreadable' };
+    let result = await attempt(r, runArgs, !reuse, deadline);
+    // A reused command lost its session, or a batch page is elsewhere: reload this read's own page once.
+    if ((reuse || batch) && result.code === 'command_reload') {
+      r.commandReady = false;
+      result = await attempt(r, runArgs, true, deadline);
+    }
+    if (!result.detail || typeof result.detail !== 'object') result.detail = {};
+    result.detail.companionCommandReused = reuse;
+    result.detail.companionTab = r.key;
     if (result.blocked) {
       state.needsCheck = true;
-      state.checkPage = page;
-      await page.bringToFront().catch(() => {});
+      state.checkPage = r.page;
+      r.page = null; r.ready = false; r.commandReady = false;
+      await state.checkPage.bringToFront().catch(() => {});
+      return result;
+    }
+    state.needsCheck = false;
+    r.completed += 1;
+    const keep = !result.cancelled && result.error == null && !!result.detail.commandReusable && args.grade === 'regular';
+    if (keep && r.completed % (batch ? 4 : 16) !== 0) {
+      r.commandReady = true;
+      await r.page.evaluate(() => performance.clearResourceTimings()).catch(() => {});
     } else {
-      state.needsCheck = false;
-      await page.close().catch(() => {});
+      r.commandReady = false; r.ready = false;
+      await r.page.goto('about:blank').catch(() => {});
     }
     return result;
   } catch (e) {
-    await page.close().catch(() => {});
+    await dropPage(r);
     const blocked = !!(e && e.blocked);
     if (blocked) state.needsCheck = true;
     return { stores: [], blocked, error: e && e.message ? e.message : 'Page reader failed', code: blocked ? 'blocked' : (e && e.code) || 'reader' };
   }
+}
+
+// Reads on one reader key run in order (the phone also sends one at a time per key); keys run side by side up to MAX_TABS.
+function runRead(key, args) {
+  const r = readerFor(key);
+  state.waiting += 1;
+  const job = async () => {
+    const release = await takeSlot();
+    r.busy = true;
+    try { return await readOn(r, args); } finally {
+      r.busy = false; r.lastUsed = Date.now(); release();
+      closeIdle().catch(() => {});
+    }
+  };
+  const run = r.chain.then(job, job);
+  r.chain = run.then(() => {}, () => {});
+  return run.finally(() => { state.waiting = Math.max(0, state.waiting - 1); });
 }
 
 // Diagnostics: what Google's own Maps page received while it searched, and what a
@@ -505,16 +641,21 @@ async function runDiagnose(args) {
   }
 }
 
-let chain = Promise.resolve();
-function enqueue(job) {
+// Diagnostics take a tab slot and run one at a time.
+let diagChain = Promise.resolve();
+function runDiagnoseQueued(args) {
   state.waiting += 1;
-  const run = chain.then(job, job);
-  chain = run.then(() => { state.waiting = Math.max(0, state.waiting - 1); }, () => { state.waiting = Math.max(0, state.waiting - 1); });
-  return run;
+  const job = async () => { const release = await takeSlot(); try { return await runDiagnose(args); } finally { release(); } };
+  const run = diagChain.then(job, job);
+  diagChain = run.then(() => {}, () => {});
+  return run.finally(() => { state.waiting = Math.max(0, state.waiting - 1); });
 }
 
 function publicStatus() {
-  return { signedIn: state.signedIn, emails: state.emails, needsCheck: state.needsCheck, browser: state.browserUp, waiting: state.waiting };
+  return {
+    signedIn: state.signedIn, emails: state.emails, needsCheck: state.needsCheck, browser: state.browserUp, waiting: state.waiting,
+    maxTabs: MAX_TABS, activeReads: slots.active, openTabs: Array.from(readers.values()).filter((r) => r.page).length
+  };
 }
 
 function createServer(token) {
@@ -548,7 +689,9 @@ function createServer(token) {
         return;
       }
       if (route === 'sign-out') {
-        await enqueue(async () => {
+        await (async () => {
+          for (const r of readers.values()) await r.chain.catch(() => {});
+          readers.clear();
           await stopChrome();
           fs.rmSync(PROFILE, { recursive: true, force: true });
           state.signedIn = false;
@@ -557,7 +700,7 @@ function createServer(token) {
           state.checkPage = null;
           state.chromeHold = false;
           startChrome();
-        });
+        })();
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -570,7 +713,7 @@ function createServer(token) {
         if (!gasKey(payload && payload.key)) { sendJson(res, 400, { stores: [], error: 'This companion reads Maps fuel prices only', code: 'reader' }, true); return; }
         const cleaned = cleanArgs(payload.args);
         if (cleaned.error) { sendJson(res, 400, { stores: [], error: cleaned.error, code: 'reader' }, true); return; }
-        const result = await enqueue(() => cleaned.args.mode === 'diagnose' ? runDiagnose(cleaned.args) : runRead(cleaned.args));
+        const result = await (cleaned.args.mode === 'diagnose' ? runDiagnoseQueued(cleaned.args) : runRead(payload.key, cleaned.args));
         sendJson(res, 200, result, true);
         return;
       }
@@ -590,10 +733,12 @@ async function main() {
   startChrome();
   setInterval(() => { refreshAccount().catch(() => {}); }, 15000);
   setTimeout(() => { refreshAccount().catch(() => {}); }, 4000);
+  setInterval(() => { closeIdle().catch(() => {}); }, 60000);
   const server = createServer(token);
   server.listen(PORT, '0.0.0.0');
 }
 
-module.exports = { allowedGasUrl, cleanArgs, gasKey, matchRoute, tokenEquals, browserRest, readerSource, createServer, diagInteresting, diagSummary, redact };
+module.exports = { allowedGasUrl, cleanArgs, gasKey, matchRoute, tokenEquals, browserRest, readerSource, createServer, diagInteresting, diagSummary, redact, maxTabs, chromeArgs,
+  _test: { state, runRead, readers, slots, MAX_TABS } };
 
 if (require.main === module) main();
