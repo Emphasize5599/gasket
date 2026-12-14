@@ -417,12 +417,15 @@ async function diagRefetch(page) {
     }).pop();
     if (!entry) return { found: false };
     const out = { found: true, entries: performance.getEntriesByType('resource').filter((r) => /tbm=map/.test(r.name)).length };
-    for (const cache of ['force-cache', 'no-store']) {
+    const plain = new URL(entry.name);
+    plain.searchParams.delete('sig');
+    out.hadSig = plain.href !== entry.name;
+    for (const [label, url, cache] of [['force-cache', entry.name, 'force-cache'], ['no-store', entry.name, 'no-store'], ['unsigned', plain.href, 'no-store']]) {
       try {
-        const r = await fetch(entry.name, { credentials: 'include', cache });
+        const r = await fetch(url, { credentials: 'include', cache });
         const t = await r.text();
-        out[cache] = { status: r.status, type: r.headers.get('content-type'), redirected: r.redirected, length: t.length, head: JSON.stringify(t.slice(0, 300)) };
-      } catch (e) { out[cache] = { error: String(e && e.message || e) }; }
+        out[label] = { status: r.status, type: r.headers.get('content-type'), redirected: r.redirected, length: t.length, head: JSON.stringify(t.slice(0, 300)), gradePrices: (t.match(/"\$\d{1,2}\.\d{2,3}",\d,\d+,"gallon"/g) || []).length };
+      } catch (e) { out[label] = { error: String(e && e.message || e) }; }
     }
     return out;
   });

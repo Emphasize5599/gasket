@@ -1,0 +1,81 @@
+// Signed-in Maps (2026-12, companion diagnostics): the page's first gas search carries `sig` and answers in a
+// binary format; the same search without `sig` answers in JSON with every grade per station
+// ([["$2.80",3,ts,"gallon",0,"USD",2.8,"Regular"],["$3.60",5,…,"Premium"]]). The reader retries without `sig`
+// and never fails a whole read on a binary answer.
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const worker = fs.readFileSync(require.resolve('../assets/gasweb_worker.js'), 'utf8');
+
+const FEATURE = '0x87d2bcf40825f315:0x7cfb03e0afd3cee5';
+const signed = 'https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=gas+stations&pb=' + encodeURIComponent('!1sgas stations!7i20') + '&sig=AbCd123';
+const BINARY = '\u0001Ñ@(eèjðUx\u0081\u0090\u001e';
+const JSON_ANSWER = ")]}'\n" + JSON.stringify([['gas stations'], [[FEATURE, 'Exxon', [[
+  ['$2.80', 3, 1797244311, 'gallon', 0, 'USD', 2.8, 'Regular'],
+  ['$3.20', 4, 1797244311, 'gallon', 0, 'USD', 3.2, 'Midgrade'],
+  ['$3.60', 5, 1797244311, 'gallon', 0, 'USD', 3.6, 'Premium'],
+  ['$4.70', 1, 1797244311, 'gallon', 0, 'USD', 4.7, 'Diesel']
+], 3], '$2.80/Regular']]]);
+
+function page(answer) {
+  const urls = []; let reply;
+  const card = { innerText: 'Exxon\n$2.80/Regular\nGas station · 101 N Van Buren St', querySelector: () => null };
+  const link = {
+    href: 'https://www.google.com/maps/place/Exxon/data=!4m7!3m6!1s' + FEATURE + '!8m2!3d34.75!4d-92.3!16s',
+    getAttribute: (k) => (k === 'aria-label' ? 'Exxon' : null),
+    closest: () => card
+  };
+  const feed = {
+    innerText: "You've reached the end of the list.", scrollTop: 0, scrollHeight: 100, clientHeight: 100,
+    querySelectorAll: (s) => (/maps\/place/.test(s) ? [link] : /article/.test(s) ? [card] : []),
+    querySelector: () => null, getAttribute: () => null, dispatchEvent: () => {}
+  };
+  const document = { body: { innerText: 'Gas stations' }, querySelector: (s) => (s === '[role="feed"]' ? feed : null), querySelectorAll: () => [] };
+  const ctx = {
+    window: {}, document, location: { href: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en' },
+    performance: { getEntriesByType: () => [{ name: signed }] },
+    GasketSite: { result: (_id, s) => { reply = JSON.parse(s); } },
+    MutationObserver: class { observe() {} disconnect() {} },
+    setTimeout, clearTimeout, AbortController, URL, Event: class {},
+    fetch: async (u) => { urls.push(u); return { status: 200, ok: true, url: u, text: async () => answer(u) }; }
+  };
+  ctx.window.location = ctx.location;
+  return { ctx, urls, get reply() { return reply; } };
+}
+
+async function run(answer, args) {
+  const p = page(answer);
+  const fn = vm.runInNewContext('(' + worker + ')', p.ctx);
+  await fn(1, Object.assign({ url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en' }, args));
+  return p;
+}
+
+(async () => {
+  // Binary with sig -> the same search without sig -> every grade.
+  let p = await run((u) => (new URL(u).searchParams.has('sig') ? BINARY : JSON_ANSWER),
+    { grade: 'premium', targets: [{ id: 'web:' + FEATURE, featureId: FEATURE }] });
+  let r = p.reply;
+  assert.equal(r.error, null, 'no reader error: ' + r.error);
+  assert.equal(p.urls.length, 2, 'one retry');
+  assert.equal(new URL(p.urls[1]).searchParams.has('sig'), false, 'the retry drops sig');
+  assert.equal(new URL(p.urls[1]).searchParams.get('pb'), new URL(signed).searchParams.get('pb'), 'same search otherwise');
+  assert.equal(r.detail.binaryRetries, 1);
+  const prices = r.stores[0].prices;
+  assert.deepEqual([prices.regular.price, prices.midgrade.price, prices.premium.price, prices.diesel.price], [2.8, 3.2, 3.6, 4.7]);
+  assert.equal(r.detail.stopReason, 'targets');
+
+  // Binary even without sig: skipped, the read still returns the visible cards (regular), never "Unexpected envelope".
+  p = await run(() => BINARY, { grade: 'diesel' });
+  r = p.reply;
+  assert.notEqual(r.code, 'reader', 'a binary answer is not a failed read');
+  assert.equal(r.stores.length, 1);
+  assert.equal(r.stores[0].prices.regular.price, 2.8, 'the card price still reads');
+  assert.equal(r.stores[0].prices.diesel, undefined);
+  assert.equal(r.code, 'no_prices');
+  assert.equal(r.detail.binarySkipped, 1);
+  assert.equal(r.detail.binaryRetries, 1);
+
+  // Signed out (no sig, JSON): unchanged, one request.
+  p = await run(() => JSON_ANSWER, { grade: 'diesel', targets: [{ id: 'web:' + FEATURE, featureId: FEATURE }] });
+  assert.equal(p.urls.length, 1);
+  assert.equal(p.reply.stores[0].prices.diesel.price, 4.7);
+  console.log('Signed-in binary search answers: retried without sig, never fatal; all grades read from JSON');
+})().catch((e) => { console.error(e); process.exitCode = 1; });

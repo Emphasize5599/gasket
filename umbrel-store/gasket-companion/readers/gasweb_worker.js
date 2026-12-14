@@ -9,7 +9,7 @@ async function (reqId, args) {
   const discovery=args.mode==='discover',deadline=discovery?180000:30000;
   const bulkSize=args.searchMethod==='commands20'?20:100;
   let commandReused=false,bulkOutside=0,bulkAttempted=false,bulkPages=0,bulkRows=0,bulkMs=0,bulkFallback='',exhausted=false,stopReason='deadline',lastGrowth=Date.now(),firstFeedAt=0,firstReplyAt=0,replies=0;   // timings for the debug log
-  let loaded = false, responseRead = false, limited = false, rejected = 0;
+  let loaded = false, responseRead = false, limited = false, rejected = 0, binaryRetries = 0, binarySkipped = 0;
   let targetsComplete = false;
   const requested=['regular','midgrade','premium','diesel'].includes(args.grade)?args.grade:'regular';
   const gradeNames={'regular':'regular','regular unleaded':'regular','midgrade':'midgrade','mid-grade':'midgrade','mid grade':'midgrade','premium':'premium','premium unleaded':'premium','diesel':'diesel','truck diesel':'diesel','diesel #2':'diesel'};
@@ -145,7 +145,12 @@ async function (reqId, args) {
     u.searchParams.set('pb',head.replace('!7i20','!7i'+bulkSize+'!8i'+offset).replace(/!8i\d+!8i\d+/,'!8i'+offset)+pb.slice(cut));return u.href;};
   // One clock per page: all searches on a batch page are spaced at least 1/maxRate seconds apart.
   const pace=async()=>{const r=+args.maxRate;if(!(r>0))return;const P=window.__gasketPace||(window.__gasketPace={next:0}),now=Date.now(),at=Math.max(now,P.next);P.next=at+1000/r;if(at>now)await new Promise(f=>setTimeout(f,at-now));};
-  const fetchSearch=async name=>{await pace();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const r=await fetch(name,{credentials:'include',cache:'force-cache',signal:controller.signal});if(r.status===403||r.status===429||/\/sorry\/|consent\.google/.test(r.url))throw Object.assign(Error('Google restricted the search'),{blocked:true});if(!r.ok)throw Error('HTTP '+r.status);const raw=await r.text();if(raw.length>5000000)throw Error('Search response too large');if(/unusual traffic|g-recaptcha|before you continue to Google/i.test(raw.slice(0,16000)))throw Object.assign(Error('Google needs verification'),{blocked:true});return raw;}finally{clearTimeout(timer);}};
+  // Signed in (2026-12), Maps' first search on a page carries `sig` and answers in a binary format; the same
+  // search without `sig` answers in the usual JSON (live companion diagnostics). Never parse the binary form.
+  const textual=raw=>{const c=String(raw).replace(/^\)\]\}'\s*/,'').trim()[0];return c==='['||c==='{'||c==='<';};
+  const unsigned=name=>{try{const u=new URL(name);if(!u.searchParams.has('sig'))return null;u.searchParams.delete('sig');return u.href;}catch(_){return null;}};
+  const fetchSearch=async name=>{await pace();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let raw;try{const r=await fetch(name,{credentials:'include',cache:'force-cache',signal:controller.signal});if(r.status===403||r.status===429||/\/sorry\/|consent\.google/.test(r.url))throw Object.assign(Error('Google restricted the search'),{blocked:true});if(!r.ok)throw Error('HTTP '+r.status);raw=await r.text();if(raw.length>5000000)throw Error('Search response too large');if(/unusual traffic|g-recaptcha|before you continue to Google/i.test(raw.slice(0,16000)))throw Object.assign(Error('Google needs verification'),{blocked:true});}finally{clearTimeout(timer);}
+    if(!textual(raw)){const alt=unsigned(name);if(alt){binaryRetries++;return fetchSearch(alt);}binarySkipped++;throw Object.assign(Error('Google sent a binary search answer'),{binary:true});}return raw;};
   const readBulk=async name=>{if(!bulkUrl(name,0))return false;const begin=Date.now();let unique=0;const bulkSeen=new Set();try{for(let offset=0;offset<5000&&Date.now()-started<deadline;offset+=bulkSize){const raw=await fetchSearch(bulkUrl(name,offset)),tree=readPrices(raw,true);let page=tree&&tree[64];if(page==null&&unique>0&&Array.isArray(tree)&&tree.length===72&&tree[0]&&tree[0][0]==='gas stations'&&Array.isArray(tree[1])&&Array.isArray(tree[1][0])&&tree[1][0].length===3&&tree[1][0].every(Number.isFinite)&&Array.isArray(tree[58])&&tree[58].length===1&&tree[58][0]===0&&Array.isArray(tree[71])&&tree[71].length<=8&&tree[71][0]===1&&tree[71].slice(1).every(x=>x==null||x===1))page=[];if(!Array.isArray(page)||page.length>bulkSize)throw Error('Bulk result schema unavailable');bulkPages++;responseRead=true;replies++;if(!firstReplyAt)firstReplyAt=Date.now();if(!page.length){if(!unique)throw Error('Empty command answer disagrees with the visible feed');if(args.area&&!rows.size&&!commandReused)throw Error('No in-cell command results; verifying by scrolling');exhausted=true;stopReason='command_end';window.__gasketGasTemplate=name;if(!commandReused){const m=/@-?[\d.]+,-?[\d.]+,(\d+)z/.exec(args.url||location.href);window.__gasketGasTemplateZoom=m?+m[1]:NaN;}return true;}let added=0,newPage=0;for(const item of page){const r=item&&item[1],id=r&&r[10],point=r&&r[9],name=r&&r[11];if(!Array.isArray(r)||!/^0x[0-9a-f]+:0x[0-9a-f]+$/i.test(id)||typeof name!=='string'||!name.trim()||name.length>300||!Array.isArray(point)||!Number.isFinite(point[2])||!Number.isFinite(point[3])||Math.abs(point[2])>90||Math.abs(point[3])>180)throw Error('Bulk station identity schema changed');const feature=id.toLowerCase();if(!bulkSeen.has(feature)){bulkSeen.add(feature);newPage++;}if(!inCell(point[2],point[3])){bulkOutside++;continue;}let closed=false,nodes=0;const check=x=>{if(++nodes>250000)throw Error('Bulk station too complex');if(typeof x==='string'&&/^(permanently|temporarily) closed$/i.test(x.trim()))closed=true;else if(Array.isArray(x))x.forEach(check);};check(r);if(closed){rows.delete(feature);continue;}if(!rows.has(feature))added++;const placeId=typeof r[78]==='string'&&/^[A-Za-z0-9_-]{10,200}$/.test(r[78])?r[78]:'',website=Array.isArray(r[7])&&typeof r[7][0]==='string'&&/^https?:\/\//.test(r[7][0])?r[7][0]:'',mapsUri=placeId?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(name)+'&query_place_id='+encodeURIComponent(placeId):'https://www.google.com/maps?cid='+BigInt(feature.split(':')[1]).toString();rows.set(feature,{id:'web:'+feature,featureId:feature,placeId:placeId,name:name,lat:point[2],lng:point[3],mapsUri:mapsUri,website:website,address:typeof r[39]==='string'?r[39]:Array.isArray(r[2])?r[2].filter(x=>typeof x==='string').join(', '):'',prices:{},google:true,source:'Google Maps web'});}
       loaded=true;bulkRows+=page.length;if(offset&&newPage===0)throw Error('Bulk pagination repeated a page');unique=bulkSeen.size;lastGrowth=Date.now();await sleep(0);
     }throw Error('Bulk pagination did not confirm its end');}catch(e){if(e.blocked||e.throttled)throw e;bulkFallback=String(e.message).slice(0,120);return false;}finally{bulkMs=Date.now()-begin;}};
@@ -156,21 +161,11 @@ async function (reqId, args) {
     if (!entry || entry.name === readReply.last) return;
     if(discovery&&requested==='regular'&&args.searchMethod!=='scroll'&&!bulkAttempted){bulkAttempted=true;if(await readBulk(entry.name)){readReply.last=entry.name;return;}}
     readReply.last = entry.name;
-    const controller = new AbortController(); let timer;
-    try {
-      await Promise.race([
-        (async () => {
-          // This is the URL Maps just fetched, not a constructed private API request.
-          const r = await fetch(entry.name,{credentials:'include',cache:'force-cache',signal:controller.signal});
-          if (r.status===403 || r.status===429 || /\/sorry\/|consent\.google/.test(r.url)) throw Object.assign(new Error('Google restricted the search'),{blocked:true});
-          if (!r.ok) throw new Error('HTTP '+r.status);
-          const raw = await r.text();
-          if (raw.length > 5000000) throw new Error('Search response too large');
-          readPrices(raw); responseRead = true; replies++; if (!firstReplyAt) firstReplyAt = Date.now();
-        })(),
-        new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Search response timed out'));},10000);})
-      ]);
-    } finally {clearTimeout(timer);}
+    // This is the URL Maps just fetched, not a constructed private API request.
+    let raw;
+    try { raw = await fetchSearch(entry.name); }
+    catch (e) { if (e && e.binary) return; if (e && e.name === 'AbortError') throw new Error('Search response timed out'); throw e; }
+    readPrices(raw); responseRead = true; replies++; if (!firstReplyAt) firstReplyAt = Date.now();
   };
   try {
     let stable=0, last='', scrolls=0, lastFeed=null;
@@ -237,6 +232,6 @@ async function (reqId, args) {
     const paginationStalled=!!(unconfirmed&&lastFeed&&(moreVisible||lastFeed.scrollHeight>lastFeed.clientHeight&&lastFeed.querySelectorAll('[role="article"]').length>=20&&replies<=1));
     send({stores,partial:true,code:!loaded?'unreadable':paginationStalled?'pagination_stalled':unconfirmed?'incomplete_feed':!priced?'no_prices':'limited',
       error:!loaded?'Google gas results could not be read':!priced&&!discovery?'Google provided no matching '+requested+' prices; existing prices are retained':null,
-      detail:{commandReused,commandReusable:exhausted&&stopReason==='command_end'&&!!window.__gasketGasTemplate,bulkPageSize:bulkSize,bulkOutside,bulkPages,bulkRows,bulkMs,bulkFallback,cardsParsed,cardsSkipped,scrollEvents,read:stores.length,priced,responseRead,targetsComplete,exhausted,stopReason,scrolls,paginationStalled,feedHeight:lastFeed?lastFeed.clientHeight:0,feedScrollHeight:lastFeed?lastFeed.scrollHeight:0,priceLabels:prices.size,limitedView:limited,rejected,elapsedMs:Date.now()-started,firstFeedMs:firstFeedAt?firstFeedAt-started:null,firstReplyMs:firstReplyAt?firstReplyAt-started:null,lastGrowthMs:lastGrowth-started,replies,coverage:'Search results, not an exhaustive station catalog'}});
+      detail:{commandReused,commandReusable:exhausted&&stopReason==='command_end'&&!!window.__gasketGasTemplate,bulkPageSize:bulkSize,bulkOutside,bulkPages,bulkRows,bulkMs,bulkFallback,cardsParsed,cardsSkipped,scrollEvents,read:stores.length,priced,responseRead,targetsComplete,exhausted,stopReason,scrolls,paginationStalled,feedHeight:lastFeed?lastFeed.clientHeight:0,feedScrollHeight:lastFeed?lastFeed.scrollHeight:0,priceLabels:prices.size,limitedView:limited,rejected,binaryRetries,binarySkipped,elapsedMs:Date.now()-started,firstFeedMs:firstFeedAt?firstFeedAt-started:null,firstReplyMs:firstReplyAt?firstReplyAt-started:null,lastGrowthMs:lastGrowth-started,replies,coverage:'Search results, not an exhaustive station catalog'}});
   } catch (e) {send({stores:[],blocked:!!e.blocked,error:e.message,code:e.blocked?'blocked':e.throttled?'throttled':'reader',detail:e.throttled?{sample:e.sample||''}:undefined});}
 }

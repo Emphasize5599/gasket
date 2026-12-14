@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.3"
+version: "0.1.4"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://amidst.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,8 +18,9 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
-  Adds a diagnose read so Gasket can see what signed-in Google Maps sends
-  when fuel prices stop reading. Sign-in and price reads are unchanged.
+  Reads fuel prices again while signed in: Google now answers the first search
+  in a format the reader could not use, so it asks again for the usual one.
+  Every grade (regular, midgrade, premium, diesel) comes from that answer.
 dependencies: []
 path: ""
 defaultUsername: ""

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.568 — 2026-12-14
+
+- Fix Google Maps price reads while signed in (Gasket Companion 0.1.4): Google answers the first search in a binary format; the reader now asks for the usual answer, which lists regular, midgrade, premium and diesel per station.
+- A search answer the reader cannot use no longer fails the whole read.
+
 ## 0.0.567 — 2026-12-13
 
 - Fix Gasket Companion first launch on Umbrel when its app data directory is created as root.
