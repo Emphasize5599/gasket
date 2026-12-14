@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.1"
+version: "0.1.2"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://amidst.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,8 +18,8 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
-  Installer fix. Sign in once, then Gasket can request regular, midgrade,
-  premium and diesel prices from this machine.
+  Fixed first launch when Umbrel creates the app data directory as root. Sign
+  in once, then Gasket can request regular, midgrade, premium and diesel prices.
 dependencies: []
 path: ""
 defaultUsername: ""

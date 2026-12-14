@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
       chromium \
       fonts-liberation \
+      gosu \
       nodejs \
       npm \
       novnc \
@@ -20,13 +21,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin gasket
 
 WORKDIR /app
-COPY package.json server.js start.sh ./
+COPY package.json server.js start.sh entrypoint.sh ./
 COPY public ./public
 COPY readers ./readers
 RUN npm install --omit=dev --no-audit --no-fund \
     && chown -R gasket:gasket /app \
-    && chmod 755 /app/start.sh
+    && chmod 755 /app/start.sh /app/entrypoint.sh
 
-USER gasket
 EXPOSE 3000
-ENTRYPOINT ["/app/start.sh"]
+ENTRYPOINT ["/app/entrypoint.sh"]

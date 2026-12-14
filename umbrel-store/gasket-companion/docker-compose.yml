@@ -15,7 +15,6 @@ services:
     restart: on-failure
     init: true
     shm_size: "1gb"
-    user: "1000:1000"
     stop_grace_period: 20s
     environment:
       HOME: /data

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.567 — 2026-12-13
+
+- Fix Gasket Companion first launch on Umbrel when its app data directory is created as root.
+
 ## 0.0.566 — 2026-12-13
 
 - Fix the Umbrel Companion installer by publishing and pinning its public multi-architecture container image.
