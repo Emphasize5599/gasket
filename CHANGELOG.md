@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.563 — 2026-12-14
+
+- Faster station discovery over areas with no gas stations (no second read of each empty area)
+- Bug fixes
+
 ## 0.0.562 — 2026-12-14
 
 - Rediscover stations scans everything on screen instead of a small circle around you

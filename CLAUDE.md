@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.563 - empty cells finish in the batch
+
+Owner's 562 log (Arkansas + southwest view, 3,198 cells, aggressive, 50 readers): batch discovery ran (24 cells / ~10 s at 12 at a time) but 213 of 216 batched cells came back `command_reload` and were queued for ordinary pages after the whole pass (heartbeat `completed` stayed at 1-2). Grid cells run from the view's southwest corner, so the first rows were empty country / Gulf: gasweb_worker's readBulk threw "No in-cell command results; verifying by scrolling" whenever a confirmed-end answer had no stations inside the cell, and the page re-read (area 0: 168 command rows, 0 in area, `command_end`) found nothing new either. Now a reused command page (`commandReused`, the batch) with a confirmed end and no in-cell rows completes the cell as empty (`command_end`, covered); a fresh page still verifies by scrolling. Price refresh (refreshKnown) is still not batched. Test keylessgas (reused all-outside answer = command_end, searched 'end'). Not phone-verified.
+
+Phone checks: Rediscover a zoomed-out view with empty country: the progress count climbs steadily, and the log's "Discovery finished" `pageAreas` is small.
+
 ## 0.0.562 - Rediscover covers the visible map
 
 Owner's 560 log: every map Rediscover (`force: true`) planned 5 areas however far out they zoomed. The refresh menu's discover callback called `fetchAround(me|lastFetch, null, 'discover')`, so `bounds` fell back to `bbox(lat, lng, S.radiusMi)` (the small circle around the phone); the API rediscover did the same unless the Search this area pill happened to be showing. Both now pass the visible map bounds (centered on the map), like Search this area. Test map-refresh (zoom 8: discover plans the map's bounds, > 5 areas). Not phone-verified.
