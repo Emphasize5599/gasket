@@ -23,7 +23,7 @@ Open the sign-in browser in the companion and sign in to Google yourself. The se
 
 Sign out in the companion deletes that browser profile and starts a fresh window. New token replaces the token. Update the phone after you rotate it.
 
-The companion reads as fast as the phone would. It keeps one warm Maps tab for each of the phone's readers (Settings → Website workers), so a search reuses a page that is already open instead of loading a new one. Regular prices are read many areas per page, at the same searches-per-second cap as on the phone. Each tab uses about 400 MB. The companion opens at most as many tabs as fit in three quarters of the memory free when it starts, from 2 to 50; set `GASKET_MAX_TABS` in the app's environment to choose the number yourself. Tabs left unused for 10 minutes are closed.
+The companion reads as fast as the phone would. It keeps one warm Maps tab for each of the phone's readers (Settings → Website workers), so a search reuses a page that is already open instead of loading a new one. Regular prices are read many areas per page, at the same searches-per-second cap as on the phone. Each tab uses about 400 MB. The companion opens at most as many tabs as fit in three quarters of the memory free when it starts, from 2 to 50; set `GASKET_MAX_TABS` in the app's environment to choose the number yourself. When a search is finished (no reads for a minute), every tab is cleared to a blank page and stays open, and the next search reuses those tabs, opening new ones only if it needs more than are open.
 
 ## What is not stored in git
 

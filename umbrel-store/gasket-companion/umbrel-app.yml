@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.11"
+version: "0.1.12"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://amidst.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,6 +18,8 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
+  When a search is finished, the Maps tabs are cleared to blank pages and kept
+  open; the next search reuses them and opens new tabs only when it needs more.
   Signed-in searches skip Google's sponsored entries on every page, so busy
   areas read Google's fast answer instead of scrolling the list.
   Fast regular searches work while signed in: Gasket reads Maps by its search

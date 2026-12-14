@@ -338,9 +338,15 @@ function maxTabs(env, available) {
 }
 
 const MAX_TABS = maxTabs(process.env.GASKET_MAX_TABS, memAvailableBytes());
-const IDLE_CLOSE_MS = 10 * 60 * 1000;
+// A task (the phone's search) is over once no read has run for a minute (longer than the phone's 45 s wait when Google
+// slows searches). Then every reader tab goes to about:blank and into `spare`, staying open; the next task takes tabs
+// from there and opens new ones only when it needs more than are open.
+const TASK_QUIET_MS = Math.max(10, Number(process.env.GASKET_TASK_QUIET_MS) || 60 * 1000);
 const readers = new Map();
 const slots = { active: 0, waiting: [] };
+const spare = [];
+const tabStats = { opened: 0, reused: 0, resets: 0 };
+let resetTimer = null;
 
 function takeSlot() {
   return new Promise((resolve) => {
@@ -358,7 +364,14 @@ function readerFor(key) {
 async function readerPage(r) {
   const browser = await connectBrowser();
   if (r.page && !r.page.isClosed() && r.browser === browser) return r.page;
-  r.page = await browser.newPage();
+  let page = null;
+  while (spare.length && !page) {
+    const s = spare.pop();
+    if (s.browser === browser && !s.page.isClosed()) page = s.page;
+  }
+  if (page) tabStats.reused += 1;
+  else { page = await browser.newPage(); tabStats.opened += 1; }
+  r.page = page;
   r.browser = browser;
   r.ready = false;
   r.commandReady = false;
@@ -371,13 +384,39 @@ async function dropPage(r) {
   if (page && page !== state.checkPage) await page.close().catch(() => {});
 }
 
-async function closeIdle() {
-  const now = Date.now();
-  const open = Array.from(readers.values()).filter((r) => r.page && !r.busy).sort((a, b) => a.lastUsed - b.lastUsed);
-  let count = Array.from(readers.values()).filter((r) => r.page).length;
-  for (const r of open) {
-    if (count > MAX_TABS || now - r.lastUsed > IDLE_CLOSE_MS) { await dropPage(r); count -= 1; }
+function openTabCount() {
+  return Array.from(readers.values()).filter((r) => r.page).length + spare.length;
+}
+
+// Never more than MAX_TABS open: blank spares close first, then the longest-idle reader tabs.
+async function trimTabs() {
+  let count = openTabCount();
+  while (count > MAX_TABS && spare.length) { await spare.shift().page.close().catch(() => {}); count -= 1; }
+  const idle = Array.from(readers.values()).filter((r) => r.page && !r.busy).sort((a, b) => a.lastUsed - b.lastUsed);
+  for (const r of idle) { if (count <= MAX_TABS) break; await dropPage(r); count -= 1; }
+}
+
+async function resetTabs() {
+  if (slots.active > 0 || state.waiting > 0) return;
+  // Unbind every tab first, so a read arriving meanwhile can't pick up a tab that is being cleared.
+  const moving = [];
+  for (const r of readers.values()) {
+    if (!r.page || r.busy) continue;
+    moving.push({ page: r.page, browser: r.browser });
+    r.page = null; r.ready = false; r.commandReady = false; r.completed = 0;
   }
+  for (const m of moving) {
+    if (m.page.isClosed() || m.page === state.checkPage) continue;
+    try { await m.page.goto('about:blank'); spare.push(m); } catch (e) { await m.page.close().catch(() => {}); }
+  }
+  tabStats.resets += 1;
+  await trimTabs();
+}
+
+function scheduleReset() {
+  clearTimeout(resetTimer);
+  resetTimer = setTimeout(() => { resetTimer = null; resetTabs().catch(() => {}); }, TASK_QUIET_MS);
+  if (resetTimer.unref) resetTimer.unref();
 }
 
 function unreadable() {
@@ -454,13 +493,16 @@ async function readOn(r, args) {
 // Reads on one reader key run in order (the phone also sends one at a time per key); keys run side by side up to MAX_TABS.
 function runRead(key, args) {
   const r = readerFor(key);
+  clearTimeout(resetTimer);
+  resetTimer = null;
   state.waiting += 1;
   const job = async () => {
     const release = await takeSlot();
     r.busy = true;
     try { return await readOn(r, args); } finally {
       r.busy = false; r.lastUsed = Date.now(); release();
-      closeIdle().catch(() => {});
+      trimTabs().catch(() => {});
+      scheduleReset();
     }
   };
   const run = r.chain.then(job, job);
@@ -654,7 +696,8 @@ function runDiagnoseQueued(args) {
 function publicStatus() {
   return {
     signedIn: state.signedIn, emails: state.emails, needsCheck: state.needsCheck, browser: state.browserUp, waiting: state.waiting,
-    maxTabs: MAX_TABS, activeReads: slots.active, openTabs: Array.from(readers.values()).filter((r) => r.page).length
+    maxTabs: MAX_TABS, activeReads: slots.active, openTabs: openTabCount(), blankTabs: spare.length,
+    tabsOpened: tabStats.opened, tabsReused: tabStats.reused, taskResets: tabStats.resets
   };
 }
 
@@ -692,6 +735,8 @@ function createServer(token) {
         await (async () => {
           for (const r of readers.values()) await r.chain.catch(() => {});
           readers.clear();
+          spare.length = 0;
+          clearTimeout(resetTimer);
           await stopChrome();
           fs.rmSync(PROFILE, { recursive: true, force: true });
           state.signedIn = false;
@@ -733,12 +778,11 @@ async function main() {
   startChrome();
   setInterval(() => { refreshAccount().catch(() => {}); }, 15000);
   setTimeout(() => { refreshAccount().catch(() => {}); }, 4000);
-  setInterval(() => { closeIdle().catch(() => {}); }, 60000);
   const server = createServer(token);
   server.listen(PORT, '0.0.0.0');
 }
 
 module.exports = { allowedGasUrl, cleanArgs, gasKey, matchRoute, tokenEquals, browserRest, readerSource, createServer, diagInteresting, diagSummary, redact, maxTabs, chromeArgs,
-  _test: { state, runRead, readers, slots, MAX_TABS } };
+  _test: { state, runRead, readers, slots, MAX_TABS, spare, tabStats, resetTabs, TASK_QUIET_MS } };
 
 if (require.main === module) main();
