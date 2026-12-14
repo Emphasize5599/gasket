@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.574 - skip the non-station 101st entry (companion 0.1.10)
+
+0.1.9 live: dense areas now passed the page-size check, then failed `Bulk station identity schema changed` on page 1 (13/24; the other 11, incl. 3 dense reads, command_end). The 101st entry isn't a station record. readBulk now skips non-station entries only up to `page.length − bulkSize` per page (`detail.bulkExtraSkipped`; `bulkExtraSample` {offset, index, length, start 160 chars} of the first one); a page of ≤ bulkSize entries still must be all stations. What the entry is (ad / suggestion?) will show in bulkExtraSample. Test gasweb-signedin (100 stations + 1 non-station → command_end; 99 + 1 → still fails; fails on 0.0.573).
+
 ## 0.0.573 - 101-entry command pages (companion 0.1.9)
 
 0.1.8's bulkSample on the owner's half-speed rerun: all 13 fallbacks were offset 0, `slot64: "array 101"` (tree 72, ~1.7 MB, normal JSON). Signed in, a full 100-row command page carries 101 entries; readBulk refused anything over bulkSize. Not concurrency: every success was a sparse area (3–57 stores, pages < 100), every dense area (~120) failed. Now up to bulkSize + 4 entries are read (each entry passes the identity checks, merged by feature id); more still falls back with the sample; `detail.bulkOversize` counts such pages. Same run otherwise: 11/24 command reads at 4.6–12.5 s, warm-tab reuse 4.6–6.6 s. Test gasweb-signedin (101 read → command_end, 105 falls back; fails on 0.0.572).

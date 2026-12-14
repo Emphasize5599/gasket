@@ -102,9 +102,9 @@ async function run(answer, args) {
 
   // Signed in, a full command page of 100 has 101 entries: read it, don't fall back. More than 4 extra still falls back.
   const full = (n, base) => { const t = []; t[0] = ['gas stations']; t[64] = Array.from({ length: n }, (_, i) => record('0x87d2bc' + (base + i).toString(16).padStart(10, '0') + ':0x' + (base + i).toString(16), 'Station ' + (base + i))); return t; };
-  const runPages = async (first) => {
+  const runPages = async (first, extra) => {
     const p = page(() => ''); p.ctx.performance.getEntriesByType = () => [{ name: cmd }];
-    p.ctx.fetch = async (u) => { p.urls.push(u); const off = +((/!8i(\d+)/.exec(new URL(u).searchParams.get('pb')) || [])[1] || 0); return { status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(off === 0 ? full(first, 1) : off === 100 ? full(20, 101) : end) }; };
+    p.ctx.fetch = async (u) => { p.urls.push(u); const off = +((/!8i(\d+)/.exec(new URL(u).searchParams.get('pb')) || [])[1] || 0); return { status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(off === 0 ? (extra ? Object.assign(full(first, 1), { 64: full(first, 1)[64].concat([extra]) }) : full(first, 1)) : off === 100 ? full(20, 101) : end) }; };
     await vm.runInNewContext('(' + worker + ')', p.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade: 'regular', searchMethod: 'commands100' });
     return p.reply;
   };
@@ -113,6 +113,16 @@ async function run(answer, args) {
   assert.equal(r.detail.bulkOversize, 1);
   assert.equal(r.detail.stopReason, 'command_end');
   assert.equal(r.detail.bulkPages, 3);
+  // The live 101st entry is not a station: skipped (one per entry over the page size) and described.
+  r = await runPages(100, [null, null, ['Sponsored', [1, 2]]]);
+  assert.equal(r.detail.bulkFallback, '', 'a non-station 101st entry is skipped: ' + r.detail.bulkFallback);
+  assert.equal(r.detail.bulkExtraSkipped, 1);
+  assert.equal(r.detail.bulkExtraSample.index, 100);
+  assert.match(r.detail.bulkExtraSample.start, /Sponsored/);
+  assert.equal(r.detail.stopReason, 'command_end');
+  // A page of 100 with a non-station entry is still a schema change.
+  r = await runPages(99, [null, null, ['Sponsored']]);
+  assert.equal(r.detail.bulkFallback, 'Bulk station identity schema changed');
   r = await runPages(105);
   assert.equal(r.detail.bulkFallback, 'Bulk result schema unavailable');
   assert.equal(r.detail.bulkSample.slot64, 'array 105');

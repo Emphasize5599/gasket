@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.574 — 2026-12-14
+
+- Signed-in searches in busy areas skip the extra non-station entry Google adds to a full page, so they use the fast reader (Gasket Companion 0.1.10).
+
 ## 0.0.573 — 2026-12-14
 
 - Signed-in searches in busy areas use the fast reader instead of scrolling: Google sends one extra entry on a full page, which Gasket now accepts (Gasket Companion 0.1.9).
