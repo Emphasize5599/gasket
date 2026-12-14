@@ -348,62 +348,57 @@ const spare = [];
 const tabStats = { opened: 0, reused: 0, resets: 0 };
 let resetTimer = null;
 
-// Bandwidth watch. Every reader tab's downloads are counted (Chrome's own network events), giving the download rate
-// over the last 10 s and the best rate seen. When command pages slow down (over twice the fastest normal page and
-// over 6 s) or time out, the companion runs fewer reads at once: three quarters of those running, at least 2, at
-// most one cut per 8 s. It calls it "bandwidth" when the download rate is near the best it has reached (≥ 70%, and at
-// least 1 MB/s), otherwise "slow answers" (Google or this machine, not the line). While pages are fast again and reads
-// are waiting, it allows one more every 2 s, up to MAX_TABS. A 100-row command page is ~1.7 MB, so 24 tabs paging
-// at once need ~40 MB: several seconds on a 100 Mbit/s line (0.1.12: 12 of 24 reads timed out).
-function createNetWatch(max) {
-  const w = { limit: max, max, base: null, peak: 0, bytes: [], slowdowns: 0, last: null, cutAt: -Infinity, grewAt: -Infinity, lastPageMs: null };
+// Network watch (reports only; 0.1.13's automatic slowdown cut reads to 2 and cost far more than it saved). Every
+// reader tab's downloads are counted (Chrome's own network events): download rate over the last 10 s, best rate seen,
+// and when any tab last received data. Tabs ask that last one (window.__gasketNetQuietMs) so a command page's timeout
+// counts only time when nothing was arriving. Slow command pages (over twice the fastest normal page and over 6 s) and
+// timeouts are counted and labelled "bandwidth" when downloads were near the best rate (≥ 70%, ≥ 1 MB/s), else
+// "slow answers" (Google or this machine, not the line).
+function createNetWatch() {
+  const w = { base: null, peak: 0, bytes: [], lastByteAt: -Infinity, slowPages: 0, timeouts: 0, last: null, lastPageMs: null };
   w.noteBytes = (n, now) => { if (n > 0) w.bytes.push([now, n]); };
+  w.noteActivity = (now) => { w.lastByteAt = now; };
+  w.quietMs = (now) => (Number.isFinite(w.lastByteAt) ? now - w.lastByteAt : 1e9);
   w.rate = (now) => {
     while (w.bytes.length && w.bytes[0][0] < now - 10000) w.bytes.shift();
     return w.bytes.reduce((sum, b) => sum + b[1], 0) / 10;
   };
-  w.notePage = (pageMs, timedOut, active, queued, now) => {
+  w.notePage = (pageMs, timedOut, now) => {
     const rate = w.rate(now);
     if (rate > w.peak) w.peak = rate;
     if (Number.isFinite(pageMs)) w.lastPageMs = Math.round(pageMs);
     if (!timedOut && pageMs >= 400) w.base = w.base == null ? pageMs : Math.min(pageMs, w.base * 1.01);
     const slow = timedOut || (w.base != null && pageMs > Math.max(w.base * 2, 6000));
-    if (slow) {
-      if (now - w.cutAt < 8000) return null;
-      const reason = rate >= 1024 * 1024 && rate >= 0.7 * w.peak ? 'bandwidth' : 'slow answers';
-      w.limit = Math.max(2, Math.min(w.limit, Math.floor(Math.max(1, active) * 0.75)));
-      w.cutAt = now; w.slowdowns += 1;
-      w.last = { reason, at: new Date(now).toISOString(), downMbps: mbps(rate), peakMbps: mbps(w.peak), limit: w.limit };
-      return 'cut';
-    }
-    if (w.base != null && pageMs <= w.base * 1.3 && queued > 0 && w.limit < w.max && now - w.grewAt >= 2000 && now - w.cutAt >= 8000) {
-      w.limit += 1; w.grewAt = now;
-      return 'grow';
-    }
-    return null;
+    if (!slow) return null;
+    const reason = rate >= 1024 * 1024 && rate >= 0.7 * w.peak ? 'bandwidth' : 'slow answers';
+    w.slowPages += 1; if (timedOut) w.timeouts += 1;
+    w.last = { reason, at: new Date(now).toISOString(), pageMs: Number.isFinite(pageMs) ? Math.round(pageMs) : null, timedOut, downMbps: mbps(rate), peakMbps: mbps(w.peak) };
+    return reason;
   };
   w.summary = (now) => ({
-    readLimit: w.limit, downMbps: mbps(w.rate(now)), peakMbps: mbps(w.peak),
-    fastestPageMs: w.base == null ? null : Math.round(w.base), lastPageMs: w.lastPageMs, slowdowns: w.slowdowns, lastSlowdown: w.last
+    downMbps: mbps(w.rate(now)), peakMbps: mbps(w.peak), fastestPageMs: w.base == null ? null : Math.round(w.base),
+    lastPageMs: w.lastPageMs, slowPages: w.slowPages, timeouts: w.timeouts, lastSlowPage: w.last
   });
   return w;
 }
 function mbps(bytesPerSecond) { return Math.round(bytesPerSecond * 8 / 1e5) / 10; }
 
-const netWatch = createNetWatch(MAX_TABS);
+const netWatch = createNetWatch();
 const watched = new WeakSet();
 
 async function watchBytes(page) {
   if (watched.has(page) || typeof page.createCDPSession !== 'function') return;
   watched.add(page);
+  try { await page.exposeFunction('__gasketNetQuietMs', () => netWatch.quietMs(Date.now())); } catch (e) { /* best effort */ }
   try {
     const session = await page.createCDPSession();
-    session.on('Network.loadingFinished', (e) => netWatch.noteBytes(Number(e.encodedDataLength) || 0, Date.now()));
+    session.on('Network.dataReceived', () => netWatch.noteActivity(Date.now()));
+    session.on('Network.loadingFinished', (e) => { netWatch.noteActivity(Date.now()); netWatch.noteBytes(Number(e.encodedDataLength) || 0, Date.now()); });
     await session.send('Network.enable');
   } catch (e) { /* counting is best effort */ }
 }
 
-// Command-page timings from a read (each cell of a batch), fed to the bandwidth watch.
+// Command-page timings from a read (each cell of a batch), fed to the network watch.
 function notePages(result) {
   const details = Array.isArray(result.cells) ? result.cells.map((c) => c && c.detail) : [result.detail];
   for (const d of details) {
@@ -411,12 +406,12 @@ function notePages(result) {
     const timedOut = d.bulkTimeouts > 0 || /aborted/i.test(String(d.bulkFallback || ''));
     const pageMs = d.bulkPages > 0 ? Math.max(Number(d.bulkSlowestMs) || 0, (Number(d.bulkMs) || 0) / d.bulkPages) : NaN;
     if (!timedOut && !Number.isFinite(pageMs)) continue;
-    if (netWatch.notePage(pageMs, timedOut, slots.active, slots.waiting.length, Date.now()) === 'grow') pump();
+    netWatch.notePage(pageMs, timedOut, Date.now());
   }
 }
 
 function pump() {
-  while (slots.waiting.length && slots.active < netWatch.limit) slots.waiting.shift()();
+  while (slots.waiting.length && slots.active < MAX_TABS) slots.waiting.shift()();
 }
 
 function takeSlot() {
@@ -536,7 +531,7 @@ async function readOn(r, args) {
     notePages(result);
     result.detail.companionCommandReused = reuse;
     result.detail.companionTab = r.key;
-    result.detail.companionNet = { readLimit: netWatch.limit, downMbps: mbps(netWatch.rate(Date.now())), lastSlowdown: netWatch.last };
+    result.detail.companionNet = { downMbps: mbps(netWatch.rate(Date.now())), lastSlowPage: netWatch.last };
     if (result.blocked) {
       state.needsCheck = true;
       state.checkPage = r.page;

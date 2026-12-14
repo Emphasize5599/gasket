@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.577 — 2026-12-14
+
+- A Google results page times out only after 10 seconds without any data arriving (on the home companion: for any tab), instead of 10 seconds in total, so a slow but working page isn't given up on.
+- Gasket Companion 0.1.14 no longer runs fewer searches when pages are slow; it only reports them.
+
 ## 0.0.576 — 2026-12-14
 
 - A Google results page that takes longer than 10 seconds is waited for once more (up to 25 seconds) before Gasket falls back to scrolling the list.

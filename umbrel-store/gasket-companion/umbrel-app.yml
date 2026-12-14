@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.13"
+version: "0.1.14"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://amidst.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,10 +18,10 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
-  Watches its own download speed: when Google's pages slow down it runs fewer
-  searches at once, says whether bandwidth or slow answers caused it, and adds
-  searches back as pages speed up. A slow page is waited for once more before
-  the list is scrolled instead.
+  A Google results page now times out only after 10 seconds with no data
+  arriving for any tab, so pages waiting behind other searches finish instead
+  of falling back to scrolling. Searches are never slowed down; the status page
+  reports slow pages and whether bandwidth or Google caused them.
   When a search is finished, the Maps tabs are cleared to blank pages and kept
   open; the next search reuses them and opens new tabs only when it needs more.
   Signed-in searches skip Google's sponsored entries on every page, so busy

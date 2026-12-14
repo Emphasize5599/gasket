@@ -146,14 +146,28 @@ async function run(answer, args) {
   r = await runLayout({ 0: withEntry(full(99, 1), [null, 'x', null, null, null, ['Visit Site']], 3) });
   assert.equal(r.detail.bulkFallback, 'Bulk station identity schema changed');
 
-  // A command page slower than 10 s is fetched once more with a longer wait before falling back (timers scaled 1/500).
-  const slow = async (hangs) => {
+  // A command page's timeout counts only quiet time (500 ms ticks with no bytes for this answer and, on the companion,
+  // none for any tab); a page that still times out is fetched once more before falling back. Timers scaled 1/50.
+  const slow = async (hangs, o = {}) => {
     const p = page(() => ''); p.ctx.performance.getEntriesByType = () => [{ name: cmd }];
-    p.ctx.setTimeout = (f, ms, ...a) => setTimeout(f, ms >= 10000 ? ms / 500 : ms, ...a);
+    p.ctx.setTimeout = (f, ms, ...a) => setTimeout(f, ms / 50, ...a);
+    p.ctx.TextDecoder = TextDecoder;
+    if (o.quietMs) p.ctx.window.__gasketNetQuietMs = async () => o.quietMs();
     let n = 0;
+    const answer = (u, off) => {
+      const text = ")]}'\n" + JSON.stringify(off === 0 ? page0 : end);
+      if (off !== 0 || !o.trickle) return { status: 200, ok: true, url: u, text: async () => text };
+      const parts = [0, 1, 2, 3].map((i) => Buffer.from(text.slice(i * Math.ceil(text.length / 4), (i + 1) * Math.ceil(text.length / 4))));
+      let k = 0;
+      return { status: 200, ok: true, url: u, text: async () => { throw new Error('streamed'); },
+        body: { getReader: () => ({ read: () => new Promise((res) => setTimeout(() => res(k < parts.length ? { done: false, value: parts[k++] } : { done: true }), o.trickle)) }) } };
+    };
     p.ctx.fetch = (u, opts) => { p.urls.push(u); const off = +((/!8i(\d+)/.exec(new URL(u).searchParams.get('pb')) || [])[1] || 0);
-      if (off === 0 && n++ < hangs) return new Promise((_res, rej) => opts.signal.addEventListener('abort', () => rej(Object.assign(new Error('signal is aborted without reason'), { name: 'AbortError' }))));
-      return Promise.resolve({ status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(off === 0 ? page0 : end) }); };
+      if (off === 0 && n++ < hangs) return new Promise((res, rej) => {
+        opts.signal.addEventListener('abort', () => rej(Object.assign(new Error('signal is aborted without reason'), { name: 'AbortError' })));
+        if (o.answerAfter) setTimeout(() => res(answer(u, off)), o.answerAfter);
+      });
+      return Promise.resolve(answer(u, off)); };
     await vm.runInNewContext('(' + worker + ')', p.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade: 'regular', searchMethod: 'commands100' });
     return p.reply;
   };
@@ -165,6 +179,20 @@ async function run(answer, args) {
   r = await slow(2);
   assert.match(r.detail.bulkFallback, /aborted/, 'two timeouts on one page still fall back');
   assert.equal(r.detail.bulkTimeouts, 1);
+  // A page answering after 20 s (400 ms scaled) times out while nothing else is loading…
+  r = await slow(1, { answerAfter: 400 });
+  assert.equal(r.detail.bulkTimeouts, 1, 'quiet for 10 s = timeout');
+  // …but not while other tabs are receiving data (the companion's hook): that time doesn't count.
+  r = await slow(1, { answerAfter: 400, quietMs: () => 0 });
+  assert.equal(r.detail.bulkTimeouts, 0, 'busy time is not counted: ' + r.detail.bulkFallback);
+  assert.equal(r.detail.stopReason, 'command_end');
+  // A body arriving slowly (5 s between chunks, 20 s in all) keeps the page alive.
+  r = await slow(0, { trickle: 100 });
+  assert.equal(r.detail.bulkTimeouts, 0, 'bytes arriving reset nothing but count as progress: ' + r.detail.bulkFallback);
+  assert.equal(r.detail.stopReason, 'command_end');
+  // Busy forever still ends: 60 s cap, then the 150 s cap on the retry, then fallback.
+  r = await slow(2, { quietMs: () => 0 });
+  assert.match(r.detail.bulkFallback, /aborted/, 'a page that never answers still gives up');
 
   r = await runPages(105);
   assert.equal(r.detail.bulkFallback, 'Bulk result schema unavailable');
