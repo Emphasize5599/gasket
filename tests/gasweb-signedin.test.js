@@ -146,6 +146,26 @@ async function run(answer, args) {
   r = await runLayout({ 0: withEntry(full(99, 1), [null, 'x', null, null, null, ['Visit Site']], 3) });
   assert.equal(r.detail.bulkFallback, 'Bulk station identity schema changed');
 
+  // A command page slower than 10 s is fetched once more with a longer wait before falling back (timers scaled 1/500).
+  const slow = async (hangs) => {
+    const p = page(() => ''); p.ctx.performance.getEntriesByType = () => [{ name: cmd }];
+    p.ctx.setTimeout = (f, ms, ...a) => setTimeout(f, ms >= 10000 ? ms / 500 : ms, ...a);
+    let n = 0;
+    p.ctx.fetch = (u, opts) => { p.urls.push(u); const off = +((/!8i(\d+)/.exec(new URL(u).searchParams.get('pb')) || [])[1] || 0);
+      if (off === 0 && n++ < hangs) return new Promise((_res, rej) => opts.signal.addEventListener('abort', () => rej(Object.assign(new Error('signal is aborted without reason'), { name: 'AbortError' }))));
+      return Promise.resolve({ status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(off === 0 ? page0 : end) }); };
+    await vm.runInNewContext('(' + worker + ')', p.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade: 'regular', searchMethod: 'commands100' });
+    return p.reply;
+  };
+  r = await slow(1);
+  assert.equal(r.detail.bulkFallback, '', 'one slow page is retried, not scrolled: ' + r.detail.bulkFallback);
+  assert.equal(r.detail.bulkTimeouts, 1);
+  assert.equal(r.detail.stopReason, 'command_end');
+  assert(r.detail.bulkSlowestMs >= 20, 'the slow page is timed across both tries');
+  r = await slow(2);
+  assert.match(r.detail.bulkFallback, /aborted/, 'two timeouts on one page still fall back');
+  assert.equal(r.detail.bulkTimeouts, 1);
+
   r = await runPages(105);
   assert.equal(r.detail.bulkFallback, 'Bulk result schema unavailable');
   assert.equal(r.detail.bulkSample.slot64, 'array 105');

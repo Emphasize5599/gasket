@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.576 — 2026-12-14
+
+- A Google results page that takes longer than 10 seconds is waited for once more (up to 25 seconds) before Gasket falls back to scrolling the list.
+- Gasket Companion 0.1.13 watches its download speed and runs fewer searches at once when the connection is full, then adds them back.
+
 ## 0.0.575 — 2026-12-14
 
 - Google's sponsored entries are skipped on every page of a signed-in search, so busy areas no longer fall back to scrolling partway through (Gasket Companion 0.1.11).

@@ -25,6 +25,8 @@ Sign out in the companion deletes that browser profile and starts a fresh window
 
 The companion reads as fast as the phone would. It keeps one warm Maps tab for each of the phone's readers (Settings → Website workers), so a search reuses a page that is already open instead of loading a new one. Regular prices are read many areas per page, at the same searches-per-second cap as on the phone. Each tab uses about 400 MB. The companion opens at most as many tabs as fit in three quarters of the memory free when it starts, from 2 to 50; set `GASKET_MAX_TABS` in the app's environment to choose the number yourself. When a search is finished (no reads for a minute), every tab is cleared to a blank page and stays open, and the next search reuses those tabs, opening new ones only if it needs more than are open.
 
+The companion also watches its own download speed. When Google's result pages start arriving slowly or timing out, it runs fewer searches at once and adds them back one at a time once pages are fast again. The status page says whether it slowed down for **bandwidth** (downloads were near the fastest this companion has reached, so the internet connection is full) or for **slow answers** (the connection had room, so Google or this machine was slow), with the download speed at the time.
+
 ## What is not stored in git
 
 The token is created on the Umbrel the first time the app starts. It is not in this repository. The git pack served to Umbrel is built at deploy time and is not committed. The Google profile never leaves the Umbrel except in your own Umbrel backup.
