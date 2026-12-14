@@ -52,9 +52,14 @@ function cleanArgs(input) {
   const grade = input.grade == null || input.grade === '' ? 'regular' : String(input.grade);
   if (!GRADES.has(grade)) return { error: 'Unsupported fuel grade' };
   const mode = input.mode == null || input.mode === '' ? undefined : String(input.mode);
-  if (mode && mode !== 'discover') return { error: 'Unsupported read' };
+  if (mode && mode !== 'discover' && mode !== 'diagnose') return { error: 'Unsupported read' };
   const args = { url: String(input.url), grade };
   if (mode) args.mode = mode;
+  if (mode === 'diagnose') {
+    const clicks = Number(input.clicks);
+    args.clicks = Number.isInteger(clicks) && clicks >= 0 && clicks <= 8 ? clicks : 3;
+    args.raw = input.raw === true;
+  }
   if (input.searchMethod != null && input.searchMethod !== '') {
     const method = String(input.searchMethod);
     if (!METHODS.has(method)) return { error: 'Unsupported search method' };
@@ -327,6 +332,176 @@ async function runRead(args) {
   }
 }
 
+// Diagnostics: what Google's own Maps page received while it searched, and what a
+// station's details panel shows. Read-only; it never retries past a check.
+const DIAG_MAX_RESPONSES = 60;
+const DIAG_RAW_MAX = 1500000;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+function redact(text) {
+  return String(text == null ? '' : text).replace(EMAIL, '<email>');
+}
+
+function diagInteresting(raw) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return null; }
+  if (u.hostname !== 'www.google.com') return null;
+  if (u.pathname === '/search' && u.searchParams.get('tbm') === 'map') return 'search';
+  if (u.pathname.startsWith('/maps/preview/')) return 'preview';
+  if (u.pathname.startsWith('/maps/rpc/')) return 'rpc';
+  if (u.pathname === '/maps/search/' || u.pathname.startsWith('/maps/search/') || u.pathname.startsWith('/maps/place/')) return 'document';
+  return null;
+}
+
+function diagSummary(kind, url, status, type, body) {
+  const u = new URL(url);
+  const pb = u.searchParams.get('pb') || '';
+  const text = redact(body);
+  const prices = [];
+  const re = /.{0,80}\$\d{1,2}\.\d{2,3}.{0,80}/g;
+  let m;
+  while ((m = re.exec(text)) && prices.length < 40) prices.push(m[0]);
+  const grades = [];
+  const gre = /.{0,80}\b(Regular|Midgrade|Mid-grade|Premium|Diesel|Unleaded|E85)\b.{0,80}/g;
+  while ((m = gre.exec(text)) && grades.length < 30) grades.push(m[0]);
+  return {
+    kind,
+    path: u.pathname,
+    params: Array.from(u.searchParams.keys()),
+    q: u.searchParams.get('q') || undefined,
+    pbHead: pb ? pb.slice(0, 300) : undefined,
+    pbLength: pb.length || undefined,
+    status,
+    type,
+    length: body.length,
+    head: JSON.stringify(text.slice(0, 400)),
+    prices,
+    grades
+  };
+}
+
+async function diagPage(page) {
+  return page.evaluate(() => {
+    const lines = (el) => (el ? el.innerText : '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const gradeish = /\$\d|regular|midgrade|mid-grade|premium|diesel|unleaded|gas prices|fuel/i;
+    const feed = document.querySelector('[role="feed"]');
+    const cards = feed ? Array.from(feed.querySelectorAll('[role="article"]')).slice(0, 20).map((c) => {
+      const a = c.querySelector('a[href*="/maps/place/"]');
+      return { name: a && a.getAttribute('aria-label'), lines: lines(c).filter((s) => gradeish.test(s)).slice(0, 12) };
+    }) : [];
+    const mains = Array.from(document.querySelectorAll('[role="main"]')).map((m) => ({ label: m.getAttribute('aria-label'), lines: lines(m).filter((s) => gradeish.test(s)).slice(0, 40) }));
+    const controls = Array.from(document.querySelectorAll('button,[role="tab"],[role="option"],[role="menuitemradio"],[role="radio"]'))
+      .filter((b) => b.getClientRects().length)
+      .map((b) => ({ role: b.getAttribute('role') || b.tagName.toLowerCase(), label: (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 80), popup: b.getAttribute('aria-haspopup') || undefined, pressed: b.getAttribute('aria-pressed') || b.getAttribute('aria-selected') || b.getAttribute('aria-checked') || undefined }))
+      .filter((b) => gradeish.test(b.label))
+      .slice(0, 40);
+    const text = document.body ? document.body.innerText : '';
+    return {
+      href: location.href.replace(/[?&]authuser=\d+/, ''),
+      title: document.title,
+      limitedView: /limited view of Google Maps/i.test(text),
+      blocked: /\/sorry\/|consent\.google/.test(location.href) || /unusual traffic|verify (?:that )?you are human|before you continue to Google|not a robot/i.test(text),
+      feed: !!feed,
+      cards,
+      mains,
+      controls
+    };
+  });
+}
+
+async function diagRefetch(page) {
+  // The exact replay the reader does: the page's last gas search URL, fetched again.
+  return page.evaluate(async () => {
+    const entry = performance.getEntriesByType('resource').filter((r) => {
+      try { const u = new URL(r.name); return u.pathname === '/search' && u.searchParams.get('tbm') === 'map'; } catch (e) { return false; }
+    }).pop();
+    if (!entry) return { found: false };
+    const out = { found: true, entries: performance.getEntriesByType('resource').filter((r) => /tbm=map/.test(r.name)).length };
+    for (const cache of ['force-cache', 'no-store']) {
+      try {
+        const r = await fetch(entry.name, { credentials: 'include', cache });
+        const t = await r.text();
+        out[cache] = { status: r.status, type: r.headers.get('content-type'), redirected: r.redirected, length: t.length, head: JSON.stringify(t.slice(0, 300)) };
+      } catch (e) { out[cache] = { error: String(e && e.message || e) }; }
+    }
+    return out;
+  });
+}
+
+async function runDiagnose(args) {
+  const started = Date.now();
+  const browser = await connectBrowser();
+  if (state.checkPage) {
+    await state.checkPage.close().catch(() => {});
+    state.checkPage = null;
+  }
+  const page = await browser.newPage();
+  const responses = [];
+  const raws = [];
+  let phase = 'search';
+  const pending = [];
+  const onResponse = (res) => {
+    const kind = diagInteresting(res.url());
+    if (!kind || responses.length >= DIAG_MAX_RESPONSES) return;
+    const at = phase;
+    pending.push((async () => {
+      let body = '';
+      try { body = await res.text(); } catch (e) { body = ''; }
+      const row = diagSummary(kind, res.url(), res.status(), res.headers()['content-type'] || '', body);
+      row.phase = at;
+      responses.push(row);
+      if (args.raw && kind !== 'document' && raws.length < 8 && (row.prices.length || row.grades.length || kind === 'search')) {
+        raws.push({ phase: at, kind, path: row.path, body: redact(body.slice(0, DIAG_RAW_MAX)), truncated: body.length > DIAG_RAW_MAX });
+      }
+    })());
+  };
+  page.on('response', onResponse);
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const out = { diagnose: true, signedIn: state.signedIn, grade: args.grade, details: [] };
+  try {
+    await page.goto(args.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.bringToFront();
+    await page.waitForSelector('[role="feed"]', { timeout: 20000 }).catch(() => {});
+    await wait(3000);
+    out.listing = await diagPage(page);
+    if (out.listing.blocked) {
+      state.needsCheck = true;
+      state.checkPage = page;
+      out.code = 'blocked';
+      return out;
+    }
+    out.refetch = await diagRefetch(page);
+    for (let i = 0; i < args.clicks; i++) {
+      phase = 'detail' + i;
+      const links = await page.$$('[role="feed"] a[href*="/maps/place/"]');
+      if (!links[i]) break;
+      const name = await links[i].evaluate((a) => a.getAttribute('aria-label'));
+      await links[i].click();
+      await page.waitForFunction((n) => Array.from(document.querySelectorAll('[role="main"]')).some((m) => m.getAttribute('aria-label') === n), { timeout: 12000 }, name).catch(() => {});
+      await wait(2500);
+      const view = await diagPage(page);
+      out.details.push({ name, mains: view.mains, controls: view.controls, blocked: view.blocked });
+      if (view.blocked) { out.code = 'blocked'; break; }
+      const back = await page.$('button[aria-label="Back"]');
+      if (back) await back.click(); else await page.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
+      await page.waitForSelector('[role="feed"] a[href*="/maps/place/"]', { timeout: 12000 }).catch(() => {});
+      await wait(1200);
+    }
+    await Promise.race([Promise.all(pending), wait(5000)]);
+    out.responses = responses;
+    if (args.raw) out.raw = raws;
+    out.elapsedMs = Date.now() - started;
+    return out;
+  } catch (e) {
+    out.error = e && e.message ? e.message : 'Diagnose failed';
+    out.responses = responses;
+    return out;
+  } finally {
+    page.off('response', onResponse);
+    if (state.checkPage !== page) await page.close().catch(() => {});
+  }
+}
+
 let chain = Promise.resolve();
 function enqueue(job) {
   state.waiting += 1;
@@ -392,7 +567,7 @@ function createServer(token) {
         if (!gasKey(payload && payload.key)) { sendJson(res, 400, { stores: [], error: 'This companion reads Maps fuel prices only', code: 'reader' }, true); return; }
         const cleaned = cleanArgs(payload.args);
         if (cleaned.error) { sendJson(res, 400, { stores: [], error: cleaned.error, code: 'reader' }, true); return; }
-        const result = await enqueue(() => runRead(cleaned.args));
+        const result = await enqueue(() => cleaned.args.mode === 'diagnose' ? runDiagnose(cleaned.args) : runRead(cleaned.args));
         sendJson(res, 200, result, true);
         return;
       }
@@ -416,6 +591,6 @@ async function main() {
   server.listen(PORT, '0.0.0.0');
 }
 
-module.exports = { allowedGasUrl, cleanArgs, gasKey, matchRoute, tokenEquals, browserRest, readerSource, createServer };
+module.exports = { allowedGasUrl, cleanArgs, gasKey, matchRoute, tokenEquals, browserRest, readerSource, createServer, diagInteresting, diagSummary, redact };
 
 if (require.main === module) main();

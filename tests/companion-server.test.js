@@ -39,6 +39,20 @@ assert.equal(cleaned.args.reuseCommands, undefined);
 assert.ok(S.cleanArgs({ url: 'https://example.com', grade: 'diesel' }).error);
 assert.ok(S.cleanArgs({ url: good, grade: 'e85' }).error);
 assert.ok(S.cleanArgs({ url: good, mode: 'prices' }).error);
+const diag = S.cleanArgs({ url: good, grade: 'premium', mode: 'diagnose', clicks: 5, raw: true });
+assert.deepEqual([diag.args.mode, diag.args.clicks, diag.args.raw], ['diagnose', 5, true]);
+assert.equal(S.cleanArgs({ url: good, mode: 'diagnose', clicks: 99 }).args.clicks, 3);
+assert.equal(S.cleanArgs({ url: good, mode: 'diagnose', raw: 'yes' }).args.raw, false);
+assert.equal(S.cleanArgs({ url: good, clicks: 5 }).args.clicks, undefined);
+assert.equal(S.diagInteresting('https://www.google.com/search?tbm=map&q=gas+stations&pb=!1m4'), 'search');
+assert.equal(S.diagInteresting('https://www.google.com/maps/preview/place?pb=!1m1'), 'preview');
+assert.equal(S.diagInteresting('https://maps.gstatic.com/x.js'), null);
+assert.equal(S.redact('a me@example.com b'), 'a <email> b');
+const sum = S.diagSummary('search', 'https://www.google.com/search?tbm=map&q=gas+stations&pb=!1m4', 200, 'application/json', ")]}'\n[[\"Premium\",\"$3.49\"],\"x@y.co\"]");
+assert.equal(sum.prices.length, 1);
+assert.equal(sum.grades.length, 1);
+assert.equal(sum.head.includes('x@y.co'), false);
+assert.deepEqual(sum.params, ['tbm', 'q', 'pb']);
 
 for (const [src, copy] of [
   ['assets/gasweb_worker.js', 'umbrel-store/gasket-companion/readers/gasweb_worker.js'],

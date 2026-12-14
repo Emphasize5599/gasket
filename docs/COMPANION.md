@@ -30,3 +30,13 @@ While the companion is set up, Gasket uses one Maps reader so it does not pile s
 The token is created on the Umbrel the first time the app starts. It is not in this repository. The git pack served to Umbrel is built at deploy time and is not committed. The Google profile never leaves the Umbrel except in your own Umbrel backup.
 
 The companion's copies of `gasweb_worker.js`, `pricing.js`, and `keylessgas.js` match the phone copies. Change them together.
+
+## Diagnostics
+
+When Google changes what Maps sends, the companion can show what the signed-in page actually received. Send a normal read with `"mode": "diagnose"` to `/v1/read` with the same token:
+
+```json
+{"key":"gasweb","args":{"url":"https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en","grade":"diesel","mode":"diagnose","clicks":3,"raw":false}}
+```
+
+The answer lists Google's own search and place responses (status, type, size, the first characters, and every snippet with a dollar amount or a grade name), what the reader's replay of the search gets back, the visible result cards, and what each of the first `clicks` stations' details panel shows (0–8, default 3). `"raw": true` adds up to eight response bodies, 1.5 MB each. Email addresses are replaced with `<email>`. Diagnostics stop at a Google check like a normal read.
