@@ -147,7 +147,8 @@ async function (reqId, args) {
   const pace=async()=>{const r=+args.maxRate;if(!(r>0))return;const P=window.__gasketPace||(window.__gasketPace={next:0}),now=Date.now(),at=Math.max(now,P.next);P.next=at+1000/r;if(at>now)await new Promise(f=>setTimeout(f,at-now));};
   // Signed in (2026-12), Maps' first search on a page carries `sig` and answers in a binary format; the same
   // search without `sig` answers in the usual JSON (live companion diagnostics). Never parse the binary form.
-  const textual=raw=>{const c=String(raw).replace(/^\)\]\}'\s*/,'').trim()[0];return c==='['||c==='{'||c==='<';};
+  // Binary = control bytes up front (the signed-in answer starts with \u0001). Unknown text stays a reader error.
+  const textual=raw=>!/[\u0000-\u0008\u000e-\u001f]/.test(String(raw).slice(0,64));
   const unsigned=name=>{try{const u=new URL(name);if(!u.searchParams.has('sig'))return null;u.searchParams.delete('sig');return u.href;}catch(_){return null;}};
   const fetchSearch=async name=>{await pace();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);let raw;try{const r=await fetch(name,{credentials:'include',cache:'force-cache',signal:controller.signal});if(r.status===403||r.status===429||/\/sorry\/|consent\.google/.test(r.url))throw Object.assign(Error('Google restricted the search'),{blocked:true});if(!r.ok)throw Error('HTTP '+r.status);raw=await r.text();if(raw.length>5000000)throw Error('Search response too large');if(/unusual traffic|g-recaptcha|before you continue to Google/i.test(raw.slice(0,16000)))throw Object.assign(Error('Google needs verification'),{blocked:true});}finally{clearTimeout(timer);}
     if(!textual(raw)){const alt=unsigned(name);if(alt){binaryRetries++;return fetchSearch(alt);}binarySkipped++;throw Object.assign(Error('Google sent a binary search answer'),{binary:true});}return raw;};

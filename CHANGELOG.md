@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.569 — 2026-12-14
+
+- Ships 0.0.568's signed-in Maps fix (0.0.568 published no APK): only Google's binary search answer is retried or skipped; any other unreadable answer is still reported as a reader error. Gasket Companion 0.1.5.
+
 ## 0.0.568 — 2026-12-14
 
 - Fix Google Maps price reads while signed in (Gasket Companion 0.1.4): Google answers the first search in a binary format; the reader now asks for the usual answer, which lists regular, midgrade, premium and diesel per station.

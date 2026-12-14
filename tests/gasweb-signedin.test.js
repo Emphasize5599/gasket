@@ -77,5 +77,9 @@ async function run(answer, args) {
   p = await run(() => JSON_ANSWER, { grade: 'diesel', targets: [{ id: 'web:' + FEATURE, featureId: FEATURE }] });
   assert.equal(p.urls.length, 1);
   assert.equal(p.reply.stores[0].prices.diesel.price, 4.7);
+  // Unknown text is still a loud reader error, not a quiet skip.
+  p = await run(() => 'bad JSON', { grade: 'diesel' });
+  assert.equal(p.reply.code, 'reader');
+  assert.equal(p.urls.length, 1);
   console.log('Signed-in binary search answers: retried without sig, never fatal; all grades read from JSON');
 })().catch((e) => { console.error(e); process.exitCode = 1; });
