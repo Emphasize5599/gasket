@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.573 - 101-entry command pages (companion 0.1.9)
+
+0.1.8's bulkSample on the owner's half-speed rerun: all 13 fallbacks were offset 0, `slot64: "array 101"` (tree 72, ~1.7 MB, normal JSON). Signed in, a full 100-row command page carries 101 entries; readBulk refused anything over bulkSize. Not concurrency: every success was a sparse area (3–57 stores, pages < 100), every dense area (~120) failed. Now up to bulkSize + 4 entries are read (each entry passes the identity checks, merged by feature id); more still falls back with the sample; `detail.bulkOversize` counts such pages. Same run otherwise: 11/24 command reads at 4.6–12.5 s, warm-tab reuse 4.6–6.6 s. Test gasweb-signedin (101 read → command_end, 105 falls back; fails on 0.0.572).
+
 ## 0.0.572 - command fallback sample (companion 0.1.8)
 
 Owner's half-speed rerun on 0.1.7 (12 readers × 2 regular discoveries, signed in, no check): 9/24 reads used command pages (`command_end`, 3–4 pages, 8–16 s; two warm-tab reuses worked, `reused true`); 15/24 fell back with `Bulk result schema unavailable` on the first command page (bulkPages 0), 7 of them stuck at 40 stores (`incomplete_feed`, quiet). Successes cluster on the first four lanes' first reads: possibly Google answering differently with more tabs searching at once (not proven: the answer wasn't recorded). `detail.bulkSample` {offset, length, tree length, filled top-level slots (≤ 40), slot64 type, start (100 printable chars)} on that fallback. Also fixed 0.0.571's bulkUrl leaking `cut` as a global (comma after `delete('sig')`; harmless per page, but wrong). Test gasweb-signedin (sample fields, no global).

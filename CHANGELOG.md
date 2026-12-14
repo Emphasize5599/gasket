@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.573 — 2026-12-14
+
+- Signed-in searches in busy areas use the fast reader instead of scrolling: Google sends one extra entry on a full page, which Gasket now accepts (Gasket Companion 0.1.9).
+
 ## 0.0.572 — 2026-12-14
 
 - When Gasket can't use Google's fast search answer, its log now records what the answer looked like, so the cause can be fixed (Gasket Companion 0.1.8).
