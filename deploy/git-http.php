@@ -10,7 +10,7 @@ while (ob_get_level() > 0) {
 ini_set('display_errors', '0');
 
 // Keep the pack outside the public tree on the shared IIS host.
-$privateData = dirname(__DIR__, 2) . '/App_Data/gasket-umbrel-store-v0.1.0-r3';
+$privateData = dirname(__DIR__, 2) . '/App_Data/gasket-umbrel-store-v0.1.0-r4';
 $data = is_dir($privateData) ? $privateData : __DIR__ . '/data';
 if (!is_dir($data)) {
     $data = __DIR__ . '/umbrel.git/data';
