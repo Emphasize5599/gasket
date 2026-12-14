@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.6"
+version: "0.1.7"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://amidst.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,9 +18,9 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
-  Reads as fast as the phone itself: one warm Maps tab per phone reader, reused
-  between searches, and regular prices read many areas per page. The number of
-  tabs follows the memory free on this Umbrel (GASKET_MAX_TABS overrides it).
+  Fast regular searches work while signed in: Gasket reads Maps by its search
+  command again instead of scrolling every list. Warm tabs per phone reader,
+  sized from free memory (GASKET_MAX_TABS overrides it).
 dependencies: []
 path: ""
 defaultUsername: ""

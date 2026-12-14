@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.571 — 2026-12-14
+
+- Signed-in Google Maps searches use the fast command reader again instead of scrolling each list (Gasket Companion 0.1.7).
+
 ## 0.0.570 — 2026-12-14
 
 - Gasket Companion 0.1.6 reads as fast as the phone: the phone uses its usual number of readers and batched regular searches with the companion, and the companion keeps one warm Maps tab per reader instead of opening a new tab for every search.

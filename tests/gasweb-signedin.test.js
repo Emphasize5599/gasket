@@ -77,6 +77,29 @@ async function run(answer, args) {
   p = await run(() => JSON_ANSWER, { grade: 'diesel', targets: [{ id: 'web:' + FEATURE, featureId: FEATURE }] });
   assert.equal(p.urls.length, 1);
   assert.equal(p.reply.stores[0].prices.diesel.price, 4.7);
+  // Signed-in command pages: the page's search carries sig; a changed pb with sig is refused (400). The command
+  // reader drops sig and pages through Maps' JSON answers.
+  const pbHead = '!1sgas stations!4m8!1m3!1d1000!2d-92.29!3d34.745!3m2!1i1024!2i768!4f13.1!7i20!10b1';
+  const cmd = 'https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=gas+stations&pb=' + encodeURIComponent(pbHead + '!12m1!1b1') + '&sig=AbCd123';
+  const record = (id, name) => { const r = []; r[9] = [null, null, 34.75, -92.3]; r[10] = id; r[11] = name; return [null, r]; };
+  const page0 = []; page0[0] = ['gas stations']; page0[64] = [record(FEATURE, 'Exxon')];
+  const end = []; end[0] = ['gas stations']; end[64] = [];
+  const pc = page(() => ''); pc.ctx.performance.getEntriesByType = () => [{ name: cmd }];
+  pc.ctx.fetch = async (u) => {
+    pc.urls.push(u);
+    const q = new URL(u);
+    if (q.searchParams.has('sig') && q.searchParams.get('pb').includes('!8i')) return { status: 400, ok: false, url: u, text: async () => '' };
+    const offset = +((/!8i(\d+)/.exec(q.searchParams.get('pb')) || [])[1] || 0);
+    return { status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(offset ? end : page0) };
+  };
+  await vm.runInNewContext('(' + worker + ')', pc.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade: 'regular', searchMethod: 'commands100' });
+  r = pc.reply;
+  assert.equal(r.detail.bulkFallback, '', 'no fallback: ' + r.detail.bulkFallback);
+  assert.equal(r.detail.bulkPages, 2);
+  assert.equal(r.detail.stopReason, 'command_end');
+  assert.equal(r.detail.commandReusable, true);
+  assert(pc.urls.every((u) => !new URL(u).searchParams.has('sig')), 'no command page keeps sig');
+
   // Unknown text is still a loud reader error, not a quiet skip.
   p = await run(() => 'bad JSON', { grade: 'diesel' });
   assert.equal(p.reply.code, 'reader');
