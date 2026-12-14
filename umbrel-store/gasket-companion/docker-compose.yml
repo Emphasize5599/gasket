@@ -11,8 +11,7 @@ services:
       PROXY_AUTH_WHITELIST: "/v1/read,/v1/status"
 
   web:
-    build: .
-    image: gasket-companion:0.1.0
+    image: ghcr.io/emphasize5599/gasket-companion:0.1.1
     restart: on-failure
     init: true
     shm_size: "1gb"

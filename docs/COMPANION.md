@@ -10,7 +10,7 @@ Walmart, Murphy, and the other site readers still run on the phone. This version
 
 1. On the Umbrel, open the app store and add a community store:
    `https://amidst.sanzone.net/umbrel.git`
-2. Install **Gasket Companion**. The first start builds the container on the Umbrel. That can take several minutes.
+2. Install **Gasket Companion**. Umbrel downloads the published image; the first download can take several minutes.
 3. Open the app. It is behind your Umbrel login. Copy the address it shows and the token.
 4. If the page says the address is not https, use Umbrel's remote https address or a Tailscale https name. The phone checks the certificate. Do not turn that check off.
 5. In Gasket, open Settings → Connections → Home companion. Paste the address with nothing after the host, and paste the token.

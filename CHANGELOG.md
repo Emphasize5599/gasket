@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.566 — 2026-12-13
+
+- Fix the Umbrel Companion installer by publishing and pinning its public multi-architecture container image.
+- Keep the Companion setup and signed-in Maps price reading flow unchanged.
+
 ## 0.0.565 — 2026-12-13
 
 - Gasket Companion: read Google Maps fuel prices, including diesel, on your Umbrel after signing in to the Gmail you choose.
