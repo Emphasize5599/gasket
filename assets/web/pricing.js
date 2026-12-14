@@ -35,6 +35,8 @@
     hereTraffic: false,         // explicit opt-in; HERE tolls remain independent
     trafficEnergy: true,         // congestion/cabin estimates on by default; may be disabled in Settings
     apiKey: '',
+    companionUrl: '',          // https address of the Umbrel companion; the phone adds /v1/read
+    companionToken: '',        // shown on the companion page; full backup only, never a shared export or the log
     blacklist: [],               // CITGO stations where Walmart+ didn't work: [{id, name, address, brand, lat, lng, t}]
     dieselRisk: {},              // station id -> true: count Walmart+ on CITGO diesel here anyway (your own risk)
     autoRefresh: false,

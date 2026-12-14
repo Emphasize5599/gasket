@@ -279,6 +279,8 @@
   var math={networkDuration:networkDuration,netStep:netStep,retryable:function(r){return retryable(r);},searched:function(r){return searched(r);},workerWarning:workerWarning,discoveryPhases:discoveryPhases,discoveryPhasesAsync:discoveryPhasesAsync,discoveryAreasAsync:discoveryAreasAsync,poolTarget:poolTarget,mapAreas:mapAreas,area:area,osmUrl:osmUrl,webUrl:webUrl,normalizeOsm:normalizeOsm,merge:merge,updateKnown:updateKnown,knownAreas:knownAreas,knownKey:knownKey,discoveryAreas:discoveryAreas,dedupeDiscovery:dedupeDiscovery,discoveryReport:discoveryReport,autoWorkers:autoWorkers,readerCount:readerCount,readerKeys:readerKeys};
   if(typeof module!=='undefined'&&module.exports)module.exports=math;
   if(!root.document)return;
+  function homeCompanion(A){var C=root.Companion;return !!(C&&C.configured(A&&A.S));}
+  function limitLanes(A,lanes){return homeCompanion(A)?lanes.slice(0,1):lanes;}
   var busy=null,lastOsm=0,lastWeb=0;
   function scanChanged(){if(root.dispatchEvent&&root.Event)root.dispatchEvent(new root.Event('keylessscanchange'));}
   function releaseReaders(){var N=root.__app.N;if(N&&N.releaseGasReaders)N.releaseGasReaders();}
@@ -323,14 +325,16 @@
       while(control.calmUntil>Date.now()&&(control.lanes||[]).indexOf(key)>=RETRY_LANES&&!control.cancelled&&!control.pause)await new Promise(function(r){setTimeout(r,1000);});
       if(control.pause)continue;
       if(control.cancelled)return {cancelled:true};
-      var epoch=control.epoch||0,wake,stop=new Promise(function(resolve){wake=resolve;}),r;
+      var epoch=control.epoch||0,wake,stop=new Promise(function(resolve){wake=resolve;}),r,home=homeCompanion(root.__app)&&root.Companion.gasKey(key),abort=null,kill=null;
       if(!control.readWake)control.readWake=[];control.readWake.push(wake);
-      try{r=await Promise.race([call('siteRead',key,JSON.stringify(args)),stop]);}
+      if(home&&typeof AbortController==='function'){abort=new AbortController();kill=function(){abort.abort();};control.readWake.push(kill);}
+      var work=home?root.Companion.read(root.__app.S,key,args,abort&&abort.signal):call('siteRead',key,JSON.stringify(args));
+      try{r=await Promise.race([work,stop]);}
       catch(e){if(control.cancelled)return {cancelled:true};if(epoch!==(control.epoch||0))continue;throw e;}
-      finally{control.readWake=control.readWake.filter(function(f){return f!==wake;});}
+      finally{control.readWake=control.readWake.filter(function(f){return f!==wake&&f!==kill;});}
       if(control.cancelled)return {cancelled:true};
-      if(epoch!==(control.epoch||0)||r.paused)continue; // Late results from the canceled generation never advance progress.
-      if(r.blocked&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key);continue;}
+      if(epoch!==(control.epoch||0)||(r&&r.paused))continue; // Late results from the canceled generation never advance progress.
+      if(r&&r.blocked&&!home&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key);continue;}
       return r;
     }
   }
@@ -415,7 +419,7 @@
   async function discover0(areas,onProgress,grade,force){
     if(busy)throw new Error('A keyless lookup is already running');
     grade=grade||'regular';var A=root.__app,P=A.P;if(!P.GRADES[grade])throw new Error('Unsupported fuel grade');
-    var lanes=readerKeys(Math.min(readerCount(A),areas.maxLanes||50,Math.max(1,areas.length))),control={cancelled:false,wake:[],lanes:lanes};busy=control;scanChanged();
+    var lanes=limitLanes(A,readerKeys(Math.min(readerCount(A),areas.maxLanes||50,Math.max(1,areas.length)))),control={cancelled:false,wake:[],lanes:lanes};busy=control;scanChanged();
     var next=0,done=0,rows=[],errors=[],details=[],loads=0,blocked=false,started=Date.now(),timer,sourcesDone=false,chainLabel='Checking Walmart website prices';
     var recs=[],officialMs=null,mem0=memNow(A),LG=root.FLog,stored=[],storedSince=0;
     var remembered=new Set(), rememberedCells=new Map(), durable={durable:true};
@@ -612,7 +616,7 @@
       if(Date.now()-lastWeb<30000)errors.push('Google web lookup cooling down; wait 30 seconds');
       else{
         lastWeb=Date.now();
-        try{var g=await call('siteRead','gasweb',JSON.stringify({url:webUrl(a)}));web=g.stores||[];web.forEach(function(s){Object.keys(s.prices||{}).forEach(function(k){s.prices[k].observedAt=Date.now();});});details.google=g.detail||{};if(g.error)errors.push(g.error);if(g.blocked)details.blocked=true;}
+        try{var args={url:webUrl(a)},g=homeCompanion(A)?await root.Companion.read(A.S,'gasweb',args):await call('siteRead','gasweb',JSON.stringify(args));web=g.stores||[];web.forEach(function(s){Object.keys(s.prices||{}).forEach(function(k){s.prices[k].observedAt=Date.now();});});details.google=g.detail||{};if(g.error)errors.push(g.error);if(g.blocked)details.blocked=true;}
         catch(e){errors.push('Google Maps web: '+e.message);}
       }
       var result={stations:merge(open,web,a,P),errors:errors,detail:details,partial:true};
@@ -636,7 +640,7 @@
   async function refreshKnown(known,onProgress,priority,grade){
     grade=grade||'regular';if(!root.__app.P.GRADES[grade])throw new Error('Unsupported fuel grade');
     if(busy)throw new Error('A keyless lookup is already running');
-    var A=root.__app,lanes=readerKeys(readerCount(A)),control={cancelled:false,wake:[],lanes:lanes};busy=control;scanChanged();
+    var A=root.__app,lanes=limitLanes(A,readerKeys(readerCount(A))),control={cancelled:false,wake:[],lanes:lanes};busy=control;scanChanged();
     var P=A.P,groups=knownAreas(known,P,priority),rows=new Map(),errors=[],reads=0,blocked=false,start=Date.now();
     var neighbors=stationNeighbors(known);
     function nearby(w){return neighbors(w).some(function(s){return P.haversineMi(s.lat,s.lng,w.lat,w.lng)<=officialRadius(w);});}
@@ -770,7 +774,7 @@
   function recordObserved(stations){if(root.StationStore)root.StationStore.observe(stations,'gas');if(!root.PriceHistory)return;root.PriceHistory.observe(stations.map(function(s){var prices={};Object.keys(s.prices||{}).forEach(function(g){if(s.prices[g].observedAt)prices[g]=s.prices[g];});return Object.assign({},s,{prices:prices});}));}
   function estimate(known,grade){
     var A=root.__app,groups=knownAreas(known,A.P),o=A.KV.get('gasmeta','timing|'+(grade||'regular')),ms=o&&o.v.averageAreaMs||10000;
-    var readers=readerCount(A);return {areas:groups.length,seconds:Math.ceil(groups.length*ms/readers/1000),measured:!!o,readers:readers};
+    var readers=homeCompanion(A)?1:readerCount(A);return {areas:groups.length,seconds:Math.ceil(groups.length*ms/readers/1000),measured:!!o,readers:readers};
   }
   root.KeylessGas=Object.assign(math,{search:search,discover:discover,discoverAPI:discoverAPI,refreshKnown:refreshKnown,needsPriceRefresh:needsPriceRefresh,priceChecked:priceChecked,priceRefresh:priceRefresh,askRefresh:askRefresh,skipRefresh:skipRefresh,cancel:cancel,estimate:estimate,isBusy:function(){return !!busy;},onVerified:verified,isPaused:function(){return !!(busy&&busy.pause);}});
 })(typeof window!=='undefined'?window:globalThis);

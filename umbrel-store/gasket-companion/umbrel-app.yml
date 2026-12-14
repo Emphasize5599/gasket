@@ -1,0 +1,28 @@
+manifestVersion: 1
+id: gasket-companion
+category: Finance
+name: Gasket Companion
+version: "0.1.0"
+tagline: Signed-in Maps fuel prices for Gasket
+icon: https://amidst.sanzone.net/gasket-icon.svg
+description: >-
+  Reads Google Maps fuel prices for the Gasket phone app, including diesel,
+  after you sign in to the Gmail you choose. The sign-in stays in a browser
+  on this Umbrel. Gasket never stores the Google password. If Google asks
+  you to confirm you are human, you finish that here. The phone then asks
+  this app for the prices instead of doing the read itself.
+developer: Benjamin Sanzone
+website: https://amidst.sanzone.net
+repo: https://github.com/Emphasize5599/gasket
+support: https://github.com/Emphasize5599/gasket/issues
+port: 8421
+gallery: []
+releaseNotes: >-
+  First release. Sign in once, then Gasket can request regular, midgrade,
+  premium and diesel prices from this machine.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+storage:
+  dataRoot: data

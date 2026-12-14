@@ -1,0 +1,25 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: gasket-companion_web_1
+      APP_PORT: "3000"
+      # A Maps price read can take about three minutes. The phone's own token
+      # protects /v1. The sign-in browser stays behind the Umbrel login.
+      PROXY_TIMEOUT: "240000"
+      PROXY_AUTH_WHITELIST: "/v1/read,/v1/status"
+
+  web:
+    build: .
+    image: gasket-companion:0.1.0
+    restart: on-failure
+    init: true
+    shm_size: "1gb"
+    user: "1000:1000"
+    stop_grace_period: 20s
+    environment:
+      HOME: /data
+      GASKET_DATA: /data
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

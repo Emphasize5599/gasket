@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.565 — 2026-12-13
+
+- Gasket Companion: read Google Maps fuel prices, including diesel, on your Umbrel after signing in to the Gmail you choose.
+- Add the community app store at https://amidst.sanzone.net/umbrel.git, then connect it in Settings → Connections.
+
 ## 0.0.564 — 2026-12-14
 
 - Faster saved-price refresh for regular gas: it reads 12 areas at a time on one page, like discovery

@@ -1,0 +1,118 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('http');
+const path = require('path');
+const S = require('../umbrel-store/gasket-companion/server.js');
+
+const token = 'server-token-0123456789';
+const good = 'https://www.google.com/maps/search/gas+stations/@34.10000,-92.20000,13z?hl=en';
+
+['gasweb', 'gasweb50'].forEach((key) => assert.equal(S.gasKey(key), true));
+assert.equal(S.gasKey('gasweb51'), false);
+assert.equal(S.allowedGasUrl(good), true);
+assert.equal(S.allowedGasUrl('https://user@www.google.com/maps/search/gas+stations/@34.10000,-92.20000,13z'), false);
+assert.equal(S.tokenEquals(token, token), true);
+assert.equal(S.tokenEquals(token, token + 'x'), false);
+assert.equal(S.tokenEquals('short', 'other'), false);
+assert.equal(S.browserRest('/gasket-companion/browser/vnc.html'), '/vnc.html');
+assert.equal(S.matchRoute('/v1/read', 'POST'), 'read');
+assert.equal(S.matchRoute('/v1/status', 'GET'), 'v1-status');
+assert.equal(S.matchRoute('/v1/read', 'OPTIONS'), 'preflight');
+assert.equal(S.matchRoute('/local/status', 'GET'), 'local-status');
+assert.equal(S.matchRoute('/browser/vnc.html', 'GET'), 'browser');
+assert.equal(S.matchRoute('/', 'GET'), 'ui');
+assert.equal(S.matchRoute('/v1/read', 'PUT'), null);
+
+const cleaned = S.cleanArgs({
+  url: good,
+  grade: 'diesel',
+  mode: 'discover',
+  searchMethod: 'commands100',
+  area: { lat: 34.1, lng: -92.2, radius: 8 },
+  targets: [{ id: 'x', featureId: 'f', brand: 'exxon', lat: 34.1, lng: -92.2, address: '1 Road', extra: 'no' }],
+  reuseCommands: true
+});
+assert.equal(cleaned.args.grade, 'diesel');
+assert.equal(cleaned.args.mode, 'discover');
+assert.equal(cleaned.args.targets[0].extra, undefined);
+assert.equal(cleaned.args.reuseCommands, undefined);
+assert.ok(S.cleanArgs({ url: 'https://example.com', grade: 'diesel' }).error);
+assert.ok(S.cleanArgs({ url: good, grade: 'e85' }).error);
+assert.ok(S.cleanArgs({ url: good, mode: 'prices' }).error);
+
+for (const [src, copy] of [
+  ['assets/gasweb_worker.js', 'umbrel-store/gasket-companion/readers/gasweb_worker.js'],
+  ['assets/web/pricing.js', 'umbrel-store/gasket-companion/readers/pricing.js'],
+  ['assets/web/keylessgas.js', 'umbrel-store/gasket-companion/readers/keylessgas.js']
+]) {
+  assert.equal(fs.readFileSync(src, 'utf8'), fs.readFileSync(copy, 'utf8'), copy);
+}
+
+for (const mode of ['discover', undefined]) {
+  const source = S.readerSource(mode);
+  assert.match(source, /^var module = undefined;/);
+  new Function('args', source);
+}
+const refreshSource = S.readerSource(undefined);
+assert.match(refreshSource, /\)\(window\);/);
+assert.doesNotMatch(refreshSource, /\)\(this\);/);
+assert.equal(fs.statSync('umbrel-store/gasket-companion/start.sh').mode & 0o111, 0o111);
+
+function ask(port, method, reqPath, { bearer, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const payload = body == null ? null : Buffer.from(body);
+    const headers = {};
+    if (bearer) headers.authorization = 'Bearer ' + bearer;
+    if (payload) {
+      headers['content-type'] = 'application/json';
+      headers['content-length'] = payload.length;
+    }
+    const req = http.request({ hostname: '127.0.0.1', port, method, path: reqPath, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+(async () => {
+  const server = S.createServer(token);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  try {
+    const page = await ask(port, 'GET', '/');
+    assert.equal(page.status, 200);
+    assert.match(page.body, /Gasket Companion/);
+    assert.equal(page.body.includes(token), false);
+
+    const local = JSON.parse((await ask(port, 'GET', '/local/status')).body);
+    assert.equal(local.token, token);
+    assert.equal(local.signedIn, false);
+
+    const open = await ask(port, 'GET', '/v1/status');
+    assert.equal(open.status, 401);
+    assert.equal(JSON.parse(open.body).code, 'auth');
+
+    const status = await ask(port, 'GET', '/v1/status', { bearer: token });
+    assert.equal(status.status, 200);
+    assert.equal(status.headers['access-control-allow-origin'], '*');
+    assert.equal(JSON.parse(status.body).token, undefined);
+
+    const preflight = await ask(port, 'OPTIONS', '/v1/read');
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers['access-control-allow-headers'], /Authorization/);
+
+    const wrong = await ask(port, 'POST', '/v1/read', { bearer: token, body: JSON.stringify({ key: 'walmart', args: { url: good } }) });
+    assert.equal(wrong.status, 400);
+    assert.equal(JSON.parse(wrong.body).code, 'reader');
+
+    const bad = await ask(port, 'POST', '/v1/read', { bearer: token, body: JSON.stringify({ key: 'gasweb', args: { url: 'https://example.com' } }) });
+    assert.equal(bad.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  console.log('Companion server routes, token, and reader copies passed');
+})().catch((error) => { console.error(error); process.exitCode = 1; });

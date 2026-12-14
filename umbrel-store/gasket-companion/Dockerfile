@@ -1,0 +1,30 @@
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PUPPETEER_SKIP_DOWNLOAD=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      chromium \
+      fonts-liberation \
+      nodejs \
+      npm \
+      novnc \
+      websockify \
+      x11-utils \
+      x11vnc \
+      xvfb \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 1000 --create-home --shell /usr/sbin/nologin gasket
+
+WORKDIR /app
+COPY package.json server.js start.sh ./
+COPY public ./public
+COPY readers ./readers
+RUN npm install --omit=dev --no-audit --no-fund \
+    && chown -R gasket:gasket /app \
+    && chmod 755 /app/start.sh
+
+USER gasket
+EXPOSE 3000
+ENTRYPOINT ["/app/start.sh"]

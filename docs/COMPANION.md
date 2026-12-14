@@ -1,0 +1,32 @@
+# Gasket Companion
+
+Gasket Companion is an app for your Umbrel. It keeps a Chrome window signed in to Google Maps on the Gmail you choose, and it reads fuel prices the same way the phone always did. That includes diesel and the other grades when Maps shows them for that account. The phone sends the search it was already going to run and waits for the same price result.
+
+Your Google password is typed only in that browser. Gasket does not store it and does not try to get around a check. If Google asks you to confirm you are human, the companion says so and leaves the page up. Finish the check there, then run the search again from the phone.
+
+Walmart, Murphy, and the other site readers still run on the phone. This version only moves the Google Maps gas search.
+
+## Install on Umbrel
+
+1. On the Umbrel, open the app store and add a community store:
+   `https://amidst.sanzone.net/umbrel.git`
+2. Install **Gasket Companion**. The first start builds the container on the Umbrel. That can take several minutes.
+3. Open the app. It is behind your Umbrel login. Copy the address it shows and the token.
+4. If the page says the address is not https, use Umbrel's remote https address or a Tailscale https name. The phone checks the certificate. Do not turn that check off.
+5. In Gasket, open Settings → Connections → Home companion. Paste the address with nothing after the host, and paste the token.
+
+The phone calls `https://that-address/v1/read`. Umbrel only lets the phone through on that path and on `/v1/status`. The sign-in page and the browser stay behind your Umbrel login.
+
+## Sign in
+
+Open the sign-in browser in the companion and sign in to Google yourself. The session stays in the app's data, the same way a browser keeps you signed in. An Umbrel backup of this app includes that session. Treat the backup like a signed-in browser.
+
+Sign out in the companion deletes that browser profile and starts a fresh window. New token replaces the token. Update the phone after you rotate it.
+
+While the companion is set up, Gasket uses one Maps reader so it does not pile searches onto the single home browser.
+
+## What is not stored in git
+
+The token is created on the Umbrel the first time the app starts. It is not in this repository. The git pack served to Umbrel is built at deploy time and is not committed. The Google profile never leaves the Umbrel except in your own Umbrel backup.
+
+The companion's copies of `gasweb_worker.js`, `pricing.js`, and `keylessgas.js` match the phone copies. Change them together.

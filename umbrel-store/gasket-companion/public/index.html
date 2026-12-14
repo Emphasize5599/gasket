@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gasket Companion</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #1c2430; --muted: #5c6b7a; --line: #d5dde6; --card: #fff; --bg: #f4f7fb; --accent: #1d6fbf; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #e7eef6; --muted: #a8b6c4; --line: #31404e; --card: #18222c; --bg: #10171e; --accent: #8ec1f0; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+    main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+    p { margin: .4rem 0; }
+    .muted { color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin: .9rem 0; }
+    button, .token { font: inherit; }
+    button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: .55rem .9rem; cursor: pointer; }
+    button.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    .token, .addr { font-family: ui-monospace, monospace; font-size: .92rem; word-break: break-all; }
+    iframe { width: 100%; height: min(70vh, 42rem); border: 1px solid var(--line); border-radius: 12px; background: #000; }
+    .warn { color: #8a4b08; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Gasket Companion</h1>
+  <p class="muted">Signs in to Google Maps on this Umbrel and reads fuel prices the same way the phone did, including diesel when Maps shows it for the Gmail you choose.</p>
+
+  <section class="card">
+    <h2>Google account</h2>
+    <p id="account">Checking the browser…</p>
+    <div class="row">
+      <button type="button" id="show">Open the sign-in browser</button>
+      <button type="button" class="quiet" id="signout">Sign out of Google</button>
+    </div>
+    <p class="muted">Type the Google password in that browser. Gasket does not see it or save it. If Google asks you to confirm you are human, finish that there. The read stops until you do.</p>
+    <iframe id="view" title="Google sign-in browser" hidden></iframe>
+  </section>
+
+  <section class="card">
+    <h2>Phone setup</h2>
+    <p>In Gasket, open Settings → Connections and paste this address and token.</p>
+    <p class="addr" id="address"></p>
+    <p class="token" id="token">Loading token…</p>
+    <div class="row">
+      <button type="button" id="copy">Copy token</button>
+      <button type="button" class="quiet" id="rotate">New token</button>
+    </div>
+    <p class="muted" id="httpsNote"></p>
+  </section>
+</main>
+<script>
+(function () {
+  var account = document.getElementById('account');
+  var tokenEl = document.getElementById('token');
+  var addressEl = document.getElementById('address');
+  var frame = document.getElementById('view');
+  var dir = location.pathname.replace(/\/[^/]*$/, '');
+  var base = dir.endsWith('/') ? dir : dir + '/';
+  var address = location.origin;
+  addressEl.textContent = address;
+  var note = document.getElementById('httpsNote');
+  if (location.protocol !== 'https:') {
+    note.textContent = 'The phone only connects with https. Use the https address Umbrel shows for this app, on this same host and port. The phone must trust that certificate.';
+    note.className = 'warn';
+  } else {
+    note.textContent = 'The phone adds /v1/read to this address. Keep this page’s Umbrel login on. The token is what the phone uses.';
+  }
+
+  function paint(s) {
+    if (!s) { account.textContent = 'The companion did not answer.'; return; }
+    if (!s.browser) { account.textContent = 'The browser is still starting.'; return; }
+    if (s.needsCheck) {
+      account.textContent = 'Google needs you in the browser above before the next price read.';
+      return;
+    }
+    if (s.signedIn) {
+      var who = (s.emails || []).join(', ');
+      account.textContent = who ? 'Signed in as ' + who + '.' : 'Signed in to Google. Maps can be read.';
+      return;
+    }
+    account.textContent = 'Not signed in. Open the browser and sign in to the Gmail you want.';
+  }
+
+  function tick() {
+    fetch(base + 'local/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+      paint(s);
+      if (s && s.token) tokenEl.textContent = s.token;
+    }).catch(function () { account.textContent = 'The companion did not answer.'; });
+  }
+  tick();
+  setInterval(tick, 5000);
+
+  document.getElementById('show').onclick = function () {
+    var ws = (base + 'browser/websockify').replace(/^\/+/, '');
+    frame.hidden = false;
+    frame.src = base + 'browser/vnc.html?autoconnect=1&resize=scale&path=' + encodeURIComponent(ws);
+  };
+  document.getElementById('copy').onclick = function () {
+    var text = tokenEl.textContent || '';
+    if (navigator.clipboard && text && text.indexOf('Loading') !== 0) navigator.clipboard.writeText(text).catch(function () {});
+  };
+  document.getElementById('rotate').onclick = function () {
+    if (!confirm('Replace the token? The phone will need the new one.')) return;
+    fetch(base + 'local/rotate-token', { method: 'POST' }).then(tick);
+  };
+  document.getElementById('signout').onclick = function () {
+    if (!confirm('Sign out of Google in this browser? Prices stop until you sign in again.')) return;
+    fetch(base + 'local/sign-out', { method: 'POST' }).then(function () { frame.hidden = true; frame.removeAttribute('src'); tick(); });
+  };
+})();
+</script>
+</body>
+</html>

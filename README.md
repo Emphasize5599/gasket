@@ -24,6 +24,8 @@ Before you leave, it checks the car too: open safety recalls on your VIN, tire t
 
 A Google API key is recommended, not required: without one, website searches discover nearby and along-route stations, and website route points support approximate trip planning. These paths are slower and less consistent than the API. With a key, API discovery/routing remain available; saved-price refresh has its own no-API action. This started as the separate **Gasket Keyless Test** app and became Gasket itself in 0.0.218; see [its history and licensing notes](KEYLESS_EXPERIMENT.md).
 
+Signed-in prices, including diesel, can be read on a home server instead of the phone. Install **Gasket Companion** on Umbrel from `https://amidst.sanzone.net/umbrel.git`, sign in to the Gmail you choose in that app's browser, and paste its address and token into Settings → Connections. Setup, the certificate, and what stays on the Umbrel are in [docs/COMPANION.md](docs/COMPANION.md).
+
 **Moving from Gasket Keyless Test:** in the test app, Settings → Data & privacy → Save full backup; install Gasket 0.0.218 or later, then restore that file. Your cars, trips, prices and settings come across. The offline charger inventory and the optional local AI model aren't in backups: download them again in Gasket. If your Google key is restricted to Android apps, it already allows `com.bensanzone.fuelmap`; the test app's package can be removed from it.
 
 In 0.0.105, saved trips have **Refresh saved prices — no API calls** in Stops. This updates matched regular prices at the existing stations while keeping discovery and geometry intact. New station discovery remains API-based. Routes has its own monthly safety cap, default 9,500; the Places cap remains 900.
