@@ -100,6 +100,19 @@ async function run(answer, args) {
   assert.equal(r.detail.commandReusable, true);
   assert(pc.urls.every((u) => !new URL(u).searchParams.has('sig')), 'no command page keeps sig');
 
+  // An answer the command reader can't use says what it looked like (offset, tree length, filled slots, start).
+  const pd = page(() => ''); pd.ctx.performance.getEntriesByType = () => [{ name: cmd }];
+  pd.ctx.fetch = async (u) => { pd.urls.push(u); const odd = []; odd[0] = ['gas stations']; odd[5] = 1; return { status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(odd) }; };
+  await vm.runInNewContext('(' + worker + ')', pd.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade: 'regular', searchMethod: 'commands100' });
+  r = pd.reply;
+  assert.equal(r.detail.bulkFallback, 'Bulk result schema unavailable');
+  assert.equal(r.detail.bulkSample.offset, 0);
+  assert.equal(r.detail.bulkSample.tree, 6);
+  assert.deepEqual(r.detail.bulkSample.filled, [0, 5]);
+  assert.equal(r.detail.bulkSample.slot64, 'undefined');
+  assert.match(r.detail.bulkSample.start, /^\)\]\}'/);
+  assert.equal(typeof globalThis.cut, 'undefined', 'bulkUrl leaks no global');
+
   // Unknown text is still a loud reader error, not a quiet skip.
   p = await run(() => 'bad JSON', { grade: 'diesel' });
   assert.equal(p.reply.code, 'reader');
