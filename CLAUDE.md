@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.562 - Rediscover covers the visible map
+
+Owner's 560 log: every map Rediscover (`force: true`) planned 5 areas however far out they zoomed. The refresh menu's discover callback called `fetchAround(me|lastFetch, null, 'discover')`, so `bounds` fell back to `bbox(lat, lng, S.radiusMi)` (the small circle around the phone); the API rediscover did the same unless the Search this area pill happened to be showing. Both now pass the visible map bounds (centered on the map), like Search this area. Test map-refresh (zoom 8: discover plans the map's bounds, > 5 areas). Not phone-verified.
+
+Phone checks: zoom out to a state → refresh pill → Rediscover stations · No API: the log's "Discovery started" shows many areas (not 5) and the progress counts them.
+
 ## 0.0.561 - Rediscover grayed out when zoomed out too far
 
 Owner: gray out the map's Rediscover stations buttons when too zoomed out, label on top and "Disabled - Zoom in to re-enable" below. app.js refreshMenu: `wide` = KeylessGas.mapAreas(map bounds) throws (over 50,000 cells / unsupported view); then both Rediscover rows (No API, API) are disabled with `.rf-off` (flex column) `.rf-l` label + `.rf-why` note. Refresh prices stays available. Test map-refresh (zoom 3: both disabled with the note below the label; zoom 12: enabled, no note). Not phone-verified.

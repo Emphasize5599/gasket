@@ -1627,11 +1627,12 @@
   };
   $('btnRefresh').onclick = function () {
     if (altMode() && window.AltFuel) return AltFuel.refresh(movedByUser);
+    // Rediscover covers the whole visible map (it was the small circle around you: 5 areas however far you zoomed out)
+    var view=function(){var b=map.getBounds();return [b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];};
     refreshMenu(this,function(){
-      var c=me||(lastFetch?lastFetch:map.getCenter());
-      var previous=S.keylessRegular;S.keylessRegular=false;
-      try{if(movedByUser&&!$('btnArea').classList.contains('hidden'))return $('btnArea').onclick();fetchAround(c.lat,c.lng);}finally{S.keylessRegular=previous;}
-    },refreshKnownMap,visibleStations().length>0,function(){var c=me||lastFetch||map.getCenter();fetchAround(c.lat,c.lng,null,'discover');});
+      var c=map.getCenter(),previous=S.keylessRegular;S.keylessRegular=false;
+      try{fetchAround(c.lat,c.lng,view());}finally{S.keylessRegular=previous;}
+    },refreshKnownMap,visibleStations().length>0,function(){var c=map.getCenter();fetchAround(c.lat,c.lng,view(),'discover');});
   };
   // ---------- one station search or price update at a time, which can run in the background ----------
   // A job: {kind: 'trip' | 'map', label, cancel(), inline() (true while its own screen shows its progress)}. While one

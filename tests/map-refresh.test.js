@@ -46,6 +46,12 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   await p.evaluate(()=>__app.map.setView([33,-95],12,{animate:false}));await p.click('#btnRefresh');await p.waitForSelector('#refreshMenu');
   assert.equal(await p.isDisabled('[data-refresh="discover"]'),false);assert.equal(await p.locator('#refreshMenu .rf-why').count(),0,'zoomed in: no note');
   await p.mouse.click(40,600);await p.waitForSelector('#refreshMenu',{state:'detached'});
+  // Rediscover scans the whole visible map, not the small circle around you
+  await p.evaluate(()=>{__app.map.setView([33,-95],8,{animate:false});const f=KeylessGas.mapAreas;window.__planned=null;KeylessGas.mapAreas=function(b,P){const a=f(b,P);window.__planned={n:a.length,b};return a;};});
+  await p.click('#btnRefresh');await p.click('[data-refresh="discover"]');await p.waitForFunction(()=>window.__planned);
+  const plan=await p.evaluate(()=>{const b=__app.map.getBounds();return {n:__planned.n,same:Math.abs(__planned.b[0]-b.getSouth())<1e-6&&Math.abs(__planned.b[3]-b.getEast())<1e-6};});
+  assert(plan.n>5&&plan.same,'rediscover plans the visible map: '+JSON.stringify(plan));
+  await p.evaluate(()=>{const x=document.querySelector('#jobBar .jb-x');if(x)x.click();});await p.waitForFunction(()=>!__app.job||!__app.job(),null,{timeout:15000}).catch(()=>{});
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('320px map pill: explicit choices, zero paid refresh, other grades, cancel, history and cache-clear retention passed');
  }finally{await browser.close();}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.562 — 2026-12-14
+
+- Rediscover stations scans everything on screen instead of a small circle around you
+- Bug fixes
+
 ## 0.0.561 — 2026-12-14
 
 - Rediscover stations is grayed out when the map is zoomed out too far to scan, with a note to zoom in
