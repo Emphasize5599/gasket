@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.575 — 2026-12-14
+
+- Google's sponsored entries are skipped on every page of a signed-in search, so busy areas no longer fall back to scrolling partway through (Gasket Companion 0.1.11).
+
 ## 0.0.574 — 2026-12-14
 
 - Signed-in searches in busy areas skip the extra non-station entry Google adds to a full page, so they use the fast reader (Gasket Companion 0.1.10).

@@ -123,6 +123,29 @@ async function run(answer, args) {
   // A page of 100 with a non-station entry is still a schema change.
   r = await runPages(99, [null, null, ['Sponsored']]);
   assert.equal(r.detail.bulkFallback, 'Bulk station identity schema changed');
+  // Live at full limits: a later page of exactly 100 carried a sponsored entry. The ad's own shape is skipped on any page;
+  // an unknown non-station entry on such a page still falls back, and says which page and entry it was.
+  const ad = [null, null, null, null, null, ['Count on high-quality diesel <b>stations near</b> you', null, 'Visit Site', 'exxonmobil']];
+  const runLayout = async (pages) => {
+    const p = page(() => ''); p.ctx.performance.getEntriesByType = () => [{ name: cmd }];
+    p.ctx.fetch = async (u) => { p.urls.push(u); const off = +((/!8i(\d+)/.exec(new URL(u).searchParams.get('pb')) || [])[1] || 0); return { status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(pages[off] || end) }; };
+    await vm.runInNewContext('(' + worker + ')', p.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade: 'regular', searchMethod: 'commands100' });
+    return p.reply;
+  };
+  const withEntry = (tree, entry, at) => { tree[64].splice(at, 0, entry); return tree; };
+  r = await runLayout({ 0: full(100, 1), 100: withEntry(full(99, 101), ad, 0), 200: full(20, 300) });
+  assert.equal(r.detail.bulkFallback, '', 'an ad on a full-size later page is skipped: ' + r.detail.bulkFallback);
+  assert.equal(r.detail.bulkExtraSkipped, 1);
+  assert.deepEqual([r.detail.bulkExtraSample.offset, r.detail.bulkExtraSample.index], [100, 0]);
+  assert.equal(r.detail.stopReason, 'command_end');
+  r = await runLayout({ 0: full(100, 1), 100: withEntry(full(99, 101), [null, ['not a station']], 40), 200: full(20, 300) });
+  assert.equal(r.detail.bulkFallback, 'Bulk station identity schema changed');
+  assert.deepEqual([r.detail.bulkSample.offset, r.detail.bulkSample.index], [100, 40]);
+  assert.match(r.detail.bulkSample.start, /not a station/);
+  // "Visit Site" alone is not enough: the entry must also have no station record.
+  r = await runLayout({ 0: withEntry(full(99, 1), [null, 'x', null, null, null, ['Visit Site']], 3) });
+  assert.equal(r.detail.bulkFallback, 'Bulk station identity schema changed');
+
   r = await runPages(105);
   assert.equal(r.detail.bulkFallback, 'Bulk result schema unavailable');
   assert.equal(r.detail.bulkSample.slot64, 'array 105');

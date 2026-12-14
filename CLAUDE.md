@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.575 - sponsored entries on any page (companion 0.1.11)
+
+Owner approved after the full-limit run (1/48 regular reads fell back on page 2, `Bulk station identity schema changed`, a page not over size). readBulk now skips an entry with the sponsored shape (no station record: `item[1] == null`, and `item[5]` an array containing "Visit Site", as in the live sample) on any page; it uses up a page's spare count when there is one. Other non-station entries still need the page to be over size. A failing entry on any page is now described in `bulkSample` {offset, index, length, start}. Test gasweb-signedin (ad on a 100-entry page 2 → command_end, fails on 0.0.574; unknown entry there → fallback with offset 100 / index 40; "Visit Site" with a station slot isn't an ad). Not verified live yet.
+
 ## 0.0.574 - skip the non-station 101st entry (companion 0.1.10)
 
 0.1.9 live: dense areas now passed the page-size check, then failed `Bulk station identity schema changed` on page 1 (13/24; the other 11, incl. 3 dense reads, command_end). The 101st entry isn't a station record. readBulk now skips non-station entries only up to `page.length − bulkSize` per page (`detail.bulkExtraSkipped`; `bulkExtraSample` {offset, index, length, start 160 chars} of the first one); a page of ≤ bulkSize entries still must be all stations. What the entry is (ad / suggestion?) will show in bulkExtraSample. Test gasweb-signedin (100 stations + 1 non-station → command_end; 99 + 1 → still fails; fails on 0.0.573).
