@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.589 — 2026-12-15
+
+- Smoother map: while you drag, pinch or fling the map, Gasket asks your phone for its fastest screen refresh (120 Hz on phones with Smooth display on) and lets it go a moment after the map stops. Pinching no longer redraws every station dot each frame: the labels update once when you let go.
+- The debug log now records how many frames per second the map managed for the first few map gestures, and the screen's refresh rate (with a note if Smooth display or Battery Saver keeps it at 60 Hz).
+
 ## 0.0.588 — 2026-12-15
 
 - Same as 0.0.587, whose APKs weren't published (a new test was too impatient on the build server). Google build: labels and lines stay glued to Google's map; drawing an area clears the screen.

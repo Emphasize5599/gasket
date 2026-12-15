@@ -97,6 +97,52 @@ public class MainActivity extends Activity {
     private WebView web;
     /** Google build: Google's map under the page (MapHost); null in the Libre build or without Play services. */
     private MapHost mapHost;
+    // 0.0.589: the screen's top refresh rate while the map moves (gmapMotion)
+    private volatile boolean fastRefresh;
+    private float fastHz;
+
+    /** Ask for the display's fastest mode at the current resolution (120 Hz on Pixels with Smooth display on) while the
+     *  map moves, and the system's default otherwise. The user's Smooth display setting and Battery Saver still cap it.
+     *  Window votes, plus the newer per-view vote (Android 15) and the map's own surface (it draws on its own thread). */
+    private void setFastRefresh(boolean on) {
+        if (on == fastRefresh) return;
+        fastRefresh = on;
+        try {
+            android.view.Display d = getDisplay();
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            float hz = 0f;
+            if (on && d != null) {
+                android.view.Display.Mode cur = d.getMode(), best = cur;
+                for (android.view.Display.Mode m : d.getSupportedModes())
+                    if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
+                lp.preferredDisplayModeId = best.getModeId();
+                hz = best.getRefreshRate();
+            } else lp.preferredDisplayModeId = 0;
+            lp.preferredRefreshRate = hz;
+            fastHz = hz;
+            getWindow().setAttributes(lp);
+            viewFrameRate(web, on);
+            if (mapHost != null) { viewFrameRate(mapHost.view(), on); surfaceFrameRate(mapHost.view(), hz); }
+        } catch (Throwable e) { android.util.Log.w("Gasket", "Refresh rate request failed", e); }
+    }
+    private static void viewFrameRate(View v, boolean on) {
+        if (v == null || android.os.Build.VERSION.SDK_INT < 35) return;
+        try {   // View.setRequestedFrameRate / REQUESTED_FRAME_RATE_CATEGORY_* (Android 15), by name: older SDK stubs lack them
+            float cat = View.class.getField(on ? "REQUESTED_FRAME_RATE_CATEGORY_HIGH" : "REQUESTED_FRAME_RATE_CATEGORY_DEFAULT").getFloat(null);
+            View.class.getMethod("setRequestedFrameRate", float.class).invoke(v, cat);
+        } catch (Throwable ignored) { }
+    }
+    private static void surfaceFrameRate(View v, float hz) {
+        if (v instanceof android.view.SurfaceView) {
+            android.view.Surface s = ((android.view.SurfaceView) v).getHolder().getSurface();
+            if (s != null && s.isValid()) {
+                try { s.setFrameRate(hz, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS); }
+                catch (Throwable ignored) { }
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) surfaceFrameRate(g.getChildAt(i), hz); }
+    }
     private final Object camLock = new Object();
     private double camLat, camLng; private float camZoom; private int camMs; private boolean camPosted;
     private final Runnable camRun = new Runnable() { public void run() {
@@ -1107,6 +1153,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        setFastRefresh(false);   // 0.0.589: never keep the fast refresh rate in the background
         js("window.VisualDiagnostics&&VisualDiagnostics.lifecycle('native_pause')");
         if (mapHost != null) mapHost.pause();
         stopLocation();
@@ -1738,6 +1785,25 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void gmapDark(final boolean dark) {
             main.post(new Runnable() { public void run() { if (mapHost != null) mapHost.dark(dark); } });
+        }
+        /** 0.0.589: the map is moving (true) or has stopped (false): ask for the screen's top refresh rate meanwhile. */
+        @JavascriptInterface public void gmapMotion(final boolean on) {
+            main.post(new Runnable() { public void run() { setFastRefresh(on); } });
+        }
+        /** The screen's refresh rate now, its fastest mode, and whether Gasket is asking for it (debug log). */
+        @JavascriptInterface public String gmapRefresh() {
+            JSONObject o = new JSONObject();
+            try {
+                android.view.Display d = getDisplay();
+                float max = 0f;
+                if (d != null) for (android.view.Display.Mode m : d.getSupportedModes()) max = Math.max(max, m.getRefreshRate());
+                o.put("hz", d == null ? 0 : Math.round(d.getRefreshRate()));
+                o.put("maxHz", Math.round(max));
+                o.put("asked", fastRefresh ? Math.round(fastHz) : 0);
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null) o.put("batterySaver", pm.isPowerSaveMode());
+            } catch (Exception ignored) { }
+            return o.toString();
         }
         /** 0.0.587: changes to the map's labels, dots and lines drawn natively (assets/web/gmirror.js). Parsed and
          *  decoded here on the bridge thread, then applied on the main thread in the order they came. */

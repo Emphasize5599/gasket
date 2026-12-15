@@ -15,8 +15,9 @@ function fakeMap() {
   m.on = m.on.bind(m); m.handlers = on;
   return m;
 }
-function load(nativeBridge, sb) {
+function load(nativeBridge, sb, timers) {
   const classes = new Set(), root = { Native: nativeBridge, setInsets() { root.insets = [...arguments]; } };
+  if (timers) { root.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; root.clearTimeout = () => {}; }
   const ctx = { window: root, globalThis: root, document: { documentElement: { classList: { add: (c) => classes.add(c) } } },
     getComputedStyle: () => ({ getPropertyValue: (k) => k === '--sb' ? String(sb) + 'px' : '' }) };
   vm.runInNewContext(src, ctx);
@@ -76,6 +77,27 @@ function recorder(available = true) {
   assert.deepEqual(r.of('gmapDark').at(-1), ['gmapDark', false]);
   assert.equal(map.handlers.move.length, moves);
   assert.equal(r.of('gmapShow').length, 1);
+  // 0.0.589: a pinch frame fires 'zoom' and 'move' at the same position: sent once; a new position is sent.
+  map.center = { lat: 35.2, lng: -90.1 }; map.zoom = 12.5;
+  let n = r.of('gmapCamera').length; map.fire('zoom'); map.fire('move');
+  assert.equal(r.of('gmapCamera').length, n + 1, 'one camera message per pinch frame');
+  map.zoom = 12.52; map.fire('zoom'); map.fire('move');
+  assert.equal(r.of('gmapCamera').length, n + 2);
+  // While the map moves the app is asked for the screen's top refresh rate, and let go 1.5 s after it stops.
+  {
+    const r2 = recorder(); r2.n.gmapMotion = (on) => r2.calls.push(['gmapMotion', on]);
+    const timers = [], { GMap: G2, root: root2 } = load(r2.n, 24, timers), m2 = fakeMap();
+    G2.attach(m2, false);
+    m2.fire('movestart'); m2.fire('move'); m2.fire('movestart');
+    assert.deepEqual(r2.of('gmapMotion'), [['gmapMotion', true]], 'asked once per gesture');
+    m2.fire('moveend');
+    assert.deepEqual(r2.of('gmapMotion'), [['gmapMotion', true]], 'not let go at once (flings, the next drag)');
+    const t = timers.at(-1); assert.equal(t.ms, 1500); t.fn();
+    assert.deepEqual(r2.of('gmapMotion').at(-1), ['gmapMotion', false]);
+    // an older app without the call: nothing breaks
+    const r3 = recorder(), { GMap: G3 } = load(r3.n, 24, []), m3 = fakeMap();
+    assert.equal(G3.attach(m3, false), true); m3.fire('movestart'); m3.fire('moveend');
+  }
   // Across the antimeridian the longitude stays in range.
   map.center = { lat: 0, lng: 179.9999 }; map.zoom = 3; map.fire('move');
   [, lat, lng] = r.of('gmapCamera').at(-1);
@@ -128,6 +150,9 @@ function recorder(available = true) {
   assert.match(bridge, /if \(mapHost == h\) h\.applyOverlay\(prepared\)/);
   assert.match(host, /Object prepareOverlay\(String json\) throws Exception;/);
   assert.match(host, /void applyOverlay\(Object prepared\);/);
+  assert.match(java, /@JavascriptInterface public void gmapMotion\(final boolean on\)/);
+  assert.match(java, /preferredDisplayModeId = best\.getModeId\(\)/);
+  assert.match(java, /super\.onPause\(\);\s*setFastRefresh\(false\);/);
   for (const k of ['addMarker(', 'addPolyline(', 'addPolygon(', 'addCircle(', 'BitmapDescriptorFactory.fromBitmap(', '.anchor(u, v)', 'waiting.add(']) assert(google.includes(k), k);
   const mirror = fs.readFileSync(path.join(__dirname, '../assets/web/gmirror.js'), 'utf8');
   assert(!/com\.google|AIza/.test(mirror));

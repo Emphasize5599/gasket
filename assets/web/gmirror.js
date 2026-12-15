@@ -274,10 +274,18 @@
   }
 
   // ---------- one pass: read every layer, send what changed ----------
+  // 0.0.589: nothing is redrawn or sent while the map moves (drag, pinch, fling, zoom animation). Google's map keeps
+  // what it has, glued to the map; a pinch used to resend every station dot at each new size every frame (~1 MB a
+  // second through the bridge), which held the phone to 20-30 frames a second.
+  function busy() {
+    var now = performance.now(), map = M.map;
+    return map._animatingZoom || (map._panAnim && map._panAnim._inProgress) || now - M.lastMove < 120 || (M.moving && now - M.lastMove < 1500);
+  }
   function pass() {
     M.raf = 0;
     var map = M.map;
-    if (!map._loaded || map._animatingZoom || map._panAnim && map._panAnim._inProgress) return;
+    if (!map._loaded) return;
+    if (busy()) { later(); return; }
     var dpr = root.devicePixelRatio || 1, t0 = performance.now(), more = false;
     var marks = [], shapes = [], seen = {}, seq = 0, unhide = [], hide = [], icons = {}, nIcons = 0, dotIds = {};
     map.eachLayer(function (l) {
@@ -356,8 +364,12 @@
     if (more) schedule();
   }
   function raf2(f) { (root.requestAnimationFrame || setTimeout)(function () { (root.requestAnimationFrame || setTimeout)(f); }); }
+  function later() {
+    if (M && !M.deferT) M.deferT = setTimeout(function () { if (M) { M.deferT = 0; schedule(); } }, 150);
+  }
   function schedule() {
-    if (!M || M.raf) return;
+    if (!M || M.raf || M.deferT) return;
+    if (busy()) { later(); return; }
     M.raf = (root.requestAnimationFrame || setTimeout)(function () { if (!M) return; try { pass(); } catch (e) { stop('pass failed: ' + (e && e.stack || e)); } });
   }
   function stop(why) {
@@ -366,6 +378,7 @@
     try { M.N.gmapOverlay(JSON.stringify({ reset: true })); } catch (e) { }
     document.querySelectorAll('.gm-mirror').forEach(function (e) { e.classList.remove('gm-mirror'); });
     if (M.mo) M.mo.disconnect();
+    clearTimeout(M.deferT);
     M = null;
   }
 
@@ -394,7 +407,10 @@
     if (!root.L || !N || typeof N.gmapOverlay !== 'function') return false;
     if (M && M.map === map) { schedule(); return true; }
     if (M) stop('restart');
-    M = { map: map, N: N, sent: {}, icons: {}, bad: {}, raf: 0, reset: true, stats: { passes: 0, sends: 0, ms: 0, last: null } };
+    M = { map: map, N: N, sent: {}, icons: {}, bad: {}, raf: 0, deferT: 0, moving: false, lastMove: -1e9, reset: true, stats: { passes: 0, sends: 0, ms: 0, last: null } };
+    map.on('movestart zoomstart', function () { if (M && M.map === map) { M.moving = true; M.lastMove = performance.now(); } });
+    map.on('move zoom', function () { if (M && M.map === map) M.lastMove = performance.now(); });
+    map.on('moveend', function () { if (M && M.map === map) M.moving = false; });
     patch();
     map.on('layeradd layerremove zoomend moveend viewreset resize', schedule);
     if (root.MutationObserver) {

@@ -69,6 +69,20 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   const again=await p.evaluate(n=>__msgs.slice(n),n);
   assert(again.every(m=>!(m.set||[]).some(s=>/^d/.test(s.i))&&!(m.del||[]).some(i=>/^d/.test(i))),'redrawn station dots are not re-sent');
 
+  // 0.0.589: a pinch (zoom and move every frame, dots resized every frame) sends nothing until it ends; the camera
+  // goes out once per frame; the app is asked for the fast refresh rate meanwhile and let go after.
+  await p.evaluate(()=>{window.__cam=0;window.__motion=[];const N=window.Native,cam=N.gmapCamera;N.gmapCamera=function(){__cam++;return cam&&cam.apply(this,arguments);};N.gmapMotion=on=>__motion.push(on);
+    GMap._reset();GMap.attach(__app.map,true);});
+  await settle();
+  n=await p.evaluate(()=>__msgs.length);
+  const pinch=await p.evaluate(async()=>{const map=__app.map,c0=map.getCenter(),z0=map.getZoom(),cam0=__cam,n0=__msgs.length;map.fire('movestart');map.fire('zoomstart');
+    for(let i=0;i<30;i++){map._move(c0,z0+i*0.02,{pinch:true,round:false});await new Promise(r=>requestAnimationFrame(r));}
+    const r={sent:__msgs.length-n0,cam:__cam-cam0};map._moveEnd(true);return r;});
+  assert.equal(pinch.sent,0,'nothing sent while pinching');
+  assert(pinch.cam<=30,'one camera message per pinch frame, got '+pinch.cam);
+  await settle();
+  assert(await p.evaluate(n=>__msgs.length>n,n),'the new dot sizes are sent once the pinch ends');
+  await p.waitForFunction(()=>__motion.join()==='true,false',null,{timeout:4000});
   // A drawn area: polygon and dashed cell rectangle as native shapes with their colors and dash.
   n=await p.evaluate(()=>__msgs.length);
   await p.evaluate(()=>{const g=L.layerGroup();L.rectangle([[34.735,-92.30],[34.75,-92.28]],{className:'draw-cell',weight:1,dashArray:'6 5',color:'#1f6fb2',opacity:.6,fillOpacity:.06,interactive:false}).addTo(g);

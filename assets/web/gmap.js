@@ -48,15 +48,20 @@
     if (!N) return false;
     if (state && state.map === map) { try { N.gmapDark(!!dark); } catch (e) { } if (root.GMirror) root.GMirror.refresh(); return true; }
     state = { map: map, N: N, pad: padding() };
-    function send(center, zoom, ms) {
-      var t = target(map, center, zoom, state.pad);
+    // 0.0.589: a pinch fires both 'zoom' and 'move' each frame with the same position: the second is not sent again.
+    var last = '';
+    function send(center, zoom, ms, force) {
+      var t = target(map, center, zoom, state.pad), k = t.lat + ',' + t.lng + ',' + t.zoom + ',' + (ms || 0);
+      if (k === last && !force && !ms) return;
+      last = k;
       try { N.gmapCamera(t.lat, t.lng, t.zoom, ms || 0); } catch (e) { }
     }
-    function sync() { send(map.getCenter(), map.getZoom(), 0); }
+    function sync(e, force) { send(map.getCenter(), map.getZoom(), 0, force); }
+    motion(map, N);
     function repad() {
       state.pad = padding();
       try { N.gmapPadding(state.pad[0], state.pad[1], state.pad[2], state.pad[3]); } catch (e) { }
-      sync();
+      sync(null, true);
     }
     state.sync = sync; state.repad = repad;
     if (document.documentElement) document.documentElement.classList.add('gmap-on');
@@ -78,6 +83,54 @@
     // 0.0.587: the map's labels, dots and lines drawn on Google's map itself, so they move with it (gmirror.js)
     if (root.GMirror) { try { root.GMirror.start(map, N); } catch (e) { } }
     return true;
+  }
+
+  // 0.0.589: while the map moves, ask Android for the screen's top refresh rate (120 Hz with Smooth display on); let it
+  // go 1.5 s after the map stops. The first gestures (and one a minute after) log their frame rate and the screen's.
+  var motionLog = { n: 0, at: 0 };
+  function motion(map, N) {
+    if (typeof N.gmapMotion !== 'function') return;
+    var on = false, offT = 0, frames = null, raf = root.requestAnimationFrame && root.requestAnimationFrame.bind(root);
+    function tick(t) {
+      if (!frames) return;
+      frames.times.push(t);
+      raf(tick);
+    }
+    function start() {
+      root.clearTimeout(offT);
+      if (!on) { on = true; try { N.gmapMotion(true); } catch (e) { } }
+      if (!frames && raf) { frames = { times: [], t0: Date.now() }; raf(tick); }
+    }
+    function report(f) {
+      var ts = f.times, gaps = [];
+      for (var i = 1; i < ts.length; i++) gaps.push(ts[i] - ts[i - 1]);
+      if (gaps.length < 10 || !root.FLog) return;
+      var now = Date.now();
+      if (motionLog.n >= 3 && now - motionLog.at < 60000) return;
+      motionLog.n++; motionLog.at = now;
+      var total = ts[ts.length - 1] - ts[0], sorted = gaps.slice().sort(function (a, b) { return a - b; });
+      var screen = null;
+      try { screen = N.gmapRefresh ? JSON.parse(N.gmapRefresh()) : null; } catch (e) { }
+      var info = { fps: Math.round(gaps.length * 1000 / total), frames: gaps.length, medianMs: +sorted[sorted.length >> 1].toFixed(1),
+        worstMs: +sorted[sorted.length - 1].toFixed(1), over20ms: gaps.filter(function (g) { return g > 20; }).length, screen: screen };
+      if (screen && screen.maxHz > 61 && screen.hz < 61) info.note = 'The screen stayed at 60 Hz: Smooth display may be off (Settings > Display) or Battery Saver caps it';
+      root.FLog.info('map', 'Map motion frames', info);
+    }
+    function stop() {
+      root.clearTimeout(offT);
+      offT = root.setTimeout(function () {
+        if (frames) { var f = frames; frames = null; try { report(f); } catch (e) { } }
+        if (on) { on = false; try { N.gmapMotion(false); } catch (e) { } }
+      }, 1500);
+    }
+    map.on('movestart zoomstart', start);
+    map.on('moveend', stop);
+    var el = map.getContainer && map.getContainer();
+    if (el && el.addEventListener) {
+      // a finger down is the earliest sign: switch before the first frame of the drag
+      el.addEventListener('touchstart', start, { passive: true });
+      el.addEventListener('touchend', function (e) { if (!e.touches || !e.touches.length) stop(); }, { passive: true });
+    }
   }
 
   function active() { return !!state; }
