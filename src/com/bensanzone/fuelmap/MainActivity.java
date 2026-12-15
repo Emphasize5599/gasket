@@ -95,6 +95,15 @@ public class MainActivity extends Activity {
             + "places.addressComponents,places.types,places.fuelOptions,places.businessStatus,places.googleMapsUri,places.websiteUri";
 
     private WebView web;
+    /** Google build: Google's map under the page (MapHost); null in the Libre build or without Play services. */
+    private MapHost mapHost;
+    private final Object camLock = new Object();
+    private double camLat, camLng; private float camZoom; private int camMs; private boolean camPosted;
+    private final Runnable camRun = new Runnable() { public void run() {
+        double lat, lng; float zoom; int ms;
+        synchronized (camLock) { camPosted = false; lat = camLat; lng = camLng; zoom = camZoom; ms = camMs; }
+        if (mapHost != null) mapHost.camera(lat, lng, zoom, ms);
+    } };
     private TextView startupText;
     private android.widget.LinearLayout startupLayout;
     private android.widget.ProgressBar startupSpinner;
@@ -182,6 +191,7 @@ public class MainActivity extends Activity {
         super.onTrimMemory(level);
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
             for (SiteWorker worker : workers.values()) worker.releaseIfIdle();
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && mapHost != null) mapHost.lowMemory();
     }
 
     @Override protected void onDestroy() {
@@ -196,6 +206,7 @@ public class MainActivity extends Activity {
         main.removeCallbacks(frameTick);if(frameThread!=null)frameThread.quitSafely();
         if (aiFrames != null) { getWindow().removeOnFrameMetricsAvailableListener(aiFrames); aiFrames = null; }
         synchronized (this) { if (gemma != null) { gemma.close(); gemma = null; } }
+        if (mapHost != null) { mapHost.destroy(); mapHost = null; }
         super.onDestroy();
     }
     private boolean rendererRecoveryPending = false;
@@ -395,6 +406,15 @@ public class MainActivity extends Activity {
             if (sw.key.equals("gmaps") || sw.key.equals("traffic") || isGasWorker(sw.key)) root.addView(sw.view, new FrameLayout.LayoutParams(1280, 900));
             else root.addView(sw.view, new FrameLayout.LayoutParams(-1, -1));
         }
+        // Google build: the native map sits directly under the page, above the hidden site readers. It stays hidden
+        // until the page says its map is showing it (gmapShow), so a page that can't use it keeps OpenStreetMap.
+        mapHost = MapHost.Factory.create(this, isDark());
+        if (mapHost != null) {
+            mapHost.view().setVisibility(View.INVISIBLE);
+            root.addView(mapHost.view(), new FrameLayout.LayoutParams(-1, -1));
+            mapHost.start();
+            if (!isFinishing()) mapHost.resume();
+        }
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         wmDone = new TextView(this);
         wmDone.setText("Done \u2014 back to the map");
@@ -438,6 +458,7 @@ public class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         applyBarIconColors();
+        if (mapHost != null) mapHost.dark(isDark());
     }
 
     private void js(final String code) {
@@ -1087,9 +1108,12 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         js("window.VisualDiagnostics&&VisualDiagnostics.lifecycle('native_pause')");
+        if (mapHost != null) mapHost.pause();
         stopLocation();
     }
-    @Override protected void onResume(){super.onResume();js("window.VisualDiagnostics&&VisualDiagnostics.lifecycle('native_resume')");}
+    @Override protected void onStart(){super.onStart();if(mapHost!=null)mapHost.start();}
+    @Override protected void onStop(){if(mapHost!=null)mapHost.stop();super.onStop();}
+    @Override protected void onResume(){super.onResume();if(mapHost!=null)mapHost.resume();js("window.VisualDiagnostics&&VisualDiagnostics.lifecycle('native_resume')");}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);js("window.VisualDiagnostics&&VisualDiagnostics.lifecycle('native_focus_"+focus+"')");}
 
     // ---------------- location (OS LocationManager; GPS + network/fused if present) ----------------
@@ -1685,6 +1709,35 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        /** Google build (0.0.582): the page's main map uses Google's native map underneath (assets/web/gmap.js). */
+        @JavascriptInterface public boolean gmapAvailable() { return mapHost != null; }
+        @JavascriptInterface public void gmapShow(final boolean on) {
+            main.post(new Runnable() { public void run() {
+                if (mapHost == null || web == null) return;
+                mapHost.view().setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+                web.setBackgroundColor(on ? Color.TRANSPARENT : (isDark() ? Color.rgb(16, 18, 22) : Color.rgb(242, 243, 245)));
+            } });
+        }
+        /** Called on every frame of a pan or zoom: only the newest position is drawn. */
+        @JavascriptInterface public void gmapCamera(double lat, double lng, double zoom, int ms) {
+            if (mapHost == null || !Double.isFinite(lat) || !Double.isFinite(lng) || !Double.isFinite(zoom)) return;
+            synchronized (camLock) {
+                camLat = Math.max(-85.05112878, Math.min(85.05112878, lat)); camLng = lng; camZoom = (float) zoom; camMs = Math.max(0, Math.min(1000, ms));
+                if (camPosted) return;
+                camPosted = true;
+            }
+            main.post(camRun);
+        }
+        @JavascriptInterface public void gmapPadding(final int left, final int top, final int right, final int bottom) {
+            main.post(new Runnable() { public void run() {
+                if (mapHost == null) return;
+                float d = getResources().getDisplayMetrics().density;
+                mapHost.padding(Math.round(Math.max(0, left) * d), Math.round(Math.max(0, top) * d), Math.round(Math.max(0, right) * d), Math.round(Math.max(0, bottom) * d));
+            } });
+        }
+        @JavascriptInterface public void gmapDark(final boolean dark) {
+            main.post(new Runnable() { public void run() { if (mapHost != null) mapHost.dark(dark); } });
+        }
         /** Fixed public imagery endpoints; bounded transient thumbnail, no WebViews, keys or cookies. */
         @JavascriptInterface public void restImagery(final int reqId, final String kind, final double lat, final double lng) {
             if ((!"street".equals(kind) && !"aerial".equals(kind)) || !Double.isFinite(lat) || !Double.isFinite(lng) || Math.abs(lat)>85.05112878 || Math.abs(lng)>180) {

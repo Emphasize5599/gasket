@@ -5,6 +5,11 @@ def manifestText = file('AndroidManifest.xml').getText('UTF-8')
 def appPackage = (manifestText =~ /package="([^"]+)"/)[0][1]
 def appCode = (manifestText =~ /android:versionCode="([^"]+)"/)[0][1].toInteger()
 def appVersion = (manifestText =~ /android:versionName="([^"]+)"/)[0][1]
+// Google build (0.0.582): the Maps SDK for Android key comes from GASKET_MAPS_KEY (CI secret) or
+// ~/.gasket/maps-api-key.txt, never from the repository. A Google build without it stops (like Amidst's).
+def mapsKeyFile = file(System.getenv('GASKET_MAPS_KEY_FILE') ?: "${System.getProperty('user.home')}/.gasket/maps-api-key.txt")
+def mapsKey = (System.getenv('GASKET_MAPS_KEY') ?: (mapsKeyFile.isFile() ? mapsKeyFile.getText('UTF-8') : '')).trim()
+if (mapsKey && !(mapsKey ==~ /[A-Za-z0-9_-]{30,100}/)) throw new GradleException('The Google Maps key (GASKET_MAPS_KEY) is not in the expected format.')
 // AGP requires namespace in Gradle, not the source manifest. Do not rewrite the checked-in file.
 def preparedManifest = layout.buildDirectory.file('gasket-manifest/AndroidManifest.xml')
 tasks.register('prepareGasketManifest') {
@@ -25,6 +30,17 @@ android {
         versionCode appCode
         versionName appVersion
         // Both APK choices retain the same package/version/signing identity for sideloaded updates.
+    }
+    // Two builds with one package and signature, so either installs over the other and keeps your data:
+    // google = Google's map under the page (Maps SDK for Android), libre = OpenStreetMap tiles only.
+    flavorDimensions 'map'
+    productFlavors {
+        google { dimension 'map'; manifestPlaceholders = [gasketMapsKey: mapsKey] }
+        libre { dimension 'map' }
+    }
+    sourceSets.google {
+        manifest.srcFile 'flavors/google/AndroidManifest.xml'
+        java.srcDirs = ['flavors/google/java']
     }
     sourceSets.main {
         manifest.srcFile preparedManifest
@@ -50,19 +66,29 @@ android {
 }
 tasks.named('preBuild').configure { dependsOn 'prepareGasketManifest' }
 // Stability rollback: ship the official AAR, not the experimental source-built JNI.
-dependencies { implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.0' }
+dependencies {
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.0'
+    googleImplementation 'com.google.android.gms:play-services-maps:19.2.0'
+}
+gradle.taskGraph.whenReady { graph ->
+    if (!mapsKey && graph.allTasks.any { it.name.contains('Google') && (it.name.startsWith('assemble') || it.name.startsWith('package')) })
+        throw new GradleException('The Google build needs a Maps SDK for Android key: set GASKET_MAPS_KEY (in CI, the repository secret) or put it in ~/.gasket/maps-api-key.txt. Build only the Libre one with assembleLibreRelease.')
+}
 
-// Preserve the AAR's full native third-party notices and every resolved Java dependency's license files.
-def noticesDirectory = layout.buildDirectory.dir('runtime-assets')
-tasks.register('prepareRuntimeNotices') {
-    inputs.files(configurations.releaseRuntimeClasspath)
+// Preserve the AAR's full native third-party notices and every resolved Java dependency's license files, per build.
+['google', 'libre'].each { flavor ->
+def noticesDirectory = layout.buildDirectory.dir("runtime-assets-${flavor}")
+def task = tasks.register("prepareRuntimeNotices${flavor.capitalize()}") {
+    // The flavor's classpath exists only once AGP has made its variants, so look it up here, not at script time.
+    def classpath = configurations.getByName("${flavor}ReleaseRuntimeClasspath")
+    inputs.files(classpath)
     outputs.dir(noticesDirectory)
     doLast {
         def output = new File(noticesDirectory.get().asFile, 'runtime-notices.txt')
         output.parentFile.mkdirs()
         output.withWriter('UTF-8') { writer ->
             writer.write('Gasket on-device AI runtime notices\n\n')
-            configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.sort { it.moduleVersion.id.toString() }.each { artifact ->
+            classpath.resolvedConfiguration.resolvedArtifacts.sort { it.moduleVersion.id.toString() }.each { artifact ->
                 writer.write('\n=== ' + artifact.moduleVersion.id + ' ===\n')
                 if (artifact.name == 'litertlm-android') {
                     def sha = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
@@ -75,5 +101,6 @@ tasks.register('prepareRuntimeNotices') {
         }
     }
 }
-android.sourceSets.main.assets.srcDir(noticesDirectory)
-tasks.named('preBuild').configure { dependsOn 'prepareRuntimeNotices' }
+android.sourceSets.getByName(flavor).assets.srcDir(noticesDirectory)
+tasks.named('preBuild').configure { dependsOn task }
+}

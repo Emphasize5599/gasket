@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.582 — 2026-12-15
+
+- Google build: the main map is now Google's own map, like Amidst's Google build. Stations, routes and the area you draw sit on top of it as before. Needs Google Play services; without them it falls back to OpenStreetMap by itself.
+- A Libre build stays available for OpenStreetMap only. Both install over each other and keep your data. Obtainium picks the Google build by default; the README has a filter for always getting the Libre one.
+
 ## 0.0.581 — 2026-12-15
 
 - Draw an area to update: on the map's refresh menu, choose Draw an area · No API and draw around just the stretch you care about, such as a corridor along a highway. The line can't cross itself; bring it back near where it started and it closes by itself. Gasket then searches only the search areas your outline touches (each one whole), not everything on screen: fewer searches and fewer Google checks.

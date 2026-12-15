@@ -426,6 +426,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Runtime map data and online services
 
+### Google Maps (Google build only)
+
+The Google build (`Gasket-<version>-arm64-v8a.apk` / `-universal.apk`, 0.0.582) draws its main map with Google's Maps SDK for Android (`com.google.android.gms:play-services-maps`), distributed by Google under the Android Software Development Kit License and used under the Google Maps Platform Terms of Service: https://cloud.google.com/maps-platform/terms . Map data and imagery © Google and its data providers, shown with the Google logo on the map. The Libre build contains none of it and uses OpenStreetMap tiles instead.
+
 ### Traffic-energy research references
 
 Experimental traffic and cabin-energy parameters are derived estimates, not copied provider software or bundled raw test archives. Argonne National Laboratory, Downloadable Dynamometer Database (D3), Advanced Mobility Technology Laboratory, U.S. Department of Energy: https://www.anl.gov/taps/downloadable-dynamometer-database . Additional published study references and measured-versus-assumed limitations are retained in docs/TRAFFIC_ENERGY_HANDOFF.md and docs/TRAFFIC_ENERGY_EVIDENCE.md. Google traffic-category assumptions are not Google-published numerical speeds.

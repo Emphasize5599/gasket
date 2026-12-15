@@ -158,6 +158,9 @@
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     N.setStatusBarDark(dark);
     if (tiles) map.removeLayer(tiles);
+    tiles = null;
+    // Google build: Google's own map under the page instead of OpenStreetMap tiles (gmap.js); false = keep OSM.
+    if (window.GMap && GMap.attach(map, dark)) return;
     tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19, className: 'osm-tiles',
       attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

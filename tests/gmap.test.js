@@ -1,0 +1,112 @@
+// Google build (0.0.582): the main map hands its camera to Google's native map underneath (gmap.js), and keeps
+// OpenStreetMap when there is no native map (Libre build, no Play services, desktop stand-in).
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const src = fs.readFileSync(path.join(__dirname, '../assets/web/gmap.js'), 'utf8');
+
+// Web Mercator at 256 px tiles, as Leaflet's L.CRS.EPSG3857 projects it.
+function project(ll, z) { const s = 256 * 2 ** z, r = Math.PI / 180, y = Math.log(Math.tan(Math.PI / 4 + ll.lat * r / 2)); return { x: (ll.lng + 180) / 360 * s, y: (1 - y / Math.PI) / 2 * s }; }
+function unproject(p, z) { const s = 256 * 2 ** z; return { lat: (2 * Math.atan(Math.exp(Math.PI * (1 - 2 * p.y / s))) - Math.PI / 2) * 180 / Math.PI, lng: p.x / s * 360 - 180 }; }
+function fakeMap() {
+  const on = {}, m = { center: { lat: 34.75, lng: -92.29 }, zoom: 11, min: 0, max: Infinity, on: on,
+    getCenter: () => m.center, getZoom: () => m.zoom, project, unproject,
+    setMinZoom(z) { m.min = z; }, getMinZoom: () => m.min, setMaxZoom(z) { m.max = z; },
+    on(names, fn) { for (const n of names.split(' ')) (on[n] = on[n] || []).push(fn); },
+    fire(n, e) { for (const fn of on[n] || []) fn(e || {}); } };
+  m.on = m.on.bind(m); m.handlers = on;
+  return m;
+}
+function load(nativeBridge, sb) {
+  const classes = new Set(), root = { Native: nativeBridge, setInsets() { root.insets = [...arguments]; } };
+  const ctx = { window: root, globalThis: root, document: { documentElement: { classList: { add: (c) => classes.add(c) } } },
+    getComputedStyle: () => ({ getPropertyValue: (k) => k === '--sb' ? String(sb) + 'px' : '' }) };
+  vm.runInNewContext(src, ctx);
+  return { GMap: root.GMap, root, classes };
+}
+function recorder(available = true) {
+  const calls = [];
+  const n = { gmapAvailable: () => available };
+  for (const k of ['gmapShow', 'gmapCamera', 'gmapPadding', 'gmapDark']) n[k] = (...a) => calls.push([k, ...a]);
+  return { n, calls, of: (k) => calls.filter((c) => c[0] === k) };
+}
+
+// No native map: attach says no, nothing is made see-through, OSM stays.
+{
+  for (const bridge of [undefined, {}, recorder(false).n, { gmapAvailable() { throw Error('gone'); } }]) {
+    const { GMap, classes } = load(bridge, 24), map = fakeMap();
+    assert.equal(GMap.attach(map, false), false);
+    assert.equal(classes.size, 0);
+    assert.equal(GMap.active(), false);
+    assert.deepEqual(Object.keys(map.handlers), []);
+  }
+}
+
+// With one: see-through page, padding for the Google logo above the bottom bar, shown, camera follows every move.
+{
+  const r = recorder(), { GMap, root, classes } = load(r.n, 24), map = fakeMap();
+  assert.equal(GMap.attach(map, true), true);
+  assert(classes.has('gmap-on'));
+  assert.equal(map.min, 2); assert.equal(map.max, 20);
+  assert.deepEqual(r.of('gmapDark'), [['gmapDark', true]]);
+  assert.deepEqual(r.of('gmapPadding'), [['gmapPadding', 0, 0, 0, 116]], 'bottom = --sb + 92, like Leaflet\'s attribution');
+  assert.deepEqual(r.of('gmapShow'), [['gmapShow', true]]);
+  // The padded native map centers its target in the area above the padding, 58 px above the screen middle,
+  // so the target is the point Leaflet shows there.
+  let [, lat, lng, zoom, ms] = r.of('gmapCamera').at(-1);
+  const above = unproject({ x: project(map.center, 11).x, y: project(map.center, 11).y - 58 }, 11);
+  assert(Math.abs(lat - above.lat) < 1e-9 && Math.abs(lng - above.lng) < 1e-9, 'target is the point Leaflet shows mid-padding');
+  assert(lat > map.center.lat, "that point is north of the center");
+  assert.equal(zoom, 11); assert.equal(ms, 0);
+  // Drag / pinch / flyTo frames: every move and zoom is sent at once, fractional zoom kept.
+  map.center = { lat: 35.1, lng: -90.05 }; map.zoom = 12.37; map.fire('move');
+  [, lat, lng, zoom, ms] = r.of('gmapCamera').at(-1);
+  assert.equal(zoom, 12.37); assert.equal(ms, 0);
+  assert(Math.abs(lng - -90.05) < 1e-9, 'no sideways offset');
+  // An animated zoom goes to its end in Leaflet's 250 ms.
+  map.fire('zoomanim', { center: { lat: 36, lng: -94 }, zoom: 14 });
+  [, lat, lng, zoom, ms] = r.of('gmapCamera').at(-1);
+  assert.equal(zoom, 14); assert.equal(ms, GMap.ZOOM_MS); assert.equal(ms, 250);
+  // Insets arrive from the app later: the padding and the camera follow.
+  const before = r.of('gmapCamera').length;
+  root.setInsets(30, 48);
+  assert.deepEqual(root.insets, [30, 48], 'the app\'s own setInsets still runs');
+  assert(r.of('gmapCamera').length > before);
+  // A theme change re-runs applyTheme: same map = only the color scheme changes, no second set of listeners.
+  const moves = map.handlers.move.length;
+  assert.equal(GMap.attach(map, false), true);
+  assert.deepEqual(r.of('gmapDark').at(-1), ['gmapDark', false]);
+  assert.equal(map.handlers.move.length, moves);
+  assert.equal(r.of('gmapShow').length, 1);
+  // Across the antimeridian the longitude stays in range.
+  map.center = { lat: 0, lng: 179.9999 }; map.zoom = 3; map.fire('move');
+  [, lat, lng] = r.of('gmapCamera').at(-1);
+  assert(lng >= -180 && lng <= 180);
+}
+
+// Wiring: the page loads gmap.js before app.js, app.js asks it before adding OSM tiles, CSS makes the page see-through.
+{
+  const html = fs.readFileSync(path.join(__dirname, '../assets/web/index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '../assets/web/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../assets/web/app.css'), 'utf8');
+  assert(html.indexOf('src="gmap.js"') > 0 && html.indexOf('src="gmap.js"') < html.indexOf('src="app.js"'));
+  const theme = app.slice(app.indexOf('function applyTheme'), app.indexOf('window.setInsets'));
+  assert(theme.indexOf('GMap.attach(map, dark)') > 0 && theme.indexOf('GMap.attach(map, dark)') < theme.indexOf('L.tileLayer('));
+  assert.match(css, /html\.gmap-on[^{]*#map[^{]*\{\s*background:\s*transparent/);
+  // Native side: the host is only made in the Google build and sits just under the page.
+  const java = fs.readFileSync(path.join(__dirname, '../src/com/bensanzone/fuelmap/MainActivity.java'), 'utf8');
+  const host = fs.readFileSync(path.join(__dirname, '../src/com/bensanzone/fuelmap/MapHost.java'), 'utf8');
+  const google = fs.readFileSync(path.join(__dirname, '../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java'), 'utf8');
+  assert(java.indexOf('root.addView(mapHost.view()') < java.indexOf('root.addView(web, new FrameLayout.LayoutParams(-1, -1));'));
+  for (const m of ['gmapAvailable', 'gmapShow', 'gmapCamera', 'gmapPadding', 'gmapDark']) assert(java.includes('@JavascriptInterface public ' + (m === 'gmapAvailable' ? 'boolean ' : 'void ') + m + '('), m);
+  assert.match(host, /Class\.forName\("com\.bensanzone\.fuelmap\.GoogleMapHost"\)/);
+  assert(!/com\.google\.android\.gms/.test(java + host), 'shared code never names the Maps SDK (the Libre build has none)');
+  assert.match(google, /isGooglePlayServicesAvailable/);
+  assert.match(google, /setAllGesturesEnabled\(false\)/);
+  const manifest = fs.readFileSync(path.join(__dirname, '../flavors/google/AndroidManifest.xml'), 'utf8');
+  assert.match(manifest, /com\.google\.android\.geo\.API_KEY" android:value="\$\{gasketMapsKey\}"/);
+  const gradle = fs.readFileSync(path.join(__dirname, '../build.gradle'), 'utf8');
+  assert.match(gradle, /googleImplementation 'com\.google\.android\.gms:play-services-maps:/);
+  assert(!/^\s*implementation 'com\.google\.android\.gms/m.test(gradle), 'Play services only in the Google build');
+  assert.match(gradle, /System\.getenv\('GASKET_MAPS_KEY'\)/);
+  assert(!/AIza[0-9A-Za-z_-]{20,}/.test(gradle + manifest + java), 'no key in the repository');
+}
+console.log('Google map: follows Leaflet with logo padding, OSM without a native map, Google build only');

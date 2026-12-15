@@ -38,16 +38,22 @@ ANDROID_HOME="$SDK" "$GRADLE_CACHE/gradle-8.13/bin/gradle" --console=plain --no-
 SIGNER=${APKSIGNER:-$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)}
 test -n "$SIGNER"
 
-# One compilation/dex pass; Gradle packages both supported ABIs plus the universal output.
-# Publish just these two choices. The x86_64-only intermediate need not be signed or uploaded.
-for ABI in arm64-v8a universal; do
-  APK="Gasket-$ABI.apk"
-  UNSIGNED="build/outputs/apk/release/Gasket-$ABI-release-unsigned.apk"
-  test -s "$UNSIGNED"
-  "$SIGNER" sign --ks "$KS" --ks-pass env:KS_PASS --key-pass env:KS_PASS \
-    --min-sdk-version 31 --out "$APK" "$UNSIGNED"
-  "$SIGNER" verify --print-certs "$APK" | grep -E 'SHA-1|SHA-256' | head -2
-  ls -la "$APK"
+# The one Gradle run above builds both (0.0.582): google = Google's map under the page (needs GASKET_MAPS_KEY or
+# ~/.gasket/maps-api-key.txt), libre = OpenStreetMap only. Each packages both supported ABIs plus the universal output.
+# Publish just these choices; the x86_64-only intermediates need not be signed or uploaded. The Google ones keep the
+# plain names (Gasket-<abi>.apk) so existing Obtainium filters follow them; the Libre ones say libre.
+for FLAVOR in google libre; do
+  for ABI in arm64-v8a universal; do
+    if [ "$FLAVOR" = google ]; then APK="Gasket-$ABI.apk"; else APK="Gasket-libre-$ABI.apk"; fi
+    UNSIGNED="build/outputs/apk/$FLAVOR/release/Gasket-$FLAVOR-$ABI-release-unsigned.apk"
+    if [ ! -s "$UNSIGNED" ]; then
+      echo "build.sh: no $UNSIGNED. Gradle made:" >&2; find build/outputs/apk -name '*.apk' >&2; exit 1
+    fi
+    "$SIGNER" sign --ks "$KS" --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+      --min-sdk-version 31 --out "$APK" "$UNSIGNED"
+    "$SIGNER" verify --print-certs "$APK" | grep -E 'SHA-1|SHA-256' | head -2
+    ls -la "$APK"
+  done
 done
 # Local backwards-compatible convenience name only; never publish a third duplicate universal asset.
 cp Gasket-universal.apk Gasket.apk

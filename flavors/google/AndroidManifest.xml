@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google build only (0.0.582): the Maps SDK for Android key, read at build time from GASKET_MAPS_KEY or
+     ~/.gasket/maps-api-key.txt (see build.gradle). Restricted in Google Cloud to this app's package and
+     release certificate and to Maps SDK for Android. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${gasketMapsKey}" />
+    </application>
+</manifest>

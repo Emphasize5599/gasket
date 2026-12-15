@@ -39,6 +39,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .hidden { display: none !important; }
 #map { position: fixed; inset: 0; background: var(--bg); }
 .leaflet-container { background: var(--bg); font: inherit; }
+/* Google build: Google's native map is under the page (gmap.js), so the main map's page is see-through. */
+html.gmap-on, html.gmap-on body, html.gmap-on #map, html.gmap-on #map.leaflet-container { background: transparent; }
 .leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--surface) 75%, transparent) !important; color: var(--ink-2); }
 .leaflet-control-attribution a { color: var(--ink-2); }
 #map .leaflet-bottom.leaflet-right { bottom: calc(var(--sb) + 92px); }
