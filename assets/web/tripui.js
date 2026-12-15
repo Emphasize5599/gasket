@@ -3099,7 +3099,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if (!scanning[url]) scanning[url] = openInGoogleMaps(url).then(function (x) { if (x && x.routes && x.routes.length) A.KV.put('mapsopts', url, x); delete scanning[url]; return x; });
       g = await scanning[url];
     }
-    dbg.mapsOptionsPage = g && { href: g.href, title: g.title, error: g.error, routes: (g.routes || []).map(function (x) { return { via: x.via, miles: x.miles, minutes: x.minutes, pts: x.pts ? x.pts.length : 0 }; }) };
+    dbg.mapsOptionsPage = g && { href: g.href, title: g.title, error: g.error, answer: g.answer || undefined, routes: (g.routes || []).map(function (x) { return { via: x.via, miles: x.miles, minutes: x.minutes, pts: x.pts ? x.pts.length : 0 }; }) };
     if(g&&g.blocked)A.showSiteCheck('gmaps','Google Maps');
     LG.info('route', 'Google Maps route options', dbg.mapsOptionsPage);
     if (g && g.routes && g.routes.length){r.mapsRoutes = g.routes;r.websiteAvoid=JSON.stringify(avoid);}

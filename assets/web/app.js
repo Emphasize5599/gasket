@@ -437,11 +437,12 @@
   var checkKey = null, checkHome = null;
   // A Google Maps check on the home companion (0.0.586) is finished in the companion's own browser, not on the phone:
   // Open goes to the companion's page, then the button turns into Done, which resumes the paused scan.
-  function companionCheck(key){return /^gasweb/.test(String(key||''))&&window.Companion&&Companion.configured(S)?Companion.pageUrl(S):null;}
-  function showSiteCheck(key,label){
+  // 0.0.590: only when the blocked read ran on the companion (home); a check on the phone's own reader shows here.
+  function companionCheck(key,home){return home&&/^gasweb/.test(String(key||''))&&window.Companion&&Companion.configured(S)?Companion.pageUrl(S):null;}
+  function showSiteCheck(key,label,home){
     window.dispatchEvent(new CustomEvent('sitecheckneeded',{detail:{key:key,label:label}}));
     var evPaused=window.EVPrices&&EVPrices.isPaused(),paused=(window.KeylessGas&&KeylessGas.isPaused&&KeylessGas.isPaused())||evPaused;checkKey=key;
-    checkHome=companionCheck(key);$('wmCheckGo').textContent='Open';$('wmCheckGo').dataset.step='open';
+    checkHome=companionCheck(key,home);$('wmCheckGo').textContent='Open';$('wmCheckGo').dataset.step='open';
     if(checkHome){
       if(window.FLog)FLog.info('companion','Google check on the home companion',{paused:!!paused});
       $('wmCheckTitle').textContent='Google wants a check on your home companion';
@@ -1408,7 +1409,7 @@
       '<div class="field"><div class="lbl">Monthly safety cap<small>Stops lookups past this count. If you and someone else share one key, split it (e.g. 450 each).</small></div><input type="number" id="monthlyCap" min="0" step="50" value="' + cap + '"></div></div>';
     var routeCalls=N.routeCallsThisMonth?N.routeCallsThisMonth():0;
     h += '<div class="card"><h3>Routes API — separate budget</h3><div class="field"><div class="lbl">Routes calls this month<small>Saved routes use no new calls. Current routing uses Essentials features: 10,000 free/month. This device counter is separate from Places; shared keys/accounts need a shared budget.</small></div><b>'+routeCalls+'</b></div><div class="field"><div class="lbl">Monthly Routes safety cap<small>Default 9,500. Stops new route requests at this count; cached routes still work. 0 disables the cap. Advanced routing features have lower free allowances.</small></div><input type="number" id="routesMonthlyCap" min="0" step="100" value="'+S.routesMonthlyCap+'"></div></div>';
-    h += '<div class="card"><h3>Home companion</h3><p class="lead small">Optional. An app on your Umbrel, signed in to Google Maps with the Gmail you choose. Gasket asks it for station prices, including diesel, instead of reading Maps on this phone. Your Google password stays in that browser. If Google asks you to confirm you are human, finish that on the Umbrel.</p>' +
+    h += '<div class="card"><h3>Home companion</h3><p class="lead small">Optional. An app on your Umbrel, signed in to Google Maps with the Gmail you choose. Gasket asks it only for prices that need your Google account (midgrade, premium and diesel); regular prices are read on this phone, which needs no account. Your Google password stays in that browser. If Google asks the Umbrel to confirm you are human, finish that on the Umbrel; a check for this phone\u2019s own reads opens here.</p>' +
       '<div class="field col"><div class="lbl">Companion address<small>An https address with nothing after the host, or over Tailscale http://&lt;umbrel-name&gt;.&lt;tailnet&gt;.ts.net:8421 (Tailscale encrypts it). The phone adds /v1/read.</small></div><input type="url" id="companionUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" value="' + esc(S.companionUrl || '') + '"></div>' +
       '<div class="field col"><div class="lbl">Companion token<small>From the companion\'s page. A full backup keeps it. Shared exports and the debug log leave it out.</small></div><input type="password" id="companionToken" autocomplete="off" spellcheck="false" value="' + esc(S.companionToken || '') + '"></div>' +
       '<div class="field col"><button class="btn tonal sm" id="companionTest" type="button">Test connection</button><small class="keep" id="companionTestOut" role="status"></small></div></div>';

@@ -27,4 +27,28 @@ assert.deepEqual(got2[0], [34.7, -92.3]); assert.deepEqual(got2[got2.length - 1]
 let L2 = 0, gap = 0; for (let i = 1; i < got2.length; i++) { const x = hav(got2[i - 1], got2[i]); L2 += x; gap = Math.max(gap, x); }
 assert.ok(Math.abs(L2 - L) < L * 0.01 && gap < 0.3, 'keeps its shape and length (' + L2.toFixed(1) + ' of ' + L.toFixed(1) + ' mi), points every quarter mile (' + gap.toFixed(2) + ')');
 assert.equal(line(enc, [0, 'x', [L * 1609.344 * 1.5]]), null, 'a line that is not the whole route is not used');
-console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified');
+// 0.0.590: the page's own signed request now answers binary (application/octet-stream, starts U+0001, signed in or
+// not); paths() asks again without sig and reads that JSON. Before, JSON.parse threw and every route came back with no points.
+(async () => {
+  const mk = (perf, fetch) => new Function('performance', 'fetch', src.slice(src.indexOf('  const hav ='), src.indexOf('  /** DOM list')) + ';return {paths, why: () => pathsWhy};')(perf, fetch);
+  const sigUrl = 'https://www.google.com/maps/preview/directions?authuser=0&hl=en&gl=us&pb=!1m4&sig=ABC';
+  const perf = { getEntriesByType: () => [{ name: sigUrl }] };
+  // the stand-in route is 10 km; the line test's road is L miles: give the head the line's length so line() keeps it
+  route[0][2][0] = L * 1609.344;
+  const json = ")]}'\n" + JSON.stringify([[null, [route], null, null, null, null, null, [enc]]]);
+  const asked = [];
+  const reply = (body) => Promise.resolve({ text: () => Promise.resolve(body) });
+  let p = mk(perf, (u) => { asked.push(u); return reply(/sig=/.test(u) ? '\u0001\ufffd@(e binary' : json); });
+  let got3 = await p.paths();
+  assert.equal(asked.length, 2, 'asked again once');
+  assert.ok(!/sig=/.test(asked[1]) && /pb=!1m4/.test(asked[1]), 'second request is the same without sig: ' + asked[1]);
+  assert.equal(got3.length, 1); assert.ok(got3[0].pts.length > 50, 'points read from the unsigned answer');
+  assert.equal(p.why(), 'unsigned');
+  asked.length = 0; p = mk(perf, (u) => { asked.push(u); return reply(json); });
+  got3 = await p.paths();
+  assert.equal(asked.length, 1, 'a JSON answer is read as before, no second request'); assert.ok(got3[0].pts.length > 50); assert.equal(p.why(), '');
+  p = mk(perf, () => reply('\u0001binary either way'));
+  assert.deepEqual(await p.paths(), []); assert.equal(p.why(), 'binary', 'still binary: no points, and says why');
+  console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified; binary signed answer read again without sig');
+})().catch((e) => { console.error(e); process.exit(1); });
+if (0) console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified');

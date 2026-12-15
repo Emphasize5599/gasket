@@ -27,11 +27,20 @@ async function (reqId, args) {
   // The page's own directions answer (already downloaded, so read from the browser cache) has every route option with
   // its turn-by-turn points in order. Hand back up to ~2,000 of them per route so the app can ask Google's Routes API for
   // exactly that route (pass-through points), instead of guessing.
+  let pathsWhy = '';
   async function paths() {
     try {
       const e = performance.getEntriesByType('resource').filter((x) => /\/maps\/preview\/directions\?/.test(x.name)).pop();
       if (!e) return [];
-      const t = await (await fetch(e.name, { credentials: 'include', cache: 'force-cache' })).text();
+      // Since 2026-12 the page's own signed request (sig=…) answers in a binary format (application/octet-stream,
+      // starts U+0001), signed in or not; the same request without sig still answers )]}' JSON (0.0.590).
+      let t = await (await fetch(e.name, { credentials: 'include', cache: 'force-cache' })).text();
+      if (!/^\s*[)\[{]/.test(t)) {
+        const unsigned = e.name.replace(/([?&])sig=[^&#]*&?/, '$1').replace(/[?&]$/, '');
+        t = await (await fetch(unsigned, { credentials: 'include', cache: 'force-cache' })).text();
+        if (!/^\s*[)\[{]/.test(t)) { pathsWhy = 'binary'; return []; }
+        pathsWhy = 'unsigned';
+      }
       const d = JSON.parse(t.slice(t.indexOf('\n') + 1));
       const list = (d && d[0] && d[0][1]) || [], lines = (d && d[0] && d[0][7]) || [];
       return list.map((r, idx) => {
@@ -134,11 +143,12 @@ async function (reqId, args) {
       const settled = stable >= 3 && i > 6;
       // the route list can take several seconds after the address bar settles (long trips especially): wait for it
       const done = /\/maps\/dir\//.test(href) && (coordsNow >= places || settled) && (r.length > 0 || i > 36);
-      if (done && (stable >= 1 || settled)) { if (r.length) await pause(800); return send({ href, title: document.title, routes: await withPaths(r.length ? routes() : r) }); }
+      if (done && (stable >= 1 || settled)) { if (r.length) await pause(800); const rs = await withPaths(r.length ? routes() : r); return send({ href, title: document.title, routes: rs, answer: pathsWhy }); }
       last = href;
       await pause(500);
     }
-    send({ href: location.href, title: document.title, routes: await withPaths(routes()), partial: true });
+    const rs = await withPaths(routes());
+    send({ href: location.href, title: document.title, routes: rs, partial: true, answer: pathsWhy });
   } catch (e) {
     send({ error: String(e && e.message || e) });
   }

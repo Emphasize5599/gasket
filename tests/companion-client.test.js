@@ -121,7 +121,7 @@ async function withFetch(fetchImpl, fn) {
       P: require('../assets/web/pricing.js'),
       S: { keylessWorkers: 8, companionUrl: settings.companionUrl, companionToken: settings.companionToken, staleHours: 24 },
       siteOn: () => false,
-      showSiteCheck: (key) => checks.push(key),
+      showSiteCheck: (key, label, home) => checks.push({ key, home }),
       N: { cancelSiteRead() {}, releaseGasReaders() {}, memoryInfo: () => '{}' },
       KV: { get: () => null, put: () => true }
     },
@@ -135,24 +135,34 @@ async function withFetch(fetchImpl, fn) {
   assert(seen.every((k) => C.gasKey(k)));
   assert.equal(window.KeylessGas.estimate([{ lat: 34, lng: -92, brand: 'exxon', id: 's' }], 'diesel').readers, 8);
 
-  // Regular discovery goes to the companion as one batch read, like the phone's own command page.
-  const bodies = [];
-  global.fetch = async (url, opts) => {
-    const body = JSON.parse(opts.body);
-    bodies.push(body);
-    const cells = (body.args.areas || [body.args]).map(() => ({ stores: [], code: 'limited', error: null, detail: { exhausted: true, stopReason: 'command_end', commandReusable: true, bulkPages: 1 } }));
-    return { status: 200, json: async () => (body.args.areas ? { cells, code: 'batch', error: null, detail: { commandReusable: true } } : cells[0]) };
+  // 0.0.590: regular prices don't need the Google account (signed out, Maps shows regular), so regular discovery stays
+  // on the phone's own readers even with a companion set up; nothing is sent to the companion.
+  const bodies = [], phone = [];
+  global.fetch = async (url, opts) => { bodies.push(JSON.parse(opts.body)); throw new Error('regular reads must not go to the companion'); };
+  window.__trip.call = async (name, key, json) => {
+    phone.push({ name, key, args: JSON.parse(json) });
+    return { stores: [], code: 'limited', error: null, detail: { exhausted: true, stopReason: 'command_end', bulkPages: 1 } };
   };
   const regularAreas = [0, 1, 2, 3, 4].map((i) => K.area(40 + i, -95, 8));
   const regular = await window.KeylessGas.discover(regularAreas, null, 'regular', true);
   assert.equal(regular.blocked, false);
-  const batch = bodies.find((b) => Array.isArray(b.args.areas));
-  assert(batch, 'a batch read went to the companion');
-  assert.equal(batch.args.mode, 'discover');
-  assert.equal(batch.args.concurrency, 12);
-  assert(batch.args.maxRate > 0, 'the searches-per-second cap travels with it');
-  assert.equal(bodies.reduce((n, b) => n + (b.args.areas ? b.args.areas.length : 1), 0), 5, 'every area read once');
+  assert.equal(bodies.length, 0, 'no companion request for regular');
+  assert.equal(phone.filter((c) => c.name === 'siteRead' && c.args.grade === 'regular').length, 5, 'every area read once on the phone');
   assert.equal(checks.length, 0);
+
+  // A Google check on the phone's own reader shows the phone's check, not the companion page.
+  let phoneBlocked = true;
+  window.__trip.call = async () => (phoneBlocked ? { blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' } : { stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } });
+  const phonePaused = window.KeylessGas.discover([K.area(36, -90, 8)], null, 'regular', true);
+  for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(checks.length, 1, 'the phone check is asked for');
+  assert.equal(checks[0].home, false, 'a phone read\'s check is the phone\'s own');
+  phoneBlocked = false;
+  assert.equal(window.KeylessGas.onVerified(checks[0].key), true, 'Done resumes');
+  assert.equal((await phonePaused).blocked, false);
+  assert.equal(bodies.length, 0);
+  checks.length = 0;
+  window.__trip.call = () => { throw new Error('phone reader should stay idle'); };
 
   // 0.0.586: a check on the companion pauses the scan and asks for it (the banner sends the owner to the companion's
   // page); Done resumes the unfinished area, which then reads normally. Before, the scan just stopped as restricted.
@@ -161,12 +171,13 @@ async function withFetch(fetchImpl, fn) {
   const paused = window.KeylessGas.discover([K.area(35, -90, 8)], null, 'diesel', true);
   for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(checks.length, 1, 'the companion check is asked for');
-  assert(C.gasKey(checks[0]));
+  assert(C.gasKey(checks[0].key));
+  assert.equal(checks[0].home, true, 'a diesel read ran on the companion: its check is on the companion page');
   assert.equal(window.KeylessGas.isPaused(), true, 'the scan waits for it');
   const readsWhilePaused = reads; await new Promise((r) => setTimeout(r, 60));
   assert.equal(reads, readsWhilePaused, 'nothing is read while Google wants the check');
   blockedNow = false;
-  assert.equal(window.KeylessGas.onVerified(checks[0]), true, 'Done resumes');
+  assert.equal(window.KeylessGas.onVerified(checks[0].key), true, 'Done resumes');
   const resumed = await paused;
   assert.equal(resumed.blocked, false);
   assert.equal(resumed.cancelled, false);

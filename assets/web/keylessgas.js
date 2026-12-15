@@ -279,7 +279,10 @@
   var math={networkDuration:networkDuration,netStep:netStep,retryable:function(r){return retryable(r);},searched:function(r){return searched(r);},workerWarning:workerWarning,discoveryPhases:discoveryPhases,discoveryPhasesAsync:discoveryPhasesAsync,discoveryAreasAsync:discoveryAreasAsync,poolTarget:poolTarget,mapAreas:mapAreas,area:area,osmUrl:osmUrl,webUrl:webUrl,normalizeOsm:normalizeOsm,merge:merge,updateKnown:updateKnown,knownAreas:knownAreas,knownKey:knownKey,discoveryAreas:discoveryAreas,dedupeDiscovery:dedupeDiscovery,discoveryReport:discoveryReport,autoWorkers:autoWorkers,readerCount:readerCount,readerKeys:readerKeys};
   if(typeof module!=='undefined'&&module.exports)module.exports=math;
   if(!root.document)return;
-  function homeCompanion(A){var C=root.Companion;return !!(C&&C.configured(A&&A.S));}
+  // 0.0.590: only reads that need the signed-in Google account go to the home companion: grades other than regular
+  // (signed out, Maps shows regular prices only). Regular reads, batches and their Google checks stay on the phone.
+  function needsAccount(args){return !!(args&&args.grade&&args.grade!=='regular');}
+  function homeCompanion(A,args){var C=root.Companion;return !!(C&&C.configured(A&&A.S))&&needsAccount(args);}
   // The home companion keeps one warm tab per reader key, so it gets the phone's own reader count (0.0.570).
   function limitLanes(A,lanes){return lanes;}
   var busy=null,lastOsm=0,lastWeb=0;
@@ -294,23 +297,23 @@
   }
   function call(name){return root.__trip.call.apply(null,[name].concat([].slice.call(arguments,1)));}
   function pausedText(control){return control.pause?'Paused · '+(/^gasweb/.test(control.pause.key)?'Google Maps detected unusual traffic':control.pause.key==='walmart'?'Walmart needs a check':'Murphy needs a check')+' · Open the check to continue':null;}
-  function pauseScan(control,key){
+  function pauseScan(control,key,home){
     if(control.pause||control.cancelled)return;
     control.epoch=(control.epoch||0)+1;
-    var resolve,promise=new Promise(function(r){resolve=r;});control.pause={key:key,promise:promise,resolve:resolve};
+    var resolve,promise=new Promise(function(r){resolve=r;});control.pause={key:key,home:!!home,promise:promise,resolve:resolve};
     // Wake native reads, not area cancellation handlers: each area keeps its place and retries after Done.
     (control.readWake||[]).slice().forEach(function(f){f({paused:true});});
     var A=root.__app,N=A.N;
     if(N&&N.cancelSiteRead)(control.lanes||[]).concat(['walmart','murphy']).forEach(function(k){N.cancelSiteRead(k);});
     if(root.FLog)root.FLog.info('keyless','Scan paused for visible website check',{site:key});
-    if(control.report)control.report();A.showSiteCheck(key,/^gasweb/.test(key)?'Google Maps':key==='walmart'?'Walmart':'Murphy USA');
+    if(control.report)control.report();A.showSiteCheck(key,/^gasweb/.test(key)?'Google Maps':key==='walmart'?'Walmart':'Murphy USA',!!home);
   }
   var RETRY_LANES=8,RETRIES=2,CALM_MS=45000;
   // Regular discovery on one command page: 24 areas a read, 12 at a time (live test 2026-12: 6.5 searches/s held for a
   // minute; ~8/s drew non-JSON answers, then Google's check page). A non-JSON answer halves it and waits.
   var CMD_BATCH=24,CMD_CONC=12,CMD_MIN=2,THROTTLE_WAIT=45000;
   function searchRate(A){var n=Number(A&&A.S&&A.S.searchRate);return n>=1&&n<=7.4?n:7.4;}
-  function batchable(A,grade){var N=A.N;try{return grade==='regular'&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&(homeCompanion(A)||!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch());}catch(e){return false;}}
+  function batchable(A,grade){var N=A.N;try{return grade==='regular'&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&(!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch());}catch(e){return false;}}
   /** A read that failed to load and found nothing: worth reading again (not a check, a cancel, or a real empty answer). */
   function retryable(r){return !!r&&!r.blocked&&!r.cancelled&&!!r.error&&!(r.stores||[]).length&&r.code!=='no_prices'&&(/^(network|timeout|http|unreadable|reader|throttled)$/.test(r.code||'')||/timed out|could not load|could not be read/i.test(r.error));}
   function verified(key){
@@ -326,7 +329,7 @@
       while(control.calmUntil>Date.now()&&(control.lanes||[]).indexOf(key)>=RETRY_LANES&&!control.cancelled&&!control.pause)await new Promise(function(r){setTimeout(r,1000);});
       if(control.pause)continue;
       if(control.cancelled)return {cancelled:true};
-      var epoch=control.epoch||0,wake,stop=new Promise(function(resolve){wake=resolve;}),r,home=homeCompanion(root.__app)&&root.Companion.gasKey(key),abort=null,kill=null;
+      var epoch=control.epoch||0,wake,stop=new Promise(function(resolve){wake=resolve;}),r,home=homeCompanion(root.__app,args)&&root.Companion.gasKey(key),abort=null,kill=null;
       if(!control.readWake)control.readWake=[];control.readWake.push(wake);
       if(home&&typeof AbortController==='function'){abort=new AbortController();kill=function(){abort.abort();};control.readWake.push(kill);}
       var work=home?root.Companion.read(root.__app.S,key,args,abort&&abort.signal):call('siteRead',key,JSON.stringify(args));
@@ -337,7 +340,7 @@
       if(epoch!==(control.epoch||0)||(r&&r.paused))continue; // Late results from the canceled generation never advance progress.
       // A check on the home companion pauses the scan too (0.0.586): the banner sends the owner to the companion's page,
       // where its browser shows Google's check, and Done resumes. Before, the scan just stopped as "restricted".
-      if(r&&r.blocked&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key);continue;}
+      if(r&&r.blocked&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key,home);continue;}
       return r;
     }
   }
@@ -619,7 +622,7 @@
       if(Date.now()-lastWeb<30000)errors.push('Google web lookup cooling down; wait 30 seconds');
       else{
         lastWeb=Date.now();
-        try{var args={url:webUrl(a)},g=homeCompanion(A)?await root.Companion.read(A.S,'gasweb',args):await call('siteRead','gasweb',JSON.stringify(args));web=g.stores||[];web.forEach(function(s){Object.keys(s.prices||{}).forEach(function(k){s.prices[k].observedAt=Date.now();});});details.google=g.detail||{};if(g.error)errors.push(g.error);if(g.blocked)details.blocked=true;}
+        try{var args={url:webUrl(a)},g=homeCompanion(A,args)?await root.Companion.read(A.S,'gasweb',args):await call('siteRead','gasweb',JSON.stringify(args));web=g.stores||[];web.forEach(function(s){Object.keys(s.prices||{}).forEach(function(k){s.prices[k].observedAt=Date.now();});});details.google=g.detail||{};if(g.error)errors.push(g.error);if(g.blocked)details.blocked=true;}
         catch(e){errors.push('Google Maps web: '+e.message);}
       }
       var result={stations:merge(open,web,a,P),errors:errors,detail:details,partial:true};

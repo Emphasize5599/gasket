@@ -28,7 +28,12 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   const first=await p.evaluate(()=>__msgs[0]);
   assert.equal(first.reset,true,'starts by clearing anything left natively');
 
+  const settle=()=>p.evaluate(async()=>{await document.fonts.ready;const t0=Date.now();let n=__msgs.length,at=Date.now();
+    while(Date.now()-at<600&&Date.now()-t0<10000){await new Promise(r=>setTimeout(r,50));if(__msgs.length!==n){n=__msgs.length;at=Date.now();}}});
   // Each bubble is a picture of itself: same size (plus room for its shadow and tail), anchored at the station.
+  // 0.0.590: compared once sending has gone quiet. 589's CI measured right after the first pictures, while a bubble the
+  // page had just turned from "right" to "top" (picture u 0.008, page centred) was still waiting for its new picture.
+  await settle();
   const pics=await p.evaluate(async()=>{
     const all={},icons={};__msgs.forEach(x=>{(x.set||[]).forEach(s=>all[s.i]=s);Object.assign(icons,x.icons||{});(x.del||[]).forEach(i=>delete all[i]);});
     const out=[];
@@ -57,8 +62,6 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
 
   // Unchanged: nothing sent. A pan re-places labels once; a second identical redraw sends nothing (dots keep their ids).
   // Quiet = 600 ms with nothing sent (after web fonts finish: a font arriving late changes a bubble's size, which is a real change).
-  const settle=()=>p.evaluate(async()=>{await document.fonts.ready;const t0=Date.now();let n=__msgs.length,at=Date.now();
-    while(Date.now()-at<600&&Date.now()-t0<10000){await new Promise(r=>setTimeout(r,50));if(__msgs.length!==n){n=__msgs.length;at=Date.now();}}});
   await settle();
   let n=await p.evaluate(()=>__msgs.length);await settle();
   assert.equal(await p.evaluate(()=>__msgs.length),n,'idle map sends nothing: '+await p.evaluate(n=>JSON.stringify(__msgs.slice(n).map(m=>({set:(m.set||[]).map(s=>s.i+':'+(s.k||s.t).slice(0,60)),del:m.del,icons:Object.keys(m.icons||{}).length}))).slice(0,600),n));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.590 — 2026-12-15
+
+- Routes from Google Maps work again: Google changed how its directions page sends the road shape, so Gasket got the route list but no road to draw and said "The Maps website did not provide usable route geometry". Gasket now asks for the readable version.
+- Includes 0.0.589's smoother map (0.0.589's own download wasn't published).
+- The home companion is only used for prices that need your Google account (midgrade, premium and diesel). Regular prices, including big map scans, are read on your phone again, and if Google wants an "are you human?" check for them, it opens on your phone instead of sending you to the companion.
+
 ## 0.0.589 — 2026-12-15
 
 - Smoother map: while you drag, pinch or fling the map, Gasket asks your phone for its fastest screen refresh (120 Hz on phones with Smooth display on) and lets it go a moment after the map stops. Pinching no longer redraws every station dot each frame: the labels update once when you let go.
