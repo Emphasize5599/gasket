@@ -197,14 +197,22 @@
         }
       });
     }
+    // 0.0.594: o.animate (the main map): bubbles pop, glide, sway and shrink about their dots (labelanim.js)
+    var A = o.animate && root.LabelAnim && root.LabelAnim.on() ? root.LabelAnim : null;
     (best ? best.decs : []).forEach(function (x) {
-      var t = x.it.t, el = x.it.el;
-      if (x.hide && o.hide !== false) { el.style.visibility = 'hidden'; t.shown = false; return; }
+      var t = x.it.t, el = x.it.el, prev = A ? A.before(m, t.tip, el) : null;
+      if (x.hide && o.hide !== false) {
+        t.shown = false;
+        if (A && prev.shown) A.hide(m, t.tip, el, function () { el.style.visibility = 'hidden'; });
+        else el.style.visibility = 'hidden';
+        return;
+      }
       var b = x.b || { c: t.cands[0], dir: 'top', off: [0, -GAP] };
       if (t.compact) t.compact(x.kind === 'mini');
       el.style.visibility = ''; t.shown = true;
       t.tip.options.direction = b.dir; t.tip.options.offset = L.point(Math.round(b.off[0]), Math.round(b.off[1]));
       t.tip.setLatLng(b.c);
+      if (A) A.after(m, t.tip, el, prev);
       if (b.end && o.leaders) L.polyline([b.c, m.containerPointToLatLng(L.point(b.end.x, b.end.y))],
         { color: t.color || '#18a957', weight: 2.5, opacity: 0.95, interactive: false, pane: o.leaderPane || 'overlayPane' }).addTo(o.leaders);
     });

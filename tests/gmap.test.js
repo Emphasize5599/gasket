@@ -163,6 +163,12 @@ function recorder(available = true) {
   assert.match(java, /setFastRefresh\(pageMotion \|\| nativeMotion\)/);
   const gHost = fs.readFileSync(path.join(__dirname, "../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java"), "utf8");
   for (const k of ['setScrollGesturesEnabled(true)', 'setZoomGesturesEnabled(true)', 'REASON_GESTURE', 'setOnCameraIdleListener', 'setOnMarkerClickListener(mk -> true)', 'maxZoomPreference(20f)', '.rotateGesturesEnabled(false).tiltGesturesEnabled(false)']) assert(gHost.includes(k), k);
+  // 0.0.594: Google's markers pop, sway, glide and shrink about their dots; a new picture never leaves a gap
+  for (const k of ['ANIMATOR_DURATION_SCALE', 'Choreographer.getInstance().postFrameCallback(tick)', 'Bitmap.createScaledBitmap(pic, w, h, true)',
+    'a.m.setRotation(', 'offset(n, at, dx, dy)', 'old.type = SWAP', 'dying.put(id, a)', 'readAnimOn();']) assert(gHost.includes(k), k);
+  const gmSrc = fs.readFileSync(path.join(__dirname, '../assets/web/gmirror.js'), 'utf8');
+  assert(/if \(l instanceof L\.Tooltip\) \{ d\.item\.an = 'l'; d\.item\.c = \[/.test(gmSrc), 'bubbles marked with their center from the dot');
+  assert(gmSrc.includes("l.options.pane === 'tdots') d.item.an = 'd'"), 'station dots marked');
   const iface = fs.readFileSync(path.join(__dirname, '../src/com/bensanzone/fuelmap/MapHost.java'), 'utf8');
   assert(/void listen\(Listener l\);/.test(iface) && /boolean touchable\(\);/.test(iface));
   for (const k of ['addMarker(', 'addPolyline(', 'addPolygon(', 'addCircle(', 'BitmapDescriptorFactory.fromBitmap(', '.anchor(u, v)', 'waiting.add(']) assert(google.includes(k), k);

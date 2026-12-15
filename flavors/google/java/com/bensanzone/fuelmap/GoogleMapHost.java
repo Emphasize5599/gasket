@@ -3,6 +3,9 @@ package com.bensanzone.fuelmap;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Point;
+import android.provider.Settings;
+import android.view.Choreographer;
 import android.util.Base64;
 import android.view.View;
 
@@ -22,6 +25,7 @@ import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.GoogleMapOptions;
 import com.google.android.gms.maps.MapView;
+import com.google.android.gms.maps.Projection;
 import com.google.android.gms.maps.model.BitmapDescriptor;
 import com.google.android.gms.maps.model.BitmapDescriptorFactory;
 import com.google.android.gms.maps.model.CameraPosition;
@@ -60,6 +64,28 @@ final class GoogleMapHost implements MapHost {
     private final Map<String, BitmapDescriptor> icons = new HashMap<>();
     private final List<Prepared> waiting = new ArrayList<>();
 
+    // 0.0.594: label and dot animations. Items the page marks "l" (a price bubble) or "d" (a station dot) pop out of
+    // their dot when they appear (a picture scaled about its anchor, which is the dot), shrink into it when they go,
+    // and a bubble that moves around its dot glides there; bubbles then sway a little, rotating about the dot (Google
+    // rotates a marker about its anchor). A changed picture gets a new marker first and the old one goes 50 ms
+    // later, so the map never has a frame without it (station dots blinked when they were resized on zoom).
+    // Off when Android's animations are off (Developer options / Remove animations).
+    private final Map<String, Bitmap> pics = new HashMap<>();          // icon key -> picture (scaled for animations)
+    private final Map<String, Info> info = new HashMap<>();             // marker id -> what it shows
+    private final Map<String, Anim> dying = new HashMap<>();            // marker id -> shrinking out
+    private final ArrayList<Anim> running = new ArrayList<>();
+    private final Map<String, BitmapDescriptor[]> frames = new HashMap<>();   // icon key -> scaled copies (index = 10 x scale)
+    private boolean animOn = true, ticking;
+    private int popsThisMessage;
+    static final int POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 620, SWAP_MS = 50, MAX_RUNNING = 160;
+    static final float SWAY_DEG = 6f;
+    private static final int POP = 1, SHRINK = 2, SLIDE = 3, SWAY = 4, SWAP = 5;
+
+    private static final class Info { String key, an; float cx, cy; }
+    private static final class Anim {
+        Marker m; String id, key; Bitmap pic; LatLng at; int type, delay, idx = -1; long t0; float from = 1f, dx, dy, s = 1f; boolean sway;
+    }
+
     private static final class Prepared {
         JSONObject msg;
         final Map<String, Bitmap> pictures = new HashMap<>();
@@ -85,6 +111,7 @@ final class GoogleMapHost implements MapHost {
         view.setFocusable(false);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         view.onCreate(null);
+        readAnimOn();
         view.getMapAsync(m -> {
             if (destroyed) return;
             map = m;
@@ -171,12 +198,18 @@ final class GoogleMapHost implements MapHost {
     private void apply(Prepared p) {
         JSONObject o = p.msg;
         try {
+            popsThisMessage = 0;
             if (o.optBoolean("reset")) {
+                for (Anim a : running) if (a.type == SHRINK || a.type == SWAP) a.m.remove();
+                running.clear(); dying.clear(); frames.clear();
                 for (Marker m : markers.values()) m.remove();
                 for (String id : new ArrayList<>(shapes.keySet())) dropShape(id);
-                markers.clear(); icons.clear();
+                markers.clear(); icons.clear(); pics.clear(); info.clear();
             }
-            for (Map.Entry<String, Bitmap> e : p.pictures.entrySet()) icons.put(e.getKey(), BitmapDescriptorFactory.fromBitmap(e.getValue()));
+            for (Map.Entry<String, Bitmap> e : p.pictures.entrySet()) {
+                icons.put(e.getKey(), BitmapDescriptorFactory.fromBitmap(e.getValue()));
+                pics.put(e.getKey(), e.getValue());
+            }
             JSONArray del = o.optJSONArray("del");
             if (del != null) for (int i = 0; i < del.length(); i++) { String id = del.getString(i); dropMarker(id); dropShape(id); }
             JSONArray set = o.optJSONArray("set");
@@ -184,7 +217,7 @@ final class GoogleMapHost implements MapHost {
                 try { put(set.getJSONObject(i)); } catch (Exception e) { android.util.Log.w("Gasket", "Map overlay item skipped", e); }
             }
             JSONArray drop = o.optJSONArray("drop");
-            if (drop != null) for (int i = 0; i < drop.length(); i++) icons.remove(drop.getString(i));
+            if (drop != null) for (int i = 0; i < drop.length(); i++) { icons.remove(drop.getString(i)); pics.remove(drop.getString(i)); }
         } catch (Exception e) {
             android.util.Log.w("Gasket", "Map overlay message failed", e);
         }
@@ -192,7 +225,22 @@ final class GoogleMapHost implements MapHost {
 
     private float density() { return view.getResources().getDisplayMetrics().density; }
 
-    private void dropMarker(String id) { Marker m = markers.remove(id); if (m != null) m.remove(); }
+    private void dropMarker(String id) {
+        Marker m = markers.remove(id);
+        Info was = info.remove(id);
+        if (m == null) return;
+        if (!animOn || was == null || was.an.isEmpty() || running.size() >= MAX_RUNNING) { cancel(m); m.remove(); return; }
+        Anim cur = find(m);
+        Anim a = new Anim();
+        a.m = m; a.id = id; a.key = was.key; a.pic = pics.get(was.key); a.type = SHRINK;
+        a.from = cur != null && cur.type == POP ? cur.s : 1f;
+        if (cur != null && cur.type == SLIDE && cur.at != null) m.setPosition(cur.at);
+        cancel(m);
+        if (a.pic == null) { m.remove(); return; }
+        m.setRotation(0f);
+        dying.put(id, a);
+        begin(a);
+    }
 
     private void dropShape(String id) {
         List<Object> list = shapes.remove(id);
@@ -227,23 +275,60 @@ final class GoogleMapHost implements MapHost {
         float z = (float) it.optDouble("z", 0), d = density();
         if ("m".equals(t)) {
             dropShape(id);
-            String key = it.getString("k");
+            String key = it.getString("k"), an = animOn ? it.optString("an", "") : "";
             BitmapDescriptor icon = icons.get(key);
             if (icon == null) return;
             LatLng at = new LatLng(it.getDouble("a"), it.getDouble("o"));
             float u = (float) it.optDouble("u", 0.5), v = (float) it.optDouble("v", 0.5);
+            JSONArray c = it.optJSONArray("c");
+            Info now = new Info();
+            now.key = key; now.an = an;
+            if (c != null) { now.cx = (float) c.optDouble(0, 0) * d; now.cy = (float) c.optDouble(1, 0) * d; }
+            Info was = info.put(id, now);
             Marker m = markers.get(id);
+            Anim back = m == null ? dying.remove(id) : null;
+            if (back != null) {   // going out, now wanted again: grow back from where it is
+                m = back.m; float s = back.s; cancel(m); markers.put(id, m);
+                m.setAnchor(u, v); m.setZIndex(z); m.setPosition(at); m.setTag(key); m.setAlpha(1f);
+                pop(id, m, key, at, s, "l".equals(an));
+                return;
+            }
+            boolean calm = an.isEmpty() || running.size() >= MAX_RUNNING;
             if (m == null) {
-                m = map.addMarker(new MarkerOptions().position(at).icon(icon).anchor(u, v).zIndex(z).flat(false));
+                m = map.addMarker(new MarkerOptions().position(at).icon(calm ? icon : scaled(key, pics.get(key), 1)).anchor(u, v).zIndex(z)
+                        .flat(false).alpha(calm ? 1f : 0f));
                 if (m == null) return;
+                m.setTag(key);
                 markers.put(id, m);
-            } else {
-                m.setPosition(at);
+                if (!calm) pop(id, m, key, at, 0f, "l".equals(an));
+                return;
+            }
+            Anim cur = find(m);
+            if (cur != null) cur.at = at;
+            if (key.equals(m.getTag()) || an.isEmpty()) {
+                if (cur == null || cur.type != SLIDE) m.setPosition(at);
                 if (!key.equals(m.getTag())) m.setIcon(icon);
                 m.setAnchor(u, v);
                 m.setZIndex(z);
+                m.setTag(key);
+                return;
             }
-            m.setTag(key);
+            // a new picture: a new marker on top, the old one goes once the new one has drawn
+            Marker n = map.addMarker(new MarkerOptions().position(at).icon(icon).anchor(u, v).zIndex(z).flat(false));
+            if (n == null) return;
+            n.setTag(key);
+            markers.put(id, n);
+            cancel(m);
+            Anim old = new Anim();
+            old.m = m; old.id = id; old.type = SWAP;
+            begin(old);
+            float dx = was != null ? was.cx - now.cx : 0f, dy = was != null ? was.cy - now.cy : 0f;
+            if ("l".equals(an) && !calm && Math.hypot(dx, dy) > 4 * d) {   // moved around its dot: glide there, then sway
+                Anim a = new Anim();
+                a.m = n; a.id = id; a.key = key; a.at = at; a.type = SLIDE; a.dx = dx; a.dy = dy; a.sway = true;
+                offset(n, at, dx, dy);
+                begin(a);
+            }
             return;
         }
         dropMarker(id);
@@ -276,14 +361,130 @@ final class GoogleMapHost implements MapHost {
         if (!made.isEmpty()) shapes.put(id, made);
     }
 
+    // ---------- 0.0.594 animations ----------
+    private void readAnimOn() {
+        try { animOn = Settings.Global.getFloat(view.getContext().getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f; }
+        catch (Exception e) { animOn = true; }
+    }
+    private Anim find(Marker m) { for (Anim a : running) if (a.m == m) return a; return null; }
+    private void cancel(Marker m) {
+        for (int i = running.size() - 1; i >= 0; i--) {
+            Anim a = running.get(i);
+            if (a.m != m) continue;
+            running.remove(i);
+            if (a.type == SHRINK) dying.remove(a.id);
+            if (a.type == SWAY) m.setRotation(0f);
+            release(a.key);
+        }
+    }
+    private void pop(String id, Marker m, String key, LatLng at, float from, boolean sway) {
+        Anim a = new Anim();
+        a.m = m; a.id = id; a.key = key; a.pic = pics.get(key); a.at = at; a.type = POP; a.from = from; a.s = from; a.sway = sway;
+        a.delay = Math.min(240, 14 * popsThisMessage++);   // many at once ripple out instead of all together
+        if (a.pic == null) { m.setAlpha(1f); return; }
+        m.setRotation(0f);
+        begin(a);
+    }
+    private void begin(Anim a) {
+        a.t0 = System.nanoTime() / 1000000L;
+        running.add(a);
+        if (!ticking) { ticking = true; Choreographer.getInstance().postFrameCallback(tick); }
+    }
+    /** The picture at 10 x scale tenths (1 = 0.1 ... 12 = 1.2), scaled about the same anchor fraction = about its dot. */
+    private BitmapDescriptor scaled(String key, Bitmap pic, int idx) {
+        BitmapDescriptor full = icons.get(key);
+        if (idx == 10 && full != null) return full;
+        BitmapDescriptor[] f = frames.get(key);
+        if (f == null) { f = new BitmapDescriptor[13]; frames.put(key, f); }
+        if (f[idx] == null) {
+            if (pic == null) return full != null ? full : BitmapDescriptorFactory.defaultMarker();
+            int w = Math.max(1, Math.round(pic.getWidth() * idx / 10f)), h = Math.max(1, Math.round(pic.getHeight() * idx / 10f));
+            f[idx] = BitmapDescriptorFactory.fromBitmap(idx == 10 ? pic : Bitmap.createScaledBitmap(pic, w, h, true));
+        }
+        return f[idx];
+    }
+    private void release(String key) {
+        if (key == null) return;
+        for (Anim a : running) if (key.equals(a.key) && (a.type == POP || a.type == SHRINK)) return;
+        frames.remove(key);
+    }
+    private void scale(Anim a, float s) {
+        a.s = s;
+        int idx = Math.max(1, Math.min(12, Math.round(s * 10f)));
+        if (idx == a.idx) return;
+        a.idx = idx;
+        a.m.setIcon(idx == 10 && icons.get(a.key) != null ? icons.get(a.key) : scaled(a.key, a.pic, idx));
+    }
+    private void offset(Marker m, LatLng at, float dx, float dy) {
+        Projection pr = map == null ? null : map.getProjection();
+        if (pr == null) { m.setPosition(at); return; }
+        Point p = pr.toScreenLocation(at);
+        p.offset(Math.round(dx), Math.round(dy));
+        m.setPosition(pr.fromScreenLocation(p));
+    }
+    private static float backOut(float p) { float c = 1.6f, q = p - 1f; return 1f + (c + 1f) * q * q * q + c * q * q; }
+    private static float cubicOut(float p) { float q = 1f - p; return 1f - q * q * q; }
+    private final Choreographer.FrameCallback tick = new Choreographer.FrameCallback() {
+        public void doFrame(long ns) {
+            ticking = false;
+            if (destroyed || map == null) { running.clear(); return; }
+            long now = System.nanoTime() / 1000000L;
+            for (Anim a : new ArrayList<>(running)) {
+                if (!running.contains(a)) continue;
+                float t = now - a.t0 - a.delay;
+                if (t < 0) continue;
+                boolean done = false;
+                switch (a.type) {
+                    case POP: {
+                        float p = Math.min(1f, t / POP_MS);
+                        scale(a, a.from + (1f - a.from) * backOut(p));
+                        if (a.from < 0.05f) a.m.setAlpha(Math.min(1f, p * 3f));
+                        if (p >= 1f) { a.m.setAlpha(1f); scale(a, 1f); done = !next(a, now); }
+                        break;
+                    }
+                    case SHRINK: {
+                        float p = Math.min(1f, t / SHRINK_MS);
+                        scale(a, Math.max(0.1f, a.from * (1f - p * p * p)));
+                        a.m.setAlpha(1f - p);
+                        if (p >= 1f) { a.m.remove(); dying.remove(a.id); done = true; }
+                        break;
+                    }
+                    case SLIDE: {
+                        float p = Math.min(1f, t / SLIDE_MS), e = 1f - cubicOut(p);
+                        offset(a.m, a.at, a.dx * e, a.dy * e);
+                        if (p >= 1f) { a.m.setPosition(a.at); done = !next(a, now); }
+                        break;
+                    }
+                    case SWAY: {
+                        float p = Math.min(1f, t / SWAY_MS);
+                        a.m.setRotation(p >= 1f ? 0f : (float) (SWAY_DEG * Math.exp(-t / 170.0) * Math.sin(2 * Math.PI * t / 300.0)));
+                        done = p >= 1f;
+                        break;
+                    }
+                    default: if (t >= SWAP_MS) { a.m.remove(); done = true; }
+                }
+                if (done) { running.remove(a); release(a.key); }
+            }
+            if (!running.isEmpty() && !ticking) { ticking = true; Choreographer.getInstance().postFrameCallback(this); }
+        }
+    };
+    /** After a pop or a glide: a bubble sways about its dot. False when nothing follows. */
+    private boolean next(Anim a, long now) {
+        if (!a.sway) return false;
+        String key = a.key; a.key = null; release(key); a.key = key;
+        a.type = SWAY; a.t0 = now; a.delay = 0; a.sway = false;
+        return true;
+    }
+
     @Override public void start() { if (!destroyed) view.onStart(); }
-    @Override public void resume() { if (!destroyed) view.onResume(); }
+    @Override public void resume() { if (!destroyed) { view.onResume(); readAnimOn(); } }
     @Override public void pause() { if (!destroyed) view.onPause(); }
     @Override public void stop() { if (!destroyed) view.onStop(); }
     @Override public void lowMemory() { if (!destroyed) view.onLowMemory(); }
     @Override public void destroy() {
         if (destroyed) return;
         destroyed = true; map = null; listener = null; markers.clear(); shapes.clear(); icons.clear(); waiting.clear();
+        running.clear(); dying.clear(); frames.clear(); pics.clear(); info.clear();
         view.onDestroy();
     }
 }

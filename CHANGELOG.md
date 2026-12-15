@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.594 — 2026-12-15
+
+- Price bubbles on the map now move: they pop out of their station's dot when they appear, shrink back into it when they go, glide to their new side of the dot when they move, and sway a little around the dot afterwards. Both builds; off when Android's animations are turned off.
+- Google build: station dots no longer blink when the map zooms (a resized dot is drawn before the old one is removed). Dots also pop in and shrink out.
+
 ## 0.0.593 — 2026-12-15
 
 - Google build: dragging and pinching the map now moves Google's map directly, at its own speed, instead of moving the app's map and asking Google's to follow every frame. The app catches up when the map stops. Taps on stations, buttons and the map work as before.

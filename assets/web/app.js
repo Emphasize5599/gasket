@@ -669,7 +669,14 @@
       } else if (b.html !== html) { b.tip.setContent(html); b.html = html; }
       var e2 = b.tip.getElement(); if (e2) Object.keys(cls).forEach(function (k) { e2.classList.toggle(k, cls[k]); });
     });
-    Object.keys(bubs).forEach(function (id) { if (!keep[id]) { bubLayer.removeLayer(bubs[id].tip); delete bubs[id]; } });
+    // 0.0.594: a bubble whose station left the list shrinks into its dot first (no-op on the Google build: Google's map
+    // animates its own copy); a whole batch going at once (zoomed out to fewer, another fuel) just goes
+    var gone = Object.keys(bubs).filter(function (id) { return !keep[id]; });
+    gone.forEach(function (id) {
+      var tip = bubs[id].tip, el = tip.getElement(); delete bubs[id];
+      if (el && window.LabelAnim && gone.length <= 12) LabelAnim.hide(map, tip, el, function () { bubLayer.removeLayer(tip); });
+      else bubLayer.removeLayer(tip);
+    });
     // who gets a bubble first when they're crowded: the one you tapped, then cheapest to dearest, then no price
     bubOrder = list.slice().sort(function (a, b) {
       var sa = a.s.id === selectedId, sb = b.s.id === selectedId; if (sa !== sb) return sa ? -1 : 1;
@@ -685,7 +692,7 @@
     if (!bubLayer.hasLayer(leadLayer)) bubLayer.addLayer(leadLayer);
     var sheet = $('detail').classList.contains('hidden') ? $('listSheet') : $('detail');
     var obst = Labels.rectsOf(map, [document.querySelector('.top'), $('status'), $('btnArea'), $('wmCheck'), $('btnTrip'), $('btnLocate'), $('btnAlt'), $('afLegend'), sheet, document.querySelector('.leaflet-control-attribution')].filter(Boolean), 6);
-    Labels.place(map, tips, { obst: obst, hide: true, routeFree: false, passes: 1, repair: false, sep: 6, dists: [12, 28], angles: 8, leaders: leadLayer, leaderPane: 'tleaders' });
+    Labels.place(map, tips, { animate: true, obst: obst, hide: true, routeFree: false, passes: 1, repair: false, sep: 6, dists: [12, 28], angles: 8, leaders: leadLayer, leaderPane: 'tleaders' });
   }
 
   // ---------- brand logos ----------

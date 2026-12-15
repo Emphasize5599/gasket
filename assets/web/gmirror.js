@@ -270,7 +270,8 @@
     var ez = parseFloat(cs.zIndex); if (!isFinite(ez)) ez = 0;
     var cls = String(el.className.baseVal != null ? el.className.baseVal : el.className).replace(/\bgm-mirror\b/g, '').trim();
     var key = cls + '|' + el.innerHTML + '|' + Math.round(r.width) + 'x' + Math.round(r.height) + '|' + Math.round(anchor.x - r.left) + ',' + Math.round(anchor.y - r.top) + '|' + (document.documentElement.dataset.theme || '');
-    return { item: { t: 'm', a: ll.lat, o: ll.lng, k: key }, pz: paneZ(paneName), ez: ez, key: key, el: el, make: function (dpr) { return raster(el, anchor, dpr); } };
+    return { item: { t: 'm', a: ll.lat, o: ll.lng, k: key }, pz: paneZ(paneName), ez: ez, key: key, el: el, cx: r.left + r.width / 2 - anchor.x, cy: r.top + r.height / 2 - anchor.y,
+      make: function (dpr) { return raster(el, anchor, dpr); } };
   }
 
   // ---------- one pass: read every layer, send what changed ----------
@@ -301,6 +302,12 @@
         else if (l instanceof L.Tooltip) { d = domItem(l, l._container, l._latlng, l.options.pane || 'tooltipPane'); els = [l._container]; }
         else if (l instanceof L.Marker) { d = domItem(l, l._icon, l._latlng, l.options.pane || 'markerPane'); els = [l._icon, l._shadow]; }
       } catch (e) { d = null; }
+      // 0.0.594: what Google's map animates: price bubbles ("l": pop out of the dot, glide around it, sway, shrink back
+      // in; c = the bubble's center from its dot in CSS px) and station dots ("d": pop and shrink)
+      if (d && d.item) {
+        if (l instanceof L.Tooltip) { d.item.an = 'l'; d.item.c = [Math.round(d.cx), Math.round(d.cy)]; }
+        else if (l instanceof L.CircleMarker && !(l instanceof L.Circle) && l.options.pane === 'tdots') d.item.an = 'd';
+      }
       if (!d) { if (!(l instanceof L.GridLayer)) els.forEach(function (e) { if (e) unhide.push(e); }); return; }
       if (d.hidden) return;
       d.id = id; d.seq = seq++; d.els = els;
