@@ -22,6 +22,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
     window.__msgs=[];const N=window.Native||(window.Native={});
     N.gmapAvailable=()=>true;N.gmapShow=()=>{};N.gmapCamera=()=>{};N.gmapPadding=()=>{};N.gmapDark=()=>{};
     N.gmapOverlay=j=>__msgs.push(JSON.parse(j));
+    window.__motion=[];N.gmapMotion=on=>__motion.push(on);   // must exist when GMap attaches (gmap.js motion())
     GMap._reset();GMap.attach(__app.map,true);
   });
   await p.waitForFunction(()=>{const m={};__msgs.forEach(x=>(x.set||[]).forEach(s=>m[s.i]=s));return Object.values(m).filter(s=>s.t==='m').length>=9;},null,{timeout:5000});
@@ -74,8 +75,9 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
 
   // 0.0.589: a pinch (zoom and move every frame, dots resized every frame) sends nothing until it ends; the camera
   // goes out once per frame; the app is asked for the fast refresh rate meanwhile and let go after.
-  await p.evaluate(()=>{window.__cam=0;window.__motion=[];const N=window.Native,cam=N.gmapCamera;N.gmapCamera=function(){__cam++;return cam&&cam.apply(this,arguments);};N.gmapMotion=on=>__motion.push(on);
-    GMap._reset();GMap.attach(__app.map,true);});
+  // No re-attach here: GMap._reset doesn't remove the first attach's listeners, so a second attach sends every camera
+  // message twice (590's CI: 58 for 30 frames). The app attaches once; re-attach on a theme change skips it.
+  await p.evaluate(()=>{window.__cam=0;window.__motion=[];const N=window.Native,cam=N.gmapCamera;N.gmapCamera=function(){__cam++;return cam&&cam.apply(this,arguments);};});
   await settle();
   n=await p.evaluate(()=>__msgs.length);
   const pinch=await p.evaluate(async()=>{const map=__app.map,c0=map.getCenter(),z0=map.getZoom(),cam0=__cam,n0=__msgs.length;map.fire('movestart');map.fire('zoomstart');

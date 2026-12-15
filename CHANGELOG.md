@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.591 — 2026-12-15
+
+- Same as 0.0.590 (its download wasn't published): Google Maps routes work again, the home companion is used only for prices that need your Google account, and the smoother map from 0.0.589.
+
 ## 0.0.590 — 2026-12-15
 
 - Routes from Google Maps work again: Google changed how its directions page sends the road shape, so Gasket got the route list but no road to draw and said "The Maps website did not provide usable route geometry". Gasket now asks for the readable version.
