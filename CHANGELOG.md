@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.593 — 2026-12-15
+
+- Google build: dragging and pinching the map now moves Google's map directly, at its own speed, instead of moving the app's map and asking Google's to follow every frame. The app catches up when the map stops. Taps on stations, buttons and the map work as before.
+
 ## 0.0.592 — 2026-12-15
 
 - Same as 0.0.590 (its download wasn't published): Google Maps routes work again, the home companion is used only for prices that need your Google account, and the smoother map from 0.0.589.

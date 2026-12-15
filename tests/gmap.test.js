@@ -152,9 +152,62 @@ function recorder(available = true) {
   assert.match(host, /void applyOverlay\(Object prepared\);/);
   assert.match(java, /@JavascriptInterface public void gmapMotion\(final boolean on\)/);
   assert.match(java, /preferredDisplayModeId = best\.getModeId\(\)/);
-  assert.match(java, /super\.onPause\(\);\s*setFastRefresh\(false\);/);
+  assert.match(java, /super\.onPause\(\);\s*pageMotion = false; nativeMotion\(false\);[^\n]*\n\s*setFastRefresh\(false\);/);
+  // 0.0.593: drags and pinches over the map handed to Google's map; taps stay with the page
+  assert.match(java, /if \(mapHost != null\) web\.setOnTouchListener\(this::onWebTouch\);/);
+  assert.match(java, /@JavascriptInterface public boolean gmapGrab\(\)/);
+  assert.match(java, /mapGrabAt < ev\.getDownTime\(\)/, 'only the page\'s word for this touch counts');
+  assert.match(java, /cancel\.setAction\(android\.view\.MotionEvent\.ACTION_CANCEL\);\s*web\.onTouchEvent\(cancel\);/, 'Leaflet gets a cancel');
+  assert.match(java, /float slop = 3f \* getResources\(\)\.getDisplayMetrics\(\)\.density;/, 'Leaflet\'s own 3 px drag threshold: a tap stays a tap');
+  assert.match(java, /js\("window\.GMap&&GMap\.follow\(" \+ lat/);
+  assert.match(java, /setFastRefresh\(pageMotion \|\| nativeMotion\)/);
+  const gHost = fs.readFileSync(path.join(__dirname, "../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java"), "utf8");
+  for (const k of ['setScrollGesturesEnabled(true)', 'setZoomGesturesEnabled(true)', 'REASON_GESTURE', 'setOnCameraIdleListener', 'setOnMarkerClickListener(mk -> true)', 'maxZoomPreference(20f)', '.rotateGesturesEnabled(false).tiltGesturesEnabled(false)']) assert(gHost.includes(k), k);
+  const iface = fs.readFileSync(path.join(__dirname, '../src/com/bensanzone/fuelmap/MapHost.java'), 'utf8');
+  assert(/void listen\(Listener l\);/.test(iface) && /boolean touchable\(\);/.test(iface));
   for (const k of ['addMarker(', 'addPolyline(', 'addPolygon(', 'addCircle(', 'BitmapDescriptorFactory.fromBitmap(', '.anchor(u, v)', 'waiting.add(']) assert(google.includes(k), k);
   const mirror = fs.readFileSync(path.join(__dirname, '../assets/web/gmirror.js'), 'utf8');
   assert(!/com\.google|AIza/.test(mirror));
 }
-console.log('Google map: follows Leaflet with logo padding, OSM without a native map, Google build only');
+// 0.0.593: Google's map takes the gesture; Leaflet follows where it stopped, without sending it back.
+{
+  const r = recorder(), { GMap, root } = load(r.n, 24), map = fakeMap();
+  const seen = [];
+  map.options = { zoomSnap: 0.5 };
+  map.setView = (c, z) => { seen.push(['setView', map.options.zoomSnap]); map.center = c; map.zoom = z; map.fire('movestart'); map.fire('move'); map.fire('zoom'); map.fire('moveend'); };
+  map.on('dragstart', () => seen.push(['dragstart'])); map.on('dragend', () => seen.push(['dragend']));
+  GMap.attach(map, false);
+  const sent = r.of('gmapCamera').length;
+  // a target and zoom as Google reports it: Leaflet's center is the point 58 px below it (the logo padding)
+  const t = GMap.target(map, { lat: 35.2, lng: -91.7 }, 13.37, [0, 0, 0, 116]);
+  assert.equal(GMap.follow(t.lat, t.lng, 13.37), true);
+  assert(Math.abs(map.center.lat - 35.2) < 1e-9 && Math.abs(map.center.lng + 91.7) < 1e-9, 'Leaflet centers where Google shows: ' + JSON.stringify(map.center));
+  assert.equal(map.zoom, 13.37, 'Google\'s exact zoom');
+  assert.deepEqual(seen, [['dragstart'], ['setView', 0], ['dragend']], 'a drag for the app (Search this area), zoom unsnapped for that move');
+  assert.equal(map.options.zoomSnap, 0.5, 'snap restored');
+  assert.equal(r.of('gmapCamera').length, sent, 'nothing sent back to Google');
+  map.center = { lat: 35.3, lng: -91.7 }; map.fire('move');
+  assert.equal(r.of('gmapCamera').length, sent + 1, 'the page\'s own moves are sent again after');
+  assert.equal(GMap.follow(NaN, 1, 2), false);
+
+  // A touch on the map is offered; on Leaflet's controls, with dragging off, or while drawing, it isn't.
+  const grabs = [], listeners = {};
+  const r2 = recorder(); r2.n.gmapGrab = () => { grabs.push(1); return true; };
+  const { GMap: G2, root: root2 } = load(r2.n, 24), m2 = fakeMap();
+  let dragOn = true; const body = { classList: { contains: (c) => c === 'draw-on' && drawing } }; let drawing = false;
+  m2.dragging = { enabled: () => dragOn };
+  m2.getContainer = () => ({ addEventListener: (n, fn, o) => { listeners[n] = { fn, o }; } });
+  root2.document = { body };
+  G2.attach(m2, false);
+  assert(listeners.touchstart && listeners.touchstart.o.passive && listeners.touchstart.o.capture, 'a passive capture listener');
+  const target = (inControls) => ({ closest: (sel) => sel === '.leaflet-control-container' && inControls ? {} : null });
+  listeners.touchstart.fn({ target: target(false) }); assert.equal(grabs.length, 1, 'on the map: offered');
+  listeners.touchstart.fn({ target: target(true) }); assert.equal(grabs.length, 1, 'on a map control: not');
+  dragOn = false; listeners.touchstart.fn({ target: target(false) }); assert.equal(grabs.length, 1, 'dragging off: not');
+  dragOn = true; drawing = true; listeners.touchstart.fn({ target: target(false) }); assert.equal(grabs.length, 1, 'drawing an area: not');
+  // an older app without gmapGrab: no listener, nothing breaks
+  const m3 = fakeMap(); let added = 0; m3.getContainer = () => ({ addEventListener: () => { added++; } });
+  load(recorder().n, 24).GMap.attach(m3, false);
+  assert.equal(added, 0);
+}
+console.log('Google map: follows Leaflet with logo padding, OSM without a native map, Google build only; gestures on Google\'s map, Leaflet follows');

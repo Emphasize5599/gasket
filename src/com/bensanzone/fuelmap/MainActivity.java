@@ -100,6 +100,139 @@ public class MainActivity extends Activity {
     // 0.0.589: the screen's top refresh rate while the map moves (gmapMotion)
     private volatile boolean fastRefresh;
     private float fastHz;
+    // 0.0.593: the fast rate is wanted while the page's map moves (pageMotion, Bridge.gmapMotion) or Google's map
+    // moves under a finger or a fling (nativeMotion); released 1.5 s after the last of them stops.
+    private boolean pageMotion, nativeMotion;
+    private final Runnable nativeMotionOff = new Runnable() { public void run() { nativeMotion(false); } };
+    private void nativeMotion(boolean on) {
+        main.removeCallbacks(nativeMotionOff);
+        if (on && !nativeMotion) frameWatch(true);
+        if (!on && nativeMotion) frameWatch(false);
+        nativeMotion = on;
+        setFastRefresh(pageMotion || nativeMotion);
+    }
+
+    // 0.0.593: drags and pinches over the map go to Google's map itself. Every touch reaches the page first; when it
+    // lands on the map the page says so at once (Bridge.gmapGrab). When the finger then moves past Leaflet's 3 px drag
+    // threshold or a second finger lands, the page gets a cancel and Google's map gets the gesture from its start, so
+    // it moves with the finger on its own thread, with no page or bridge in between. A touch that doesn't move (a tap,
+    // a long press) stays with the page, as do touches on the page's own controls. If the page's word comes after the
+    // threshold, Leaflet has started dragging (and moving Google's map, as before 0.0.593); the hand-off then starts
+    // Google's gesture where the fingers are.
+    private volatile long mapGrabAt;
+    private int touchMode;                 // 0 none, 1 undecided, 2 page, 3 Google's map
+    private android.view.MotionEvent touchDown;
+    private boolean touchLate;
+    private float touchOffX, touchOffY;
+    private boolean onWebTouch(View v, android.view.MotionEvent ev) {
+        MapHost h = mapHost;
+        int a = ev.getActionMasked();
+        if (a == android.view.MotionEvent.ACTION_DOWN) {
+            if (touchDown != null) { touchDown.recycle(); touchDown = null; }
+            touchLate = false;
+            touchMode = h != null && h.touchable() ? 1 : 2;
+            if (touchMode == 1) touchDown = android.view.MotionEvent.obtain(ev);
+            return false;
+        }
+        if (touchMode == 3) {
+            if (h != null) forwardTouch(h, ev);
+            if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                touchMode = 0;
+                // a gesture that never moved the map gets no idle report: let go of the fast rate anyway (a fling's
+                // idle comes sooner and resets this)
+                main.removeCallbacks(nativeMotionOff);
+                main.postDelayed(nativeMotionOff, 4000);
+            }
+            return true;
+        }
+        if (touchMode != 1 || h == null || touchDown == null) return false;
+        if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) { touchMode = 0; return false; }
+        float slop = 3f * getResources().getDisplayMetrics().density;
+        boolean moved = a == android.view.MotionEvent.ACTION_POINTER_DOWN || ev.getPointerCount() > 1
+                || Math.hypot(ev.getX(0) - touchDown.getX(), ev.getY(0) - touchDown.getY()) > slop;
+        if (!moved) return false;
+        if (mapGrabAt < ev.getDownTime()) { touchLate = true; return false; }   // not (yet) known to be on the map
+        takeTouch(v, h, ev);
+        return true;
+    }
+    private void takeTouch(View web, MapHost h, android.view.MotionEvent ev) {
+        android.view.MotionEvent cancel = android.view.MotionEvent.obtain(ev);
+        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+        web.onTouchEvent(cancel);           // Leaflet ends its drag / pinch
+        cancel.recycle();
+        touchMode = 3;
+        int[] w = new int[2], m = new int[2];
+        web.getLocationOnScreen(w); h.view().getLocationOnScreen(m);
+        touchOffX = w[0] - m[0]; touchOffY = w[1] - m[1];
+        nativeMotion(true);
+        int n = ev.getPointerCount();
+        // the first finger goes down where it went down (unless the page already dragged): the map then moves the
+        // whole way with it
+        sendTouch(h, ev, android.view.MotionEvent.ACTION_DOWN, 1, touchLate ? null : touchDown);
+        for (int k = 1; k < n; k++)
+            sendTouch(h, ev, android.view.MotionEvent.ACTION_POINTER_DOWN | (k << android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT), k + 1, null);
+        if (ev.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) forwardTouch(h, ev);
+    }
+    private void sendTouch(MapHost h, android.view.MotionEvent src, int action, int count, android.view.MotionEvent downAt) {
+        android.view.MotionEvent.PointerProperties[] pp = new android.view.MotionEvent.PointerProperties[count];
+        android.view.MotionEvent.PointerCoords[] pc = new android.view.MotionEvent.PointerCoords[count];
+        for (int i = 0; i < count; i++) {
+            pp[i] = new android.view.MotionEvent.PointerProperties(); src.getPointerProperties(i, pp[i]);
+            pc[i] = new android.view.MotionEvent.PointerCoords(); src.getPointerCoords(i, pc[i]);
+        }
+        if (downAt != null) { pc[0].x = downAt.getX(); pc[0].y = downAt.getY(); }
+        android.view.MotionEvent e = android.view.MotionEvent.obtain(src.getDownTime(), src.getEventTime(), action, count, pp, pc,
+                src.getMetaState(), src.getButtonState(), 1f, 1f, src.getDeviceId(), 0, src.getSource(), src.getFlags());
+        e.offsetLocation(touchOffX, touchOffY);
+        h.view().dispatchTouchEvent(e);
+        e.recycle();
+    }
+    private void forwardTouch(MapHost h, android.view.MotionEvent ev) {
+        android.view.MotionEvent e = android.view.MotionEvent.obtain(ev);
+        e.offsetLocation(touchOffX, touchOffY);
+        h.view().dispatchTouchEvent(e);
+        e.recycle();
+    }
+    /** Where Google's map stopped after a gesture: the page's map follows (gmap.js GMap.follow). */
+    private void nativeIdle(double lat, double lng, float zoom) {
+        if (!Double.isFinite(lat) || !Double.isFinite(lng) || !Float.isFinite(zoom)) return;
+        js("window.GMap&&GMap.follow(" + lat + "," + lng + "," + zoom + ")");
+        main.removeCallbacks(nativeMotionOff);
+        main.postDelayed(nativeMotionOff, 1500);
+    }
+    // The app's frames while Google's map moves (its own drawing can't be timed from here; a stalled main thread or a
+    // slow refresh rate shows): logged by the page as "Map motion frames" with source google.
+    private android.view.Choreographer.FrameCallback frameCb;
+    private final java.util.ArrayList<Long> frameNs = new java.util.ArrayList<>();
+    private void frameWatch(boolean on) {
+        if (on) {
+            frameNs.clear();
+            if (frameCb == null) frameCb = new android.view.Choreographer.FrameCallback() { public void doFrame(long t) {
+                if (!nativeMotion) return;
+                if (frameNs.size() < 20000) frameNs.add(t);
+                android.view.Choreographer.getInstance().postFrameCallback(this);
+            } };
+            android.view.Choreographer.getInstance().postFrameCallback(frameCb);
+            return;
+        }
+        if (frameCb != null) android.view.Choreographer.getInstance().removeFrameCallback(frameCb);
+        int n = frameNs.size();
+        if (n < 11) return;
+        double[] gaps = new double[n - 1];
+        for (int i = 1; i < n; i++) gaps[i - 1] = (frameNs.get(i) - frameNs.get(i - 1)) / 1e6;
+        double total = (frameNs.get(n - 1) - frameNs.get(0)) / 1e6;
+        double[] s = gaps.clone(); java.util.Arrays.sort(s);
+        int over = 0; for (double g : gaps) if (g > 20) over++;
+        try {
+            JSONObject o = new JSONObject();
+            o.put("fps", Math.round(gaps.length * 1000 / total));
+            o.put("frames", gaps.length);
+            o.put("medianMs", Math.round(s[s.length / 2] * 10) / 10.0);
+            o.put("worstMs", Math.round(s[s.length - 1] * 10) / 10.0);
+            o.put("over20ms", over);
+            js("window.GMap&&GMap.nativeFrames(" + o + ")");
+        } catch (Exception ignored) { }
+    }
 
     /** Ask for the display's fastest mode at the current resolution (120 Hz on Pixels with Smooth display on) while the
      *  map moves, and the system's default otherwise. The user's Smooth display setting and Battery Saver still cap it.
@@ -458,10 +591,15 @@ public class MainActivity extends Activity {
         if (mapHost != null) {
             mapHost.view().setVisibility(View.INVISIBLE);
             root.addView(mapHost.view(), new FrameLayout.LayoutParams(-1, -1));
+            mapHost.listen(new MapHost.Listener() {
+                public void moveStarted() { nativeMotion(true); }
+                public void idle(double lat, double lng, float zoom) { nativeIdle(lat, lng, zoom); }
+            });
             mapHost.start();
             if (!isFinishing()) mapHost.resume();
         }
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        if (mapHost != null) web.setOnTouchListener(this::onWebTouch);
         wmDone = new TextView(this);
         wmDone.setText("Done \u2014 back to the map");
         wmDone.setTextSize(17);
@@ -1153,7 +1291,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        setFastRefresh(false);   // 0.0.589: never keep the fast refresh rate in the background
+        pageMotion = false; nativeMotion(false);   // 0.0.589: never keep the fast refresh rate in the background
+        setFastRefresh(false);
         js("window.VisualDiagnostics&&VisualDiagnostics.lifecycle('native_pause')");
         if (mapHost != null) mapHost.pause();
         stopLocation();
@@ -1788,7 +1927,14 @@ public class MainActivity extends Activity {
         }
         /** 0.0.589: the map is moving (true) or has stopped (false): ask for the screen's top refresh rate meanwhile. */
         @JavascriptInterface public void gmapMotion(final boolean on) {
-            main.post(new Runnable() { public void run() { setFastRefresh(on); } });
+            main.post(new Runnable() { public void run() { pageMotion = on; setFastRefresh(pageMotion || nativeMotion); } });
+        }
+        /** 0.0.593: the touch that just went down is on the map (not on the page's controls, not drawing): if it turns
+         *  into a drag or pinch, Google's map takes it (onWebTouch). Same clock as MotionEvent times. */
+        @JavascriptInterface public boolean gmapGrab() {
+            if (mapHost == null) return false;
+            mapGrabAt = android.os.SystemClock.uptimeMillis();
+            return true;
         }
         /** The screen's refresh rate now, its fastest mode, and whether Gasket is asking for it (debug log). */
         @JavascriptInterface public String gmapRefresh() {

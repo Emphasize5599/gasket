@@ -1,6 +1,8 @@
 /* Google build (0.0.582): Google's native map (Maps SDK for Android) under the main map, like Amidst's Google build.
- * The page's Leaflet map stays on top, see-through: it still takes every touch and draws stations, routes and the
- * drawn area; this only tells the native map where Leaflet is looking, on every frame of a pan or zoom. Leaflet and
+ * The page's Leaflet map stays on top, see-through. Since 0.0.593 Google's map takes drags and pinches over the map
+ * itself (the app hands it the touch once it moves; taps stay here) and Leaflet follows when it stops (follow). The
+ * page's own moves (buttons, fitting a route, a drag the app didn't hand over) still tell the native map where
+ * Leaflet is looking, on every frame. Leaflet and
  * Google use the same Web Mercator 256-unit tiles and a WebView CSS px is one dp, so center + zoom carry over as is.
  * The native map keeps its Google logo clear of the bottom bar with padding, which moves its camera target to the
  * middle of the padded area, so the target sent is the point Leaflet shows there.
@@ -56,8 +58,9 @@
       last = k;
       try { N.gmapCamera(t.lat, t.lng, t.zoom, ms || 0); } catch (e) { }
     }
-    function sync(e, force) { send(map.getCenter(), map.getZoom(), 0, force); }
+    function sync(e, force) { if (state.following) return; send(map.getCenter(), map.getZoom(), 0, force); }
     motion(map, N);
+    grab(map, N);
     function repad() {
       state.pad = padding();
       try { N.gmapPadding(state.pad[0], state.pad[1], state.pad[2], state.pad[3]); } catch (e) { }
@@ -85,6 +88,57 @@
     return true;
   }
 
+  // 0.0.593: a touch that starts on the map (not on Leaflet's own controls; not while the map's dragging is off, e.g.
+  // drawing an area) is offered to Google's map: the app hands it over once it moves (MainActivity.onWebTouch).
+  var lastGrab = 0;
+  function grab(map, N) {
+    if (typeof N.gmapGrab !== 'function') return;
+    var el = map.getContainer && map.getContainer();
+    if (!el || !el.addEventListener) return;
+    el.addEventListener('touchstart', function (e) {
+      if (!canGrab(map, e)) return;
+      lastGrab = Date.now();
+      try { N.gmapGrab(); } catch (x) { }
+    }, { passive: true, capture: true });
+  }
+  function canGrab(map, e) {
+    if (!map.dragging || !map.dragging.enabled()) return false;
+    var b = root.document && root.document.body;
+    if (b && b.classList && b.classList.contains('draw-on')) return false;
+    var t = e && e.target;
+    return !(t && t.closest && t.closest('.leaflet-control-container'));
+  }
+
+  // 0.0.593: Google's map stopped after a gesture at this camera target (the padded center) and zoom: Leaflet goes
+  // there without sending it back. Fires dragstart like a Leaflet drag (Search this area, a trip map's fit button).
+  // zoomSnap is off for this one move so Leaflet keeps Google's exact zoom (it would snap to the nearest 0.5).
+  function follow(lat, lng, zoom) {
+    if (!state || !Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(zoom)) return false;
+    var map = state.map, pad = state.pad, p = map.project({ lat: lat, lng: lng }, zoom);
+    p.x -= (pad[0] - pad[2]) / 2; p.y -= (pad[1] - pad[3]) / 2;
+    var c = map.unproject(p, zoom), opts = map.options || {}, snap = opts.zoomSnap;
+    state.following = true;
+    try {
+      opts.zoomSnap = 0;
+      map.fire('dragstart');
+      map.setView(c, zoom, { animate: false });
+      map.fire('dragend');
+    } finally { opts.zoomSnap = snap; state.following = false; }
+    return true;
+  }
+
+  // 0.0.593: frame times of the app while Google's map moved under a finger (MainActivity.frameWatch)
+  function nativeFrames(info) {
+    if (!info || !root.FLog || !state) return;
+    var now = Date.now();
+    if (motionLog.n >= 3 && now - motionLog.at < 60000) return;
+    motionLog.n++; motionLog.at = now;
+    info.source = 'google';
+    try { info.screen = state.N.gmapRefresh ? JSON.parse(state.N.gmapRefresh()) : null; } catch (e) { }
+    if (info.screen && info.screen.maxHz > 61 && info.screen.hz < 61) info.note = 'The screen stayed at 60 Hz: Smooth display may be off (Settings > Display) or Battery Saver caps it';
+    root.FLog.info('map', 'Map motion frames', info);
+  }
+
   // 0.0.589: while the map moves, ask Android for the screen's top refresh rate (120 Hz with Smooth display on); let it
   // go 1.5 s after the map stops. The first gestures (and one a minute after) log their frame rate and the screen's.
   var motionLog = { n: 0, at: 0 };
@@ -105,6 +159,7 @@
       var ts = f.times, gaps = [];
       for (var i = 1; i < ts.length; i++) gaps.push(ts[i] - ts[i - 1]);
       if (gaps.length < 10 || !root.FLog) return;
+      if (lastGrab >= f.t0 - 100) return;   // Google's map moved, not this page: the app logs that one (nativeFrames)
       var now = Date.now();
       if (motionLog.n >= 3 && now - motionLog.at < 60000) return;
       motionLog.n++; motionLog.at = now;
@@ -135,5 +190,5 @@
 
   function active() { return !!state; }
 
-  root.GMap = { attach: attach, active: active, target: target, padding: padding, ZOOM_MS: ZOOM_MS, _reset: function () { state = null; logged = false; } };
+  root.GMap = { attach: attach, active: active, follow: follow, nativeFrames: nativeFrames, target: target, padding: padding, ZOOM_MS: ZOOM_MS, _reset: function () { state = null; logged = false; } };
 })(typeof window !== 'undefined' ? window : globalThis);

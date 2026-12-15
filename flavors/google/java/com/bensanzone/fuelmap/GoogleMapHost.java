@@ -41,8 +41,9 @@ import com.google.android.gms.maps.model.Polyline;
 import com.google.android.gms.maps.model.PolylineOptions;
 import com.google.android.gms.maps.model.RoundCap;
 
-/** Google build only: Google's native map (Maps SDK for Android) as the base map under the page. It takes no
- *  touches; the page's Leaflet map handles gestures and tells it where to look. Like Amidst's Google build, the
+/** Google build only: Google's native map (Maps SDK for Android) as the base map under the page. Since 0.0.593 it
+ *  takes the drags and pinches MainActivity hands it (taps stay with the page) and reports where they left it; the
+ *  page's own moves still tell it where to look. Like Amidst's Google build, the
  *  key is the manifest's com.google.android.geo.API_KEY, written in at build time and never in the repository. */
 final class GoogleMapHost implements MapHost {
     private final MapView view;
@@ -51,6 +52,8 @@ final class GoogleMapHost implements MapHost {
     private CameraPosition pending;
     private int pendingMs;
     private int[] pad = {0, 0, 0, 0};
+    private Listener listener;
+    private boolean userMove;
     // 0.0.587: the page's overlay as native objects (assets/web/gmirror.js), by the page's ids
     private final Map<String, Marker> markers = new HashMap<>();
     private final Map<String, List<Object>> shapes = new HashMap<>();
@@ -70,8 +73,8 @@ final class GoogleMapHost implements MapHost {
             return null;
         }
         GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
-                .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(false).zoomGesturesEnabled(false)
-                .minZoomPreference(2f).maxZoomPreference(21f);
+                .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(true).zoomGesturesEnabled(true)
+                .minZoomPreference(2f).maxZoomPreference(20f);   // 20: the page's Leaflet maximum
         return new GoogleMapHost(new MapView(a, o), dark);
     }
 
@@ -86,6 +89,24 @@ final class GoogleMapHost implements MapHost {
             if (destroyed) return;
             map = m;
             m.getUiSettings().setAllGesturesEnabled(false);
+            // 0.0.593: drag and pinch (incl. double-tap / two-finger tap zoom) on Google's own map; no rotate or tilt,
+            // which the page's map can't show
+            m.getUiSettings().setScrollGesturesEnabled(true);
+            m.getUiSettings().setZoomGesturesEnabled(true);
+            m.getUiSettings().setScrollGesturesEnabledDuringRotateOrZoom(true);
+            m.setOnCameraMoveStartedListener(reason -> {
+                if (reason != GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE) return;
+                userMove = true;
+                if (listener != null) listener.moveStarted();
+            });
+            m.setOnCameraIdleListener(() -> {
+                if (!userMove) return;
+                userMove = false;
+                CameraPosition c = m.getCameraPosition();
+                if (listener != null && c != null) listener.idle(c.target.latitude, c.target.longitude, c.zoom);
+            });
+            // taps on the pictures belong to the page (its hidden copies); never let Google center on a marker
+            m.setOnMarkerClickListener(mk -> true);
             m.getUiSettings().setMapToolbarEnabled(false);
             m.getUiSettings().setIndoorLevelPickerEnabled(false);
             m.setIndoorEnabled(false);
@@ -102,6 +123,8 @@ final class GoogleMapHost implements MapHost {
     }
 
     @Override public View view() { return view; }
+    @Override public void listen(Listener l) { listener = l; }
+    @Override public boolean touchable() { return map != null && !destroyed && view.getVisibility() == View.VISIBLE; }
 
     @Override public void camera(double lat, double lng, float zoom, int ms) {
         CameraPosition p = new CameraPosition(new LatLng(lat, lng), zoom, 0f, 0f);
@@ -260,7 +283,7 @@ final class GoogleMapHost implements MapHost {
     @Override public void lowMemory() { if (!destroyed) view.onLowMemory(); }
     @Override public void destroy() {
         if (destroyed) return;
-        destroyed = true; map = null; markers.clear(); shapes.clear(); icons.clear(); waiting.clear();
+        destroyed = true; map = null; listener = null; markers.clear(); shapes.clear(); icons.clear(); waiting.clear();
         view.onDestroy();
     }
 }

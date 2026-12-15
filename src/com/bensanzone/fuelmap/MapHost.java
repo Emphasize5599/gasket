@@ -5,10 +5,21 @@ import android.view.View;
 
 /** A native base map drawn under the app's page (0.0.582). Only the Google build has one (GoogleMapHost, in
  *  flavors/google); the Libre build and a phone without Google Play services get null and keep OpenStreetMap
- *  tiles in the page. The page's Leaflet map stays on top for touch, markers and lines; the host only follows
- *  its camera. All methods run on the main thread. */
+ *  tiles in the page. The page's Leaflet map stays on top for taps and draws nothing the host can draw itself; since
+ *  0.0.593 drags and pinches over the map are handed to the host (MainActivity.onWebTouch), which reports where they
+ *  left it so the page can follow. All methods run on the main thread. */
 interface MapHost {
+    /** Gestures on the native map itself (0.0.593). */
+    interface Listener {
+        /** A drag, fling or pinch started moving the native map. */
+        void moveStarted();
+        /** The native map stopped after such a gesture: its camera target (padded center) and zoom. */
+        void idle(double lat, double lng, float zoom);
+    }
     View view();
+    void listen(Listener l);
+    /** True when the native map is made and showing, so a gesture can be handed to it. */
+    boolean touchable();
     /** Center and zoom in Leaflet's terms (256 px tiles, CSS px = dp); ms > 0 animates. */
     void camera(double lat, double lng, float zoom, int ms);
     /** Space kept clear for the page's own bars, in px; the Google logo sits inside it. */
