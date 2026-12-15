@@ -6,13 +6,24 @@
 
   function gasKey(key) { return /^gasweb(?:[2-9]|[1-4][0-9]|50)?$/.test(String(key || '')); }
 
+  /** A Tailscale MagicDNS name: plain http is allowed there (0.0.579), since Tailscale encrypts the
+   * connection. Only names: Android lets the app send http per host name (res/xml/network_security_config.xml). */
+  function tailnetName(host) { return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i.test(String(host || '')); }
+
+  /** A Tailscale address (100.64.0.0/10): the phone can only use http there through its ts.net name. */
+  function tailnetIp(host) {
+    var m = /^100\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(String(host || ''));
+    return !!m && +m[1] >= 64 && +m[1] <= 127;
+  }
+
   function configured(S) {
     if (!S) return false;
     var token = String(S.companionToken || '').trim();
     if (token.length < 16) return false;
     try {
       var u = new URL(String(S.companionUrl || '').trim());
-      return u.protocol === 'https:' && !u.username && !u.password;
+      if (u.username || u.password) return false;
+      return u.protocol === 'https:' || (u.protocol === 'http:' && tailnetName(u.hostname));
     } catch (e) { return false; }
   }
 
@@ -92,7 +103,12 @@
    * the host answers with a certificate the phone trusts; the real /v1/status request then shows
    * whether the companion itself let the phone in. */
   function probe(settings) {
-    if (!configured(settings)) return Promise.resolve({ ok: false, step: 'setup', message: 'Home companion is not set up: the address must start with https:// and the token must be pasted.' });
+    if (!configured(settings)) {
+      var h = ''; try { var tu = new URL(String(settings && settings.companionUrl || '').trim()); h = tu.protocol === 'http:' && tailnetIp(tu.hostname) ? tu.hostname : ''; } catch (e) {}
+      return Promise.resolve({ ok: false, step: 'setup', message: h
+        ? 'Plain http works only with the Umbrel\u2019s Tailscale name, not its address ' + h + '. Use http://<umbrel-name>.<your-tailnet>.ts.net:8421 (Tailscale admin console \u2192 Machines shows the name; MagicDNS must be on).'
+        : 'Home companion is not set up: the address must start with https:// (or http:// with a Tailscale .ts.net name) and the token must be pasted.' });
+    }
     var base = new URL(String(settings.companionUrl).trim()), host = base.host;
     base.pathname = '/'; base.search = ''; base.hash = '';
     var status = endpoint(settings).replace(/\/v1\/read$/, '/v1/status');
@@ -109,11 +125,11 @@
       });
     }, function (e) {
       if (e && e.name === 'AbortError') return { ok: false, step: 'timeout', host: host, message: host + ' did not answer within 15 s. Is the phone on a network that can reach it (home Wi-Fi or Tailscale on)?' };
-      return { ok: false, step: 'unreachable', host: host, message: 'Could not open a secure connection to ' + host + '. Either the name does not resolve from this phone, nothing answers https there, or its certificate is not trusted. Umbrel\u2019s own umbrel.local address is http only; use a Tailscale https name (tailscale serve) or another https address with a real certificate.' };
+      return { ok: false, step: 'unreachable', host: host, message: 'Could not open a secure connection to ' + host + '. Either the name does not resolve from this phone, nothing answers https there, or its certificate is not trusted. Umbrel\u2019s own port is http only: over Tailscale use http://<umbrel-name>.<your-tailnet>.ts.net:8421, or an https address with a real certificate.' };
     });
   }
 
-  var api = { configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe };
+  var api = { tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Companion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

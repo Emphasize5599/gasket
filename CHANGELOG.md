@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.579 — 2026-12-15
+
+- The home companion can be reached over Tailscale without https: use its Tailscale name, http://<umbrel-name>.<tailnet>.ts.net:8421. Every other address still needs https.
+
 ## 0.0.578 — 2026-12-15
 
 - Settings → Connections → Home companion has a Test connection button that says why the phone can't use the companion: no secure connection to the address, blocked before the companion answered, token refused, or connected.
