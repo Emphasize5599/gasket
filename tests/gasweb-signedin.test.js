@@ -194,6 +194,27 @@ async function run(answer, args) {
   r = await slow(2, { quietMs: () => 0 });
   assert.match(r.detail.bulkFallback, /aborted/, 'a page that never answers still gives up');
 
+  // Midgrade, premium and diesel use command pages too when they carry other grades (signed in); with regular only
+  // (signed out) they fall back to the page's grade menu and scrolling.
+  const priced = (id, name, grades) => { const r = []; r[9] = [null, null, 34.75, -92.3]; r[10] = id; r[11] = name; r[86] = [grades, 3]; return [null, r]; };
+  const ALL = [['$2.80', 3, 1797244311, 'gallon', 0, 'USD', 2.8, 'Regular'], ['$3.60', 5, 1797244311, 'gallon', 0, 'USD', 3.6, 'Premium'], ['$4.70', 1, 1797244311, 'gallon', 0, 'USD', 4.7, 'Diesel']];
+  const gradeRead = async (grade, grades) => {
+    const p = page(() => ''); p.ctx.performance.getEntriesByType = () => [{ name: cmd }];
+    const first = []; first[0] = ['gas stations']; first[64] = [priced(FEATURE, 'Exxon', grades)];
+    p.ctx.fetch = async (u) => { p.urls.push(u); const off = +((/!8i(\d+)/.exec(new URL(u).searchParams.get('pb')) || [])[1] || 0); return { status: 200, ok: true, url: u, text: async () => ")]}'\n" + JSON.stringify(off === 0 ? first : end) }; };
+    await vm.runInNewContext('(' + worker + ')', p.ctx)(1, { url: 'https://www.google.com/maps/search/gas+stations/@34.74500,-92.29000,13z?hl=en', mode: 'discover', grade, searchMethod: 'commands100' });
+    return p;
+  };
+  for (const grade of ['premium', 'diesel', 'midgrade']) {
+    const p = await gradeRead(grade, ALL);
+    assert.equal(p.reply.detail.stopReason, 'command_end', grade + ' reads command pages: ' + p.reply.detail.bulkFallback);
+    assert.equal(p.reply.detail.bulkPages, 2);
+    const st = p.reply.stores.find((s) => s.featureId === FEATURE);
+    assert.deepEqual([st.prices.regular.price, st.prices.premium.price, st.prices.diesel.price], [2.8, 3.6, 4.7], 'every grade comes back');
+  }
+  r = (await gradeRead('premium', ALL.slice(0, 1))).reply;
+  assert.equal(r.detail.bulkFallback, 'Command pages carry no grades but regular', 'regular-only answers (signed out) fall back');
+  assert.notEqual(r.detail.stopReason, 'command_end');
   r = await runPages(105);
   assert.equal(r.detail.bulkFallback, 'Bulk result schema unavailable');
   assert.equal(r.detail.bulkSample.slot64, 'array 105');

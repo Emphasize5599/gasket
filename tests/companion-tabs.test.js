@@ -61,6 +61,14 @@ state.browser = { connected: true, newPage: async () => fakePage(++pages), cooki
   r = await runRead('gasweb', disc(35.1));
   assert.equal(r.detail.companionCommandReused, false, 'after a cleared tab the next discovery loads its page');
 
+  // A premium discovery reuses the warm command tab too (signed-in command pages carry every grade), and keeps it.
+  log.length = 0;
+  script.push({ stores: [], error: null, detail: { commandReusable: true } });
+  r = await runRead('gasweb', disc(35.15, { grade: 'premium' }));
+  assert.equal(r.detail.companionCommandReused, true, 'premium discovery reuses the command');
+  assert.deepEqual(log.filter((e) => e[0] === 'goto').length, 0, 'no page load');
+  assert.equal(readers.get('gasweb').commandReady, true, 'still ready for the next read');
+
   // Recycled every 16 reads like the phone: count reads since then.
   log.length = 0;
   const rr = readers.get('gasweb');

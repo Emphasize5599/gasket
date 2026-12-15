@@ -517,8 +517,9 @@ async function readOn(r, args) {
   }
   const discovery = args.mode === 'discover', batch = Array.isArray(args.areas);
   const deadline = Date.now() + (discovery ? 200000 : 45000);
-  // The phone's rule: reuse only for regular discovery by command, on a tab that captured the command.
-  const reuse = r.commandReady && r.ready && discovery && args.grade === 'regular' && args.searchMethod !== 'scroll';
+  // Reuse for discovery by command (any grade since 0.1.15: signed-in command pages carry every grade; the reader
+  // answers command_reload when they don't), on a tab that captured the command.
+  const reuse = r.commandReady && r.ready && discovery && args.searchMethod !== 'scroll';
   const runArgs = reuse ? Object.assign({}, args, { reuseCommands: true }) : args;
   try {
     let result = await attempt(r, runArgs, !reuse, deadline);
@@ -541,7 +542,7 @@ async function readOn(r, args) {
     }
     state.needsCheck = false;
     r.completed += 1;
-    const keep = !result.cancelled && result.error == null && !!result.detail.commandReusable && args.grade === 'regular';
+    const keep = !result.cancelled && result.error == null && !!result.detail.commandReusable;
     if (keep && r.completed % (batch ? 4 : 16) !== 0) {
       r.commandReady = true;
       await r.page.evaluate(() => performance.clearResourceTimings()).catch(() => {});

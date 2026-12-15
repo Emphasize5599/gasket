@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.14"
+version: "0.1.15"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://amidst.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,6 +18,8 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
+  Midgrade, premium and diesel searches now use the same fast result pages as
+  regular (signed in, they carry every grade) and reuse warm tabs too.
   A Google results page now times out only after 10 seconds with no data
   arriving for any tab, so pages waiting behind other searches finish instead
   of falling back to scrolling. Searches are never slowed down; the status page

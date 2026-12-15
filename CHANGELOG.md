@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.580 — 2026-12-15
+
+- Midgrade, premium and diesel searches read Google's 100-station result pages like regular does, instead of scrolling the list, when those pages carry the other grades (signed in to Google, as on the home companion). Otherwise they scroll as before.
+- Gasket Companion 0.1.15 keeps its warm tabs for those searches too.
+
 ## 0.0.579 — 2026-12-15
 
 - The home companion can be reached over Tailscale without https: use its Tailscale name, http://<umbrel-name>.<tailnet>.ts.net:8421. Every other address still needs https.
