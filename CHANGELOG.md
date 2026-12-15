@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.584 — 2026-12-15
+
+- Google build: Google's map now actually shows. In 0.0.582 and 0.0.583 the app looked for Google's map in a way that never found it, so it quietly kept OpenStreetMap.
+- The debug log now says which base map is in use and why (Libre build, Google Play services missing, or Google's map ready and drawn).
+
 ## 0.0.583 — 2026-12-15
 
 - Obtainium now really picks the Google build by default. In 0.0.582 GitHub listed the Libre file last, so a new Obtainium entry could pick Libre. The Libre files are now named `…-arm64-v8a-libre.apk` and `…-universal-libre.apk`. If you set a Libre filter for 0.0.582, update it from the README.

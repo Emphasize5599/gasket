@@ -25,8 +25,13 @@ final class GoogleMapHost implements MapHost {
     private int pendingMs;
     private int[] pad = {0, 0, 0, 0};
 
-    static MapHost create(Activity a, boolean dark) {
-        if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(a) != ConnectionResult.SUCCESS) return null;
+    public static MapHost create(Activity a, boolean dark) {
+        GoogleApiAvailability g = GoogleApiAvailability.getInstance();
+        int code = g.isGooglePlayServicesAvailable(a);
+        if (code != ConnectionResult.SUCCESS) {
+            MapHost.Factory.status = "Google Play services unavailable: " + g.getErrorString(code) + " (" + code + ")";
+            return null;
+        }
         GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
                 .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(false).zoomGesturesEnabled(false)
                 .minZoomPreference(2f).maxZoomPreference(21f);
@@ -50,6 +55,10 @@ final class GoogleMapHost implements MapHost {
             m.setMapColorScheme(this.dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
             m.setPadding(pad[0], pad[1], pad[2], pad[3]);
             if (pending != null) { move(pending, pendingMs); pending = null; }
+            MapHost.Factory.status = "Google map ready";
+            // Fires once the first tiles are drawn. A rejected key still draws a blank map, so this alone doesn't
+            // prove the key works; Android's log says "Authorization failure" then.
+            m.setOnMapLoadedCallback(() -> MapHost.Factory.status = "Google map drawn");
         });
     }
 

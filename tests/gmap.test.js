@@ -98,6 +98,13 @@ function recorder(available = true) {
   assert(java.indexOf('root.addView(mapHost.view()') < java.indexOf('root.addView(web, new FrameLayout.LayoutParams(-1, -1));'));
   for (const m of ['gmapAvailable', 'gmapShow', 'gmapCamera', 'gmapPadding', 'gmapDark']) assert(java.includes('@JavascriptInterface public ' + (m === 'gmapAvailable' ? 'boolean ' : 'void ') + m + '('), m);
   assert.match(host, /Class\.forName\("com\.bensanzone\.fuelmap\.GoogleMapHost"\)/);
+  // 0.0.582/583: getMethod only finds public methods and create wasn't public, so the map was never made.
+  // The lookup must find create whatever its access, and create must be what it looks up.
+  assert.match(host, /getDeclaredMethod\("create", Activity\.class, boolean\.class\)/);
+  assert.match(host, /setAccessible\(true\)/);
+  assert(!/getMethod\(/.test(host), 'getMethod misses non-public methods');
+  assert.match(google, /public static MapHost create\(Activity a, boolean dark\)/);
+  assert.match(java, /public String gmapStatus\(\) \{ return MapHost\.Factory\.status; \}/);
   assert(!/com\.google\.android\.gms/.test(java + host), 'shared code never names the Maps SDK (the Libre build has none)');
   assert.match(google, /isGooglePlayServicesAvailable/);
   assert.match(google, /setAllGesturesEnabled\(false\)/);

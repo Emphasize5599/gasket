@@ -32,8 +32,19 @@
 
   var state = null;
 
+  // The debug log says which base map is in use and why (0.0.584: 582/583 silently never made Google's map).
+  var logged = false;
+  function logStatus(using) {
+    if (logged || !root.FLog) return;
+    logged = true;
+    var NN = root.Native, st = function () { try { return NN && NN.gmapStatus ? String(NN.gmapStatus()) : 'no native map support'; } catch (e) { return String(e); } };
+    root.FLog.info('map', 'Base map: ' + (using ? 'Google' : 'OpenStreetMap'), { status: st() });
+    if (using) setTimeout(function () { root.FLog.info('map', 'Google map 10 s after start', { status: st() }); }, 10000);
+  }
+
   function attach(map, dark) {
     var N = native();
+    logStatus(!!N);
     if (!N) return false;
     if (state && state.map === map) { try { N.gmapDark(!!dark); } catch (e) { } return true; }
     state = { map: map, N: N, pad: padding() };
@@ -69,5 +80,5 @@
 
   function active() { return !!state; }
 
-  root.GMap = { attach: attach, active: active, target: target, padding: padding, ZOOM_MS: ZOOM_MS, _reset: function () { state = null; } };
+  root.GMap = { attach: attach, active: active, target: target, padding: padding, ZOOM_MS: ZOOM_MS, _reset: function () { state = null; logged = false; } };
 })(typeof window !== 'undefined' ? window : globalThis);

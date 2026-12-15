@@ -23,15 +23,26 @@ interface MapHost {
 
     final class Factory {
         private Factory() { }
+        /** Why the page has or hasn't a native map, for the debug log (Bridge.gmapStatus). */
+        static volatile String status = "not started";
         /** The Google build's host, or null (Libre build, or Google Play services missing or out of date). */
         static MapHost create(Activity a, boolean dark) {
             try {
                 Class<?> c = Class.forName("com.bensanzone.fuelmap.GoogleMapHost");
-                return (MapHost) c.getMethod("create", Activity.class, boolean.class).invoke(null, a, dark);
+                // getDeclaredMethod: 0.0.582/583 used getMethod, which only finds public methods, so the Google build
+                // never made its map and silently kept OpenStreetMap.
+                java.lang.reflect.Method m = c.getDeclaredMethod("create", Activity.class, boolean.class);
+                m.setAccessible(true);
+                MapHost h = (MapHost) m.invoke(null, a, dark);
+                if (h != null) status = "Google map created";
+                return h;
             } catch (ClassNotFoundException e) {
+                status = "Libre build (OpenStreetMap only)";
                 return null;
             } catch (Throwable e) {
-                android.util.Log.w("Gasket", "Google map unavailable", e);
+                Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+                status = "Google map failed to start: " + cause;
+                android.util.Log.w("Gasket", "Google map unavailable", cause);
                 return null;
             }
         }

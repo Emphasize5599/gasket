@@ -1711,6 +1711,7 @@ public class MainActivity extends Activity {
     public class Bridge {
         /** Google build (0.0.582): the page's main map uses Google's native map underneath (assets/web/gmap.js). */
         @JavascriptInterface public boolean gmapAvailable() { return mapHost != null; }
+        @JavascriptInterface public String gmapStatus() { return MapHost.Factory.status; }
         @JavascriptInterface public void gmapShow(final boolean on) {
             main.post(new Runnable() { public void run() {
                 if (mapHost == null || web == null) return;
