@@ -77,11 +77,16 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   // goes out once per frame; the app is asked for the fast refresh rate meanwhile and let go after.
   // No re-attach here: GMap._reset doesn't remove the first attach's listeners, so a second attach sends every camera
   // message twice (590's CI: 58 for 30 frames). The app attaches once; re-attach on a theme change skips it.
+  // The earlier pans hold the fast refresh until 1.5 s after they end (settle waits only 0.6 s): wait for that release
+  // first, or the pinch finds it still on and sends no new "true" (591's CI).
+  await p.waitForFunction(()=>!__motion.length||__motion[__motion.length-1]===false,null,{timeout:4000});
   await p.evaluate(()=>{window.__cam=0;window.__motion=[];const N=window.Native,cam=N.gmapCamera;N.gmapCamera=function(){__cam++;return cam&&cam.apply(this,arguments);};});
   await settle();
   n=await p.evaluate(()=>__msgs.length);
   const pinch=await p.evaluate(async()=>{const map=__app.map,c0=map.getCenter(),z0=map.getZoom(),cam0=__cam,n0=__msgs.length;map.fire('movestart');map.fire('zoomstart');
-    for(let i=0;i<30;i++){map._move(c0,z0+i*0.02,{pinch:true,round:false});await new Promise(r=>requestAnimationFrame(r));}
+    // pinch OUT (14 → 13.13): dots shrink every frame; pinching in from 14 hits mapvisuals' 1.15× size cap, so the end
+    // size can equal one already sent and nothing needs resending (seen in the browser pane)
+    for(let i=0;i<30;i++){map._move(c0,z0-i*0.03,{pinch:true,round:false});await new Promise(r=>requestAnimationFrame(r));}
     const r={sent:__msgs.length-n0,cam:__cam-cam0};map._moveEnd(true);return r;});
   assert.equal(pinch.sent,0,'nothing sent while pinching');
   assert(pinch.cam<=30,'one camera message per pinch frame, got '+pinch.cam);

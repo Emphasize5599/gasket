@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.592 — 2026-12-15
+
+- Same as 0.0.590 (its download wasn't published): Google Maps routes work again, the home companion is used only for prices that need your Google account, and the smoother map from 0.0.589.
+
 ## 0.0.591 — 2026-12-15
 
 - Same as 0.0.590 (its download wasn't published): Google Maps routes work again, the home companion is used only for prices that need your Google account, and the smoother map from 0.0.589.
