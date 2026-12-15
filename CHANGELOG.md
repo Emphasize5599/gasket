@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.585 — 2026-12-15
+
+- Same as 0.0.584, whose APKs never got published (a test run failed once, then passed on a rerun). Google build: Google's map now actually shows, and the debug log says which base map is in use and why.
+
 ## 0.0.584 — 2026-12-15
 
 - Google build: Google's map now actually shows. In 0.0.582 and 0.0.583 the app looked for Google's map in a way that never found it, so it quietly kept OpenStreetMap.

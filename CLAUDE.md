@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.585 - republish of 0.0.584
+
+584's build workflow failed in "release regressions (part 1 of 4)" (log needs sign-in; every non-browser test of that shard passed locally), so publish was skipped. The next push (bc556b6, CI: failing test names + first error lines → ::error:: annotations) passed all four parts, but publish only uploads when the release tag is on the run's commit, so v0.0.584 stayed without APKs. Rerunning the failed run needs sign-in; 585 republishes the same app. The part-1 failure was not reproduced: likely a flaky browser test; next time the annotations name it.
+
 ## 0.0.584 - Google map actually made (582/583 never made it)
 
 Owner on a Pixel 10 Pro, 0.0.583 Google APK: no Google map; the debug log had nothing about it. Cause: MapHost.Factory used `Class.getMethod("create", …)`, which only returns PUBLIC methods, and GoogleMapHost.create was package-private → NoSuchMethodException → caught (logcat only) → null → OSM. Not a key problem (owner's key: Maps SDK for Android only, com.bensanzone.fuelmap + 27:1E:DB:…:19:A7). Now `getDeclaredMethod` + `setAccessible(true)`, create is public, InvocationTargetException unwrapped. `MapHost.Factory.status` (Libre build / Play services error string + code / failed: cause / created / ready / drawn) → Bridge.gmapStatus → gmap.js logs once "[map] Base map: Google|OpenStreetMap {status}" and, when Google, again 10 s later (should say "Google map drawn"). A rejected key still draws a blank map and fires onMapLoaded, so "drawn" with a grey map = key/restriction problem (logcat "Authorization failure"). gmap.test asserts getDeclaredMethod/setAccessible/no getMethod/public create/gmapStatus. Not phone-verified; the 14.5 s "Opening Gasket…" stage in the owner's 583 log predates any MapView (none was made) so it isn't this.
