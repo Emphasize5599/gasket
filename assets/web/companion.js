@@ -129,7 +129,16 @@
     });
   }
 
-  var api = { tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe };
+  /** The companion's own page (0.0.586): its browser shows Google's check when one comes up. */
+  function pageUrl(settings) {
+    if (!configured(settings)) return null;
+    var u = new URL(String(settings.companionUrl).trim());
+    u.pathname = u.pathname.replace(/\/+$/, '') + '/';
+    u.search = ''; u.hash = '';
+    return u.href;
+  }
+
+  var api = { pageUrl: pageUrl, tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Companion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

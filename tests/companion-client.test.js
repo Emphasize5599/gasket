@@ -154,10 +154,23 @@ async function withFetch(fetchImpl, fn) {
   assert.equal(bodies.reduce((n, b) => n + (b.args.areas ? b.args.areas.length : 1), 0), 5, 'every area read once');
   assert.equal(checks.length, 0);
 
-  global.fetch = async () => ({ status: 200, json: async () => ({ blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' }) });
-  const blocked = await window.KeylessGas.discover([K.area(35, -90, 8)], null, 'diesel', true);
-  assert.equal(blocked.blocked, true);
-  assert.equal(checks.length, 0, 'the check stays on the Umbrel browser');
+  // 0.0.586: a check on the companion pauses the scan and asks for it (the banner sends the owner to the companion's
+  // page); Done resumes the unfinished area, which then reads normally. Before, the scan just stopped as restricted.
+  let blockedNow = true, reads = 0;
+  global.fetch = async () => { reads += 1; return { status: 200, json: async () => (blockedNow ? { blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' } : { stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }) }; };
+  const paused = window.KeylessGas.discover([K.area(35, -90, 8)], null, 'diesel', true);
+  for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(checks.length, 1, 'the companion check is asked for');
+  assert(C.gasKey(checks[0]));
+  assert.equal(window.KeylessGas.isPaused(), true, 'the scan waits for it');
+  const readsWhilePaused = reads; await new Promise((r) => setTimeout(r, 60));
+  assert.equal(reads, readsWhilePaused, 'nothing is read while Google wants the check');
+  blockedNow = false;
+  assert.equal(window.KeylessGas.onVerified(checks[0]), true, 'Done resumes');
+  const resumed = await paused;
+  assert.equal(resumed.blocked, false);
+  assert.equal(resumed.cancelled, false);
+  assert.equal(C.pageUrl(settings), new URL(settings.companionUrl).origin + '/', 'Open goes to the companion page');
 
   console.log('Companion client, auth retry, phone reader count, batch reads, and home checks passed');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

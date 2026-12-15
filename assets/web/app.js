@@ -434,10 +434,21 @@
     var c = pendingCenter || me || map.getCenter();
     fetchAround(c.lat, c.lng);
   };
-  var checkKey = null;
+  var checkKey = null, checkHome = null;
+  // A Google Maps check on the home companion (0.0.586) is finished in the companion's own browser, not on the phone:
+  // Open goes to the companion's page, then the button turns into Done, which resumes the paused scan.
+  function companionCheck(key){return /^gasweb/.test(String(key||''))&&window.Companion&&Companion.configured(S)?Companion.pageUrl(S):null;}
   function showSiteCheck(key,label){
     window.dispatchEvent(new CustomEvent('sitecheckneeded',{detail:{key:key,label:label}}));
     var evPaused=window.EVPrices&&EVPrices.isPaused(),paused=(window.KeylessGas&&KeylessGas.isPaused&&KeylessGas.isPaused())||evPaused;checkKey=key;
+    checkHome=companionCheck(key);$('wmCheckGo').textContent='Open';$('wmCheckGo').dataset.step='open';
+    if(checkHome){
+      if(window.FLog)FLog.info('companion','Google check on the home companion',{paused:!!paused});
+      $('wmCheckTitle').textContent='Google wants a check on your home companion';
+      $('wmCheck').querySelector('span').textContent=(paused?'Scan paused. ':'')+'Open shows the companion page: tap Open the sign-in browser there and finish Google\u2019s check, then come back and tap Done'+(paused?' to continue the scan. \u00d7 cancels the scan and keeps completed results.':'.');
+      $('wmCheckX').setAttribute('aria-label',paused?'Cancel scan':'Dismiss');$('wmCheck').classList.remove('hidden');
+      return;
+    }
     $('wmCheckTitle').textContent=label+' wants a check';
     $('wmCheck').querySelector('span').textContent=evPaused?'Price reads paused. Open the check, complete it, then tap Done to retry this station. × skips this network and keeps prices already found.':paused?'Scan paused. Open the check, complete it, then tap Done to retry unfinished areas. × cancels the scan and keeps completed results.':'Complete the site’s “are you human?” step to continue.';
     $('wmCheckX').setAttribute('aria-label',evPaused?'Skip this network':paused?'Cancel scan':'Dismiss');$('wmCheck').classList.remove('hidden');
@@ -1638,7 +1649,16 @@
   }
 
   // ---------- buttons ----------
-  $('wmCheckGo').onclick = function () { $('wmCheck').classList.add('hidden'); if (checkKey && N.siteVerify) N.siteVerify(checkKey); };
+  $('wmCheckGo').onclick = function () {
+    if (checkHome) {
+      if (this.dataset.step === 'open') { this.dataset.step = 'done'; this.textContent = 'Done'; if (N.openUrl) N.openUrl(checkHome); return; }
+      $('wmCheck').classList.add('hidden'); var k = checkKey; checkHome = null;
+      if (window.FLog) FLog.info('companion', 'Google check on the home companion marked done');
+      if (window.onSiteVerified) window.onSiteVerified(k);
+      return;
+    }
+    $('wmCheck').classList.add('hidden'); if (checkKey && N.siteVerify) N.siteVerify(checkKey);
+  };
   $('wmCheckX').onclick = function () { $('wmCheck').classList.add('hidden');if(checkKey==='restmaps')window.dispatchEvent(new Event('restmapscancel'));window.dispatchEvent(new Event('trafficcancel'));if(window.EVPrices)EVPrices.dismissCheck();if(window.KeylessGas&&KeylessGas.isPaused&&KeylessGas.isPaused())KeylessGas.cancel(); };
   $('btnSettings').onclick = function () { openSettings(false); };
   $('btnLocate').onclick = function () {

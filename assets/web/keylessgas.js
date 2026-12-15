@@ -335,7 +335,9 @@
       finally{control.readWake=control.readWake.filter(function(f){return f!==wake&&f!==kill;});}
       if(control.cancelled)return {cancelled:true};
       if(epoch!==(control.epoch||0)||(r&&r.paused))continue; // Late results from the canceled generation never advance progress.
-      if(r&&r.blocked&&!home&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key);continue;}
+      // A check on the home companion pauses the scan too (0.0.586): the banner sends the owner to the companion's page,
+      // where its browser shows Google's check, and Done resumes. Before, the scan just stopped as "restricted".
+      if(r&&r.blocked&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key);continue;}
       return r;
     }
   }
