@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.588 — 2026-12-15
+
+- Same as 0.0.587, whose APKs weren't published (a new test was too impatient on the build server). Google build: labels and lines stay glued to Google's map; drawing an area clears the screen.
+
 ## 0.0.587 — 2026-12-15
 
 - Google build: station prices, dots, your location and drawn areas are now drawn by Google's map itself, so they stay glued to the map while you pan and zoom instead of trailing behind it. Tapping a station works as before.
