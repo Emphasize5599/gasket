@@ -356,7 +356,8 @@
   var gStations = [], official = {}, errs = [];
   var pendingSources = 0, sitePending = {}, siteOk = {};
   function allOfficial() { var a = []; Object.keys(official).forEach(function (k) { a = a.concat(official[k] || []); }); return a; }
-  function fetchAround(lat, lng, bounds, method) {
+  // cells: search exactly these StationStore cells (a drawn area) instead of every cell in bounds.
+  function fetchAround(lat, lng, bounds, method, cells) {
     if(pending||job)return;
     $('btnArea').classList.add('hidden');
     $('wmCheck').classList.add('hidden');
@@ -367,7 +368,7 @@
     if (!useGoogle && !keyless && !sites.length) { openSettings(true); return; }
     var b = bounds || bbox(lat, lng, S.radiusMi);
     var areas;
-    if(keyless||cellApi)try{areas=KeylessGas.mapAreas(b,P);}catch(e){status(e.message,true);$('btnArea').classList.remove('hidden');return;}
+    if(keyless||cellApi)try{areas=cells&&cells.length?cells:KeylessGas.mapAreas(b,P);}catch(e){status(e.message,true);$('btnArea').classList.remove('hidden');return;}
     var id = ++reqId; pending = id; errs = [];
     pendingSources = 0; sitePending = {}; siteOk = {};
     pendingCenter = { lat: lat, lng: lng };
@@ -1648,7 +1649,7 @@
     refreshMenu(this,function(){
       var c=map.getCenter(),previous=S.keylessRegular;S.keylessRegular=false;
       try{fetchAround(c.lat,c.lng,view());}finally{S.keylessRegular=previous;}
-    },refreshKnownMap,visibleStations().length>0,function(){var c=map.getCenter();fetchAround(c.lat,c.lng,view(),'discover');});
+    },refreshKnownMap,visibleStations().length>0,function(){var c=map.getCenter();fetchAround(c.lat,c.lng,view(),'discover');},drawStart);
   };
   // ---------- one station search or price update at a time, which can run in the background ----------
   // A job: {kind: 'trip' | 'map', label, cancel(), inline() (true while its own screen shows its progress)}. While one
@@ -1709,7 +1710,7 @@
     bar.querySelector('.pbar i').style.width = Math.round(job.frac * 100) + '%';
     bar.querySelector('.pct').textContent = Math.round(job.frac * 100) + '%';
   }
-  function refreshMenu(anchor,api,web,allowWeb,discover){
+  function refreshMenu(anchor,api,web,allowWeb,discover,drawArea){
     var old=$('refreshMenu');if(old){old.remove();return;}
     var menu=document.createElement('div');menu.id='refreshMenu';menu.className='refresh-menu';menu.setAttribute('role','menu');
     // the same blue buttons as the trip's refresh card, each with its (?) beside it; a tap anywhere else closes it
@@ -1718,12 +1719,84 @@
     var wide='';try{var mb=map.getBounds();if(mb.isValid()&&window.KeylessGas)KeylessGas.mapAreas([mb.getSouth(),mb.getWest(),mb.getNorth(),mb.getEast()],P);}catch(e){wide='Disabled - Zoom in to re-enable';}
     menu.innerHTML=row('web','Refresh prices · No API',!allowWeb,'Updates the prices of the stations already on the map from the Google Maps website, Walmart and Murphy USA. No API calls.'+(!allowWeb?' Nothing on the map to refresh yet.':''))+
       row('discover','Rediscover stations · No API',false,'Scans this area again, including remembered cells, for new or changed stations. Slower: websites can omit stations or prices. Ordinary Search this area only discovers unknown cells.',wide)+
+      (drawArea&&window.DrawArea?row('draw','Draw an area · No API',false,'Draw around just the stretch you care about (a corridor, a few towns) instead of searching everything on screen. Only the search areas your outline touches are searched, each one whole, for stations and their prices. Fewer searches, fewer Google checks. No API calls.'):'')+
       row('api','Rediscover stations · API',!S.apiKey,'Scans this area again with Google\'s Places API, including remembered cells. Uses your monthly budget; incomplete pages remain eligible for another search.'+(!S.apiKey?' Add the recommended API key in Settings to use this.':''),wide);
     document.body.appendChild(menu);
     var away=function(e){if(menu.contains(e.target)||anchor.contains(e.target)||e.target.closest('.qpop'))return;menu.remove();document.removeEventListener('pointerdown',away,true);};
     document.addEventListener('pointerdown',away,true);   // opened on click: this tap's pointerdown is already past
-    menu.onclick=function(e){var b=e.target.closest('[data-refresh]');if(!b||b.disabled)return;menu.remove();document.removeEventListener('pointerdown',away,true);if(b.dataset.refresh==='web')web();if(b.dataset.refresh==='api')api();if(b.dataset.refresh==='discover'&&discover)discover();};
+    menu.onclick=function(e){var b=e.target.closest('[data-refresh]');if(!b||b.disabled)return;menu.remove();document.removeEventListener('pointerdown',away,true);if(b.dataset.refresh==='web')web();if(b.dataset.refresh==='api')api();if(b.dataset.refresh==='discover'&&discover)discover();if(b.dataset.refresh==='draw'&&drawArea)drawArea();};
   }
+  // ---------- draw an area to update (0.0.581) ----------
+  // The map stops moving; a finger (or mouse) draws a line that may not cross itself. Brought back near its start it
+  // snaps shut into a polygon, and every search cell the polygon touches is searched whole (DrawArea.cellsFor).
+  var draw=null;
+  var DRAW_HINT='Draw around the area with your finger. Bring the line back to where it started to close it.';
+  function drawStart(){
+    if(draw||pending||job||!window.DrawArea||!window.StationStore)return;
+    var layer=document.createElement('div'),bar=document.createElement('div'),was={};
+    layer.id='drawLayer';layer.innerHTML='<svg aria-hidden="true"><polyline></polyline><circle r="7" cx="-20" cy="-20"></circle></svg>';
+    bar.id='drawBar';bar.setAttribute('role','dialog');bar.setAttribute('aria-label','Draw an area to update');
+    document.body.appendChild(layer);document.body.appendChild(bar);document.body.classList.add('draw-on');
+    ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom','keyboard'].forEach(function(k){if(map[k]&&map[k].enabled){was[k]=map[k].enabled();map[k].disable();}});
+    draw={pts:[],ll:[],closed:false,cells:null,shapes:null,layer:layer,bar:bar,was:was,stroke:null,hint:DRAW_HINT,err:false};
+    var at=function(e){var r=map.getContainer().getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
+    layer.addEventListener('pointerdown',function(e){
+      if(!draw||draw.closed)return;var p=at(e),pts=draw.pts;
+      if(pts.length&&Math.hypot(p.x-pts[pts.length-1].x,p.y-pts[pts.length-1].y)>40){drawHint('Continue from the end of your line, or tap Clear to start over.',true);return;}
+      e.preventDefault();draw.stroke=e.pointerId;try{layer.setPointerCapture(e.pointerId);}catch(_){}
+      if(!pts.length){DrawArea.step(pts,p);draw.ll.push(map.containerPointToLatLng([p.x,p.y]));drawHint(DRAW_HINT,false);}
+      drawPaint();
+    });
+    layer.addEventListener('pointermove',function(e){
+      if(!draw||draw.closed||draw.stroke!==e.pointerId)return;e.preventDefault();
+      var p=at(e),r=DrawArea.step(draw.pts,p);
+      if(r==='added'){draw.ll.push(map.containerPointToLatLng([p.x,p.y]));if(draw.err)drawHint(DRAW_HINT,false);drawPaint();}
+      else if(r==='cross'){drawHint('The line can\'t cross itself. Go back and draw around.',true);}
+      else if(r==='closed')drawClose();
+    });
+    var lift=function(e){if(draw&&draw.stroke===e.pointerId)draw.stroke=null;};
+    layer.addEventListener('pointerup',lift);layer.addEventListener('pointercancel',lift);
+    bar.addEventListener('click',function(e){var b=e.target.closest('[data-draw]');if(!b||b.disabled||!draw)return;var k=b.dataset.draw;
+      if(k==='cancel')return drawEnd();
+      if(k==='clear'){drawClear();return;}
+      if(k==='go'){var cells=draw.cells,cv=DrawArea.cover(cells);drawEnd();fetchAround((cv[0]+cv[2])/2,(cv[1]+cv[3])/2,cv,'discover',cells);}
+    });
+    document.addEventListener('keydown',drawKey,true);
+    drawBar();
+  }
+  function drawKey(e){if(draw&&e.key==='Escape'){e.preventDefault();drawEnd();}}
+  function drawHint(text,err){if(!draw)return;draw.hint=text;draw.err=!!err;draw.layer.classList.toggle('cross',!!err);drawBar();}
+  function drawBar(){
+    if(!draw)return;var n=draw.cells?draw.cells.length:0;
+    var html='<div class="draw-hint'+(draw.err?' err':'')+'" role="status">'+esc(draw.hint)+'</div><div class="draw-actions">'+
+      '<button class="btn tonal" data-draw="cancel">Cancel</button><button class="btn tonal" data-draw="clear"'+(draw.pts.length?'':' disabled')+'>Clear</button>'+
+      (draw.closed&&n?'<button class="btn primary" data-draw="go">Update prices · '+n+' area'+(n===1?'':'s')+'</button>':'')+'</div>';
+    if(draw.bar.innerHTML!==html)draw.bar.innerHTML=html;
+  }
+  function drawPaint(){
+    if(!draw)return;var svg=draw.layer.querySelector('svg'),line=svg.querySelector('polyline'),dot=svg.querySelector('circle'),pts=draw.pts;
+    line.setAttribute('points',draw.closed?'':pts.map(function(p){return p.x.toFixed(1)+','+p.y.toFixed(1);}).join(' '));
+    dot.setAttribute('cx',pts.length&&!draw.closed?pts[0].x:-20);dot.setAttribute('cy',pts.length&&!draw.closed?pts[0].y:-20);
+  }
+  function drawClose(){
+    if(!draw)return;draw.closed=true;draw.stroke=null;
+    try{draw.cells=DrawArea.cellsFor(draw.ll.map(function(l){return {lat:l.lat,lng:l.lng};}),StationStore);}
+    catch(e){draw.closed=false;drawClear();drawHint(e.message,true);return;}
+    var g=L.layerGroup();
+    draw.cells.forEach(function(c){L.rectangle([[c.bounds[0],c.bounds[1]],[c.bounds[2],c.bounds[3]]],{className:'draw-cell',weight:1,dashArray:'6 5',color:'#1f6fb2',opacity:.6,fillOpacity:.06,interactive:false}).addTo(g);});
+    L.polygon(draw.ll,{className:'draw-shape',weight:3,color:'#1f6fb2',fillOpacity:.12,interactive:false}).addTo(g);
+    g.addTo(map);draw.shapes=g;
+    var n=draw.cells.length;drawHint(n+' search area'+(n===1?'':'s')+': each one your outline touches is searched whole.',false);drawPaint();
+  }
+  function drawClear(){if(!draw)return;if(draw.shapes){map.removeLayer(draw.shapes);draw.shapes=null;}draw.pts=[];draw.ll=[];draw.closed=false;draw.cells=null;draw.stroke=null;drawHint(DRAW_HINT,false);drawPaint();}
+  function drawEnd(){
+    if(!draw)return;var d=draw;draw=null;
+    if(d.shapes)map.removeLayer(d.shapes);d.layer.remove();d.bar.remove();document.body.classList.remove('draw-on');
+    Object.keys(d.was).forEach(function(k){if(d.was[k])map[k].enable();});
+    document.removeEventListener('keydown',drawKey,true);
+  }
+  window.__drawArea={start:function(){drawStart();},end:drawEnd,state:function(){return draw&&{pts:draw.pts.length,closed:draw.closed,cells:draw.cells?draw.cells.map(function(c){return c.id;}):null,hint:draw.hint,err:draw.err};}};
+
   async function refreshKnownMap(){
     if(pending||job)return;
     jobStart({kind:'map',label:'Refreshing prices · No API',cancel:function(){KeylessGas.cancel();}});
@@ -1746,7 +1819,7 @@
     var c = map.getCenter(), b = map.getBounds();
     fetchAround(c.lat, c.lng, [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]);
   };
-  window.onBack = function () { if (window.__cfmClose) { window.__cfmClose(); return true; } if (window.Tasks && Tasks.back()) return true; if (document.querySelector('.qpop')) { window.__closeQ(); return true; } if (window.__subClose) { window.__subClose(); return true; } var lp = $('logPage'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); return true; }
+  window.onBack = function () { if (draw) { drawEnd(); return true; } if (window.__cfmClose) { window.__cfmClose(); return true; } if (window.Tasks && Tasks.back()) return true; if (document.querySelector('.qpop')) { window.__closeQ(); return true; } if (window.__subClose) { window.__subClose(); return true; } var lp = $('logPage'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); return true; }
     if (!$('blPage').classList.contains('hidden')) { $('blPage').classList.add('hidden'); return true; }
     if (!$('licPage').classList.contains('hidden')) { $('licPage').classList.add('hidden'); return true; }
     if(window.Onboarding&&Onboarding.back())return true;
