@@ -41,10 +41,11 @@ test -n "$SIGNER"
 # The one Gradle run above builds both (0.0.582): google = Google's map under the page (needs GASKET_MAPS_KEY or
 # ~/.gasket/maps-api-key.txt), libre = OpenStreetMap only. Each packages both supported ABIs plus the universal output.
 # Publish just these choices; the x86_64-only intermediates need not be signed or uploaded. The Google ones keep the
-# plain names (Gasket-<abi>.apk) so existing Obtainium filters follow them; the Libre ones say libre.
+# plain names (Gasket-<abi>.apk) so existing Obtainium filters follow them; the Libre ones end in -libre, which sorts
+# them before the Google ones by name ('-' < '.'): GitHub lists a release's assets by name, and Obtainium takes the last.
 for FLAVOR in google libre; do
   for ABI in arm64-v8a universal; do
-    if [ "$FLAVOR" = google ]; then APK="Gasket-$ABI.apk"; else APK="Gasket-libre-$ABI.apk"; fi
+    if [ "$FLAVOR" = google ]; then APK="Gasket-$ABI.apk"; else APK="Gasket-$ABI-libre.apk"; fi
     UNSIGNED="build/outputs/apk/$FLAVOR/release/Gasket-$FLAVOR-$ABI-release-unsigned.apk"
     if [ ! -s "$UNSIGNED" ]; then
       echo "build.sh: no $UNSIGNED. Gradle made:" >&2; find build/outputs/apk -name '*.apk' >&2; exit 1

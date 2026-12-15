@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.583 — 2026-12-15
+
+- Obtainium now really picks the Google build by default. In 0.0.582 GitHub listed the Libre file last, so a new Obtainium entry could pick Libre. The Libre files are now named `…-arm64-v8a-libre.apk` and `…-universal-libre.apk`. If you set a Libre filter for 0.0.582, update it from the README.
+
 ## 0.0.582 — 2026-12-15
 
 - Google build: the main map is now Google's own map, like Amidst's Google build. Stations, routes and the area you draw sit on top of it as before. Needs Google Play services; without them it falls back to OpenStreetMap by itself.

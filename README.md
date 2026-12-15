@@ -82,7 +82,7 @@ It handles round trips and multi-stop trips, speed limits along the way (from FH
 Releases publish standalone APKs, not base/config split-install files. From 0.0.582 there are two builds, like Amidst's:
 
 - **Google** (`Gasket-<version>-arm64-v8a.apk`, `Gasket-<version>-universal.apk`): the main map is Google's own map (Maps SDK for Android) under the app. It needs Google Play services; without them it falls back to OpenStreetMap by itself.
-- **Libre** (`Gasket-<version>-libre-arm64-v8a.apk`, `Gasket-<version>-libre-universal.apk`): OpenStreetMap only, no Google Play services code.
+- **Libre** (`Gasket-<version>-arm64-v8a-libre.apk`, `Gasket-<version>-universal-libre.apk`; 0.0.582 named them `-libre-arm64-v8a` / `-libre-universal`): OpenStreetMap only, no Google Play services code.
 
 Each comes in two sizes:
 
@@ -93,7 +93,7 @@ All four have the same package, version code and signing identity. Switching bet
 
 For Obtainium, enable **Attempt to filter APKs by CPU architecture if possible**. Filenames deliberately contain the canonical `arm64-v8a` token only on that APK; the universal filename does not contain it. [Upstream's filename filter](https://github.com/ImranR98/Obtainium/blob/af286fa8d31d7406d6db167e2314d376d74f7696/lib/services/apk_filter_service.dart) selects the matching ARM64 asset when available. This cannot override a user's own filters or guarantee the behavior of every Obtainium version. Without a matching ABI token, that algorithm can leave multiple choices rather than automatically choosing universal.
 
-The Google build is the default: it keeps the plain file names, and the Google ARM64 APK is uploaded last, which Obtainium picks for a new entry when several APKs are left (as with Amidst). To force the Google ARM64 APK, set **Filter APKs by Regular Expression** to:
+The Google build is the default: it keeps the plain file names, and the Libre names sort before them (GitHub lists a release's files by name), so Obtainium's default for a new entry, the last APK left after its filters, is a Google one (as with Amidst). An existing Obtainium entry keeps its own saved choice or filter. To force the Google ARM64 APK, set **Filter APKs by Regular Expression** to:
 
 ```text
 ^Gasket-\d+\.\d+\.\d+-arm64-v8a\.apk$
@@ -102,7 +102,7 @@ The Google build is the default: it keeps the plain file names, and the Google A
 To always install the Libre build instead:
 
 ```text
-^Gasket-\d+\.\d+\.\d+-libre-arm64-v8a\.apk$
+^Gasket-\d+\.\d+\.\d+-arm64-v8a-libre\.apk$
 ```
 
 To force universal instead, replace `arm64-v8a` with `universal`. Keep prereleases enabled: Gasket is in alpha and every release is marked pre-release. If you tracked the old keyless-test releases, point Obtainium at the regular releases instead (remove any `keyless-test` release filter). See [Obtainium's source/filter documentation](https://wiki.obtainium.imranr.dev/sources/).

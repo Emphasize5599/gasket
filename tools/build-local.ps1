@@ -27,7 +27,7 @@ try{
     # Two builds (0.0.582): google (Google's map; the key comes from ~/.gasket/maps-api-key.txt or GASKET_MAPS_KEY) and libre.
     foreach($flavor in @('google','libre')){foreach($abi in @('arm64-v8a','universal')){
         $unsigned=Join-Path $repoRoot "build/outputs/apk/$flavor/release/Gasket-$flavor-$abi-release-unsigned.apk"
-        $label=if($flavor -eq 'google'){$abi}else{"libre-$abi"}
+        $label=if($flavor -eq 'google'){$abi}else{"$abi-libre"}
         $signed=Join-Path $signedDir "Gasket-$version-$label-local.apk"
         & $signer sign --ks $identity.keystore --ks-pass env:GASKET_LOCAL_SIGN_PASS --key-pass env:GASKET_LOCAL_SIGN_PASS --min-sdk-version 31 --out $signed $unsigned
         if($LASTEXITCODE -ne 0){throw "Signing failed: $abi"}

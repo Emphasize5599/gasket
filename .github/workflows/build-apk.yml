@@ -174,7 +174,7 @@ jobs:
           GASKET_APK_VERIFY=1 node tests/apk-build.test.js
           for abi in arm64-v8a universal; do
             cp "Gasket-$abi.apk" "Gasket-${{ steps.version.outputs.name }}-$abi.apk"
-            cp "Gasket-libre-$abi.apk" "Gasket-${{ steps.version.outputs.name }}-libre-$abi.apk"
+            cp "Gasket-$abi-libre.apk" "Gasket-${{ steps.version.outputs.name }}-$abi-libre.apk"
           done
 
       - name: Keep the signed APKs for the publish job
@@ -185,8 +185,8 @@ jobs:
           path: |
             Gasket-${{ steps.version.outputs.name }}-arm64-v8a.apk
             Gasket-${{ steps.version.outputs.name }}-universal.apk
-            Gasket-${{ steps.version.outputs.name }}-libre-arm64-v8a.apk
-            Gasket-${{ steps.version.outputs.name }}-libre-universal.apk
+            Gasket-${{ steps.version.outputs.name }}-arm64-v8a-libre.apk
+            Gasket-${{ steps.version.outputs.name }}-universal-libre.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -221,9 +221,10 @@ jobs:
             exit 0
           fi
           # Do not overwrite a previously shipped APK on a workflow rerun.
-          # Order matters: Obtainium takes the last APK for a new entry, so the Google ARM64 APK goes up last
-          # (like Amidst's releases). Libre first, then Google universal, then Google ARM64.
-          for abi in libre-arm64-v8a libre-universal universal arm64-v8a; do
+          # Obtainium takes the last APK for a new entry, so the Google APKs must come last. GitHub lists assets by name
+          # (0.0.582's Libre names sorted after Google's), so the -libre suffix sorts them first ('-' < '.'), and they
+          # are uploaded first too.
+          for abi in arm64-v8a-libre universal-libre universal arm64-v8a; do
             asset="Gasket-$VERSION-$abi.apk"
             if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$asset" >/dev/null; then
               echo "APK already published; leaving it unchanged."

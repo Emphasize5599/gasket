@@ -4,38 +4,43 @@ const gradle=fs.readFileSync('build.gradle','utf8'),script=fs.readFileSync('buil
 assert.match(gradle,/splits\s*\{\s*abi\s*\{\s*enable true\s*reset\(\)\s*include 'arm64-v8a', 'x86_64'\s*universalApk true/);
 assert(!/versionCodeOverride|abiCodes/.test(gradle),'sideloaded architecture choices use the same version code');
 assert.match(script,/for FLAVOR in google libre/);assert.match(script,/for ABI in arm64-v8a universal/);assert.match(script,/build\/outputs\/apk\/\$FLAVOR\/release\/Gasket-\$FLAVOR-\$ABI-release-unsigned\.apk/);assert.equal((script.match(/assembleRelease/g)||[]).length,1,'one Gradle run builds both builds');
-// 0.0.582: Google = the plain names (existing Obtainium filters follow it), Libre says libre.
-assert.match(script,/APK="Gasket-\$ABI\.apk"; else APK="Gasket-libre-\$ABI\.apk"/);
+// Google = the plain names (existing Obtainium filters follow it); Libre ends in -libre (0.0.583) so it sorts first.
+assert.match(script,/APK="Gasket-\$ABI\.apk"; else APK="Gasket-\$ABI-libre\.apk"/);
 assert.match(gradle,/flavorDimensions 'map'/);assert.match(gradle,/google \{ dimension 'map'; manifestPlaceholders = \[gasketMapsKey: mapsKey\] \}/);assert.match(gradle,/libre \{ dimension 'map' \}/);
 assert.match(workflow,/GASKET_APK_VERIFY=1 node tests\/apk-build\.test\.js/);
 assert.match(workflow,/asset="Gasket-\$VERSION-\$abi\.apk"/);
 // Obtainium takes the last APK for a new entry: the Google ARM64 one goes up last (like Amidst).
-assert.match(workflow,/for abi in libre-arm64-v8a libre-universal universal arm64-v8a; do/);
+assert.match(workflow,/for abi in arm64-v8a-libre universal-libre universal arm64-v8a; do/);
 assert.match(workflow,/GASKET_MAPS_KEY: \$\{\{ secrets\.GASKET_MAPS_KEY \}\}/);assert(!/keyless-test/.test(workflow),'main builds Gasket only; the keyless test app was promoted in 0.0.218');
 assert.match(manifest,/package="com\.bensanzone\.fuelmap"/);
-const pixelFilter=/^Gasket-\d+\.\d+\.\d+-arm64-v8a\.apk$/,libreFilter=/^Gasket-\d+\.\d+\.\d+-libre-arm64-v8a\.apk$/;
+const pixelFilter=/^Gasket-\d+\.\d+\.\d+-arm64-v8a\.apk$/,libreFilter=/^Gasket-\d+\.\d+\.\d+-arm64-v8a-libre\.apk$/;
 assert(readme.includes(pixelFilter.source),'documented force-ARM64 filter must stay in sync');
 assert(readme.includes(libreFilter.source),'documented Libre filter must stay in sync');
 const samples=['Gasket-0.0.218-arm64-v8a.apk','Gasket-0.0.218-universal.apk','Gasket-0.0.160-keyless-test-arm64-v8a.apk','Gasket-0.0.159.apk'];
 assert.deepEqual(samples.filter(name=>pixelFilter.test(name)),[samples[0]]);
-// A 0.0.582 release, in upload order: the existing ARM64 filter now picks the Google APK; the Libre filter the Libre one;
-// the CPU filter leaves the two ARM64 APKs and the last (Google) is Obtainium's default for a new entry.
-const both=['Gasket-0.0.582-libre-arm64-v8a.apk','Gasket-0.0.582-libre-universal.apk','Gasket-0.0.582-universal.apk','Gasket-0.0.582-arm64-v8a.apk'];
-assert.deepEqual(both.filter(n=>pixelFilter.test(n)),['Gasket-0.0.582-arm64-v8a.apk']);
-assert.deepEqual(both.filter(n=>libreFilter.test(n)),['Gasket-0.0.582-libre-arm64-v8a.apk']);
+// A release's files as GitHub lists them: by name (0.0.582's API answer was name order, not upload order). The
+// existing ARM64 filter picks the Google APK; the Libre filter the Libre one; with the CPU filter or none, the last
+// APK left (Obtainium's default for a new entry) is a Google one. 0.0.582's names failed this: Libre ARM64 was last.
+const byName=(l)=>l.slice().sort((a,b)=>a<b?-1:a>b?1:0);
+const both=byName(['Gasket-0.0.583-arm64-v8a-libre.apk','Gasket-0.0.583-universal-libre.apk','Gasket-0.0.583-universal.apk','Gasket-0.0.583-arm64-v8a.apk']);
+assert.deepEqual(both.filter(n=>pixelFilter.test(n)),['Gasket-0.0.583-arm64-v8a.apk']);
+assert.deepEqual(both.filter(n=>libreFilter.test(n)),['Gasket-0.0.583-arm64-v8a-libre.apk']);
+assert(!/libre/.test(both.at(-1)),'no filter: the last file is a Google one');
+const old=byName(['Gasket-0.0.582-libre-arm64-v8a.apk','Gasket-0.0.582-libre-universal.apk','Gasket-0.0.582-universal.apk','Gasket-0.0.582-arm64-v8a.apk']);
 // Mirrors the pinned upstream filename algorithm (not an Obtainium device/integration test).
 function byArch(names,abis){if(names.length>1)for(const abi of abis){const aliases={'arm64-v8a':['aarch64','arm64'],'armeabi-v7a':['armv7','armeabi'],'x86_64':['x64']};const re=new RegExp('.*(?:'+[abi,...(aliases[abi]||[])].join('|')+').*','i'),filtered=names.filter(n=>re.test(n));if(filtered.length&&filtered.length<names.length){names=filtered;break;}}return names;}
 assert.deepEqual(byArch(samples.slice(0,2),['arm64-v8a']),[samples[0]]);
 assert.deepEqual(byArch(samples.slice(0,2),['arm64-v8a','armeabi-v7a']),[samples[0]]);
 // With no matching ABI, upstream leaves the choice to the user; do not promise an automatic universal fallback.
 assert.deepEqual(byArch(samples.slice(0,2),['x86_64']),samples.slice(0,2));
-assert.deepEqual(byArch(both,['arm64-v8a']).at(-1),'Gasket-0.0.582-arm64-v8a.apk');
+assert.deepEqual(byArch(both,['arm64-v8a']).at(-1),'Gasket-0.0.583-arm64-v8a.apk');
+assert.equal(byArch(old,['arm64-v8a']).at(-1),'Gasket-0.0.582-libre-arm64-v8a.apk','the 0.0.582 naming really picked Libre');
 if(process.env.GASKET_APK_VERIFY!=='1'){console.log('APK split config and documented Obtainium selection checks passed; signed binaries checked in CI');process.exit(0);}
 function run(command,args,binary=false){const result=spawnSync(command,args,{encoding:binary?undefined:'utf8',maxBuffer:64*1024*1024});assert.equal(result.status,0,String(result.stderr||result.error||'')+'\n'+(binary?'':result.stdout));return result.stdout;}
 const expected={package:manifest.match(/package="([^"]+)"/)[1],code:manifest.match(/android:versionCode="([^"]+)"/)[1],version:manifest.match(/android:versionName="([^"]+)"/)[1]};
 let certificate;const dexBy={};
-for(const [flavor,prefix] of [['google','Gasket-'],['libre','Gasket-libre-']])for(const [variant,expectedAbis] of [['arm64-v8a',['arm64-v8a']],['universal',['arm64-v8a','x86_64']]]){
- const apk=prefix+variant+'.apk';assert(fs.statSync(apk).size>0);let dex=dexBy[flavor];
+for(const [flavor,suffix] of [['google',''],['libre','-libre']])for(const [variant,expectedAbis] of [['arm64-v8a',['arm64-v8a']],['universal',['arm64-v8a','x86_64']]]){
+ const apk='Gasket-'+variant+suffix+'.apk';assert(fs.statSync(apk).size>0);let dex=dexBy[flavor];
  const entries=run('unzip',['-Z1',apk]).trim().split(/\r?\n/);
  const patched=run('unzip',['-p',apk,'lib/arm64-v8a/liblitertlm_jni.so'],true);
  assert(!entries.includes('lib/arm64-v8a/libGemmaModelConstraintProvider.so'),'experimental provider must not ship in stability build');
@@ -56,5 +61,5 @@ for(const [flavor,prefix] of [['google','Gasket-'],['libre','Gasket-libre-']])fo
  console.log(apk+': '+(fs.statSync(apk).size/1e6).toFixed(2)+' MB; ABI, identity, version, signature, alignment, code and notices verified');
 }
 assert(fs.statSync('Gasket-arm64-v8a.apk').size<fs.statSync('Gasket-universal.apk').size,'ARM64 download must actually be smaller');
-assert(fs.statSync('Gasket-libre-arm64-v8a.apk').size<fs.statSync('Gasket-libre-universal.apk').size,'Libre ARM64 download must actually be smaller');
+assert(fs.statSync('Gasket-arm64-v8a-libre.apk').size<fs.statSync('Gasket-universal-libre.apk').size,'Libre ARM64 download must actually be smaller');
 assert.notDeepEqual(dexBy.google,dexBy.libre,'the two builds really differ');
