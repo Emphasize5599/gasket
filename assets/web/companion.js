@@ -41,6 +41,17 @@
     return u.href;
   }
 
+  var lastDiag = 0;
+  /** Log why reads fail, at most once a minute (the read error itself can't say). */
+  function diagnose(settings) {
+    var now = Date.now();
+    if (now - lastDiag < 60000) return;
+    lastDiag = now;
+    probe(settings).then(function (p) {
+      if (root.FLog) root.FLog.warn('companion', 'Home companion check', { step: p.step, host: p.host || null, httpStatus: p.httpStatus || null, message: p.message });
+    }).catch(function () {});
+  }
+
   function read(settings, key, args, signal) {
     if (!configured(settings) || !gasKey(key)) return Promise.resolve({ error: 'Home companion is not set up', code: 'network' });
     if (!args || !allowedGasUrl(args.url)) return Promise.resolve({ error: 'That Maps search cannot be sent to the home companion', code: 'reader' });
@@ -66,10 +77,43 @@
       if (signal && signal.aborted) return { cancelled: true };
       if (e && e.name === 'AbortError') return { error: 'Home companion timed out', code: 'timeout' };
       return { error: 'Home companion could not be reached', code: 'network' };
-    }).then(function (r) { clearTimeout(timer); return r; });
+    }).then(function (r) { clearTimeout(timer); if (r && r.code === 'network') diagnose(settings); return r; });
   }
 
-  var api = { configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read };
+  function fetchWithin(url, opts, ms) {
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+
+  /** Why the companion can't be used (0.0.578). A browser hides the cause of a failed request, so
+   * two requests tell it apart: a plain request to the address (no token, no preflight) succeeds when
+   * the host answers with a certificate the phone trusts; the real /v1/status request then shows
+   * whether the companion itself let the phone in. */
+  function probe(settings) {
+    if (!configured(settings)) return Promise.resolve({ ok: false, step: 'setup', message: 'Home companion is not set up: the address must start with https:// and the token must be pasted.' });
+    var base = new URL(String(settings.companionUrl).trim()), host = base.host;
+    base.pathname = '/'; base.search = ''; base.hash = '';
+    var status = endpoint(settings).replace(/\/v1\/read$/, '/v1/status');
+    return fetchWithin(base.href, { mode: 'no-cors', credentials: 'omit', cache: 'no-store' }, 15000).then(function () {
+      return fetchWithin(status, { headers: { 'Authorization': 'Bearer ' + String(settings.companionToken).trim() }, credentials: 'omit', cache: 'no-store' }, 15000).then(function (res) {
+        if (res.status === 401) return { ok: false, step: 'auth', host: host, message: 'The companion answered but refused the token. Copy the token from the companion page again.' };
+        return res.json().catch(function () { return null; }).then(function (b) {
+          if (res.ok && b && typeof b === 'object') return { ok: true, step: 'ok', host: host, status: b, message: 'Connected to the home companion' + (b.signedIn === false ? ', but it is not signed in to Google yet.' : '.') };
+          return { ok: false, step: 'proxy', host: host, httpStatus: res.status, message: 'Reached ' + host + ', but it answered /v1/status with HTTP ' + res.status + ' instead of the companion. Check the address is the companion app itself (not the Umbrel dashboard).' };
+        });
+      }, function (e) {
+        if (e && e.name === 'AbortError') return { ok: false, step: 'timeout', host: host, message: host + ' did not answer /v1/status within 15 s.' };
+        return { ok: false, step: 'blocked', host: host, message: 'Reached ' + host + ', but /v1/status was blocked before the companion answered. Usually a login page or proxy in front of the app (Umbrel login, Tailscale Funnel/Serve to the wrong port).' };
+      });
+    }, function (e) {
+      if (e && e.name === 'AbortError') return { ok: false, step: 'timeout', host: host, message: host + ' did not answer within 15 s. Is the phone on a network that can reach it (home Wi-Fi or Tailscale on)?' };
+      return { ok: false, step: 'unreachable', host: host, message: 'Could not open a secure connection to ' + host + '. Either the name does not resolve from this phone, nothing answers https there, or its certificate is not trusted. Umbrel\u2019s own umbrel.local address is http only; use a Tailscale https name (tailscale serve) or another https address with a real certificate.' };
+    });
+  }
+
+  var api = { configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Companion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

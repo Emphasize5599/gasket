@@ -1395,7 +1395,8 @@
     h += '<div class="card"><h3>Routes API — separate budget</h3><div class="field"><div class="lbl">Routes calls this month<small>Saved routes use no new calls. Current routing uses Essentials features: 10,000 free/month. This device counter is separate from Places; shared keys/accounts need a shared budget.</small></div><b>'+routeCalls+'</b></div><div class="field"><div class="lbl">Monthly Routes safety cap<small>Default 9,500. Stops new route requests at this count; cached routes still work. 0 disables the cap. Advanced routing features have lower free allowances.</small></div><input type="number" id="routesMonthlyCap" min="0" step="100" value="'+S.routesMonthlyCap+'"></div></div>';
     h += '<div class="card"><h3>Home companion</h3><p class="lead small">Optional. An app on your Umbrel, signed in to Google Maps with the Gmail you choose. Gasket asks it for station prices, including diesel, instead of reading Maps on this phone. Your Google password stays in that browser. If Google asks you to confirm you are human, finish that on the Umbrel.</p>' +
       '<div class="field col"><div class="lbl">Companion address<small>The https address Umbrel shows for Gasket Companion, with nothing after the host. The phone adds /v1/read. Use Umbrel\'s or Tailscale\'s https address; the phone checks the certificate.</small></div><input type="url" id="companionUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" value="' + esc(S.companionUrl || '') + '"></div>' +
-      '<div class="field col"><div class="lbl">Companion token<small>From the companion\'s page. A full backup keeps it. Shared exports and the debug log leave it out.</small></div><input type="password" id="companionToken" autocomplete="off" spellcheck="false" value="' + esc(S.companionToken || '') + '"></div></div>';
+      '<div class="field col"><div class="lbl">Companion token<small>From the companion\'s page. A full backup keeps it. Shared exports and the debug log leave it out.</small></div><input type="password" id="companionToken" autocomplete="off" spellcheck="false" value="' + esc(S.companionToken || '') + '"></div>' +
+      '<div class="field col"><button class="btn tonal sm" id="companionTest" type="button">Test connection</button><small class="keep" id="companionTestOut" role="status"></small></div></div>';
 
     h += '<div class="card"><h3>General</h3>' +
       '<div class="field"><div class="lbl">Ask before deleting<small>A confirmation before anything is deleted or removed — cars, mileage entries, saved trips, lists, the cache.</small></div>' + sw('confirmDeletes', S.confirmDeletes !== false) + '</div></div>';
@@ -1477,6 +1478,15 @@
     if (window.Gemma) Gemma.bindSettings();
     WorkerSettings.bind({S:S,N:N});
     $('sLogView').onclick = function () { showLog(); };
+    if ($('companionTest')) $('companionTest').onclick = function () {
+      var b = this, out = $('companionTestOut');
+      var cfg = { companionUrl: $('companionUrl').value.trim(), companionToken: $('companionToken').value.trim() };
+      b.disabled = true; out.textContent = 'Checking…';
+      window.Companion.probe(cfg).then(function (p) {
+        out.textContent = p.message;
+        if (window.FLog) FLog.info('companion', 'Home companion test', { step: p.step, host: p.host || null, httpStatus: p.httpStatus || null });
+      }).catch(function (e) { out.textContent = 'Check failed: ' + (e && e.message || e); }).then(function () { b.disabled = false; });
+    };
     $('blOpen').onclick = openBlPage;
     if ($('igOpen')) $('igOpen').onclick = openBlPage;
     $('licOpen').onclick = openLicPage;

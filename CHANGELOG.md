@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.578 — 2026-12-15
+
+- Settings → Connections → Home companion has a Test connection button that says why the phone can't use the companion: no secure connection to the address, blocked before the companion answered, token refused, or connected.
+- When a read can't reach the companion, the debug log now records the same reason.
+
 ## 0.0.577 — 2026-12-14
 
 - A Google results page times out only after 10 seconds without any data arriving (on the home companion: for any tab), instead of 10 seconds in total, so a slow but working page isn't given up on.
