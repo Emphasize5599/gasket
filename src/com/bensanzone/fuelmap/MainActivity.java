@@ -1739,6 +1739,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void gmapDark(final boolean dark) {
             main.post(new Runnable() { public void run() { if (mapHost != null) mapHost.dark(dark); } });
         }
+        /** 0.0.587: changes to the map's labels, dots and lines drawn natively (assets/web/gmirror.js). Parsed and
+         *  decoded here on the bridge thread, then applied on the main thread in the order they came. */
+        @JavascriptInterface public void gmapOverlay(final String json) {
+            final MapHost h = mapHost;
+            if (h == null || json == null || json.length() > 32_000_000) return;
+            final Object prepared;
+            try { prepared = h.prepareOverlay(json); }
+            catch (Throwable e) { android.util.Log.w("Gasket", "Map overlay message refused", e); return; }
+            main.post(new Runnable() { public void run() { if (mapHost == h) h.applyOverlay(prepared); } });
+        }
         /** Fixed public imagery endpoints; bounded transient thumbnail, no WebViews, keys or cookies. */
         @JavascriptInterface public void restImagery(final int reqId, final String kind, final double lat, final double lng) {
             if ((!"street".equals(kind) && !"aerial".equals(kind)) || !Double.isFinite(lat) || !Double.isFinite(lng) || Math.abs(lat)>85.05112878 || Math.abs(lng)>180) {

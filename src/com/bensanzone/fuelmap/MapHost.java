@@ -14,6 +14,11 @@ interface MapHost {
     /** Space kept clear for the page's own bars, in px; the Google logo sits inside it. */
     void padding(int left, int top, int right, int bottom);
     void dark(boolean dark);
+    /** The page's labels, dots, lines and areas as the native map's own objects (0.0.587, assets/web/gmirror.js), so
+     *  they move with it. prepareOverlay runs on any thread (parses the message, decodes its pictures);
+     *  applyOverlay on the main thread. */
+    Object prepareOverlay(String json) throws Exception;
+    void applyOverlay(Object prepared);
     void start();
     void resume();
     void pause();

@@ -115,5 +115,21 @@ function recorder(available = true) {
   assert(!/^\s*implementation 'com\.google\.android\.gms/m.test(gradle), 'Play services only in the Google build');
   assert.match(gradle, /System\.getenv\('GASKET_MAPS_KEY'\)/);
   assert(!/AIza[0-9A-Za-z_-]{20,}/.test(gradle + manifest + java), 'no key in the repository');
+  // 0.0.587: labels, dots and lines drawn by Google's map itself (gmirror.js), sent through one bridge call,
+  // parsed off the main thread and applied on it in order; the page's copies hidden but still tappable.
+  const gm = fs.readFileSync(path.join(__dirname, '../assets/web/gmap.js'), 'utf8');
+  assert(html.indexOf('src="gmirror.js"') > html.indexOf('src="gmap.js"') && html.indexOf('src="gmirror.js"') < html.indexOf('src="app.js"'));
+  assert.match(gm, /GMirror\.start\(map, N\)/);
+  assert.match(gm, /GMirror\.refresh\(\)/);
+  assert.match(css, /html\.gmap-on \.gm-mirror \{ filter: opacity\(0\) !important; \}/);
+  assert.match(java, /@JavascriptInterface public void gmapOverlay\(final String json\)/);
+  const bridge = java.slice(java.indexOf('public void gmapOverlay('), java.indexOf('public void gmapOverlay(') + 900);
+  assert(bridge.indexOf('prepareOverlay(json)') < bridge.indexOf('main.post('), 'decoded on the bridge thread, applied on the main thread');
+  assert.match(bridge, /if \(mapHost == h\) h\.applyOverlay\(prepared\)/);
+  assert.match(host, /Object prepareOverlay\(String json\) throws Exception;/);
+  assert.match(host, /void applyOverlay\(Object prepared\);/);
+  for (const k of ['addMarker(', 'addPolyline(', 'addPolygon(', 'addCircle(', 'BitmapDescriptorFactory.fromBitmap(', '.anchor(u, v)', 'waiting.add(']) assert(google.includes(k), k);
+  const mirror = fs.readFileSync(path.join(__dirname, '../assets/web/gmirror.js'), 'utf8');
+  assert(!/com\.google|AIza/.test(mirror));
 }
 console.log('Google map: follows Leaflet with logo padding, OSM without a native map, Google build only');

@@ -41,6 +41,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .leaflet-container { background: var(--bg); font: inherit; }
 /* Google build: Google's native map is under the page (gmap.js), so the main map's page is see-through. */
 html.gmap-on, html.gmap-on body, html.gmap-on #map, html.gmap-on #map.leaflet-container { background: transparent; }
+/* 0.0.587: what Google's map now draws itself (gmirror.js) stays in the page invisibly, so taps still reach it */
+html.gmap-on .gm-mirror { filter: opacity(0) !important; }
 .leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--surface) 75%, transparent) !important; color: var(--ink-2); }
 .leaflet-control-attribution a { color: var(--ink-2); }
 #map .leaflet-bottom.leaflet-right { bottom: calc(var(--sb) + 92px); }
@@ -2720,4 +2722,9 @@ details:not([open]) > summary .sum-edit { display:none; }
 #drawBar .draw-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #drawBar .draw-actions .btn { flex: 1 1 auto; min-width: 0; white-space: normal; height: auto; min-height: 44px; }
 #drawBar .draw-actions .btn.primary { flex-basis: 100%; }
-body.draw-on #btnArea, body.draw-on #btnTrip, body.draw-on #btnLocate, body.draw-on #listSheet, body.draw-on #btnRefresh, body.draw-on #btnMode, body.draw-on #grades, body.draw-on #btnSettings { visibility: hidden; }
+/* 0.0.587: while drawing only the map, the drawing, its bar and a back chevron show: every app button, sheet and banner
+   hides, and so do the map's price labels and their leader lines (the station dots stay, to draw around). */
+body.draw-on > *:not(#map):not(#drawLayer):not(#drawBar):not(#drawBack):not(#toast):not(script) { visibility: hidden !important; }
+body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibility: hidden; }
+#drawBack { position: fixed; z-index: 2100; top: calc(var(--st) + 8px); left: 12px; border: 0; padding: 0; color: var(--ink); }
+#drawBack svg { width: 26px; height: 26px; }

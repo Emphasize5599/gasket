@@ -1756,12 +1756,16 @@
   var DRAW_HINT='Draw around the area with your finger. Bring the line back to where it started to close it.';
   function drawStart(){
     if(draw||pending||job||!window.DrawArea||!window.StationStore)return;
-    var layer=document.createElement('div'),bar=document.createElement('div'),was={};
+    var layer=document.createElement('div'),bar=document.createElement('div'),back=document.createElement('button'),was={};
+    // 0.0.587: drawing clears the screen (map labels and the app's buttons hide); a back chevron top left leaves.
+    back.id='drawBack';back.type='button';back.className='icon draw-back';back.dataset.draw='cancel';back.setAttribute('aria-label','Back');
+    back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>';
+    back.addEventListener('click',function(){drawEnd();});
     layer.id='drawLayer';layer.innerHTML='<svg aria-hidden="true"><polyline></polyline><circle r="7" cx="-20" cy="-20"></circle></svg>';
     bar.id='drawBar';bar.setAttribute('role','dialog');bar.setAttribute('aria-label','Draw an area to update');
-    document.body.appendChild(layer);document.body.appendChild(bar);document.body.classList.add('draw-on');
+    document.body.appendChild(layer);document.body.appendChild(bar);document.body.appendChild(back);document.body.classList.add('draw-on');
     ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom','keyboard'].forEach(function(k){if(map[k]&&map[k].enabled){was[k]=map[k].enabled();map[k].disable();}});
-    draw={pts:[],ll:[],closed:false,cells:null,shapes:null,layer:layer,bar:bar,was:was,stroke:null,hint:DRAW_HINT,err:false};
+    draw={pts:[],ll:[],closed:false,cells:null,shapes:null,layer:layer,bar:bar,back:back,was:was,stroke:null,hint:DRAW_HINT,err:false};
     var at=function(e){var r=map.getContainer().getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
     layer.addEventListener('pointerdown',function(e){
       if(!draw||draw.closed)return;var p=at(e),pts=draw.pts;
@@ -1792,7 +1796,7 @@
   function drawBar(){
     if(!draw)return;var n=draw.cells?draw.cells.length:0;
     var html='<div class="draw-hint'+(draw.err?' err':'')+'" role="status">'+esc(draw.hint)+'</div><div class="draw-actions">'+
-      '<button class="btn tonal" data-draw="cancel">Cancel</button><button class="btn tonal" data-draw="clear"'+(draw.pts.length?'':' disabled')+'>Clear</button>'+
+      '<button class="btn tonal" data-draw="clear"'+(draw.pts.length?'':' disabled')+'>Clear</button>'+
       (draw.closed&&n?'<button class="btn primary" data-draw="go">Update prices · '+n+' area'+(n===1?'':'s')+'</button>':'')+'</div>';
     if(draw.bar.innerHTML!==html)draw.bar.innerHTML=html;
   }
@@ -1814,7 +1818,7 @@
   function drawClear(){if(!draw)return;if(draw.shapes){map.removeLayer(draw.shapes);draw.shapes=null;}draw.pts=[];draw.ll=[];draw.closed=false;draw.cells=null;draw.stroke=null;drawHint(DRAW_HINT,false);drawPaint();}
   function drawEnd(){
     if(!draw)return;var d=draw;draw=null;
-    if(d.shapes)map.removeLayer(d.shapes);d.layer.remove();d.bar.remove();document.body.classList.remove('draw-on');
+    if(d.shapes)map.removeLayer(d.shapes);d.layer.remove();d.bar.remove();d.back.remove();document.body.classList.remove('draw-on');
     Object.keys(d.was).forEach(function(k){if(d.was[k])map[k].enable();});
     document.removeEventListener('keydown',drawKey,true);
   }

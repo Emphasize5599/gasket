@@ -46,7 +46,7 @@
     var N = native();
     logStatus(!!N);
     if (!N) return false;
-    if (state && state.map === map) { try { N.gmapDark(!!dark); } catch (e) { } return true; }
+    if (state && state.map === map) { try { N.gmapDark(!!dark); } catch (e) { } if (root.GMirror) root.GMirror.refresh(); return true; }
     state = { map: map, N: N, pad: padding() };
     function send(center, zoom, ms) {
       var t = target(map, center, zoom, state.pad);
@@ -75,6 +75,8 @@
     try { N.gmapDark(!!dark); } catch (e) { }
     repad();
     try { N.gmapShow(true); } catch (e) { }
+    // 0.0.587: the map's labels, dots and lines drawn on Google's map itself, so they move with it (gmirror.js)
+    if (root.GMirror) { try { root.GMirror.start(map, N); } catch (e) { } }
     return true;
   }
 

@@ -16,6 +16,16 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    // Escape cancels a drawing and gives the map back
    await p.click('[data-refresh="draw"]');await p.waitForSelector('#drawLayer');await p.keyboard.press('Escape');
    assert.equal(await p.evaluate(()=>!document.getElementById('drawLayer')&&__app.map.dragging.enabled()),true,'Escape cancels');
+   // 0.0.587: drawing clears the screen, with only a back chevron top left (and the drawing's own bar)
+   await p.click('#btnRefresh');await p.click('[data-refresh="draw"]');await p.waitForSelector('#drawBack');
+   const clean=await p.evaluate(()=>{const vis=el=>!!el&&getComputedStyle(el).visibility==='visible'&&el.getBoundingClientRect().width>0;
+     const back=document.getElementById('drawBack').getBoundingClientRect();
+     return {back:vis(document.getElementById('drawBack')),topLeft:back.left<40&&back.top<80,bar:vis(document.getElementById('drawBar')),
+       shown:['.top','#btnLocate','#btnTrip','#listSheet','#btnRefresh','#btnSettings','.leaflet-tooltip.mbub'].filter(s=>vis(document.querySelector(s))),
+       cancel:!!document.querySelector('#drawBar [data-draw="cancel"]')};});
+   assert.deepEqual(clean,{back:true,topLeft:true,bar:true,shown:[],cancel:false},'only the map, the drawing bar and the back chevron');
+   await p.click('#drawBack');
+   assert.equal(await p.evaluate(()=>!document.getElementById('drawLayer')&&!document.getElementById('drawBack')&&__app.map.dragging.enabled()&&getComputedStyle(document.querySelector('.top')).visibility),'visible','back leaves drawing and brings the buttons back');
    await p.click('#btnRefresh');await p.click('[data-refresh="draw"]');await p.waitForSelector('#drawLayer');
    assert.equal(await p.evaluate(()=>__app.map.dragging.enabled()),false,'the map holds still while drawing');
    const mouse=async(pts)=>{await p.mouse.move(pts[0][0],pts[0][1]);await p.mouse.down();for(const q of pts.slice(1))await p.mouse.move(q[0],q[1],{steps:4});await p.mouse.up();};

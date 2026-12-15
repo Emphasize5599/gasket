@@ -1,0 +1,101 @@
+// Google build (0.0.587): the main map's labels, dots and lines are sent to the native map as pictures and shapes
+// (assets/web/gmirror.js) so they move with Google's map. A stand-in Native.gmapOverlay records what is sent.
+// Checks: nothing happens without native support; pictures match the labels' size and anchor; the page's copies
+// are hidden but still take taps; an unchanged map sends nothing (a pan doesn't resend dots); a drawn area goes as
+// native shapes; draw mode removes the labels; stopping clears the native copies and shows the page's again.
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});
+ try{
+  const p=await browser.newPage({viewport:{width:412,height:760},deviceScaleFactor:2}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const st=[['ChIJTestStation001','exxon',34.745,-92.29,3.99],['ChIJTestStation002','murphy',34.752,-92.30,2.89],['ChIJTestStation003','walmart',34.738,-92.275,2.95],['ChIJTestStation004','citgo',34.76,-92.283,null]]
+    .map(([id,brand,lat,lng,pr])=>({id,brand,name:brand,address:'1 Main St',lat,lng,google:true,prices:pr?{regular:{price:pr,updated:null}}:{}}));
+  await p.addInitScript(g=>{sessionStorage.setItem('standinRestored',JSON.stringify({s:JSON.stringify({setupDone:true,brands:{exxon:true,murphy:true,walmart:true,citgo:true}}),c:JSON.stringify({lastFetch:{lat:34.745,lng:-92.29,ts:Date.now()-100000},g,o:{}})}));},st);
+  await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href+'#restored');
+  await p.waitForSelector('#btnLocate.live');
+  await p.evaluate(()=>__app.map.setView([34.749,-92.287],14,{animate:false}));
+  await p.waitForFunction(()=>document.querySelectorAll('.leaflet-tooltip.mbub').length===4);
+  // The stand-in (and the Libre build) has no native overlay: nothing mirrored, nothing hidden.
+  assert.equal(await p.evaluate(()=>GMirror.active()||document.querySelectorAll('.gm-mirror').length),0,'no native map, no mirroring');
+
+  await p.evaluate(()=>{
+    window.__msgs=[];const N=window.Native||(window.Native={});
+    N.gmapAvailable=()=>true;N.gmapShow=()=>{};N.gmapCamera=()=>{};N.gmapPadding=()=>{};N.gmapDark=()=>{};
+    N.gmapOverlay=j=>__msgs.push(JSON.parse(j));
+    GMap._reset();GMap.attach(__app.map,true);
+  });
+  await p.waitForFunction(()=>{const m={};__msgs.forEach(x=>(x.set||[]).forEach(s=>m[s.i]=s));return Object.values(m).filter(s=>s.t==='m').length>=9;},null,{timeout:5000});
+  const first=await p.evaluate(()=>__msgs[0]);
+  assert.equal(first.reset,true,'starts by clearing anything left natively');
+
+  // Each bubble is a picture of itself: same size (plus room for its shadow and tail), anchored at the station.
+  const pics=await p.evaluate(async()=>{
+    const all={},icons={};__msgs.forEach(x=>{(x.set||[]).forEach(s=>all[s.i]=s);Object.assign(icons,x.icons||{});(x.del||[]).forEach(i=>delete all[i]);});
+    const out=[];
+    for(const id of Object.keys(all)){const s=all[id];if(s.t!=='m')continue;const lay=__app.map._layers[id];if(!(lay instanceof L.Tooltip))continue;
+      const im=new Image();im.src='data:image/png;base64,'+icons[s.k];await im.decode();
+      const r=lay._container.getBoundingClientRect(),mr=__app.map.getContainer().getBoundingClientRect(),a=__app.map.latLngToContainerPoint(lay._latlng);
+      // where the native map would put the picture's top-left, vs the label's own box
+      const left=mr.left+a.x-s.u*im.naturalWidth/2,top=mr.top+a.y-s.v*im.naturalHeight/2;
+      out.push({w:im.naturalWidth,h:im.naturalHeight,rw:r.width,rh:r.height,dx:r.left-left,dy:r.top-top,u:s.u,v:s.v});}
+    return out;});
+  assert.equal(pics.length,4,'four bubbles drawn natively');
+  for(const q of pics){
+    assert(q.w>=q.rw*2&&q.h>=q.rh*2&&q.w<=4096&&q.h<=4096,'picture at least the size of the bubble '+JSON.stringify(q));
+    assert(q.dx>=0&&q.dy>=0&&q.dx+q.rw<=q.w/2+1&&q.dy+q.rh<=q.h/2+1,'the bubble sits inside its picture where the page shows it '+JSON.stringify(q));
+    assert(q.u>=0&&q.u<=1&&q.v>=0&&q.v<=1,'anchor inside the picture');
+  }
+  const shapes=await p.evaluate(()=>{const all={};__msgs.forEach(x=>(x.set||[]).forEach(s=>all[s.i]=s));return Object.values(all).filter(s=>s.t!=='m').map(s=>s.t);});
+  assert(shapes.includes('c'),'the location accuracy circle is a native circle');
+
+  // The page's copies are invisible but still answer taps.
+  await p.waitForFunction(()=>[...document.querySelectorAll('.leaflet-tooltip.mbub')].every(e=>e.classList.contains('gm-mirror')&&getComputedStyle(e).filter.includes('opacity(0)')));
+  assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.leaflet-tooltip.mbub')).opacity!=='0'),true,'hidden by filter, not opacity (its picture keeps its look)');
+  await p.click('.leaflet-tooltip.mbub');
+  await p.waitForFunction(()=>!document.getElementById('detail').classList.contains('hidden'));
+  await p.evaluate(()=>__app.map.fire('click'));await p.waitForFunction(()=>document.getElementById('detail').classList.contains('hidden'));
+
+  // Unchanged: nothing sent. A pan re-places labels once; a second identical redraw sends nothing (dots keep their ids).
+  const settle=()=>p.evaluate(()=>new Promise(r=>{let n=__msgs.length,t=0;const f=()=>{if(__msgs.length!==n){n=__msgs.length;t=0;}if(++t>12)return r();requestAnimationFrame(f);};requestAnimationFrame(f);}));
+  await settle();
+  let n=await p.evaluate(()=>__msgs.length);await settle();
+  assert.equal(await p.evaluate(()=>__msgs.length),n,'idle map sends nothing');
+  await p.evaluate(()=>__app.map.panBy([120,-80],{animate:false}));await settle();
+  await p.evaluate(()=>__app.map.panBy([-60,40],{animate:false}));await settle();
+  n=await p.evaluate(()=>__msgs.length);
+  await p.evaluate(()=>__app.map.panBy([0,0],{animate:false}));await p.evaluate(()=>__app.map.fire('moveend'));await settle();
+  const again=await p.evaluate(n=>__msgs.slice(n),n);
+  assert(again.every(m=>!(m.set||[]).some(s=>/^d/.test(s.i))&&!(m.del||[]).some(i=>/^d/.test(i))),'redrawn station dots are not re-sent');
+
+  // A drawn area: polygon and dashed cell rectangle as native shapes with their colors and dash.
+  n=await p.evaluate(()=>__msgs.length);
+  await p.evaluate(()=>{const g=L.layerGroup();L.rectangle([[34.735,-92.30],[34.75,-92.28]],{className:'draw-cell',weight:1,dashArray:'6 5',color:'#1f6fb2',opacity:.6,fillOpacity:.06,interactive:false}).addTo(g);
+    L.polygon([[34.737,-92.297],[34.748,-92.296],[34.746,-92.283]],{className:'draw-shape',weight:3,color:'#1f6fb2',fillOpacity:.12,interactive:false}).addTo(g);g.addTo(__app.map);window.__g=g;});
+  await settle();
+  const polys=await p.evaluate(n=>__msgs.slice(n).flatMap(m=>(m.set||[]).filter(s=>s.t==='g')),n);
+  assert.equal(polys.length,2,'two native polygons');
+  const dashed=polys.find(s=>Array.isArray(s.d)),solid=polys.find(s=>!s.d);
+  assert(dashed&&solid,'one dashed, one solid');
+  assert.deepEqual(dashed.d,[6,5]);assert.equal(solid.w,3);
+  assert.equal(solid.c%16777216,0x1f6fb2,'stroke color');assert.equal(Math.floor(solid.c/16777216),255,'opaque stroke');
+  assert.equal(Math.round(Math.floor(dashed.c/16777216)/255*100),60,'stroke opacity .6');
+  assert.equal(solid.p[0][0].length,6,'three corners');
+  await p.evaluate(()=>__app.map.removeLayer(__g));await settle();
+
+  // Drawing an area hides the labels: their native copies go too.
+  n=await p.evaluate(()=>__msgs.length);
+  const bubIds=await p.evaluate(()=>{const all={};__msgs.forEach(x=>{(x.set||[]).forEach(s=>all[s.i]=1);(x.del||[]).forEach(i=>delete all[i]);});
+    return Object.keys(all).filter(id=>__app.map._layers[id] instanceof L.Tooltip);});
+  assert(bubIds.length>0,'some labels were shown natively before drawing');
+  await p.click('#btnRefresh');await p.click('[data-refresh="draw"]');await p.waitForSelector('#drawBack');await settle();
+  const gone=await p.evaluate(n=>__msgs.slice(n).flatMap(m=>m.del||[]),n);
+  assert(bubIds.every(id=>gone.includes(id)),'labels removed natively while drawing');
+  await p.click('#drawBack');await settle();
+
+  // Stopping clears the native copies and shows the page's own again.
+  await p.evaluate(()=>GMirror._stop('test'));
+  assert.equal(await p.evaluate(()=>__msgs[__msgs.length-1].reset===true&&document.querySelectorAll('.gm-mirror').length===0),true,'stop = native cleared, page shown');
+  assert.deepEqual(errors,[]);
+  console.log('Native map labels: pictures match the page, hidden copies still tap, nothing resent, shapes, draw mode, stop');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});

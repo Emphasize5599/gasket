@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.587 — 2026-12-15
+
+- Google build: station prices, dots, your location and drawn areas are now drawn by Google's map itself, so they stay glued to the map while you pan and zoom instead of trailing behind it. Tapping a station works as before.
+- Draw an area: drawing now clears the screen. Map labels and the app's buttons hide, and a back arrow at the top left leaves drawing (the Cancel button is gone).
+
 ## 0.0.586 — 2026-12-15
 
 - Home companion: when Google asks the companion to prove it's human, the scan now pauses instead of stopping, and the banner says the check is on your home companion. Open goes to the companion's page (tap Open the sign-in browser there to see Google's check), then the button turns into Done, which continues the unfinished areas. Before, Open showed Google on the phone, which can't clear the companion's check.
