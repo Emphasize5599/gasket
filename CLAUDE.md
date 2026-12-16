@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.618 - republish of 0.0.616 (tire-date-layout waits for the details page)
+
+617's CI part 1 failed tire-date-layout {w 0, h 0, ih 0}: the date field's label had no box at all when measured, i.e. measured right after `#tzDet` before the details page was drawn (same test failed unexplained in 590). It now waits ≤ 5 s for the label to have a width before the same assertions. Parts 2/3 (ev-flow-ui included) were cancelled with it, so 617's EV test fix is first checked here. No app change; 616/617 tags untouched.
+
 ## 0.0.617 - republish of 0.0.616
 
 616's CI failed ev-flow-ui: it read `#tFullBox` innerText for the each-destination row, which is hidden on that fixture (no destination along the way), so innerText left it out. The test now reads the row's textContent and checks it is hidden exactly when the route has no non-rest intermediate stop. No app change; 616's tag untouched.

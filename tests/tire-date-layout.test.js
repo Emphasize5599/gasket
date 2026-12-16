@@ -8,6 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(await p.locator('#gTires [data-tag="spare"] text').textContent(),'5');
  await p.click('#tzDet');assert.equal(await p.locator('#tzSpareHeading').textContent(),'Spare tire');
  for(const id of ['tzDot','tzSpareDot']){
+   await p.waitForFunction(id=>{const e=document.getElementById(id),l=e&&e.closest('label');return !!l&&l.getBoundingClientRect().width>0;},id,{timeout:5000}); // the details page draws a frame after the click
    const bounds=await p.locator('#'+id).evaluate(e=>{const l=e.closest('label'),r=l.getBoundingClientRect(),i=e.getBoundingClientRect(),s=l.querySelector('span').getBoundingClientRect();return {w:r.width,h:r.height,ih:i.height,top:i.top,labelBottom:s.bottom,overflow:l.scrollWidth>l.clientWidth};});
    assert(bounds.w>200&&bounds.h>60&&bounds.ih>=40,JSON.stringify(bounds));assert(bounds.top>=bounds.labelBottom-1);assert(!bounds.overflow);
  }
