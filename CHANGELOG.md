@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.602 — 2026-12-16
+
+- Republish of 0.0.601 (a test still expected no-hazard times to be locked). No app change.
+
 ## 0.0.601 — 2026-12-16
 
 - Price labels sway less when they appear or move: about one small swing (just over 1°) that settles in under half a second.

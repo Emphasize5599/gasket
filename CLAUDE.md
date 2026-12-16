@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.602 - republish of 0.0.601
+
+601's CI failed hourly-approval-ui line 35: it asserted River Road's no-hazard tile (nth 4) is disabled, which is exactly what 601 changed. Now it checks that tile is enabled, has `.clear` and "no hazards found", and checks/unchecks; Select all checks every River Road tile (was 4). No app change.
+
 ## 0.0.601 - subtler sway; no-hazard times checkable
 
 Owner: make the wiggling more subtle (users may get annoyed); be able to select departure times on routes with no hazards, still grayed out.
