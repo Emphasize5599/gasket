@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.607 — 2026-12-16
+
+- Republish of 0.0.604 (companion for regular prices, limited-view notification, past-time trips) with the test failure fixed.
+
 ## 0.0.606 — 2026-12-16
 
 - Republish of 0.0.604 while an automated test failure is investigated. No app change.

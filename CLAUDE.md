@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.607 - nowFloor inside the rest-start slice
+
+606's new annotations named it: rest-departure-anchors `ReferenceError: nowFloor is not defined`. That test runs tripui's text from `function fitRestStart(` to `function applyRestStart(` (plus the previewRestStart line) in a VM, and 604 put nowFloor near pastTrip. nowFloor now sits right after fitRestStart and reads `windows.allowPast` itself (not pastTrip). 604/605's visible annotations were old-rest-trip-ui's printout, likely the same run's other FAIL; not separately confirmed. Ran locally: rest-departure-anchors, price-refresh-plan, rest-draft-work.
+
 ## 0.0.606 - CI annotations keep error lines
 
 605 failed old-rest-trip-ui again (so 604 broke it; tripui's diff reads as a no-op with the past switch off, not explained yet). GitHub keeps 10 annotations per step and the old awk took the first 12 lines after FAIL, which for this test are its INITIAL PLAN printout. Now after the FAIL line it keeps only lines with Error / FAILURE / STAGE / assert / expected: / actual: / !== / rejected / unexpectedly (≤ 9). No app change.
