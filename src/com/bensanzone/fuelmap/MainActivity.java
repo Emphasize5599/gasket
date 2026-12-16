@@ -2048,6 +2048,10 @@ public class MainActivity extends Activity {
                 reply(reqId, out);
             } });
         }
+        /** 0.0.604: keylessgas tells the user Google's limited view leaves prices incomplete (at most daily, page side). */
+        @JavascriptInterface public void priceNotice(final String title,final String text){main.post(()->{
+            try{queueNotificationPermission();String t=title==null?"":title,x=text==null?"":text;TripQueueService.priceNotice(MainActivity.this,t.length()>80?t.substring(0,80):t,x.length()>400?x.substring(0,400):x);}catch(Exception e){android.util.Log.w("Gasket","price notice",e);}
+        });}
         @JavascriptInterface public void tripQueue(final int id,final String action,final String payload){main.post(()->{
             try{
                 if(!java.util.Arrays.asList("start","progress","ready","check","finish","stop").contains(action))throw new IllegalArgumentException("Unknown queue action");

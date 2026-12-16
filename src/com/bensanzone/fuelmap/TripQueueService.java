@@ -7,7 +7,7 @@ import android.os.*;
 
 /** User-started route discovery/processing. Checkpoints live in the app; never restart consent on boot. */
 public final class TripQueueService extends Service {
-    private static final int PROGRESS=7301, READY=7302, CHECK=7303;
+    private static final int PROGRESS=7301, READY=7302, CHECK=7303, PRICE=7304;
     private PowerManager.WakeLock wake;
     public android.os.IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){super.onCreate();
@@ -30,6 +30,15 @@ public final class TripQueueService extends Service {
             .setStyle(new Notification.BigTextStyle().bigText(text)).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(open(context,car,hist,site)).setAutoCancel(!progress).setOnlyAlertOnce(progress).setOngoing(progress);
         return b.build();
+    }
+    /** 0.0.604: a price warning (Google's limited view): its own channel, opens the app. */
+    public static void priceNotice(Context context,String title,String text){
+        NotificationManager n=context.getSystemService(NotificationManager.class);
+        n.createNotificationChannel(new NotificationChannel("price-warnings","Price warnings",NotificationManager.IMPORTANCE_DEFAULT));
+        Intent i=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi=PendingIntent.getActivity(context,PRICE,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        n.notify(PRICE,new Notification.Builder(context,"price-warnings").setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(title).setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true).build());
     }
     public static void alert(Context context,String title,String text,String car,String hist,String site){channels(context);context.getSystemService(NotificationManager.class).notify(site.isEmpty()?READY:CHECK,note(context,title,text,car,hist,site,false));}
     @Override public int onStartCommand(Intent i,int flags,int id){

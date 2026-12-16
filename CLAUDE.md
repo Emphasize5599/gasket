@@ -4,6 +4,14 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.604 - companion for regular prices; limited-view notice; past trips past the plan step
+
+Owner: an option in Settings → Home companion to use it for regular prices; a notification when Gasket detects Google's limited view, warning that prices will be incomplete; and with Allow dates and times in the past on, the plan still stopped (step 7) because "its departure hour had already passed".
+- keylessgas `homeCompanion` = configured && (needsAccount(args) || `S.companionRegular === true`), so scanRead (discovery, batch, refresh) and the single quick read send regular there too. Settings card: `sw('companionRegular')` (generic data-k save), lead text updated. Default off (0.0.590 behavior).
+- Limited view: gasweb_worker `detail.limitedView` now also checks the page text at the end (a command-page read never entered the scroll loop, so it was always false there). keylessgas `limitedSeen(r)` (phone reads only, after scanRead; single reads or batch `cells`): log warn "Google Maps limited view" {notified}; at most once per 24 h (localStorage `gasket.limitedViewNotice`) `N.priceNotice(title, text)` (text points at the companion switch when a companion is configured), else `A.toast`. Native: Bridge `priceNotice` → queueNotificationPermission + `TripQueueService.priceNotice` (channel "price-warnings" Price warnings, id 7304, opens the app, auto-cancel). Not shown for companion reads. umbrel-store readers re-copied (no companion behavior change).
+- Past trips: tripui `nowFloor()` = −∞ when `pastTrip()`, else now rounded up to the minute; used by windowEvaluate's 'passed' reject (WINDOW_WHY passed), fitRestStart and previewRestStart. `departWindowPassed` returns null and Compare's rest-leaveAt check doesn't send you to Parameters on a past trip. Not verified with a real past trip: traffic/weather for past hours may still come back unavailable.
+- Tests: companion-client (one notice for two limited reads, none again that day, text names the switch; companionRegular sends both regular areas to the companion with grade regular; companion reads raise no notice). Browser pane: the switch in Home companion, off by default, saved on Done. companion-server fails locally only on start.sh's executable bit. Not phone-verified (the notification, permission prompt, real limited view).
+
 ## 0.0.603 - republish of 0.0.601
 
 602's CI: hourly-approval-ui line 92 also selected `[data-tw-slot="4"]:disabled.current` (the no-hazard hour previewed on both routes); now `.clear.current`. Should have grepped the test for every `:disabled` / `isDisabled` on slots before 602. No app change.

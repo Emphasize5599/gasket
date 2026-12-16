@@ -150,6 +150,31 @@ async function withFetch(fetchImpl, fn) {
   assert.equal(phone.filter((c) => c.name === 'siteRead' && c.args.grade === 'regular').length, 5, 'every area read once on the phone');
   assert.equal(checks.length, 0);
 
+  // 0.0.604: the phone's reader on Google's limited view: one notification a day saying prices will be incomplete,
+  // pointing at the companion option when a companion is set up.
+  const notices = [], store = {};
+  window.__app.N.priceNotice = (t, x) => notices.push([t, x]);
+  window.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  window.__trip.call = async () => ({ stores: [], code: 'limited', error: null, detail: { exhausted: true, stopReason: 'command_end', bulkPages: 1, limitedView: true } });
+  await window.KeylessGas.discover([K.area(45, -97, 8), K.area(46, -97, 8)], null, 'regular', true);
+  assert.equal(notices.length, 1, 'limited view notified once, not per read');
+  assert.match(notices[0][0], /incomplete/); assert.match(notices[0][1], /Use it for regular prices too/);
+  await window.KeylessGas.discover([K.area(47, -97, 8)], null, 'regular', true);
+  assert.equal(notices.length, 1, 'not again the same day');
+
+  // 0.0.604: Settings → Home companion → Use it for regular prices too: regular reads go to the companion
+  const regBodies = [];
+  window.__app.S.companionRegular = true;
+  window.__trip.call = async () => { throw new Error('regular reads go to the companion when asked'); };
+  global.fetch = async (url, opts) => { regBodies.push(JSON.parse(opts.body)); return { status: 200, json: async () => ({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1, limitedView: true } }) }; };
+  const viaHome = await window.KeylessGas.discover([K.area(48, -97, 8), K.area(49, -97, 8)], null, 'regular', true);
+  assert.equal(viaHome.blocked, false);
+  assert.equal(regBodies.length, 2, 'both regular areas read by the companion');
+  assert(regBodies.every((b) => b.args && b.args.grade === 'regular'));
+  delete store['gasket.limitedViewNotice'];
+  assert.equal(notices.length, 1, 'a companion read never raises the phone\'s limited-view notice');
+  window.__app.S.companionRegular = false;
+
   // A Google check on the phone's own reader shows the phone's check, not the companion page.
   let phoneBlocked = true;
   window.__trip.call = async () => (phoneBlocked ? { blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' } : { stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } });

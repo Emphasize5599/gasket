@@ -282,7 +282,20 @@
   // 0.0.590: only reads that need the signed-in Google account go to the home companion: grades other than regular
   // (signed out, Maps shows regular prices only). Regular reads, batches and their Google checks stay on the phone.
   function needsAccount(args){return !!(args&&args.grade&&args.grade!=='regular');}
-  function homeCompanion(A,args){var C=root.Companion;return !!(C&&C.configured(A&&A.S))&&needsAccount(args);}
+  // 0.0.604 (owner): Settings → Home companion "Use it for regular prices too" (S.companionRegular) sends regular reads
+  // there as well (a signed-in page shows every station's prices; the phone's own signed-out page can be Google's limited view)
+  function homeCompanion(A,args){var C=root.Companion,S=A&&A.S;return !!(C&&C.configured(S))&&(needsAccount(args)||S.companionRegular===true);}
+  // 0.0.604: the phone's own reader landed on Google's "limited view of Google Maps": tell the user once a day that prices
+  // will be incomplete (notification, or a toast where the app has none)
+  var LIMITED_KEY='gasket.limitedViewNotice',LIMITED_MS=86400000;
+  function limitedSeen(r){var hit=!!(r&&r.detail&&r.detail.limitedView)||!!(r&&Array.isArray(r.cells)&&r.cells.some(function(c){return c&&c.detail&&c.detail.limitedView;}));if(!hit)return false;
+   var A=root.__app,N=A&&A.N,now=Date.now(),last=0;try{last=+(root.localStorage.getItem(LIMITED_KEY)||0);}catch(e){}
+   if(root.FLog)FLog.warn('keyless','Google Maps limited view',{notified:now-last>=LIMITED_MS});
+   if(now-last<LIMITED_MS)return true;try{root.localStorage.setItem(LIMITED_KEY,String(now));}catch(e){}
+   var title='Gas prices may be incomplete',C=root.Companion,home=!!(C&&A&&C.configured(A.S)),
+       text='Google Maps is showing this phone a limited view, so some stations or prices will be missing.'+(home?' Turn on Settings → Home companion → Use it for regular prices too to read them signed in.':' A home companion signed in to Google can read the full prices.');
+   try{if(N&&typeof N.priceNotice==='function')N.priceNotice(title,text);else if(A&&typeof A.toast==='function')A.toast(title+'. '+text);}catch(e){}
+   return true;}
   // The home companion keeps one warm tab per reader key, so it gets the phone's own reader count (0.0.570).
   function limitLanes(A,lanes){return lanes;}
   var busy=null,lastOsm=0,lastWeb=0;
@@ -341,6 +354,7 @@
       // A check on the home companion pauses the scan too (0.0.586): the banner sends the owner to the companion's page,
       // where its browser shows Google's check, and Done resumes. Before, the scan just stopped as "restricted".
       if(r&&r.blocked&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key,home);continue;}
+      if(!home)limitedSeen(r);
       return r;
     }
   }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.604 — 2026-12-16
+
+- Settings → Home companion: new **Use it for regular prices too** switch. With it on, regular prices are read by your signed-in companion as well, not by this phone.
+- When Google Maps gives this phone its limited view (missing stations or prices), Gasket sends a notification saying prices will be incomplete, at most once a day.
+- Trips with **Allow dates and times in the past** on no longer stop with "its departure hour had already passed".
+
 ## 0.0.603 — 2026-12-16
 
 - Republish of 0.0.601 (another test check still expected no-hazard times to be locked). No app change.
