@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.600 — 2026-12-16
+
+- Republish of 0.0.599 (its automated checks failed on a timing-sensitive test, so it published no app files). No app change.
+
 ## 0.0.599 — 2026-12-16
 
 - Google map: station dots and price labels now update while you pan and zoom, about five times a second, not only after the map stops. Dots get their new size when your finger lifts.

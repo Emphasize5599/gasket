@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.600 - republish of 0.0.599
+
+599's CI part 1 failed gmirror-ui "the bubble sits inside its picture" {w 238, rw 100.8, dx −14.9, dy −4.4, u 0.30, v 0.85}: a picture for a right-pointing bubble while the page showed it elsewhere, after the 600 ms quiet settle (same symptom as 589's). Not reproduced in the browser pane (same fixture, dpr 1.5: all four pictures fit at 0.3, 0.8, 1.5, 3 s). 599's gmirror changes only act during a live follow (`GMap.following()` / `GMap.live()`), which this test never does. Parts 3 / 4 were cancelled with it. If it fails again, it's a real stale-picture bug (a relayout gmirror misses), not timing. No app change.
+
 ## 0.0.599 - live dots and labels during gestures; past dates for hypothetical trips
 
 Owner: dots and labels should update while panning and zooming, not just when the map settles; a switch "allow using dates and times in the past" for a hypothetical trip, under the Time windows tile header in Timing (windows / overnight modes) and above the Window planner tile in the Trip time windows page.
