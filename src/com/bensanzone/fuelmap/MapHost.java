@@ -15,6 +15,8 @@ interface MapHost {
         void moveStarted();
         /** The native map stopped after such a gesture: its camera target (padded center) and zoom. */
         void idle(double lat, double lng, float zoom);
+        /** 0.0.599: the native map is still moving under a finger (every frame; the listener throttles). */
+        void moving(double lat, double lng, float zoom);
     }
     View view();
     void listen(Listener l);

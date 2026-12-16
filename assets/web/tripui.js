@@ -2365,7 +2365,9 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   var queueClock=0;
   function nowClock(){if(!queueWorking)return new Date();if(!queueClock||Date.now()-queueClock>1800e3)queueClock=Math.floor(Date.now()/60000)*60000;return new Date(queueClock);}
   function futureDepart() {
-    if (S.trip.departNow) return nowClock(); var d = S.trip.depart ? new Date(S.trip.depart) : null; return d && !isNaN(d) && d.getTime() > Date.now() - 600e3 ? d : null; }
+    if (S.trip.departNow) return nowClock(); var d = S.trip.depart ? new Date(S.trip.depart) : null; return d && !isNaN(d) && (d.getTime() > Date.now() - 600e3 || pastTrip()) ? d : null; }
+  /** 0.0.599: a hypothetical trip with time windows may leave in the past ("Allow dates and times in the past"). */
+  function pastTrip() { return !!(windows && windows.allowPast && windows.allowPast()); }
   function departAt() { return futureDepart() || new Date(); }
   function isHere(x) { return /^(my|your) (current )?location$/i.test(String(x || '').trim()); }
   function sw(id, on) { return '<label class="switch"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span></span></label>'; }

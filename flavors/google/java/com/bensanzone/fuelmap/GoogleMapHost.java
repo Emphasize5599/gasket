@@ -126,6 +126,11 @@ final class GoogleMapHost implements MapHost {
                 userMove = true;
                 if (listener != null) listener.moveStarted();
             });
+            m.setOnCameraMoveListener(() -> {
+                if (!userMove || listener == null) return;
+                CameraPosition c = m.getCameraPosition();
+                if (c != null) listener.moving(c.target.latitude, c.target.longitude, c.zoom);
+            });
             m.setOnCameraIdleListener(() -> {
                 if (!userMove) return;
                 userMove = false;

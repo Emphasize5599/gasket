@@ -160,9 +160,11 @@ function recorder(available = true) {
   assert.match(java, /cancel\.setAction\(android\.view\.MotionEvent\.ACTION_CANCEL\);\s*web\.onTouchEvent\(cancel\);/, 'Leaflet gets a cancel');
   assert.match(java, /float slop = 3f \* getResources\(\)\.getDisplayMetrics\(\)\.density;/, 'Leaflet\'s own 3 px drag threshold: a tap stays a tap');
   assert.match(java, /js\("window\.GMap&&GMap\.follow\(" \+ lat/);
+  assert.match(java, /public void moving\(double lat, double lng, float zoom\) \{ nativeMoving\(lat, lng, zoom\); \}/, 'live camera moves reach the page');
+  assert.match(java, /now - liveFollowAt < LIVE_FOLLOW_MS/, 'throttled'); assert.match(java, /zoom \+ ",1\)"\)/, 'as live follows');
   assert.match(java, /setFastRefresh\(pageMotion \|\| nativeMotion\)/);
   const gHost = fs.readFileSync(path.join(__dirname, "../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java"), "utf8");
-  for (const k of ['setScrollGesturesEnabled(true)', 'setZoomGesturesEnabled(true)', 'REASON_GESTURE', 'setOnCameraIdleListener', 'setOnMarkerClickListener(mk -> true)', 'maxZoomPreference(20f)', '.rotateGesturesEnabled(false).tiltGesturesEnabled(false)']) assert(gHost.includes(k), k);
+  for (const k of ['setScrollGesturesEnabled(true)', 'setZoomGesturesEnabled(true)', 'REASON_GESTURE', 'setOnCameraIdleListener', 'setOnCameraMoveListener', 'listener.moving(', 'setOnMarkerClickListener(mk -> true)', 'maxZoomPreference(20f)', '.rotateGesturesEnabled(false).tiltGesturesEnabled(false)']) assert(gHost.includes(k), k);
   // 0.0.594: Google's markers pop, sway, glide and shrink about their dots; a new picture never leaves a gap
   for (const k of ['ANIMATOR_DURATION_SCALE', 'Choreographer.getInstance().postFrameCallback(tick)', 'Bitmap.createScaledBitmap(pic, w, h, true)',
     'a.m.setRotation(', 'offset(n, at, dx, dy)', 'old.type = SWAP', 'SWAP_MS = 200', 'zIndex(z + 0.5f)', 'old.with = a', 'a.n.setZIndex(a.z)', 'dying.put(id, a)', 'readAnimOn();']) assert(gHost.includes(k), k);
@@ -195,6 +197,13 @@ function recorder(available = true) {
   map.center = { lat: 35.3, lng: -91.7 }; map.fire('move');
   assert.equal(r.of('gmapCamera').length, sent + 1, 'the page\'s own moves are sent again after');
   assert.equal(GMap.follow(NaN, 1, 2), false);
+  // 0.0.599: live follows while Google's map is still moving: at most one per 150 ms (a busy page doesn't queue them);
+  // the follow when it stops isn't live (gmirror then sends the dots' new sizes)
+  assert.equal(GMap.follow(t.lat, t.lng, 13.4, 1), true); assert.equal(GMap.live(), true, 'live during the gesture');
+  assert.equal(GMap.follow(t.lat, t.lng, 13.5, 1), false, 'a second live follow within 150 ms is skipped');
+  assert.equal(map.zoom, 13.4);
+  assert.equal(GMap.follow(t.lat, t.lng, 13.5), true); assert.equal(GMap.live(), false, 'the stop is not live'); assert.equal(map.zoom, 13.5);
+  assert.equal(r.of('gmapCamera').length, sent + 1, 'live follows send nothing back either');
 
   // A touch on the map is offered; on Leaflet's controls, with dragging off, or while drawing, it isn't.
   const grabs = [], listeners = {};

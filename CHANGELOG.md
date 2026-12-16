@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.599 — 2026-12-16
+
+- Google map: station dots and price labels now update while you pan and zoom, about five times a second, not only after the map stops. Dots get their new size when your finger lifts.
+- Time windows: new switch **Allow dates and times in the past** for planning a hypothetical trip. It appears under the Time windows (or Nightly rest & windows) tile header in Timing when you choose time windows or overnight rests, and above the Window planner in Trip time windows. With it on, windows that have already passed are accepted, and the trip leaves at its own earliest departure. Traffic and weather forecasts don't exist for past times, so those checks may be incomplete.
+
 ## 0.0.598 — 2026-12-16
 
 - The short-leg route fix now takes effect right away. 0.0.597 could keep reusing a broken route answer saved by the previous version for up to 2 hours. Gasket no longer saves or reuses a Google Maps answer that has no route line.

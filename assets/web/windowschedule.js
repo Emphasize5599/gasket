@@ -209,7 +209,7 @@
   });
  }
  function bind(host,o){
-  var starts=o.starts.slice(),rows=[],windows=[],rules=[],drag=null,layout=[],building=null,scroller=null,drawn='',clock=o.zone,begin=up(o.now),
+  var starts=o.starts.slice(),rows=[],windows=[],rules=[],drag=null,layout=[],building=null,scroller=null,drawn='',clock=o.zone,begin=up(typeof o.now==='function'?o.now():o.now),
       width=host.clientWidth,frame=0,
       marks={ds:'Earliest departure',de:'Latest departure',as:'Earliest arrival',ae:'Latest arrival',start:'Move leg from start',end:'Move leg from end'},
       dateFmt=new Intl.DateTimeFormat([], {timeZone:clock,weekday:'short',month:'short',day:'numeric'}),
@@ -263,6 +263,7 @@
    var current=o.legs.map(function(_,i){return o.read(i);}),firstChanged=current.findIndex(function(w,i){return windows[i]&&JSON.stringify(w)!==JSON.stringify(windows[i]);});
    if(firstChanged>=0)starts.length=Math.min(starts.length,firstChanged);
    windows=current;rows=[];rules=o.rules();
+   if(typeof o.now==='function')begin=up(o.now());   // 0.0.599: past dates allowed or not, as the switch says now
    o.legs.forEach(function(leg,i){
     var w=windows[i],from=i?rows[i-1].end+STEP:begin+STEP;
     rows.push(place(leg,w,from,starts[i],localRules(i)));

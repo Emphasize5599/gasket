@@ -288,7 +288,7 @@
     if (!map._loaded) return;
     if (busy()) { later(); return; }
     var dpr = root.devicePixelRatio || 1, t0 = performance.now(), more = false;
-    var marks = [], shapes = [], seen = {}, seq = 0, unhide = [], hide = [], icons = {}, nIcons = 0, dotIds = {};
+    var marks = [], shapes = [], seen = {}, seq = 0, unhide = [], hide = [], icons = {}, nIcons = 0, dotIds = {}, live = !!(root.GMap && root.GMap.live && root.GMap.live());
     map.eachLayer(function (l) {
       var id = String(L.stamp(l)), d = null, els = [];
       // The page rebuilds its station dots on every redraw (new layers each time): name a dot by where it is, so an
@@ -311,6 +311,9 @@
       if (!d) { if (!(l instanceof L.GridLayer)) els.forEach(function (e) { if (e) unhide.push(e); }); return; }
       if (d.hidden) return;
       d.id = id; d.seq = seq++; d.els = els;
+      // 0.0.599: while Google's map is still moving under a finger, a dot keeps the picture it has (a pinch would resize
+      // every dot each update); it gets its new size when the gesture ends
+      if (live && d.key && d.item && d.item.an === 'd' && M.sent[id] && JSON.parse(M.sent[id]).k !== d.key) { seen[id] = 1; d.keep = true; marks.push(d); els.forEach(function (e) { if (e) hide.push(e); }); return; }
       if (d.key) {
         if (M.bad[d.key]) { els.forEach(function (e) { if (e) unhide.push(e); }); return; }
         if (!M.icons[d.key] && !icons[d.key]) {
@@ -415,8 +418,10 @@
     if (M && M.map === map) { schedule(); return true; }
     if (M) stop('restart');
     M = { map: map, N: N, sent: {}, icons: {}, bad: {}, raf: 0, deferT: 0, moving: false, lastMove: -1e9, reset: true, stats: { passes: 0, sends: 0, ms: 0, last: null } };
-    map.on('movestart zoomstart', function () { if (M && M.map === map) { M.moving = true; M.lastMove = performance.now(); } });
-    map.on('move zoom', function () { if (M && M.map === map) M.lastMove = performance.now(); });
+    // 0.0.599: a move from GMap.follow (Google's map moved first) isn't one to wait out: Google already shows it
+    var mine = function () { return !(root.GMap && root.GMap.following && root.GMap.following()); };
+    map.on('movestart zoomstart', function () { if (M && M.map === map && mine()) { M.moving = true; M.lastMove = performance.now(); } });
+    map.on('move zoom', function () { if (M && M.map === map && mine()) M.lastMove = performance.now(); });
     map.on('moveend', function () { if (M && M.map === map) M.moving = false; });
     patch();
     map.on('layeradd layerremove zoomend moveend viewreset resize', schedule);

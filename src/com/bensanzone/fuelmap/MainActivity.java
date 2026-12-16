@@ -193,6 +193,16 @@ public class MainActivity extends Activity {
         h.view().dispatchTouchEvent(e);
         e.recycle();
     }
+    /** 0.0.599: while Google's map moves under a finger, the page follows ~5 times a second so its stations and labels
+     *  refresh during the gesture (GMap.follow live), not only when it stops. */
+    private long liveFollowAt;
+    static final int LIVE_FOLLOW_MS = 180;
+    private void nativeMoving(double lat, double lng, float zoom) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - liveFollowAt < LIVE_FOLLOW_MS || !Double.isFinite(lat) || !Double.isFinite(lng) || !Float.isFinite(zoom)) return;
+        liveFollowAt = now;
+        js("window.GMap&&GMap.follow(" + lat + "," + lng + "," + zoom + ",1)");
+    }
     /** Where Google's map stopped after a gesture: the page's map follows (gmap.js GMap.follow). */
     private void nativeIdle(double lat, double lng, float zoom) {
         if (!Double.isFinite(lat) || !Double.isFinite(lng) || !Float.isFinite(zoom)) return;
@@ -597,6 +607,7 @@ public class MainActivity extends Activity {
             mapHost.listen(new MapHost.Listener() {
                 public void moveStarted() { nativeMotion(true); }
                 public void idle(double lat, double lng, float zoom) { nativeIdle(lat, lng, zoom); }
+                public void moving(double lat, double lng, float zoom) { nativeMoving(lat, lng, zoom); }
             });
             mapHost.start();
             if (!isFinishing()) mapHost.resume();

@@ -112,8 +112,13 @@
   // 0.0.593: Google's map stopped after a gesture at this camera target (the padded center) and zoom: Leaflet goes
   // there without sending it back. Fires dragstart like a Leaflet drag (Search this area, a trip map's fit button).
   // zoomSnap is off for this one move so Leaflet keeps Google's exact zoom (it would snap to the nearest 0.5).
-  function follow(lat, lng, zoom) {
+  // 0.0.599: `live` = Google's map is still moving under a finger (Android sends one every ~180 ms): the page follows so
+  // its stations and labels refresh during the gesture; gmirror sends what changed (dots keep their size until it stops)
+  function follow(lat, lng, zoom, live) {
     if (!state || !Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(zoom)) return false;
+    var now = Date.now();
+    if (live && now - (state.liveAt || 0) < 150) return false;   // a busy page doesn't queue them up
+    state.live = !!live; state.liveAt = live ? now : 0;
     var map = state.map, pad = state.pad, p = map.project({ lat: lat, lng: lng }, zoom);
     p.x -= (pad[0] - pad[2]) / 2; p.y -= (pad[1] - pad[3]) / 2;
     var c = map.unproject(p, zoom), opts = map.options || {}, snap = opts.zoomSnap;
@@ -190,5 +195,5 @@
 
   function active() { return !!state; }
 
-  root.GMap = { attach: attach, active: active, follow: follow, nativeFrames: nativeFrames, target: target, padding: padding, ZOOM_MS: ZOOM_MS, _reset: function () { state = null; logged = false; } };
+  root.GMap = { attach: attach, active: active, follow: follow, following: function () { return !!(state && state.following); }, live: function () { return !!(state && state.live); }, nativeFrames: nativeFrames, target: target, padding: padding, ZOOM_MS: ZOOM_MS, _reset: function () { state = null; logged = false; } };
 })(typeof window !== 'undefined' ? window : globalThis);
