@@ -1356,7 +1356,7 @@
   function items(body) { try { var j = JSON.parse(body); var m = j && j.menuItem; return !m ? [] : Array.isArray(m) ? m : [m]; } catch (e) { return []; } }
   // 0.0.612 (owner: fueleconomy.gov down for maintenance for days, with no notice): every EPA request tries the site, then
   // the EPA's own full list as the Internet Archive saved it (downloaded once by the phone, EpaArchive.java), with a
-  // message that says which. After a failed site the next 10 minutes go straight to the saved list.
+  // message that says which. While the saved list works, the 10 minutes after a failed site request skip the site.
   var epaOut=0,epaSource=null;
   function epaWhy(r){var st=+(r&&r.status)||+(/HTTP (\d{3})/.exec(r&&r.error||'')||[])[1]||0;
     return st===503?'fueleconomy.gov is down for maintenance':st>=500?'fueleconomy.gov isn\u2019t answering (HTTP '+st+')':st===429?'fueleconomy.gov is limiting requests':st?'fueleconomy.gov answered HTTP '+st:'Couldn\u2019t reach fueleconomy.gov'+(r&&r.error&&!/^offline$/i.test(r.error)?' ('+r.error+')':'');}
@@ -1364,11 +1364,11 @@
   function epaNote(){if(!epaSource)return '';var d=archivedOn(epaSource.archived);return epaSource.why+'. Using the EPA\u2019s vehicle list'+(d?' as saved on '+d:'')+' (Internet Archive).';}
   async function epaGet(path) {
     var r=null,why='';
-    if(Date.now()-epaOut>600000){r=await call('fetchJson', EPA + path);if(!r.error){epaSource=null;return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400){epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r.status||null,error:r.error});}else throw new Error(why);}
+    if(!(epaSource&&Date.now()-epaOut<600000)){r=await call('fetchJson', EPA + path);if(!r.error){epaSource=null;return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400){epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r.status||null,error:r.error});}else throw new Error(why);}
     else why=epaSource&&epaSource.why||'fueleconomy.gov isn\u2019t answering';
     var a=await call('epaArchive', path);
     if(a&&!a.error&&a.body!=null){if(!epaSource||epaSource.archived!==a.archived)LG.info('car','Using the saved EPA vehicle list',{why:why,archived:a.archived||null});epaSource={why:why,archived:a.archived};return a.body;}
-    epaOut=Date.now()-600000;   // try the site again next time
+    epaSource=null;   // the saved list isn't working either: try the site again next time
     var e=new Error(why+(a&&a.error?', and Gasket couldn\u2019t get the EPA\u2019s saved list ('+a.error+')':''));e.epaDown=true;throw e;
   }
   /** Both the site and the saved list failed: the message names why and offers the NHTSA vehicle list (custom entry). */

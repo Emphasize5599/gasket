@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.613 — 2026-12-16
+
+- Republish of 0.0.612, which didn't build.
+
 ## 0.0.612 — 2026-12-16
 
 - fueleconomy.gov has been down for maintenance for days, which left the add-a-vehicle menus empty. Gasket now says so and fills the menus from the EPA's own vehicle list as saved by the Internet Archive (downloaded once, about 2 MB). If that can't load either, it offers NHTSA's vehicle list, and you enter the mileage yourself.
