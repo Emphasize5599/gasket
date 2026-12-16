@@ -89,7 +89,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   await preview(8);
   assert.equal(await p.locator('#twSlots [data-tw-slot="8"].current').count(),2);
   await preview(4);
-  assert.equal(await p.locator('#twSlots [data-tw-slot="4"]:disabled.current').count(),2);
+  assert.equal(await p.locator('#twSlots [data-tw-slot="4"].clear.current').count(),2);
   await preview(1);
   assert.equal(await p.locator('#twSlots [aria-checked="true"]').count(),0,'scroll previews without selecting times');
   // Wait for this time's own reads, not a read count: on a slow runner the times passed while scrolling get read too.
