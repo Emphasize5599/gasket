@@ -63,6 +63,13 @@ assert.equal(line(enc, [0, 'x', [L * 1609.344 * 1.5]]), null, 'a line that is no
   assert.notEqual(m2[0].pts, m2[1].pts, 'a line goes to one route only');
   const far = match([{ via: 'Other road', miles: 3.0 }], ps);
   assert.equal(far[0].pts, undefined, 'a route whose length matches no line stays without one');
-  console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified; binary signed answer read again without sig; short legs matched by name and rounding');
+  // 0.0.598: a saved answer is reused only when it has route lines (596 saved the short leg's line-less answer for 2 h)
+  const trip = fs.readFileSync('assets/web/tripui.js', 'utf8');
+  const lined = new Function(trip.slice(trip.indexOf('    var lined = function (x)'), trip.indexOf("    var o = A.KV.get('mapsopts'")) + ';return lined;')();
+  assert.equal(lined({ routes: [{ via: 'W Beebe Capps Expy', miles: 1.1, pts: undefined }, { via: 'x', miles: 1.4 }] }), false, 'a line-less answer is not reused');
+  assert.equal(lined({ routes: [{ pts: line(1).pts }] }), true);
+  assert.match(trip, /if \(o && lined\(o\.v\)\) \{ g = o\.v; saved = true; \}/, 'saved answers are checked');
+  assert.match(trip, /if \(lined\(x\)\) A\.KV\.put\('mapsopts', url, x\)/, 'only answers with lines are saved');
+  console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified; binary signed answer read again without sig; short legs matched by name and rounding; line-less answers not saved or reused');
 })().catch((e) => { console.error(e); process.exit(1); });
 if (0) console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified');

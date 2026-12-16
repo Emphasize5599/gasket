@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.598 — 2026-12-16
+
+- The short-leg route fix now takes effect right away. 0.0.597 could keep reusing a broken route answer saved by the previous version for up to 2 hours. Gasket no longer saves or reuses a Google Maps answer that has no route line.
+
 ## 0.0.597 — 2026-12-16
 
 - Trips with a very short leg (about a mile across town) work again from a Google Maps link. Before, that leg came back with no route line and the whole trip failed with "did not provide usable route geometry".

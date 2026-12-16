@@ -3093,13 +3093,16 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var url = 'https://www.google.com/maps/dir/' + encodeURIComponent(place(r.stops[0])) + '/' + encodeURIComponent(place(r.stops[1])) + '/';
     var avoidNames=['tolls','highways','ferries'].filter(function(k){return avoid[k];});
     if(avoidNames.length)url='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+encodeURIComponent(place(r.stops[0]))+'&destination='+encodeURIComponent(place(r.stops[1]))+'&avoid='+encodeURIComponent(avoidNames.join('|'));
-    var o = A.KV.get('mapsopts', url, 2 * 3600e3), g;
-    if (o) g = o.v;
+    // 0.0.598: only answers with route lines are kept or reused. 596 saved a short leg's answer without points for 2 h,
+    // so 597's fixed reader never ran again on that leg (owner: "still didn't work").
+    var lined = function (x) { return !!(x && x.routes && x.routes.some(function (m) { return m && m.pts && m.pts.length > 5; })); };
+    var o = A.KV.get('mapsopts', url, 2 * 3600e3), g, saved = false;
+    if (o && lined(o.v)) { g = o.v; saved = true; }
     else {
-      if (!scanning[url]) scanning[url] = openInGoogleMaps(url).then(function (x) { if (x && x.routes && x.routes.length) A.KV.put('mapsopts', url, x); delete scanning[url]; return x; });
+      if (!scanning[url]) scanning[url] = openInGoogleMaps(url).then(function (x) { if (lined(x)) A.KV.put('mapsopts', url, x); delete scanning[url]; return x; });
       g = await scanning[url];
     }
-    dbg.mapsOptionsPage = g && { href: g.href, title: g.title, error: g.error, answer: g.answer || undefined, routes: (g.routes || []).map(function (x) { return { via: x.via, miles: x.miles, minutes: x.minutes, pts: x.pts ? x.pts.length : 0 }; }) };
+    dbg.mapsOptionsPage = g && { href: g.href, title: g.title, error: g.error, answer: g.answer || undefined, saved: saved || undefined, routes: (g.routes || []).map(function (x) { return { via: x.via, miles: x.miles, minutes: x.minutes, pts: x.pts ? x.pts.length : 0 }; }) };
     if(g&&g.blocked)A.showSiteCheck('gmaps','Google Maps');
     LG.info('route', 'Google Maps route options', dbg.mapsOptionsPage);
     if (g && g.routes && g.routes.length){r.mapsRoutes = g.routes;r.websiteAvoid=JSON.stringify(avoid);}
