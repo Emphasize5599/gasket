@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.614 — 2026-12-16
+
+- Republish of 0.0.612, which didn't build (0.0.613 didn't either).
+
 ## 0.0.613 — 2026-12-16
 
 - Republish of 0.0.612, which didn't build.

@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.614 - republish of 0.0.612 (repeated option texts)
+
+613 compiled, but epa-archive's Java test failed "identical rows still differ": the loop adding ", EPA #id" changed the list it compared against, so only the first of two identical texts got its number. Repeats are now marked first, then renamed. The build job stops at the native tests, so 613 never got as far as compiling MainActivity. 612/613 tags untouched.
+
 ## 0.0.613 - republish of 0.0.612 (Java compile; skip rule)
 
 612's CI: EpaArchive.java didn't compile ("variable i is already defined in method answer": the duplicate-text loop reused the query-split index; no JDK here, so first compiled in CI), failing the build and epa-archive. Also vehicle-required timed out: after one failed record request garage.js skipped the site for 10 minutes even though the saved list had failed too (the stand-in has none), so the next record never reached the site. Now the site is skipped only while the saved list works (`epaSource` set); a failing saved list clears it. 612's tag untouched.

@@ -112,7 +112,9 @@ final class EpaArchive {
             for (Row x : rows) if (x.year == y && x.make.equalsIgnoreCase(mk) && x.model.equalsIgnoreCase(md)) found.add(x);
             // the same text twice (say an FFV and a plain engine, or a California model): add what tells them apart
             for (Row x : found) { int same = 0; for (Row o : found) if (o.option.equals(x.option)) same++; text.add(same > 1 && !x.detail.isEmpty() ? x.option + " (" + x.detail + ")" : x.option); ids.add(x.id); }
-            for (int k = 0; k < text.size(); k++) if (text.indexOf(text.get(k)) != k || text.lastIndexOf(text.get(k)) != k) text.set(k, text.get(k) + ", EPA #" + ids.get(k));
+            boolean[] dup = new boolean[text.size()];
+            for (int k = 0; k < text.size(); k++) dup[k] = text.indexOf(text.get(k)) != k || text.lastIndexOf(text.get(k)) != k;
+            for (int k = 0; k < text.size(); k++) if (dup[k]) text.set(k, text.get(k) + ", EPA #" + ids.get(k));
             return menu(text, ids);
         }
         if (p.matches("\\d{1,7}")) {
