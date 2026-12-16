@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.611 — 2026-12-16
+
+- Midgrade, premium and diesel searches through your home companion now run many areas at once on one Google Maps page, like regular gas (companion 0.1.18).
+
 ## 0.0.610 — 2026-12-16
 
 - Removed the separate Forget all button: Settings → Your data → Delete selected data → Station locations and prices now does the full clear, saved trips included.

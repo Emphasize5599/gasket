@@ -1,6 +1,8 @@
 // Several search areas on ONE Google Maps page: the page's own gas-search request, recentered per area
 // (gasweb_worker.js's command reader), a few areas at a time. Native composes this file with the
 // single-area reader in place of the marker below; each area's reader answers on its own channel.
+// 0.0.611: any grade. An area whose command answer has no prices for a non-regular grade comes back command_reload
+// (the shared page never switches its grade menu or scrolls), and the app reads it on an ordinary page after the pass.
 async function (reqId, args) {
   const real = window.GasketSite, waiting = new Map();
   // The single-area reader calls GasketSite.result(id, json): inside this function that name is this router.
@@ -15,7 +17,7 @@ async function (reqId, args) {
   const read = (a, reuse) => new Promise(resolve => {
     const id = reqId * 1000 + (++seq);
     waiting.set(id, s => { try { resolve(JSON.parse(s)); } catch (e) { resolve({error: 'Unreadable area reply', code: 'reader', stores: []}); } });
-    Promise.resolve(one(id, {url: a.url, mode: 'discover', grade: 'regular', area: a.area, searchMethod: args.searchMethod, reuseCommands: reuse, maxRate: args.maxRate}))
+    Promise.resolve(one(id, {url: a.url, mode: 'discover', grade: args.grade || 'regular', area: a.area, searchMethod: args.searchMethod, reuseCommands: reuse, maxRate: args.maxRate}))
       .catch(() => GasketSite.result(id, JSON.stringify({error: 'Page reader failed', code: 'reader', stores: []})));
   });
   // 0.0.608: Google's bot check (/sorry/) or consent page instead of Maps: say so, not "needs its first area" (owner's log:

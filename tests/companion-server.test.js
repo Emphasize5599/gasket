@@ -39,6 +39,9 @@ assert.equal(cleaned.args.reuseCommands, undefined);
 assert.ok(S.cleanArgs({ url: 'https://example.com', grade: 'diesel' }).error);
 assert.ok(S.cleanArgs({ url: good, grade: 'e85' }).error);
 assert.ok(S.cleanArgs({ url: good, mode: 'prices' }).error);
+// 0.1.18: batches carry any grade
+const dieselBatch = S.cleanArgs({ url: good, grade: 'diesel', mode: 'discover', areas: [{ url: good, area: { lat: 34.7, lng: -92.3, radius: 8 } }] });
+assert(!dieselBatch.error && dieselBatch.args.grade === 'diesel' && dieselBatch.args.areas.length === 1, 'a diesel batch is accepted');
 const diag = S.cleanArgs({ url: good, grade: 'premium', mode: 'diagnose', clicks: 5, raw: true });
 assert.deepEqual([diag.args.mode, diag.args.clicks, diag.args.raw], ['diagnose', 5, true]);
 assert.equal(S.cleanArgs({ url: good, mode: 'diagnose', clicks: 99 }).args.clicks, 3);
@@ -76,7 +79,7 @@ assert.doesNotMatch(S.readerSource('discover', false), /Several search areas/);
 const batchArgs = S.cleanArgs({ url: good, mode: 'discover', grade: 'regular', concurrency: 12, maxRate: 7.4, budgetMs: 120000, areas: [{ url: good, area: { lat: 34.1, lng: -92.2, radius: 8 } }] });
 assert.equal(batchArgs.args.areas.length, 1);
 assert.deepEqual([batchArgs.args.concurrency, batchArgs.args.maxRate, batchArgs.args.budgetMs], [12, 7.4, 120000]);
-assert.ok(S.cleanArgs({ url: good, mode: 'discover', grade: 'diesel', areas: [{ url: good, area: { lat: 34.1, lng: -92.2, radius: 8 } }] }).error, 'batch is regular only');
+assert.ok(S.cleanArgs({ url: good, mode: 'refresh', grade: 'diesel', areas: [{ url: good, area: { lat: 34.1, lng: -92.2, radius: 8 } }] }).error, 'batch is discovery only');
 assert.ok(S.cleanArgs({ url: good, mode: 'discover', areas: [{ url: 'https://example.com', area: { lat: 34.1, lng: -92.2, radius: 8 } }] }).error);
 assert.equal(S.cleanArgs({ url: good, concurrency: 99, maxRate: 0 }).args.concurrency, undefined);
 const GB = 1024 * 1024 * 1024;

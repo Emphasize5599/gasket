@@ -326,7 +326,9 @@
   // minute; ~8/s drew non-JSON answers, then Google's check page). A non-JSON answer halves it and waits.
   var CMD_BATCH=24,CMD_CONC=12,CMD_MIN=2,THROTTLE_WAIT=45000;
   function searchRate(A){var n=Number(A&&A.S&&A.S.searchRate);return n>=1&&n<=7.4?n:7.4;}
-  function batchable(A,grade){var N=A.N;try{return grade==='regular'&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&(!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch());}catch(e){return false;}}
+  // 0.0.611 (owner): every grade batches. Midgrade/premium/diesel need a signed-in Google answer, so they batch only on the
+  // home companion (the phone's signed-out answers carry regular only: every area would come back for an ordinary page).
+  function batchable(A,grade){var N=A.N;try{return (grade==='regular'||homeCompanion(A,{grade:grade}))&&(A.S&&A.S.keylessSearchMethod||'commands100')!=='scroll'&&(!!N&&typeof N.gasBatch==='function'&&!!N.gasBatch());}catch(e){return false;}}
   /** A read that failed to load and found nothing: worth reading again (not a check, a cancel, or a real empty answer). */
   function retryable(r){return !!r&&!r.blocked&&!r.cancelled&&!!r.error&&!(r.stores||[]).length&&r.code!=='no_prices'&&(/^(network|timeout|http|unreadable|reader|throttled)$/.test(r.code||'')||/timed out|could not load|could not be read/i.test(r.error));}
   function verified(key){
@@ -536,7 +538,7 @@
             if(c.hit){await handle(key,idx,a,c.hit.durable?rememberedRows(a,rememberedCells):c.hit.v,Date.now(),c.hit,true);continue;}ids.push(idx);}
           if(!ids.length)return;
           var t0=Date.now(),wake,r,stopped=new Promise(function(resolve){wake=function(){resolve({cancelled:true});};control.wake.push(wake);});loads+=ids.length;audit.begin(key);
-          try{r=await Promise.race([scanRead(control,key,{url:webUrl(areas[ids[0]]),mode:'discover',grade:'regular',searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',maxRate:searchRate(A),concurrency:conc,budgetMs:120000,areas:ids.map(function(i){var a=areas[i];return {url:webUrl(a),area:{lat:a.lat,lng:a.lng,radius:a.radius}};})}),stopped]);}catch(e){r={error:e.message};}finally{audit.end(key);control.wake=control.wake.filter(function(f){return f!==wake;});}
+          try{r=await Promise.race([scanRead(control,key,{url:webUrl(areas[ids[0]]),mode:'discover',grade:grade,searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',maxRate:searchRate(A),concurrency:conc,budgetMs:120000,areas:ids.map(function(i){var a=areas[i];return {url:webUrl(a),area:{lat:a.lat,lng:a.lng,radius:a.radius}};})}),stopped]);}catch(e){r={error:e.message};}finally{audit.end(key);control.wake=control.wake.filter(function(f){return f!==wake;});}
           if(r.cancelled){recs.push({i:ids[0],lane:0,at:t0-started,ms:Date.now()-t0,cancelled:true});return;}
           if(!Array.isArray(r.cells)||r.code==='no_template'){
             var first=r.code==='no_template'&&r.cells&&r.cells[0]&&!r.cells[0].notStarted?r.cells[0]:null;
@@ -733,7 +735,7 @@
       try{
         if(bHold>Date.now())await new Promise(function(f){var w=function(){f();};control.wake.push(w);setTimeout(f,bHold-Date.now());});
         if(control.cancelled||blocked||control.blocked){items.forEach(function(i){i.res({cancelled:true});});return;}
-        var r=await withKey(lanes[0],async function(){reads++;batchReads++;try{return await scanRead(control,lanes[0],{url:items[0].args.url,mode:'discover',grade:'regular',searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',maxRate:searchRate(A),concurrency:bConc,budgetMs:120000,areas:items.map(function(i){return {url:i.args.url,area:i.args.area};})});}catch(e){return {error:e.message};}});
+        var r=await withKey(lanes[0],async function(){reads++;batchReads++;try{return await scanRead(control,lanes[0],{url:items[0].args.url,mode:'discover',grade:grade||'regular',searchMethod:A.S&&A.S.keylessSearchMethod||'commands100',maxRate:searchRate(A),concurrency:bConc,budgetMs:120000,areas:items.map(function(i){return {url:i.args.url,area:i.args.area};})});}catch(e){return {error:e.message};}});
         if(r&&r.cancelled){items.forEach(function(i){i.res({cancelled:true});});return;}
         if(!r||!Array.isArray(r.cells)||r.code==='no_template'){
           var first=r&&r.cells&&r.cells[0]&&!r.cells[0].notStarted?r.cells[0]:null;

@@ -75,9 +75,9 @@ function cleanArgs(input) {
   }
   const area = cleanArea(input.area);
   if (area) args.area = area;
-  // The phone's batch read: many regular-discovery areas on one page (gasbatch_worker.js).
+  // The phone's batch read: many discovery areas on one page (gasbatch_worker.js), any grade since 0.1.18.
   if (Array.isArray(input.areas)) {
-    if (mode !== 'discover' || grade !== 'regular') return { error: 'Batch reads are regular discovery only' };
+    if (mode !== 'discover') return { error: 'Batch reads are discovery only' };
     const areas = input.areas.slice(0, 64).map((a) => (a && allowedGasUrl(a.url) && cleanArea(a.area) ? { url: String(a.url), area: cleanArea(a.area) } : null));
     if (!areas.length || areas.some((a) => !a)) return { error: 'That Maps search is not one Gasket reads' };
     args.areas = areas;

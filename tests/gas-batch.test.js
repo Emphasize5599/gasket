@@ -56,6 +56,9 @@ async function runner(){
   assert(reads.slice(1).every(a=>a.reuseCommands),'the rest reuse it');
   assert.equal(r.cells.length,6);assert.equal(r.cells[3].stores[0].id,'s3');assert.equal(r.detail.commandReusable,true);
   reads.length=0;peak=0;
+  reads.length=0;await fn(11,{areas:areas.slice(0,2),concurrency:12,grade:'diesel'});sent.pop();
+  assert(reads.length===2&&reads.every(a=>a.grade==='diesel'),'each area is read for the batch\'s grade');
+  reads.length=0;
   await fn(10,{areas:areas.slice(8,30),concurrency:12,searchMethod:'commands100'});
   r=sent.pop();
   assert.equal(peak,12,'twelve areas in flight on one page');assert.equal(r.code,'batch');assert(r.cells.every(c=>c.stores&&!c.notStarted));
@@ -75,7 +78,7 @@ function harness(answer,extra){
     __trip:{call:(fn,key,json)=>{const args=JSON.parse(json);calls.push({key,args});return Promise.resolve(answer(args,calls.length));}}};
   const quick=(f,ms)=>setTimeout(f,ms>=1000?(timers++,0):ms);
   vm.runInNewContext(keyless,{window,Date,setTimeout:quick,clearTimeout,setInterval,clearInterval});
-  return {K:window.KeylessGas,calls,timers:()=>timers};
+  return {K:window.KeylessGas,calls,timers:()=>timers,window};
 }
 const store=i=>({placeId:'p'+i,name:'Exxon',brand:'exxon',lat:30+i*.25,lng:-92,prices:{regular:{price:3}}});
 async function lane(){
@@ -137,7 +140,27 @@ async function sorryPage(){
 async function otherGrades(){
   const h=harness(args=>({stores:[],detail:{exhausted:true,stopReason:'end'}}));
   await h.K.discover([{lat:30,lng:-92,radius:8},{lat:31,lng:-92,radius:8}],null,'premium',true);
-  assert(h.calls.every(c=>!c.args.areas),'other grades select the grade on the page: no batches');
+  assert(h.calls.every(c=>!c.args.areas),'on the phone (signed out) other grades are never batched');
+  // 0.0.611 (owner): with the home companion (signed in) every grade batches; an area with no prices for the grade
+  // comes back command_reload and is read on an ordinary page after the pass.
+  const areas=Array.from({length:30},(_,i)=>({lat:30+i*.25,lng:-92,radius:8}));
+  const idx=url=>areas.findIndex(a=>url.includes('@'+a.lat.toFixed(5)+','));
+  const d=harness(args=>{
+    if(!args.areas){const i=idx(args.url);return {stores:[Object.assign(store(i),{prices:{diesel:{price:4}}})],detail:{exhausted:true,stopReason:'end'}};}
+    return {code:'batch',cells:args.areas.map(a=>{const i=idx(a.url);if(i%10===4)return {stores:[],code:'command_reload',error:'Command reader needs a fresh page'};
+      return {stores:[Object.assign(store(i),{prices:{diesel:{price:4}}})],detail:{exhausted:true,stopReason:'command_end'}};})};
+  });
+  const comp=w=>({configured:()=>true,gasKey:()=>true,probe:async()=>({ok:true,step:'ok',status:{}}),read:(S,key,args)=>w.__trip.call('siteRead',key,JSON.stringify(args))});
+  d.window.Companion=comp(d.window);
+  await d.K.discover(areas,null,'diesel',true);
+  const batches=d.calls.filter(c=>c.args.areas),singles=d.calls.filter(c=>!c.args.areas);
+  assert(batches.length>=2&&batches.every(c=>c.args.grade==='diesel'&&c.args.areas.length<=24),'diesel areas batched with their grade');
+  assert.deepEqual(singles.map(c=>idx(c.args.url)).sort((a,b)=>a-b),[4,14,24],'only the areas without diesel prices are read on their own');
+  assert(singles.every(c=>c.args.grade==='diesel'));
+  const p=harness(args=>args.areas?{code:'batch',cells:args.areas.map(()=>({stores:[],detail:{exhausted:true,stopReason:'command_end'}}))}:{stores:[]});
+  p.window.Companion=comp(p.window);
+  await p.K.refreshKnown([{id:'k',placeId:'p0',name:'Exxon',brand:'exxon',lat:30,lng:-92,prices:{premium:{price:3,updated:'2020-01-01T00:00:00Z'}}}],null,null,'premium');
+  assert(p.calls.some(c=>c.args.areas&&c.args.grade==='premium'),'premium refresh batches on the companion');
 }
 
 // --- searches-per-second cap: one clock per page ---
