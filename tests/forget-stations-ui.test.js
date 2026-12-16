@@ -1,6 +1,7 @@
 // 0.0.609 (owner): "no matter what I do, short of erasing all app data, I can't get Gasket to forget the stations".
-// Settings → Data → Remembered stations → Forget all clears every place a station or price lives (saved trips
-// included: PriceHistory.seed re-imported their station lists at the next start), so nothing comes back.
+// Settings → Your data → Delete selected data → Station locations and prices clears every place a station or price
+// lives (saved trips included: PriceHistory.seed re-imported their station lists at the next start), so nothing comes back.
+// (0.0.610, owner: no separate Forget all button; the existing delete option does the whole job.)
 const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url'), { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -24,10 +25,13 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     const before = await p.evaluate(() => StationStore.query ? PriceHistory.stations().length : 0);
     assert(before > 0, 'seeded history');
     await require('./settings-ui')(p, 'data');
-    await p.click('#forgetStations');
+    assert.equal(await p.locator('#forgetStations').count(), 0, 'no separate Forget all button');
+    await p.click('#portableDelete > summary');
+    await p.check('#portableDelete [data-portable-type][value="stations"]');
+    await p.click('#blDelAll');
     assert.match(await p.textContent('.cfm'), /saved trips/i, 'the prompt says saved trips go too');
     await p.click('#cfmYes');
-    await p.waitForFunction(() => window.__forgot === true);
+    await p.waitForFunction(() => Array.isArray(window.__deleted) && window.__deleted.includes('stations'));
     const left = await p.evaluate((list) => list.filter((ns) => Object.keys(window.__kv || {}).some((k) => k.indexOf(ns + '|') === 0)), NS);
     assert.deepEqual(left, [], 'every station namespace is empty');
     // What the next start runs: nothing comes back from saved trips or the old history.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.610 — 2026-12-16
+
+- Removed the separate Forget all button: Settings → Your data → Delete selected data → Station locations and prices now does the full clear, saved trips included.
+
 ## 0.0.609 — 2026-12-16
 
 - Settings → Your data → Remembered stations → Forget all removes every station, price, searched area and saved trip, so the map starts empty and everything is searched again. Before, saved trips quietly brought their stations back at the next start.

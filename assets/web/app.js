@@ -1240,6 +1240,7 @@
     if(types.includes('preferences')){S.ignoredStations=[];S.brands=Object.assign({},P.DEFAULTS.brands);}
     if(types.includes('citgo'))S.blacklist=[];
     save();window.dispatchEvent(new Event('stationsreset'));window.dispatchEvent(new Event('cacheclear'));BL.changed();
+    if(window.__eraseNoReload){window.__deleted=types;return;}
     // Reload hydrated in-memory caches and garage state after a deletion.
     location.reload();
   }
@@ -1262,12 +1263,6 @@
     if(S.trip){delete S.trip.histId;}
     if(window.FLog)FLog.info('stations','Forgot every station and price',{files:n});
     return n;
-  }
-  async function forgetStations(){
-    if(!await confirmDel({always:true,title:'Forget every station and price?',body:'Removes every station location, price, price history and searched area, and <b>all saved trips</b> (they keep their own station lists). The map starts empty and every area is searched again. Cars, settings and rest stops stay. This can\'t be undone.',action:'Forget everything'}))return;
-    await forgetStationData();save();
-    if(window.__eraseNoReload){window.__forgot=true;return;}
-    location.reload();
   }
   /** Full backup: the native side writes every setting, saved answer, trip and lookup count straight to a file. */
   function fullBackup(btn) {
@@ -1502,7 +1497,7 @@
     h += '<div class="card"><h3>Station lists</h3>' +
       '<div class="field"><div class="lbl">Where Walmart+ didn\'t work<small class="keep" id="blCount">' + BL.list().length + ' station' + (BL.list().length === 1 ? '' : 's') + '</small></div><button class="btn tonal sm" id="blOpen">Manage</button></div><div class="field"><div class="lbl">Stations Gasket won\'t use<small class="keep" id="igCount">' + IG.list().length + ' station' + (IG.list().length === 1 ? '' : 's') + '</small></div><button class="btn tonal sm" id="igOpen">Manage</button></div></div>';
     h += '<div class="card"><h3>Your data</h3>' +
-      '<div class="field"><div class="lbl">Remembered stations & price history<small>Station locations, completed scan areas and price observations are shared across trips and map searches in app storage. Full backups include them. Clear cache keeps them; Rediscover checks an area again, while Update prices only checks known stations.</small></div><button class="btn tonal sm caution" id="forgetStations">Forget all</button></div>' +
+      '<div class="field"><div class="lbl">Remembered stations & price history<small>Station locations, completed scan areas and price observations are shared across trips and map searches in app storage. Full backups include them. Clear cache keeps them; Rediscover checks an area again, while Update prices only checks known stations. To forget them all, use Delete selected data → Station locations and prices.</small></div></div>' +
       '<details class="disclosure-tile" id="portableExport"><summary>Export</summary>'+portableChecklist('export',Object.keys(portableTypes))+'<button class="btn tonal" id="exAll">Choose a folder…</button></details>' +
       '<div class="field col"><div class="lbl">Import</div><button class="btn tonal" id="imAll">Browse…</button></div>' +
       '<div class="field col"><div class="lbl">Full backup (moving to a new install)<small class="keep">Everything, exactly as it is: settings <b>including your API keys and home companion token</b>, cars, trips, all saved searches and prices, the bad CITGO list, the debug log and this month\'s Google lookup counts. Restoring replaces everything in the app, and lookup counts never go down, so your monthly cap still holds. Uses no lookups. Keep the file private — it has your keys.</small></div>' +
@@ -1563,7 +1558,6 @@
       b.classList.toggle('on'); P.setCitgoRedeemed(S,b.dataset.cu,P.monthKey(),b.classList.contains('on'));
       document.querySelector('.citgo-today').textContent = citgoToday();
     };
-    $('forgetStations').onclick = function () { forgetStations(); };
     $('kvClear').onclick = function () {
       confirmDel({ title: 'Clear the cache?', body: 'Temporary responses, AI explanations, speed limits and route lookups will be cleared. Remembered stations, scanned areas, price history, trips, cars and settings stay.', action: 'Clear' }).then(function (ok) {
         if (!ok) return; var n = 0; CACHE_NS.forEach(function (ns) { n += KV.clear(ns); });window.dispatchEvent(new Event('cacheclear')); toast('Cleared ' + n + ' saved answers.');

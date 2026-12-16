@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.610 - no separate Forget all; live check of companion 0.1.17
+
+Owner: the Forget all button was out of place; the existing Delete selected data → Station locations and prices should just do the job (it already ran forgetStationData since 609). Removed `#forgetStations` and forgetStations(); the Remembered stations note points to Delete selected data. deletePortable honors `__eraseNoReload` (`window.__deleted = types`) for tests. forget-stations-ui now goes through #portableDelete (stations box, #blDelAll, prompt names saved trips). Browser pane: same steps, only 'lookups' left, nothing re-imported.
+
+Live, companion 0.1.17 (consist.js, same 8 areas): command / batch / command again identical stations as before; regular prices: 258 stations priced by both command pages and scrolling, 0 differ (609's typed-price fix; 608 had 2 differing); command prices carry Google's time (Dec 7–16). Still: the same 21 stations (mostly Exxon, Casey's; e.g. Exxon 5223 S University Ave, Little Rock) have NO price in command answers while scrolling shows one (their cards; details panel $2.72). Not page size (commands20 prices exactly the same stations as commands100), not cache (609). Diagnose at that area: the page's own unsigned replay carries 61 typed prices; whether the Exxon's record in it has them wasn't proven. Unexplained; next step would be a raw capture of one command page.
+
 ## 0.0.609 - Forget all stations; fresh command pages; typed prices win (companion 0.1.17)
 
 Owner: short of erasing all app data Gasket never forgot stations; not confident the companion gets all stations; test the modern method against older proven ones. Owner on cache: wipe the companion's cache once its reader tabs are about:blank (not shifting areas).
