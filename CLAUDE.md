@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.617 - republish of 0.0.616
+
+616's CI failed ev-flow-ui: it read `#tFullBox` innerText for the each-destination row, which is hidden on that fixture (no destination along the way), so innerText left it out. The test now reads the row's textContent and checks it is hidden exactly when the route has no non-rest intermediate stop. No app change; 616's tag untouched.
+
 ## 0.0.616 - arrive with the most gas: each destination / final destination
 
 Owner: "Arrive with the most gas" was ambiguous; wanted one toggle for each leg's destination and one for the final destination (the start point on a round trip). Parameters → When you get there: the `#tArrive` segmented control is gone. `#tFullLegs` (S.trip.fullLegs; the row is shown only with destinations along the way: route.stops minus rests, or via / round trip before a route exists) and `#tFullEnd` (S.trip.fullEnd; label "Arrive back at the start" on a round trip). EVs keep `#tArriveCharger` (arrive 'destination'), which hides `#tFullBox`. Migration: arrive 'full' → arrive 'buffer' + fullEnd true (arriveNow / fullEndOn / collect). plannedtrip keys gain fullLegs / fullEnd. makeBaseOpts: `lastFull: fullEndOn()`, `fullLegsAt` = legEnds of non-rest intermediate destinations (none while EV destination charging is on); the $0.25 stop/detour penalty when either is on; top-ups only with fullEnd.

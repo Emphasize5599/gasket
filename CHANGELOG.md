@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.617 — 2026-12-16
+
+- Republish of 0.0.616, which didn't build (a test checked a row that is hidden on that trip).
+
 ## 0.0.616 — 2026-12-16
 
 - Trip → Parameters → When you get there: "Arrive with the most gas" is now two switches. One fills the tank at the last stop before each destination along the way. The other fills it at the last stop before your final destination (or before you get back to the start on a round trip). With both off, Gasket just keeps your buffer. A trip saved with the old choice turns on the final-destination switch.
