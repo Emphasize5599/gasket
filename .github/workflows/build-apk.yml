@@ -63,7 +63,7 @@ jobs:
         run: |
           set -o pipefail
           if ! NODE_PATH="$RUNNER_TEMP/gasket-tests/node_modules" TEST_JOBS=3 node tests/run-node.js --release --shard=${{ matrix.shard }}/4 2>&1 | tee "$RUNNER_TEMP/tests.log"; then
-            awk '/^FAIL /{f=1;n=0;print;next} /^(PASS|SKIP) /{f=0} f&&n<12&&!/^ +at /{print;n++}' "$RUNNER_TEMP/tests.log" | head -n 40 | while IFS= read -r line; do echo "::error::$line"; done
+            awk '/^FAIL /{f=1;n=0;print;next} /^(PASS|SKIP) /{f=0} f&&n<9&&!/^ +at /&&/(Error|FAILURE|STAGE|[Aa]ssert|expected:|actual:|!==|rejected|unexpectedly)/{print;n++}' "$RUNNER_TEMP/tests.log" | head -n 40 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.606 — 2026-12-16
+
+- Republish of 0.0.604 while an automated test failure is investigated. No app change.
+
 ## 0.0.605 — 2026-12-16
 
 - Republish of 0.0.604 (an automated test failed, so it published no app files). No app change.

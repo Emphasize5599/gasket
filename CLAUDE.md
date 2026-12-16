@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.606 - CI annotations keep error lines
+
+605 failed old-rest-trip-ui again (so 604 broke it; tripui's diff reads as a no-op with the past switch off, not explained yet). GitHub keeps 10 annotations per step and the old awk took the first 12 lines after FAIL, which for this test are its INITIAL PLAN printout. Now after the FAIL line it keeps only lines with Error / FAILURE / STAGE / assert / expected: / actual: / !== / rejected / unexpectedly (≤ 9). No app change.
+
 ## 0.0.605 - republish of 0.0.604
 
 604's CI part 4 failed old-rest-trip-ui (37 s); its 10 annotations were all the test's INITIAL PLAN printout, so the failing line wasn't visible. 604's tripui changes are no-ops with the past switch off (nowFloor = now rounded up, as before; pastTrip() false), the test doesn't use it, and 603 passed it. Republished unchanged; if it fails again, treat it as real (and move its console.log after the assertions so the error shows). No app change.
