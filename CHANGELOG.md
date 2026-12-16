@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.601 — 2026-12-16
+
+- Price labels sway less when they appear or move: about one small swing (just over 1°) that settles in under half a second.
+- Departure times: times on a route with no hazards stay grayed out but can now be checked, so you can mark them Don't leave. Select all includes them.
+
 ## 0.0.600 — 2026-12-16
 
 - Republish of 0.0.599 (its automated checks failed on a timing-sensitive test, so it published no app files). No app change.

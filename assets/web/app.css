@@ -2686,6 +2686,9 @@ details:not([open]) > summary .sum-edit { display:none; }
 .tw-overlap-note .btn { width:auto; }
 .hazard-time-slot { position:relative; width:96px; height:47px; display:flex; align-items:center; justify-content:center; gap:6px; padding:4px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:.84rem; user-select:none; }
 .hazard-time-slot.unavailable, .hazard-time-slot:disabled { opacity:.55; }
+/* 0.0.601: a time with no hazards on its route: grayed like an unavailable one, still checkable */
+.hazard-time-slot.clear { background:var(--surface-2,var(--surface)); }
+.hazard-time-slot.clear > span:not(.hazard-time-check) { opacity:.55; }
 .hazard-time-slot:disabled { pointer-events:none; background:var(--surface-2,var(--surface)); }
 .hazard-time-slot:disabled .hazard-time-check { visibility:hidden; }
 .hazard-time-slot small { display:block; color:var(--ink-2); }

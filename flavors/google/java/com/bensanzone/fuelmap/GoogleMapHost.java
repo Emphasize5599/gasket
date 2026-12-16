@@ -77,8 +77,9 @@ final class GoogleMapHost implements MapHost {
     private final Map<String, BitmapDescriptor[]> frames = new HashMap<>();   // icon key -> scaled copies (index = 10 x scale)
     private boolean animOn = true, ticking;
     private int popsThisMessage;
-    static final int POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 620, SWAP_MS = 200, SWAP_FADE_MS = 120, MAX_RUNNING = 160;
-    static final float SWAY_DEG = 6f;
+    static final int POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 420, SWAP_MS = 200, SWAP_FADE_MS = 120, MAX_RUNNING = 160;
+    // 0.0.601 (owner): subtler: about one small swing (was 6°, 620 ms, 170 ms decay, 300 ms period)
+    static final float SWAY_DEG = 2.5f, SWAY_DECAY = 120f, SWAY_PERIOD = 340f;
     private static final int POP = 1, SHRINK = 2, SLIDE = 3, SWAY = 4, SWAP = 5;
 
     private static final class Info { String key, an; float cx, cy; }
@@ -468,7 +469,7 @@ final class GoogleMapHost implements MapHost {
                     }
                     case SWAY: {
                         float p = Math.min(1f, t / SWAY_MS);
-                        a.m.setRotation(p >= 1f ? 0f : (float) (SWAY_DEG * Math.exp(-t / 170.0) * Math.sin(2 * Math.PI * t / 300.0)));
+                        a.m.setRotation(p >= 1f ? 0f : (float) (SWAY_DEG * Math.exp(-t / SWAY_DECAY) * Math.sin(2 * Math.PI * t / SWAY_PERIOD)));
                         done = p >= 1f;
                         break;
                     }

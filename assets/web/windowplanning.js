@@ -330,16 +330,16 @@
        var available=0,blocked=0;
        buttons.forEach(function(button){
         var row=rowAt(button),excluded=!allowed(row),clear=!!clearTime(row);
-        if(clear)selected.delete(row);
         var marked=selected.has(row);
-        button.disabled=clear;
+        // 0.0.601 (owner): a time with no hazards stays grayed out but can be checked (Don't leave works on it too)
+        button.classList.toggle('clear',clear);
         if(marked){if(excluded)blocked++;else available++;}
         button.classList.toggle('excluded',excluded);
         button.setAttribute('aria-checked',String(marked));
         button.setAttribute('aria-label',timeLabels[+button.dataset.twSlot]+(excluded?', excluded':clear?', no hazards found':''));
        });
        bulk.forEach(function(button,i){
-        var eligible=Array.from(byRoute[i].values()).filter(function(row){return !clearTime(row);});
+        var eligible=Array.from(byRoute[i].values());
         button.disabled=!eligible.length;
         button.setAttribute('aria-pressed',String(!!eligible.length&&eligible.every(function(row){return selected.has(row);})));
        });
@@ -430,7 +430,7 @@
         if(selectAll.disabled)return;
         var clear=selectAll.getAttribute('aria-pressed')==='true';
         byRoute[+selectAll.dataset.twAll].forEach(function(row){
-         if(clear)selected.delete(row);else if(!clearTime(row))selected.add(row);
+         if(clear)selected.delete(row);else selected.add(row);
         });
         paintSelection();return;
        }

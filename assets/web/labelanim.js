@@ -8,7 +8,7 @@
  * bubbles; the page's own copies are pictured from their layout and must stay still), or without composite support. */
 (function (root) {
   'use strict';
-  var POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 620, SWAY_DEG = 6, STAGGER = 14, STAGGER_MAX = 240;
+  var POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 420, SWAY_DEG = 2.5, SWAY_DECAY = 120, SWAY_PERIOD = 340, STAGGER = 14, STAGGER_MAX = 240;
   var ok = null, batchAt = 0, batchN = 0;
 
   function supported() {
@@ -58,7 +58,7 @@
   function sway(el, after) {
     var k = [], n = 14;
     for (var i = 0; i <= n; i++) {
-      var t = SWAY_MS * i / n, deg = i === n ? 0 : SWAY_DEG * Math.exp(-t / 170) * Math.sin(2 * Math.PI * t / 300);
+      var t = SWAY_MS * i / n, deg = i === n ? 0 : SWAY_DEG * Math.exp(-t / SWAY_DECAY) * Math.sin(2 * Math.PI * t / SWAY_PERIOD);
       k.push({ transform: 'rotate(' + deg.toFixed(2) + 'deg)' });
     }
     run(el, k, { duration: SWAY_MS, delay: after, easing: 'linear' });

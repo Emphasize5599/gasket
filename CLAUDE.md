@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.601 - subtler sway; no-hazard times checkable
+
+Owner: make the wiggling more subtle (users may get annoyed); be able to select departure times on routes with no hazards, still grayed out.
+- Sway (both builds, GoogleMapHost SWAY and labelanim.js): SWAY_DEG 6 → 2.5, decay 170 → 120 ms, period 300 → 340 ms, SWAY_MS 620 → 420. Peak ≈ 1.2° at 85 ms, second swing ≈ 0.3°. POP/SLIDE/SHRINK unchanged.
+- windowplanning review paintSelection: a `clearTime` row (no hazards, full coverage) is no longer `disabled` and no longer dropped from the selection; `.hazard-time-slot.clear` = surface-2 background + text at .55 opacity (the check box stays visible); aria-label still says "no hazards found". Select all takes every row of the route (was hazard rows only) and is enabled whenever the route has rows. Browser pane (endpoint-approval fixture with the middle hour hazard-free): slot enabled and grayed, checks, Don't leave excludes it, Select all checks all three, Next blocked while checked. No automated test added. Not phone-verified.
+
 ## 0.0.600 - republish of 0.0.599
 
 599's CI part 1 failed gmirror-ui "the bubble sits inside its picture" {w 238, rw 100.8, dx −14.9, dy −4.4, u 0.30, v 0.85}: a picture for a right-pointing bubble while the page showed it elsewhere, after the 600 ms quiet settle (same symptom as 589's). Not reproduced in the browser pane (same fixture, dpr 1.5: all four pictures fit at 0.3, 0.8, 1.5, 3 s). 599's gmirror changes only act during a live follow (`GMap.following()` / `GMap.live()`), which this test never does. Parts 3 / 4 were cancelled with it. If it fails again, it's a real stale-picture bug (a relayout gmirror misses), not timing. No app change.
