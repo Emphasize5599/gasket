@@ -236,5 +236,16 @@ async function run(answer, args) {
   p = await run(() => 'bad JSON', { grade: 'diesel' });
   assert.equal(p.reply.code, 'reader');
   assert.equal(p.urls.length, 1);
-  console.log('Signed-in binary search answers: retried without sig, never fatal; all grades read from JSON');
+  // 0.0.609 (live 2026-12-16, Conway AR): a record's typed price ($2.73, what its details panel shows) disagreed with its
+  // list snippet and card ($2.80). The disagreement used to drop the price; the typed price wins, with Google's time.
+  const CONFLICT = ")]}'\n" + JSON.stringify([['gas stations'], [[FEATURE, 'Phillips 66', [[
+    ['$2.73', 3, 1797412497, 'gallon', 0, 'USD', 2.73, 'Regular'],
+    ['$4.67', 1, 1797226894, 'gallon', 1, 'USD', 4.67, 'Diesel']
+  ], 3], '$2.80/Regular']]]);
+  p = await run(() => CONFLICT, { grade: 'diesel', targets: [{ id: 'web:' + FEATURE, featureId: FEATURE }] });
+  r = p.reply;
+  assert.equal(r.stores[0].prices.regular.price, 2.73, 'the typed price wins over the snippet and the card');
+  assert.equal(r.stores[0].prices.regular.updated, new Date(1797412497 * 1000).toISOString(), 'with Google\'s price time');
+  assert.equal(r.stores[0].prices.diesel.price, 4.67);
+  console.log('Signed-in binary search answers: retried without sig, never fatal; all grades read from JSON; typed prices win');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

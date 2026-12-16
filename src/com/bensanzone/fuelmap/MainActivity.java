@@ -2296,6 +2296,16 @@ public class MainActivity extends Activity {
             }});
         }
 
+        // 0.0.609 (owner): Forget stations also empties the WebView HTTP cache (shared by every WebView in the app), so no
+        // Google answer cached by a site reader can bring old stations or prices back, and every gas reader's page is dropped.
+        @JavascriptInterface
+        public void clearWebCache() {
+            main.post(new Runnable() { public void run() {
+                for (SiteWorker worker : workers.values()) if (isGasWorker(worker.key)) worker.releaseIfIdle();
+                if (web != null) web.clearCache(true);
+            }});
+        }
+
         @JavascriptInterface
         public void releaseGasReaders() {
             main.post(new Runnable() { public void run() {

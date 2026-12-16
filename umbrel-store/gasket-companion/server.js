@@ -477,6 +477,22 @@ async function resetTabs() {
   }
   tabStats.resets += 1;
   await trimTabs();
+  // 0.1.17 (owner): with every reader tab blank, empty Chromium's HTTP cache, so the next task can't be answered with an
+  // old Google answer. Only the cache: cookies (the Google sign-in) and the sign-in tab stay.
+  if (slots.active === 0 && state.waiting === 0) await clearHttpCache(moving.length ? moving[0].page : null);
+}
+
+async function clearHttpCache(page) {
+  let p = page && !page.isClosed() ? page : null;
+  if (!p) { const s = spare.find((x) => !x.page.isClosed()); p = s ? s.page : null; }
+  if (!p || typeof p.createCDPSession !== 'function') return false;
+  try {
+    const cdp = await p.createCDPSession();
+    await cdp.send('Network.clearBrowserCache');
+    await cdp.detach().catch(() => {});
+    tabStats.cacheClears = (tabStats.cacheClears || 0) + 1;
+    return true;
+  } catch (e) { return false; }
 }
 
 function scheduleReset() {
@@ -795,7 +811,7 @@ function publicStatus() {
   return {
     signedIn: state.signedIn, emails: state.emails, needsCheck: state.needsCheck, browser: state.browserUp, waiting: state.waiting,
     maxTabs: MAX_TABS, activeReads: slots.active, openTabs: openTabCount(), blankTabs: spare.length,
-    tabsOpened: tabStats.opened, tabsReused: tabStats.reused, taskResets: tabStats.resets,
+    tabsOpened: tabStats.opened, tabsReused: tabStats.reused, taskResets: tabStats.resets, cacheClears: tabStats.cacheClears || 0,
     net: netWatch.summary(Date.now())
   };
 }

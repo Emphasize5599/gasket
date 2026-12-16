@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.609 — 2026-12-16
+
+- Settings → Your data → Remembered stations → Forget all removes every station, price, searched area and saved trip, so the map starts empty and everything is searched again. Before, saved trips quietly brought their stations back at the next start.
+- Google search result pages are always fetched fresh instead of possibly coming from the cache.
+- When a station's list price and its own price record disagree, Gasket now uses the record's price (what the station's details show) instead of showing no price (companion 0.1.17).
+
 ## 0.0.608 — 2026-12-16
 
 - Refreshing saved regular prices now searches those areas again the way discovery does, so it is as fast as a search and also finds new stations.

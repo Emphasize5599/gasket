@@ -9,12 +9,13 @@ const { state, runRead, readers, spare, tabStats, MAX_TABS, TASK_QUIET_MS } = S.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const url = (lat) => 'https://www.google.com/maps/search/gas+stations/@' + lat.toFixed(5) + ',-92.29000,13z?hl=en';
 let made = 0;
-const all = [];
+const all = [], cdp = [];
 function fakePage() {
   const p = {
     id: ++made, closed: false, at: 'about:blank', gotos: [],
     isClosed: () => p.closed,
     url: () => p.at,
+    createCDPSession: async () => ({ send: async (m) => { cdp.push(m); }, detach: async () => {} }),
     close: async () => { p.closed = true; },
     bringToFront: async () => {},
     goto: async (u) => { p.at = u; p.gotos.push(u); },
@@ -55,6 +56,9 @@ const open = () => all.filter((p) => !p.closed);
   assert.equal(open().length, 3, 'tabs stay open');
   assert(open().every((p) => p.at === 'about:blank'), 'every tab reset to about:blank');
   assert(Array.from(readers.values()).every((r) => !r.commandReady && !r.ready), 'no reader treats a blank tab as warm');
+  // 0.1.17 (owner): every reader tab blank = the HTTP cache is emptied once (cookies stay), so no old answer serves the next task
+  assert.deepEqual(cdp, ['Network.clearBrowserCache'], 'the cache is cleared once when the tabs go blank');
+  assert.equal(tabStats.cacheClears, 1);
 
   // Task 2 uses other reader keys: all three come from the blank tabs, no new tab.
   const before = made;
