@@ -4,6 +4,14 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.597 - short legs get their Maps route line
+
+Owner's 596 log (8-stop Maps link, Searcy ↔ Beebe ↔ Wichita Falls): every leg had points except the first, Walmart Fuel → 902 Merritt St (1.1 mi), all three routes `pts: 0` → "did not provide usable route geometry". Not sig/binary: checked live in the browser pane (signed out): the signed answer is binary, the unsigned refetch is JSON with three full lines (55/58/83 points, 0.980/1.074/1.437 mi, matching their heads' meters; simplified to 9-10 points). The loss was gmaps_worker withPaths: it gave a listed (DOM) route the line whose miles were within 1%, but the list shows one decimal ("1.1 miles" for 0.98-1.07), so a ~1-mile leg matched nothing; long legs' rounding stays under 1%. New `match(r, ps)`: same via text first (head[1] = the list's "via …") within max(5%, 0.15 mi), else the nearest within max(1%, 0.06 mi); a line goes to one route only; the route takes the line's exact miles (3 decimals). Test gmaps-steps (the live leg's numbers: matched by name with exact miles; without names nearest-within-rounding, no line reused; an unmatched length stays without one; fails on 596). Not phone-verified.
+
+CI pace (owner): a run's pass/fail is known ~2 min after the push (596: tests 96-125 s in parallel with the 106 s build, publish at +128 s); check then, not after 8 minutes. Workflow unchanged.
+
+Phone check: paste the same Maps link → Get route: all legs draw, the first leg ~1 mile.
+
 ## 0.0.596 - republish of 0.0.595 (the hold only on the phone)
 
 595's CI failed window-schedule-touch-ui "holding below the chart redraws once" (0 !== 1): the test touches the page right after goto, and the location hold kept #startupScreen (z-index top) over it until the stand-in's 300 ms fix. app.js now holds only when `window.Native` exists (the phone); the desktop stand-in and every UI test start as before. startup-ui checks the hold call by source and the hold behavior on a bare page. No other change.

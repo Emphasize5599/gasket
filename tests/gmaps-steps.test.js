@@ -49,6 +49,20 @@ assert.equal(line(enc, [0, 'x', [L * 1609.344 * 1.5]]), null, 'a line that is no
   assert.equal(asked.length, 1, 'a JSON answer is read as before, no second request'); assert.ok(got3[0].pts.length > 50); assert.equal(p.why(), '');
   p = mk(perf, () => reply('\u0001binary either way'));
   assert.deepEqual(await p.paths(), []); assert.equal(p.why(), 'binary', 'still binary: no points, and says why');
-  console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified; binary signed answer read again without sig');
+  // 0.0.597: the owner's 1-mile Searcy leg (live 2026-12-16): the list rounds to "1.1 / 1.1 / 1.4 miles", the lines are
+  // 0.980 / 1.074 / 1.437 mi. At 1% nothing matched (every route pts 0, the trip failed); now names, then rounding.
+  const match = new Function(src.slice(src.indexOf('  function match(r, ps)'), src.search(/\n  try \{\r?\n    let last/)) + ';return match;')();
+  const line = (n) => ({ pts: [[n, 0], [n, 1], [n, 2], [n, 3], [n, 4], [n, 5]] });
+  const ps = [{ via: 'W Beebe Capps Expy', miles: 0.98, ...line(1) }, { via: 'W Beebe Capps Expy and S Elm St', miles: 1.074, ...line(2) }, { via: 'W Beebe Capps Expy and S Main St', miles: 1.437, ...line(3) }];
+  const shown = () => [{ via: 'W Beebe Capps Expy', miles: 1.1 }, { via: 'W Beebe Capps Expy and S Elm St', miles: 1.1 }, { via: 'W Beebe Capps Expy and S Main St', miles: 1.4 }];
+  const m1 = match(shown(), ps);
+  assert.deepEqual(m1.map((x) => x.pts && x.pts[0][0]), [1, 2, 3], 'each listed route gets its own line by name');
+  assert.deepEqual(m1.map((x) => x.miles), [0.98, 1.074, 1.437], 'and the line\'s exact length');
+  const m2 = match(shown().map((x) => ({ ...x, via: '' })), ps);
+  assert.deepEqual(m2.map((x) => x.pts && x.pts[0][0]), [2, undefined, 3], 'no names: nearest length within the rounding');
+  assert.notEqual(m2[0].pts, m2[1].pts, 'a line goes to one route only');
+  const far = match([{ via: 'Other road', miles: 3.0 }], ps);
+  assert.equal(far[0].pts, undefined, 'a route whose length matches no line stays without one');
+  console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified; binary signed answer read again without sig; short legs matched by name and rounding');
 })().catch((e) => { console.error(e); process.exit(1); });
 if (0) console.log('Maps website steps and line: road names, meters and seconds read; partial step lists dropped; full line decoded and simplified');

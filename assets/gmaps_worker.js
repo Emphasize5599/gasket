@@ -124,9 +124,20 @@ async function (reqId, args) {
   async function withPaths(r) {
     const ps = await paths();
     if (!r.length) return ps;
+    return match(r, ps);
+  }
+  /** Which line is which listed route. The list shows miles to one decimal ("1.1 miles"), so a 1-mile leg is 5-10%
+   *  off its line's real length (0.0.597: a 0.98-mile city leg matched nothing at 1% and the trip failed "no usable
+   *  route geometry"). Same road names first ("W Beebe Capps Expy" in both), then the nearest length within the
+   *  list's rounding; a line goes to one route only. */
+  function match(r, ps) {
+    const used = new Set(), off = (p, x) => Math.abs(p.miles - x.miles);
+    const near = (p, x) => off(p, x) <= Math.max(x.miles * 0.01, 0.06), loose = (p, x) => off(p, x) <= Math.max(x.miles * 0.05, 0.15);
     r.forEach((x) => {
-      let best = null; ps.forEach((p) => { const dd = Math.abs(p.miles - x.miles); if (dd < x.miles * 0.01 && (!best || dd < Math.abs(best.miles - x.miles))) best = p; });
-      if (best) { x.pts = best.pts; x.steps = best.steps; x.tolls = best.tolls; if (!x.minutes) x.minutes = best.minutes; }
+      if (!Number.isFinite(x.miles)) return;
+      let best = ps.find((p) => !used.has(p) && p.via && x.via && p.via === x.via && loose(p, x)) || null;
+      if (!best) ps.forEach((p) => { if (!used.has(p) && near(p, x) && (!best || off(p, x) < off(best, x))) best = p; });
+      if (best) { used.add(best); x.pts = best.pts; x.steps = best.steps; x.tolls = best.tolls; if (!x.minutes) x.minutes = best.minutes; if (Number.isFinite(best.miles)) x.miles = +best.miles.toFixed(3); }
     });
     return r;
   }

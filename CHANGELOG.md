@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.597 — 2026-12-16
+
+- Trips with a very short leg (about a mile across town) work again from a Google Maps link. Before, that leg came back with no route line and the whole trip failed with "did not provide usable route geometry".
+
 ## 0.0.596 — 2026-12-16
 
 - Republish of 0.0.595 (its build failed a test).
