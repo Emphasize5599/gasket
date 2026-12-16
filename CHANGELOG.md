@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.596 — 2026-12-16
+
+- Republish of 0.0.595 (its build failed a test).
+
 ## 0.0.595 — 2026-12-16
 
 - The loading screen now stays up until Gasket has found you, so the map opens on your location with your stations already drawn (at most about 7 seconds if no location comes).

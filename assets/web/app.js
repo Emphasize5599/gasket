@@ -1883,7 +1883,8 @@
   render();
   // The short first-run walkthrough starts after all feature modules have loaded.
   // 0.0.595 (owner): the loading screen stays up while Gasket finds you (at most the 6 s below, plus a margin)
-  if (window.GasketStartup && GasketStartup.hold) GasketStartup.hold('location', 7000);
+  // (the phone only: the desktop stand-in answers in 300 ms and UI tests start tapping as soon as the page loads)
+  if (window.Native && window.GasketStartup && GasketStartup.hold) GasketStartup.hold('location', 7000);
   N.locate();
   setTimeout(function () { if (!located) { markLocated(); render(); } }, 6000);   // no fix: draw where the map is
   window.addEventListener('resize', sizeSheet);

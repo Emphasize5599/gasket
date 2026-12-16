@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.596 - republish of 0.0.595 (the hold only on the phone)
+
+595's CI failed window-schedule-touch-ui "holding below the chart redraws once" (0 !== 1): the test touches the page right after goto, and the location hold kept #startupScreen (z-index top) over it until the stand-in's 300 ms fix. app.js now holds only when `window.Native` exists (the phone); the desktop stand-in and every UI test start as before. startup-ui checks the hold call by source and the hold behavior on a bare page. No other change.
+
 ## 0.0.595 - loading screen waits for your location; native swap keeps the old bubble until the new one draws
 
 Owner: stay on the loading screen until "finding you" is over; optimize loading; on zoom/pan the labels are there, then disappear, then play their animation.
