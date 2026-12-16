@@ -229,6 +229,9 @@ ol.steps li { margin: 6px 0; }
 .banner > div { flex: 1; }
 .banner span { color: var(--ink-2); }
 .banner #wmCheckGo { background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 10px 16px; border-radius: 999px; }
+.banner #wmCheckGo.ico { display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; white-space: nowrap; }
+.banner #wmCheckGo span { color: inherit; font: inherit; }
+.banner #wmCheckGo svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 .banner #wmCheckX { width: 36px; height: 36px; border-radius: 50%; color: var(--ink-2); }
 /* OpenStreetMap tiles: darken for dark mode */
 :root[data-theme="dark"] .osm-tiles { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6); }

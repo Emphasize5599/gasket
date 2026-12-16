@@ -36,6 +36,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  t=await p.evaluate(()=>__trip.tolls());assert.equal(t[0][0].tolls.cost,4.75);assert.equal(t[0][0].tolls.src,'you');assert.equal(t[0][0].tag,'$4.75 tolls');
  assert.equal(await p.evaluate(()=>Object.values(__app.S.trip.tollAmounts)[0]),4.75,'kept with the trip settings');
  await p.evaluate(()=>__trip.step(5));await p.waitForSelector('#tHz .hz-opt');
+ // 0.0.615: A and B sit beside the route on a leader, like the time-window maps, and never under the trip sheet
+ await p.waitForTimeout(600);
+ {const ends=await p.evaluate(()=>{const sheet=document.getElementById('trip').getBoundingClientRect().top,pts=__trip.state().model.pts,map=__app.map;
+   return [...document.querySelectorAll('.tw-endpoint .tend')].map((t,i)=>{const r=t.getBoundingClientRect(),q=map.latLngToContainerPoint(i?pts[pts.length-1]:pts[0]),c=map.getContainer().getBoundingClientRect();return {t:t.textContent,bottom:Math.round(r.bottom),sheet:Math.round(sheet),off:Math.round(Math.hypot(r.x+r.width/2-c.x-q.x,r.y+r.height/2-c.y-q.y))};});});
+  assert.deepEqual(ends.map(e=>e.t),['A','B'],'Hazards map has both badges');
+  ends.forEach(e=>{assert(e.bottom<=e.sheet+1,e.t+' is above the trip sheet: '+JSON.stringify(e));assert(e.off>=25,e.t+' sits off the route end: '+JSON.stringify(e));});}
  const tiles=await p.locator('#tHz .hz-opt').allInnerTexts();assert(tiles.some(x=>/\$4\.75 tolls/.test(x))&&tiles.some(x=>/no tolls/.test(x)),'Hazards tags each option: '+tiles.join(' | '));
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.equal(await p.evaluate(()=>__paid),0,'no paid lookups; HERE prices the toll road once');assert.equal(errors.length,0,errors.join('\n'));

@@ -10,7 +10,7 @@ const url = (lat) => 'https://www.google.com/maps/search/gas+stations/@' + lat.t
 const log = [];
 let pages = 0, inside = 0, peak = 0;
 const script = []; // answers in order; default: a reusable regular answer
-let sorryNext = false, sorryDuring = false; // the next load lands on Google's /sorry/ check; the next read navigates there
+let sorryNext = false, sorryDuring = false, sorryOnReload = false; // the next load lands on Google's /sorry/ check; the next read navigates there
 function fakePage(id) {
   let closed = false, at = 'about:blank';
   return {
@@ -18,6 +18,7 @@ function fakePage(id) {
     isClosed: () => closed,
     close: async () => { closed = true; log.push(['close', id]); },
     bringToFront: async () => {},
+    reload: async () => { log.push(['reload', id]); if (sorryOnReload) { sorryOnReload = false; at = 'https://www.google.com/sorry/index'; } },
     goto: async (u) => { at = sorryNext && u !== 'about:blank' ? (sorryNext = false, 'https://www.google.com/sorry/index?continue=' + encodeURIComponent(u)) : u; log.push(['goto', id, u]); },
     evaluate: async (fn, args) => {
       if (args === undefined) { log.push(['clear', id]); return; }
@@ -115,6 +116,18 @@ state.browser = { connected: true, newPage: async () => fakePage(++pages), cooki
   assert(state.checkPage);
   r = await runRead('gasweb7', disc(38.3));
   assert.notEqual(r.blocked, true);
+  // 0.1.19: blocked by an answer while the tab still shows Maps: the tab is reloaded so Google shows its check.
+  log.length = 0; sorryOnReload = true;
+  script.push({ stores: [], blocked: true, code: 'blocked', error: 'Google wants a check' });
+  r = await runRead('gasweb8', disc(38.5));
+  assert.equal(r.blocked, true);
+  assert.equal(log.filter((e) => e[0] === 'reload').length, 1, 'the blocked tab is reloaded once');
+  assert(/\/sorry\//.test(state.checkPage.url()), 'the check is now on screen');
+  assert.equal(r.detail.companionCheckPage, '/sorry/index');
+  log.length = 0; sorryNext = true;
+  r = await runRead('gasweb9', disc(38.6));
+  assert.equal(log.filter((e) => e[0] === 'reload').length, 0, 'a tab already on the check is not reloaded');
+  r = await runRead('gasweb7', disc(38.35));
   // a warm tab that left Maps isn't reused for commands
   const w = readers.get('gasweb7'); log.length = 0;
   await w.page.goto('https://www.google.com/search?q=x');

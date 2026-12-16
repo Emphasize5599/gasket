@@ -630,10 +630,11 @@
   }
   // Keep endpoint badges legible and on the outside of the route. The closest candidate is chosen
   // against every displayed route line, not a fixed left/right offset that can land on another road.
-  function placeRouteEndpoints(map,marks,roads){
+  // avoid (0.0.615): container-pixel rects the badges must stay out of (the trip sheet, the top bar on the main map).
+  function placeRouteEndpoints(map,marks,roads,avoid){
     var lines=(roads||[]).map(function(r){return r.model&&r.model.pts||[];}).filter(function(p){return p.length>1;}).map(function(line){return line.map(function(p){return map.latLngToLayerPoint([p.lat,p.lng]);});});
     marks.forEach(function(m){var pts=lines[0]||[],idx=m.index||0,ref=pts.length>1?(idx?pts.length-2:1):0,anchor=map.latLngToLayerPoint(m.point),neighbor=pts[ref],dx=neighbor?anchor.x-neighbor.x:(idx?-1:1),dy=neighbor?anchor.y-neighbor.y:0,len=Math.hypot(dx,dy)||1,base=Math.atan2(dy,dx),best=null,bestScore=-Infinity,size=map.getSize();
-      for(var radius of [34,42,52])for(var turn of [0,-30,30,-60,60,-90,90,-120,120,180]){var angle=base+turn*Math.PI/180,x=anchor.x+Math.cos(angle)*radius,y=anchor.y+Math.sin(angle)*radius;if(x<17||y<17||x>size.x-17||y>size.y-17)continue;var nearest=Infinity;
+      for(var radius of [34,42,52])for(var turn of [0,-30,30,-60,60,-90,90,-120,120,180]){var angle=base+turn*Math.PI/180,x=anchor.x+Math.cos(angle)*radius,y=anchor.y+Math.sin(angle)*radius;var at0=map.layerPointToContainerPoint([x,y]);if(at0.x<17||at0.y<17||at0.x>size.x-17||at0.y>size.y-17)continue;if((avoid||[]).some(function(r){return at0.x+17>r.x&&at0.x-17<r.x+r.w&&at0.y+17>r.y&&at0.y-17<r.y+r.h;}))continue;var nearest=Infinity;
         lines.forEach(function(route){for(var i=1;i<route.length;i++){var a=route[i-1],b=route[i],vx=b.x-a.x,vy=b.y-a.y,t=Math.max(0,Math.min(1,((x-a.x)*vx+(y-a.y)*vy)/(vx*vx+vy*vy||1)));nearest=Math.min(nearest,Math.hypot(x-(a.x+t*vx),y-(a.y+t*vy)));}});
         var outward=(Math.cos(angle)*dx+Math.sin(angle)*dy)/len,score=Math.min(nearest,80)*2+outward*24-radius*.08;if(score>bestScore){bestScore=score;best=L.point(x,y);}}
       if(!best)best=L.point(anchor.x+dx/len*34,anchor.y+dy/len*34);var at=map.layerPointToLatLng(best);m.mark.setLatLng(at);m.leader.setLatLngs([m.point,at]);
@@ -1152,7 +1153,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if(!best){var noPlan=Error('No approved route meets your reserve floor and toll preferences.');noPlan.noPlan=true;throw noPlan;}
       if(compareReviewContext()!==review||JSON.stringify([S.speed,S.trip.propulsionOffset,S.trip.propulsionRoads])!==speeds)throw Error('Your vehicle or trip settings changed. Review hazards and try again.');
       // Acceptance revalidates a full (not preview) plan and saves before leaving this stage.
-      best.autoOpts=Object.assign({},best.opts,{lite:false,cands:best.opts._full||best.opts.cands});delete best.autoOpts._full;best.autoBuffer=best.buffer;best.autoValid=function(){return valid()&&compareReviewContext()===review&&JSON.stringify([S.speed,S.trip.propulsionOffset,S.trip.propulsionRoads])===speeds;};
+      best.autoOpts=Object.assign({},best.opts,{lite:false,cands:best.opts._full||best.opts.cands});delete best.autoOpts._full;
+      // 0.0.615: _trafficRaw isn't enumerable, so the copy lost it and the applied plan skipped traffic: its stops were chosen
+      // on a traffic-free model. With it, planAsync forecasts the route, plans, then re-forecasts around the stops and re-plans.
+      keepTrafficRaw(best.autoOpts,best.opts);
+      best.autoBuffer=best.buffer;best.autoValid=function(){return valid()&&compareReviewContext()===review&&JSON.stringify([S.speed,S.trip.propulsionOffset,S.trip.propulsionRoads])===speeds;};
       if(!await replaceRecommendation(best))throw Error('The selected automatic trip could not be applied.');
       if(missing)result.notes.push('Automatic planning could not compare '+missing+' route combinations with missing speed, station or toll data. Best of the checked options shown.');
       result.notes.push('Automatically prioritized '+(priority==='time'?'shortest estimated total time':'lowest estimated cost')+'. Speed unchanged; buffer '+best.buffer+' mi, detour '+best.detour+' min.');
@@ -1404,7 +1409,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       cpRetryPool.forEach(update);altPricePasses.forEach(function(pass){(pass.rows||[]).forEach(update);});
       if(ret.updated.length){var record=A.KV.get('trips','trip|'+histId(route));if(record&&record.v){var patch=function(s){if(!s)return;(s.official||[]).forEach(update);(s.google||[]).forEach(function(g){(g.list||[]).forEach(update);});};patch(record.v.stations);(record.v.comparison||[]).forEach(function(c){patch(c.replay&&c.replay.stations);});if(!A.KV.put('trips','trip|'+histId(route),record.v))A.toast('Prices read, but could not update the saved trip.');}
         if(r&&cpRetryPool.size){task(null,'Rebuilding stops with updated ChargePoint prices');var projected={localOnly:true,skipNetworkPrices:true,google:[{list:Array.from(cpRetryPool.values())}]},found=await gatherAlt([r.opts.model],function(){},{},projected,[rawRoute],false);
-          if(route!==owner||activeKey()!==car||result!==r||retryCancelled)return;var updatedCands=found.per[0].cands,updatedOpts=Object.assign({},r.opts,{cands:updatedCands}),rebuilt=await planAsync(updatedOpts);if(route!==owner||S.carId!==car||result!==r||retryCancelled)return;r.cands=updatedCands;r.opts=updatedOpts;r.plan=rebuilt;recompute();}
+          if(route!==owner||activeKey()!==car||result!==r||retryCancelled)return;var updatedCands=found.per[0].cands,updatedOpts=keepTrafficRaw(Object.assign({},r.opts,{cands:updatedCands}),r.opts),rebuilt=await planAsync(updatedOpts);if(route!==owner||S.carId!==car||result!==r||retryCancelled)return;r.cands=updatedCands;r.opts=updatedOpts;r.plan=rebuilt;recompute();}
       }A.toast(ret.updated.length+' ChargePoint price'+(ret.updated.length===1?'':'s')+' updated'+(ret.failed?' · '+ret.failed+' still need attention.':'.'));
     }catch(e){LG.warn('stations','Targeted ChargePoint retry failed',{error:String(e&&e.message||e).slice(0,160)});A.toast('ChargePoint retry could not complete. Cached prices are kept.');}
     finally{cpRetryBusy=false;if(window.Tasks)Tasks.remove('cp-retry');if(route===owner&&activeKey()===car){busy=false;renderResults();navRender();}}
@@ -4748,6 +4753,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   async function waitRestLimits(m,valid){ensureLimits(m);var until=Date.now()+120000;while(m._lim==='loading'&&Date.now()<until&&valid())await new Promise(function(done){setTimeout(done,50);});if(!valid())throw Error('Rest planning cancelled');if(!m._lim||m._lim==='loading'||m._lim.error)throw Error('Speed limits did not finish loading. Retry rest timing.');var secs=flatSecs(m),sf=Garage.speedFn&&Garage.speedFn();return m;}
   function restSpeedModel(m){var secs=flatSecs(m),sf=Garage.speedFn&&Garage.speedFn();return sf&&secs.length?T.withSpeeds(m,T.speedRates(secs,secs.map(function(x){return Garage.ruleOff(x.limit);}),sf.f,sf.lo,sf.hi)):m;}
   function breathe() { return new Promise(function (r) { setTimeout(r, 0); }); }
+  // A copy of plan options made with Object.assign loses the hidden _trafficRaw, and planAsync then skips traffic (0.0.615).
+  function keepTrafficRaw(o,from){if(from&&from._trafficRaw&&!o._trafficRaw)Object.defineProperty(o,'_trafficRaw',{value:from._trafficRaw});return o;}
   async function planAsync(opts,valid,priority){
     // good-restroom brands (restrooms.js): set or cleared on every plan, so switching the preference off takes effect
     delete opts.preferChains;if(KIND()==='gas'&&window.Restrooms)Object.assign(opts,Restrooms.prefer(S.trip));
@@ -5017,7 +5024,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if(quick&&(!plan.ok||plan.firstDip)){opts=fullOpts;plan=await planAsync(opts);}
     // nothing priced in reach somewhere (very rural): let stations with no posted price fill the gap, at an estimate
     if ((!plan.ok || plan.firstDip) && g.unpricedCands && g.unpricedCands.length) {
-      var oEst = Object.assign({}, opts, { cands: cands.concat(g.unpricedCands) });
+      var oEst = keepTrafficRaw(Object.assign({}, opts, { cands: cands.concat(g.unpricedCands) }), opts);
       var pEst = await planAsync(oEst);
       if (pEst.ok && (!plan.ok || !pEst.firstDip)) {
         plan = pEst; opts = oEst; cands = oEst.cands; estUsed = pEst.stops.filter(function (x) { return x.c.est; }).length;
@@ -5312,7 +5319,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var f = function (t, wd) { return new Date(t).toLocaleString([], wd ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' }); };
     return b - a < 10 * 60e3 ? 'around ' + f(a, multi) : f(a, multi) + '–' + f(b, day(b) !== day(a));
   }
-  var hzLeg = 0, hzLayer = L.layerGroup(), hzDepLayer = L.layerGroup(), hzLeaders = L.layerGroup(), hzTips = [], hzLines = [], hzCache = new WeakMap(), hzModels = new WeakMap(), countiesP = null;
+  var hzLeg = 0, hzLayer = L.layerGroup(), hzDepLayer = L.layerGroup(), hzLeaders = L.layerGroup(), hzTips = [], hzLines = [], hzEnds = [], hzEndRoads = [], hzCache = new WeakMap(), hzModels = new WeakMap(), countiesP = null;
   if (!map.getPane('hzpane')) { var hzp = map.createPane('hzpane'); hzp.style.zIndex = 420; hzp.style.pointerEvents = 'none'; }
   function legsMode() { return !!(multiLeg(route) && route.legs && route.legs.length && route.legs.every(function (L) { return L.alts; })); }
   function hzLegs() { return legsMode() ? route.legs.length : (alts.length ? 1 : 0); }
@@ -5565,7 +5572,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function drawHaz() {
     if (map.hasLayer(layer)) map.removeLayer(layer);
     hzLayer.clearLayers(); hzLeaders.clearLayers(); if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); hzLayer.addLayer(hzLeaders);
-    hzTips = []; hzLines = [];
+    hzTips = []; hzLines = []; hzEnds = []; hzEndRoads = [];
     var list = hzAlts(hzLeg), sel = routeReview?routeReview.k:hzSel(hzLeg), all = [];
     if (!list.length) return;
     list.map(function (_, k) { return k; }).filter(function (k) { return k !== sel; }).concat([sel]).forEach(function (k) {
@@ -5587,17 +5594,31 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       L.polyline(pts, { color: '#000', weight: 22, opacity: 0.001 }).on('click', pick).addTo(hzLayer);   // easier to tap
       all = all.concat(pts);
     });
-    var ep = thinAlt(list[sel]), mk = function (p, t) { L.marker(p, { icon: L.divIcon({ className: 'pin', html: '<div class="tend">' + t + '</div>', iconSize: null }), interactive: false }).addTo(hzLayer); };
-    mk(ep[0], 'A'); mk(ep[ep.length - 1], 'B');
+    // 0.0.615: A and B sit off the routes on a short leader, like the time-window maps (placeRouteEndpoints).
+    var road = function (pts) { return { model: { pts: pts.map(function (q) { return { lat: q[0], lng: q[1] }; }) } }; }, ep = thinAlt(list[sel]);
+    hzEndRoads = [road(ep)].concat(list.filter(function (_, k) { return k !== sel; }).map(function (a) { return road(thinAlt(a)); }));
+    [ep[0], ep[ep.length - 1]].forEach(function (p, i) {
+      var mark = L.marker(p, { icon: L.divIcon({ className: 'pin tw-endpoint', html: '<div class="tend">' + (i ? 'B' : 'A') + '</div>', iconSize: null }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(hzLayer),
+          leader = L.polyline([p, p], { color: '#1a73e8', weight: 2, opacity: .9, interactive: false }).addTo(hzLayer);
+      hzEnds.push({ point: L.latLng(p[0], p[1]), mark: mark, leader: leader, index: i });
+    });
+    placeHzEnds();
     var nb = L.latLngBounds(all);
     if (!routeBounds || !routeBounds.equals(nb)) { routeBounds = nb; userMoved = false; }
     if (!userMoved) fitRoute(false);
     fitBtn(); placeHzSoon();
   }
-  function placeHz() {
-    if (step !== ST_HAZ || !hzTips.length || !map.hasLayer(hzLayer)) return;
+  function placeHzEnds() {
+    if (step !== ST_HAZ || !hzEnds.length || !map.hasLayer(hzLayer)) return;
     var sz = map.getSize(), cover = sheetCover(), st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0;
     var tops = Labels.rectsOf(map, Array.prototype.filter.call(document.querySelectorAll('.top .bar > *, #apiCount, #hzLeg'), function (e) { return getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }), 6);
+    placeRouteEndpoints(map, hzEnds, hzEndRoads, [{ x: 0, y: sz.y - cover, w: sz.x, h: cover }, { x: 0, y: 0, w: sz.x, h: st + 4 }].concat(tops));
+  }
+  function placeHz() {
+    placeHzEnds();
+    if (step !== ST_HAZ || !hzTips.length || !map.hasLayer(hzLayer)) return;
+    var sz = map.getSize(), cover = sheetCover(), st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0;
+    var tops = Labels.rectsOf(map, Array.prototype.filter.call(document.querySelectorAll('.top .bar > *, #apiCount, #hzLeg, .tw-endpoint .tend'), function (e) { return getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }), 6);
     placeLabels(map, hzTips, -1, hzLines, [{ x: 0, y: sz.y - cover, w: sz.x, h: cover }, { x: 0, y: 0, w: sz.x, h: st + 4 }].concat(tops), { leaders: hzLeaders, leaderPane: 'tleaders' });
   }
   var hzT = 0;

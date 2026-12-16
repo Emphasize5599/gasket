@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.615 — 2026-12-16
+
+- Automatic exact-time planning now picks fuel stops with traffic (and traffic energy estimates) included, so a stop stays reachable when traffic lowers your mileage.
+- Hazards map: A and B sit beside the route, like the time-window maps.
+- The status bar shows when Gasket is getting the EPA's saved vehicle list.
+- Home companion Google check: Open shows an external-link icon, then Done with a check mark; the companion reloads its page so the check is on screen (companion 0.1.19).
+
 ## 0.0.614 — 2026-12-16
 
 - Republish of 0.0.612, which didn't build (0.0.613 didn't either).

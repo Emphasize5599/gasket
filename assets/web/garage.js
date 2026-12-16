@@ -1357,7 +1357,7 @@
   // 0.0.612 (owner: fueleconomy.gov down for maintenance for days, with no notice): every EPA request tries the site, then
   // the EPA's own full list as the Internet Archive saved it (downloaded once by the phone, EpaArchive.java), with a
   // message that says which. While the saved list works, the 10 minutes after a failed site request skip the site.
-  var epaOut=0,epaSource=null;
+  var epaOut=0,epaSource=null,epaListReady=false;
   function epaWhy(r){var st=+(r&&r.status)||+(/HTTP (\d{3})/.exec(r&&r.error||'')||[])[1]||0;
     return st===503?'fueleconomy.gov is down for maintenance':st>=500?'fueleconomy.gov isn\u2019t answering (HTTP '+st+')':st===429?'fueleconomy.gov is limiting requests':st?'fueleconomy.gov answered HTTP '+st:'Couldn\u2019t reach fueleconomy.gov'+(r&&r.error&&!/^offline$/i.test(r.error)?' ('+r.error+')':'');}
   function archivedOn(ts){var m=/^(\d{4})(\d{2})(\d{2})/.exec(String(ts||''));if(!m)return '';try{return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12)).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});}catch(e){return m[1]+'-'+m[2]+'-'+m[3];}}
@@ -1366,7 +1366,10 @@
     var r=null,why='';
     if(!(epaSource&&Date.now()-epaOut<600000)){r=await call('fetchJson', EPA + path);if(!r.error){epaSource=null;return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400){epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r.status||null,error:r.error});}else throw new Error(why);}
     else why=epaSource&&epaSource.why||'fueleconomy.gov isn\u2019t answering';
-    var a=await call('epaArchive', path);
+    // 0.0.615: the first use downloads the saved list (about 2 MB) and reads 50,000 vehicles: show it in the status bar.
+    var end=!epaListReady&&window.Tasks?Tasks.begin('epa-archive',{text:'Getting the EPA\u2019s saved vehicle list (Internet Archive)',estimateMs:15000}):null;
+    var a;try{a=await call('epaArchive', path);}finally{if(end)end();}
+    if(a&&!a.error)epaListReady=true;
     if(a&&!a.error&&a.body!=null){if(!epaSource||epaSource.archived!==a.archived)LG.info('car','Using the saved EPA vehicle list',{why:why,archived:a.archived||null});epaSource={why:why,archived:a.archived};return a.body;}
     epaSource=null;   // the saved list isn't working either: try the site again next time
     var e=new Error(why+(a&&a.error?', and Gasket couldn\u2019t get the EPA\u2019s saved list ('+a.error+')':''));e.epaDown=true;throw e;

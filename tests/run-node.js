@@ -34,7 +34,7 @@ release.push('visual-diagnostics');
 release.push('api-meter-ui');
 release.push('trims');
 release.push('fresh-car-lookups','ai-defaults','debug-log');
-release.push('erase-logging','brave-reader','brave-verification','forget-stations-ui','epa-archive','epa-archive-ui');
+release.push('erase-logging','brave-reader','brave-verification','forget-stations-ui','epa-archive','epa-archive-ui','plan-traffic-opts');
 release.push('tire-date-layout');
 release.push('wet-tire-route');
 release.push('hazard-warning-matrix');

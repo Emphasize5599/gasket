@@ -441,11 +441,14 @@
   // A Google Maps check on the home companion (0.0.586) is finished in the companion's own browser, not on the phone:
   // Open goes to the companion's page, then the button turns into Done, which resumes the paused scan.
   // 0.0.590: only when the blocked read ran on the companion (home); a check on the phone's own reader shows here.
+  // 0.0.615: the companion's Open leaves Gasket (external-link icon); after it, Done carries a check mark.
+  var CHECK_ICONS={open:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3zM19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2z"/></svg>',done:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'};
+  function checkButton(step,icon){var b=$('wmCheckGo');b.dataset.step=step;b.innerHTML=(icon?CHECK_ICONS[step]:'')+'<span>'+(step==='open'?'Open':'Done')+'</span>';b.classList.toggle('ico',!!icon);}
   function companionCheck(key,home){return home&&/^gasweb/.test(String(key||''))&&window.Companion&&Companion.configured(S)?Companion.pageUrl(S):null;}
   function showSiteCheck(key,label,home){
     window.dispatchEvent(new CustomEvent('sitecheckneeded',{detail:{key:key,label:label}}));
     var evPaused=window.EVPrices&&EVPrices.isPaused(),paused=(window.KeylessGas&&KeylessGas.isPaused&&KeylessGas.isPaused())||evPaused;checkKey=key;
-    checkHome=companionCheck(key,home);$('wmCheckGo').textContent='Open';$('wmCheckGo').dataset.step='open';
+    checkHome=companionCheck(key,home);checkButton('open',!!checkHome);
     if(checkHome){
       if(window.FLog)FLog.info('companion','Google check on the home companion',{paused:!!paused});
       $('wmCheckTitle').textContent='Google wants a check on your home companion';
@@ -1684,7 +1687,7 @@
   // ---------- buttons ----------
   $('wmCheckGo').onclick = function () {
     if (checkHome) {
-      if (this.dataset.step === 'open') { this.dataset.step = 'done'; this.textContent = 'Done'; if (N.openUrl) N.openUrl(checkHome); return; }
+      if (this.dataset.step === 'open') { checkButton('done', true); if (N.openUrl) N.openUrl(checkHome); return; }
       $('wmCheck').classList.add('hidden'); var k = checkKey; checkHome = null;
       if (window.FLog) FLog.info('companion', 'Google check on the home companion marked done');
       if (window.onSiteVerified) window.onSiteVerified(k);

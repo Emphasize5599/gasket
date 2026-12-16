@@ -516,6 +516,12 @@ function checkResult(page) {
   try { path = new URL(page.url()).pathname; } catch (e) {}
   return { stores: [], cells: [], blocked: true, code: 'blocked', error: 'Google needs a visible security or consent check', detail: { companionCheckPage: path } };
 }
+// 0.1.19 (owner): a read can be blocked while its tab still shows Maps (the reader saw the check in an answer, not a
+// navigation), so the owner opening the sign-in browser saw nothing to do. Reload that tab: Google then shows its check.
+async function revealCheck(page) {
+  if (!page || onCheckPage(page)) return;
+  try { await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }); } catch (e) {}
+}
 // A tab is ready for a reused command only while it is still on Google Maps.
 function onMaps(page) {
   try { return !!page && !page.isClosed() && /^https:\/\/www\.google\.[^/]+\/maps\//.test(page.url()); } catch (e) { return false; }
@@ -576,6 +582,8 @@ async function readOn(r, args) {
       state.needsCheck = true;
       state.checkPage = r.page;
       r.page = null; r.ready = false; r.commandReady = false;
+      await revealCheck(state.checkPage);
+      if (state.checkPage && onCheckPage(state.checkPage) && result.detail) result.detail.companionCheckPage = checkResult(state.checkPage).detail.companionCheckPage;
       await state.checkPage.bringToFront().catch(() => {});
       return result;
     }
