@@ -14,6 +14,7 @@ function fakePage() {
   const p = {
     id: ++made, closed: false, at: 'about:blank', gotos: [],
     isClosed: () => p.closed,
+    url: () => p.at,
     close: async () => { p.closed = true; },
     bringToFront: async () => {},
     goto: async (u) => { p.at = u; p.gotos.push(u); },

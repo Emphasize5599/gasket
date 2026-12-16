@@ -18,8 +18,13 @@ async function (reqId, args) {
     Promise.resolve(one(id, {url: a.url, mode: 'discover', grade: 'regular', area: a.area, searchMethod: args.searchMethod, reuseCommands: reuse, maxRate: args.maxRate}))
       .catch(() => GasketSite.result(id, JSON.stringify({error: 'Page reader failed', code: 'reader', stores: []})));
   });
+  // 0.0.608: Google's bot check (/sorry/) or consent page instead of Maps: say so, not "needs its first area" (owner's log:
+  // the companion's tab sat on /sorry/ and every batch came back as command_reload / not started)
+  const checkPage = () => /\/sorry\/|consent\.google/.test(location.href) || /unusual traffic|verify (?:that )?you are human|before you continue to Google|not a robot/i.test(typeof document !== 'undefined' && document.body && document.body.innerText || '');
+  const checkReply = () => ({blocked: true, code: 'blocked', error: 'Google needs a visible security or consent check', cells: list.map((_, i) => cells[i] || {notStarted: true}), detail: {stop: 'blocked', page: location.pathname}});
   try {
     if (!list.length) { send({error: 'No areas', code: 'reader', cells: []}); return; }
+    if (checkPage()) { send(checkReply()); return; }
     if (!window.__gasketGasTemplate) {
       // No captured search yet: the page must be the first area's own page, read the ordinary way.
       const at = /@(-?[\d.]+),(-?[\d.]+),/.exec(location.href), want = /@(-?[\d.]+),(-?[\d.]+),/.exec(list[0].url);
@@ -43,5 +48,5 @@ async function (reqId, args) {
       error: blocked ? 'Google needs a visible security or consent check' : stop === 'no_template' ? 'Google Maps page did not offer its search command' : null,
       detail: {batch: list.length, read: cells.filter(Boolean).length, concurrency: conc, seeded, stop: stop || 'done', elapsedMs: Date.now() - started,
         commandReusable: !blocked && !!window.__gasketGasTemplate}});
-  } catch (e) { send({error: e.message, code: 'reader', cells: cells.map(c => c || {notStarted: true})}); }
+  } catch (e) { if (checkPage()) { send(checkReply()); return; } send({error: e.message, code: 'reader', cells: cells.map(c => c || {notStarted: true}), detail: {stop: 'error'}}); }
 }

@@ -332,9 +332,21 @@
   function verified(key){
     var c=busy,p=c&&c.pause;if(!p||p.key!==key)return false;
     c.calmUntil=Date.now()+CALM_MS;
+    // the companion says needsCheck until its next good read: trust the user's Done instead of asking it again
+    if(p.home)c.homeReady=Promise.resolve('ok');
     c.pause=null;p.resolve();if(c.report)c.report();
     if(root.FLog)root.FLog.info('keyless','Scan resumes unfinished areas after check closed',{site:key});return true;
   }
+  // 0.0.608 (owner): make sure the home companion is reachable and its browser isn't sitting on a Google check before
+  // a scan sends it reads. Once per scan (again after a check is marked done): 'ok', 'check' (its own check page is up)
+  // or 'down' (unreachable: regular reads go back to the phone, other grades fail as before).
+  function companionReady(control){
+    if(!control.homeReady)control.homeReady=Promise.resolve().then(function(){return root.Companion.probe(root.__app.S);}).then(function(p){
+      var st=p&&p.status||{},LG=root.FLog;
+      if(LG)LG.info('companion','Home companion ready check',{step:p&&p.step,needsCheck:!!st.needsCheck,signedIn:st.signedIn!==false,openTabs:st.openTabs,maxTabs:st.maxTabs,activeReads:st.activeReads});
+      return !p||!p.ok?'down':st.needsCheck?'check':'ok';
+    },function(){return 'down';});
+    return control.homeReady;}
   async function scanRead(control,key,args){
     for(;;){
       if(control.pause)await control.pause.promise;
@@ -343,6 +355,10 @@
       if(control.pause)continue;
       if(control.cancelled)return {cancelled:true};
       var epoch=control.epoch||0,wake,stop=new Promise(function(resolve){wake=resolve;}),r,home=homeCompanion(root.__app,args)&&root.Companion.gasKey(key),abort=null,kill=null;
+      if(home&&root.Companion.probe){var ready=await companionReady(control);
+        if(control.cancelled)return {cancelled:true};
+        if(ready==='check'){control.homeReady=null;pauseScan(control,key,true);continue;}
+        if(ready==='down'&&!needsAccount(args))home=false;}
       if(!control.readWake)control.readWake=[];control.readWake.push(wake);
       if(home&&typeof AbortController==='function'){abort=new AbortController();kill=function(){abort.abort();};control.readWake.push(kill);}
       var work=home?root.Companion.read(root.__app.S,key,args,abort&&abort.signal):call('siteRead',key,JSON.stringify(args));
@@ -531,15 +547,21 @@
             }
             pending=ids.concat(pending);continue;
           }
-          batchFails=0;var slow=null;
+          var slow=null,started=0;
           for(var j=0;j<ids.length;j++){var cell=r.cells[j]||{notStarted:true},id=ids[j],ar=areas[id];
             if(cell.notStarted){pending.push(id);continue;}
+            started++;
             if(cell.code==='throttled'){slow=slow||cell;pending.push(id);continue;}
             if(cell.code==='command_reload'){pageAreas++;again.push(id);continue;}
             keep(cell,cacheOf(ar).key);await handle(key,id,ar,cell,Date.now()-((cell.detail&&cell.detail.elapsedMs)||0),null,true);
             if(blocked||control.blocked)return;
           }
-          if(LG)LG.debug('keyless','Command batch',{areas:ids.length,ms:Date.now()-t0,concurrency:conc,stop:r.detail&&r.detail.stop||null,later:pending.length});
+          if(LG)LG.debug('keyless','Command batch',{areas:ids.length,ms:Date.now()-t0,concurrency:conc,stop:r.detail&&r.detail.stop||null,later:pending.length,code:r.code||null,error:r.error||null});
+          // 0.0.608: a batch that started no area (the reader failed on its page) twice in a row: ordinary readers take
+          // the rest. Before, the same 24 areas went back and forth every ~2 s until the user cancelled (owner's log).
+          if(started)batchFails=0;else if(++batchFails>=2){
+            if(LG)LG.info('keyless','Command page unavailable: using website readers',{code:r.code||null,error:r.error||null,noProgress:true});
+            control.batchOff=true;queue=pending.concat(queue.slice(next));pending=[];next=0;return;}
           if(slow){throttles++;conc=Math.max(CMD_MIN,Math.floor(conc/2));
             if(LG)LG.warn('keyless','Google is slowing searches: fewer at a time',{concurrency:conc,throttles:throttles,sample:slow.detail&&slow.detail.sample||null});
             var w2,t=new Promise(function(resolve){w2=resolve;control.wake.push(w2);setTimeout(resolve,THROTTLE_WAIT);});await t;control.wake=control.wake.filter(function(f){return f!==w2;});}
@@ -573,7 +595,7 @@
     }finally{if(et)et.finish(outcome==='finished'&&cachedAreas<areas.length);clearInterval(timer);audit.finish(outcome);busy=null;releaseReaders();scanChanged();}
   }
   async function discover(areas,onProgress,grade,force){
-    grade=grade||'regular';return refreshRemembered(await discover0(areas,onProgress,grade,force),onProgress,grade,force);
+    grade=grade||'regular';return refreshRemembered(await discover0(areas,onProgress,grade,force),onProgress,grade,force,areas);
   }
   // Price-only refresh of remembered cells. priceRefresh(false) skips it (a comparison batch planning with saved prices);
   // skipRefresh() stops a running one without cancelling the search it belongs to.
@@ -581,12 +603,26 @@
   var refreshAsk=null;function askRefresh(fn){refreshAsk=typeof fn==='function'?fn:null;}
   function priceRefresh(on){pricesOn=on!==false;skipped=false;}
   function skipRefresh(){if(!remembering)return false;skipped=true;cancel();return true;}
-  async function refreshRemembered(r,onProgress,grade,force){var A=root.__app;
+  // 0.0.608 (owner): refreshing saved regular prices is discovery again: a command page answers every station and price
+  // in an area as fast as a per-station refresh, so the website path re-reads (forced) the areas holding expired stations.
+  // Other grades keep refreshKnown (their command pages need the signed-in companion; a regular rediscovery wouldn't help).
+  async function rediscoverExpired(expired,areas,onProgress,grade){var P=root.__app.P,LG=root.FLog;
+    var stale=areas.filter(function(a){return expired.some(function(s){return P.haversineMi(s.lat,s.lng,a.lat,a.lng)<=(a.radius||8);});});
+    if(!stale.length)return null;
+    var d=await discover0(stale,onProgress,grade,true),by=new Map((d.stations||[]).map(function(s){return [knownKey(s),s];})),found=0;
+    var stations=expired.map(function(s){var n=by.get(knownKey(s));if(n)found++;return n||s;});
+    // a finished read checked every expired station in those areas, listed again or not (a station Maps no longer lists,
+    // or lists without a price, would otherwise send the same areas to discovery on every run)
+    if(!d.cancelled&&!d.blocked&&(d.completedAreas||0)>=stale.length)expired.forEach(function(s){root.__app.KV.put('gasmeta',priceCheckKey(s,grade),{checkedAt:Date.now()});});
+    if(LG)LG.info('keyless','Saved prices refreshed by discovery',{expired:expired.length,areas:stale.length,found:found,stations:(d.stations||[]).length,cancelled:!!d.cancelled,blocked:!!d.blocked});
+    return {stations:stations,extra:d.stations||[],errors:d.errors||[],cancelled:!!d.cancelled,blocked:!!d.blocked,blockedSite:d.blockedSite,websiteLoads:d.websiteLoads||0,updated:found};}
+  async function refreshRemembered(r,onProgress,grade,force,areas){var A=root.__app;
     if(root.StationStore&&!force&&pricesOn&&!skipped&&r.reusedAreas&&!r.blocked&&!r.cancelled){
       var expired=r.stations.filter(function(s){return needsPriceRefresh(s,grade,A.S.staleHours);});
       // the trip may ask first (a new trip: update saved prices now, or plan with them?)
       if(expired.length&&refreshAsk){var go=true;try{go=await refreshAsk({stations:expired.length,total:r.stations.length,grade:grade});}catch(e){go=true;}if(!go){skipped=true;r.pricesSkipped=true;return r;}}
-      if(expired.length){remembering=true;var prices;try{prices=await refreshKnown(expired,onProgress,[],grade);}finally{remembering=false;}var by=new Map(prices.stations.map(function(s){return [knownKey(s),s];}));r.stations=r.stations.map(function(s){return by.get(knownKey(s))||s;});r.errors=Array.from(new Set(r.errors.concat(prices.errors)));r.cancelled=prices.cancelled&&!skipped;r.pricesSkipped=skipped;r.blocked=prices.blocked;r.blockedSite=prices.blockedSite;r.websiteLoads+=prices.websiteLoads;r.priceUpdates=prices.updated;}
+      if(expired.length){remembering=true;var prices=null;try{if(Array.isArray(areas)&&grade==='regular')prices=await rediscoverExpired(expired,areas,onProgress,grade);if(!prices)prices=await refreshKnown(expired,onProgress,[],grade);}finally{remembering=false;}var by=new Map(prices.stations.map(function(s){return [knownKey(s),s];}));r.stations=r.stations.map(function(s){return by.get(knownKey(s))||s;});
+        if(prices.extra){var have=new Set(r.stations.map(knownKey));prices.extra.forEach(function(s){var k=knownKey(s);if(!have.has(k)){have.add(k);r.stations.push(s);}});}r.errors=Array.from(new Set(r.errors.concat(prices.errors)));r.cancelled=prices.cancelled&&!skipped;r.pricesSkipped=skipped;r.blocked=prices.blocked;r.blockedSite=prices.blockedSite;r.websiteLoads+=prices.websiteLoads;r.priceUpdates=prices.updated;}
     }return r;
   }
   async function discoverAPI(areas,onProgress,grade,force){grade=grade||'regular';return refreshRemembered(await discoverAPI0(areas,onProgress,grade,force),onProgress,grade,force);}

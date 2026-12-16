@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.608 — 2026-12-16
+
+- Refreshing saved regular prices now searches those areas again the way discovery does, so it is as fast as a search and also finds new stations.
+- A search that keeps getting no answer from Google's fast results page switches to the ordinary readers instead of retrying the same areas.
+- Before a scan uses the home companion, Gasket checks that it is reachable and not waiting on a Google check; if it is waiting, Gasket asks you to clear the check first. If it can't be reached, regular prices are read on the phone.
+- Google's "unusual traffic" page (/sorry/) is recognized as a check on the phone and the companion (companion 0.1.16).
+
 ## 0.0.607 — 2026-12-16
 
 - Republish of 0.0.604 (companion for regular prices, limited-view notification, past-time trips) with the test failure fixed.

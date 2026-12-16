@@ -489,13 +489,30 @@ function unreadable() {
   return { stores: [], error: 'Google gas results could not be read', code: 'unreadable' };
 }
 
+// 0.1.16: Google's bot check (/sorry/) or consent page. A page load or a read can end there; before, the batch reader
+// answered "needs its first area" and the phone resent the same areas every ~2 s (owner's log, 2026-12-16).
+const CHECK_URL = /^https:\/\/(?:www\.)?google\.[^/]+\/sorry\/|^https:\/\/consent\.google\./;
+function onCheckPage(page) {
+  try { return !!page && !page.isClosed() && CHECK_URL.test(page.url()); } catch (e) { return false; }
+}
+function checkResult(page) {
+  let path = '';
+  try { path = new URL(page.url()).pathname; } catch (e) {}
+  return { stores: [], cells: [], blocked: true, code: 'blocked', error: 'Google needs a visible security or consent check', detail: { companionCheckPage: path } };
+}
+// A tab is ready for a reused command only while it is still on Google Maps.
+function onMaps(page) {
+  try { return !!page && !page.isClosed() && /^https:\/\/www\.google\.[^/]+\/maps\//.test(page.url()); } catch (e) { return false; }
+}
+
 async function attempt(r, args, navigate, deadline) {
   const page = await readerPage(r);
   if (navigate) {
     r.ready = false;
     await page.goto(args.url, { waitUntil: 'domcontentloaded', timeout: Math.max(5000, Math.min(45000, deadline - Date.now())) });
+    if (onCheckPage(page)) return checkResult(page);
     r.ready = true;
-  }
+  } else if (onCheckPage(page)) return checkResult(page);
   const runner = new Function('args', readerSource(args.mode, Array.isArray(args.areas)));
   let timer;
   try {
@@ -505,7 +522,13 @@ async function attempt(r, args, navigate, deadline) {
     ]);
     let result;
     try { result = JSON.parse(json); } catch (e) { result = unreadable(); }
-    return result && typeof result === 'object' ? result : unreadable();
+    if (!(result && typeof result === 'object')) result = unreadable();
+    if (!result.blocked && onCheckPage(page)) return checkResult(page);
+    return result;
+  } catch (e) {
+    // the read navigated to /sorry/ ("Execution context was destroyed"): that's the check, not a reader failure
+    if (onCheckPage(page)) return checkResult(page);
+    throw e;
   } finally { clearTimeout(timer); }
 }
 
@@ -519,12 +542,12 @@ async function readOn(r, args) {
   const deadline = Date.now() + (discovery ? 200000 : 45000);
   // Reuse for discovery by command (any grade since 0.1.15: signed-in command pages carry every grade; the reader
   // answers command_reload when they don't), on a tab that captured the command.
-  const reuse = r.commandReady && r.ready && discovery && args.searchMethod !== 'scroll';
+  const reuse = r.commandReady && r.ready && discovery && args.searchMethod !== 'scroll' && onMaps(r.page);
   const runArgs = reuse ? Object.assign({}, args, { reuseCommands: true }) : args;
   try {
     let result = await attempt(r, runArgs, !reuse, deadline);
     // A reused command lost its session, or a batch page is elsewhere: reload this read's own page once.
-    if ((reuse || batch) && result.code === 'command_reload') {
+    if (!result.blocked && (reuse || batch) && result.code === 'command_reload') {
       r.commandReady = false;
       result = await attempt(r, runArgs, true, deadline);
     }
@@ -552,6 +575,12 @@ async function readOn(r, args) {
     }
     return result;
   } catch (e) {
+    if (onCheckPage(r.page)) {
+      state.needsCheck = true; state.checkPage = r.page;
+      r.page = null; r.ready = false; r.commandReady = false;
+      await state.checkPage.bringToFront().catch(() => {});
+      return checkResult(state.checkPage);
+    }
     await dropPage(r);
     const blocked = !!(e && e.blocked);
     if (blocked) state.needsCheck = true;

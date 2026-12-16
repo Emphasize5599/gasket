@@ -48,8 +48,9 @@ function line(a,b,n){return Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n
  // 5. months later: still used (0.0.265 expired quiet cells after a week)
  now+=400*864e5;a=boot();a.K.priceRefresh(false);r=await a.K.discover(areasB,null,'regular');
  assert.equal(a.web(),0,'400 days later with price updates off: no website at all');assert(r.stations.length>=first);
- // 6. price updates on: old prices go through the price-only refresh, still no discovery read
- a=boot();a.K.priceRefresh(true);r=await a.K.discover(areasA,null,'regular');assert.equal(a.reads(),0);assert(a.web()>0&&a.calls.every(c=>c.mode==='refresh'),'stale prices: price refresh only');
+ // 6. price updates on (0.0.608, owner: refresh should just run discovery): regular areas holding old prices are
+ // discovered again (forced), no per-station refresh reads, and no area without a stored station is read
+ a=boot();a.K.priceRefresh(true);r=await a.K.discover(areasA,null,'regular');assert(a.reads()>0&&a.reads()<=areasA.length,'stale areas rediscovered: '+a.reads());assert(a.calls.every(c=>c.mode!=='refresh'),'no price-only refresh reads');assert(r.stations.length>=first,'every stored station comes back');
  // 7. cancelled halfway on a new route: finished cells kept, the next run reads only the rest
  const tripC=route(line([38.0,-90.2],[39.8,-84.6],70)),areasC=mathK.discoveryAreas([tripC],T,P);let n=0,c1=boot(c=>{if(++n<=Math.floor(areasC.length/2))return reply(c);setTimeout(()=>c1.K.cancel(),0);return new Promise(()=>{});});
  r=await c1.K.discover(areasC,null,'regular');assert(r.cancelled);const kept=areasC.filter(c=>c1.S.covered(c,'gasweb','regular')).length;assert(kept>0&&kept<areasC.length,'kept '+kept);

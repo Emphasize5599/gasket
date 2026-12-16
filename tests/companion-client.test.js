@@ -104,7 +104,10 @@ async function withFetch(fetchImpl, fn) {
   let active = 0;
   let peak = 0;
   const seen = [];
+  // 0.0.608: a scan first asks the companion whether it is ready (address + /v1/status); answer those apart from reads
+  const ready = (url) => !/\/v1\/read$/.test(String(url)) ? Promise.resolve({ ok: true, status: 200, json: async () => ({ needsCheck: false, signedIn: true }) }) : null;
   global.fetch = (url, opts) => {
+    if (ready(url)) return ready(url);
     active += 1;
     peak = Math.max(peak, active);
     seen.push(JSON.parse(opts.body).key);
@@ -166,7 +169,7 @@ async function withFetch(fetchImpl, fn) {
   const regBodies = [];
   window.__app.S.companionRegular = true;
   window.__trip.call = async () => { throw new Error('regular reads go to the companion when asked'); };
-  global.fetch = async (url, opts) => { regBodies.push(JSON.parse(opts.body)); return { status: 200, json: async () => ({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1, limitedView: true } }) }; };
+  global.fetch = async (url, opts) => { if (ready(url)) return ready(url); regBodies.push(JSON.parse(opts.body)); return { status: 200, json: async () => ({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1, limitedView: true } }) }; };
   const viaHome = await window.KeylessGas.discover([K.area(48, -97, 8), K.area(49, -97, 8)], null, 'regular', true);
   assert.equal(viaHome.blocked, false);
   assert.equal(regBodies.length, 2, 'both regular areas read by the companion');
@@ -192,7 +195,7 @@ async function withFetch(fetchImpl, fn) {
   // 0.0.586: a check on the companion pauses the scan and asks for it (the banner sends the owner to the companion's
   // page); Done resumes the unfinished area, which then reads normally. Before, the scan just stopped as restricted.
   let blockedNow = true, reads = 0;
-  global.fetch = async () => { reads += 1; return { status: 200, json: async () => (blockedNow ? { blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' } : { stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }) }; };
+  global.fetch = async (url) => { if (ready(url)) return ready(url); reads += 1; return { status: 200, json: async () => (blockedNow ? { blocked: true, stores: [], error: 'Google asked for a check', code: 'blocked' } : { stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }) }; };
   const paused = window.KeylessGas.discover([K.area(35, -90, 8)], null, 'diesel', true);
   for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(checks.length, 1, 'the companion check is asked for');
@@ -207,6 +210,36 @@ async function withFetch(fetchImpl, fn) {
   assert.equal(resumed.blocked, false);
   assert.equal(resumed.cancelled, false);
   assert.equal(C.pageUrl(settings), new URL(settings.companionUrl).origin + '/', 'Open goes to the companion page');
+  checks.length = 0;
+
+  // 0.0.608: before a scan sends reads, the companion is asked whether it is ready. Its browser still on Google's check
+  // (status needsCheck) = the scan asks for the check first and sends no read; Done is trusted (the companion keeps
+  // needsCheck until its next good read). An unreachable companion sends regular reads back to the phone.
+  let statusAsks = 0; reads = 0;
+  global.fetch = async (url) => {
+    if (/\/v1\/status$/.test(String(url))) { statusAsks += 1; return { ok: true, status: 200, json: async () => ({ needsCheck: true, signedIn: true }) }; }
+    if (!/\/v1\/read$/.test(String(url))) return { ok: true, status: 200 };
+    reads += 1; return { status: 200, json: async () => ({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }) };
+  };
+  const waiting = window.KeylessGas.discover([K.area(36, -90, 8)], null, 'diesel', true);
+  for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(checks.length, 1, 'a companion still on its check is asked about before reading');
+  assert.equal(checks[0].home, true);
+  assert.equal(reads, 0, 'no read sent to a companion sitting on a check');
+  assert.equal(window.KeylessGas.onVerified(checks[0].key), true);
+  const afterCheck = await waiting;
+  assert.equal(afterCheck.blocked, false);
+  assert.equal(reads, 1, 'after Done the area is read once');
+  assert.equal(statusAsks, 1, 'Done is trusted, not asked again');
+  checks.length = 0;
+
+  global.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  let phoneReads = 0;
+  window.__app.S.companionRegular = true;
+  window.__trip.call = (name, key, args) => { phoneReads += 1; return JSON.stringify({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }); };
+  await window.KeylessGas.discover([K.area(37, -90, 8)], null, 'regular', true);
+  assert.equal(phoneReads, 1, 'an unreachable companion: regular reads run on the phone');
+  window.__app.S.companionRegular = false;
 
   console.log('Companion client, auth retry, phone reader count, batch reads, and home checks passed');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -109,6 +109,31 @@ async function fallback(){
   assert.equal(h.calls.filter(c=>!c.args.areas).length,9,'the first area\'s answer is kept, not read again');
   assert.equal(r.completedAreas,10);assert.equal(r.stations.length,10);
 }
+// 0.0.608 (owner's log): batches whose cells all came back notStarted (cell-less reply, code batch) went back and forth
+// every ~2 s until cancelled. Two in a row: ordinary readers take every area.
+async function noProgress(){
+  const areas=Array.from({length:10},(_,i)=>({lat:30+i*.25,lng:-92,radius:8}));
+  const idx=url=>areas.findIndex(a=>url.includes('@'+a.lat.toFixed(5)+','));
+  const h=harness(args=>args.areas?{code:'batch',cells:args.areas.map(()=>({notStarted:true})),detail:{stop:'error'}}
+    :{stores:[store(idx(args.url))],detail:{exhausted:true,stopReason:'end'}});
+  const r=await h.K.discover(areas,null,'regular',true);
+  assert.equal(h.calls.filter(c=>c.args.areas).length,2,'two batches that started nothing, then no more');
+  assert.equal(h.calls.filter(c=>!c.args.areas).length,10,'every area read by an ordinary reader');
+  assert.equal(r.completedAreas,10);
+}
+// 0.0.608: a batch page sitting on Google's /sorry/ check answers blocked at once (was command_reload: needs its first area)
+async function sorryPage(){
+  const sent=[];let calls=0;
+  const src=batchSrc.replace('/*GASKET_ONE_AREA_READER*/','async function(){calls++;}');
+  const window={GasketSite:{result:(id,s)=>sent.push(JSON.parse(s)),progress:()=>{}}};
+  const ctx={window,location:{href:'https://www.google.com/sorry/index?continue=https://www.google.com/maps/search/gas'},document:{body:{innerText:'Our systems have detected unusual traffic from your computer network.'}},setTimeout,Promise,JSON,Math,Date,Array,Number};
+  vm.createContext(ctx);
+  const fn=vm.runInContext('(function(){with(window){return ('+src+');}})()',ctx);
+  await fn(3,{areas:[{url:'https://www.google.com/maps/search/gas+stations/@1.00000,0.00000,12z?hl=en',area:{lat:1,lng:0,radius:8}},{url:'https://www.google.com/maps/search/gas+stations/@2.00000,0.00000,12z?hl=en',area:{lat:2,lng:0,radius:8}}],concurrency:12});
+  const r=sent.pop();
+  assert.equal(r.blocked,true);assert.equal(r.code,'blocked');assert.equal(calls,0,'no area read on the check page');
+  assert.equal(r.cells.length,2);assert(r.cells.every(c=>c.notStarted));
+}
 async function otherGrades(){
   const h=harness(args=>({stores:[],detail:{exhausted:true,stopReason:'end'}}));
   await h.K.discover([{lat:30,lng:-92,radius:8},{lat:31,lng:-92,radius:8}],null,'premium',true);
@@ -153,4 +178,4 @@ async function refresh(){
   await prem.K.refreshKnown(known.slice(0,3),null,null,'premium');
   assert(prem.calls.every(c=>!c.args.areas),'other grades keep their page readers');
 }
-(async()=>{await zoomFix();await pacer();await rateArg();await refresh();await runner();await lane();await fallback();await otherGrades();console.log('gas-batch ok');})().catch(e=>{console.error(e);process.exit(1);});
+(async()=>{await zoomFix();await pacer();await rateArg();await refresh();await runner();await lane();await fallback();await noProgress();await sorryPage();await otherGrades();console.log('gas-batch ok');})().catch(e=>{console.error(e);process.exit(1);});
