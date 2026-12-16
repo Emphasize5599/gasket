@@ -1633,6 +1633,51 @@ public class MainActivity extends Activity {
         return body;
     }
 
+    // --- 0.0.612: the EPA's full vehicle list (vehicles.csv) from the Internet Archive, kept in files/epa ---
+    private static final String EPA_ZIP = "https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip";
+    private static final String EPA_KNOWN_SNAPSHOT = "20261129155802";   // checked 2026-12-16: 2.2 MB, 50,744 vehicles
+    private static final Object EPA_LOCK = new Object();
+    private static EpaArchive epaArchiveList;
+
+    private File epaDir() { File d = new File(getFilesDir(), "epa"); if (!d.isDirectory()) d.mkdirs(); return d; }
+    private String epaArchiveStamp() { try (InputStream in = new java.io.FileInputStream(new File(epaDir(), "snapshot.txt"))) { return readAll(in).trim(); } catch (Exception e) { return ""; } }
+
+    private EpaArchive loadEpaArchive() throws Exception {
+        synchronized (EPA_LOCK) {
+            if (epaArchiveList != null) return epaArchiveList;
+            File csv = new File(epaDir(), EpaArchive.ENTRY);
+            if (!csv.isFile()) {
+                String ts = epaSnapshot();
+                HttpURLConnection c = (HttpURLConnection) new URL("https://web.archive.org/web/" + ts + "id_/" + EPA_ZIP).openConnection();
+                c.setConnectTimeout(15000); c.setReadTimeout(60000); c.setRequestProperty("User-Agent", userAgent());
+                try {
+                    int st = c.getResponseCode();
+                    if (st != 200) throw new Exception("the Internet Archive answered HTTP " + st);
+                    String host = c.getURL().getHost();
+                    if (!"web.archive.org".equals(host)) throw new Exception("the Internet Archive sent Gasket elsewhere");
+                    try (InputStream in = c.getInputStream()) { EpaArchive.unzipCsv(in, csv); }
+                } finally { c.disconnect(); }
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(new File(epaDir(), "snapshot.txt"))) { o.write(ts.getBytes("UTF-8")); }
+            }
+            epaArchiveList = new EpaArchive(csv);
+            return epaArchiveList;
+        }
+    }
+
+    /** The newest good saved copy the Internet Archive reports, else the one checked when this was written. */
+    private String epaSnapshot() {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL("https://archive.org/wayback/available?url=" + java.net.URLEncoder.encode("www.fueleconomy.gov/feg/epadata/vehicles.csv.zip", "UTF-8")).openConnection();
+            c.setConnectTimeout(10000); c.setReadTimeout(20000); c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("User-Agent", userAgent());
+            if (c.getResponseCode() != 200) return EPA_KNOWN_SNAPSHOT;
+            JSONObject s = new JSONObject(readAll(c.getInputStream())).optJSONObject("archived_snapshots");
+            JSONObject x = s == null ? null : s.optJSONObject("closest");
+            String ts = x == null ? "" : x.optString("timestamp", "");
+            return x != null && x.optBoolean("available") && "200".equals(x.optString("status")) && ts.matches("\\d{14}") ? ts : EPA_KNOWN_SNAPSHOT;
+        } catch (Exception e) { return EPA_KNOWN_SNAPSHOT; } finally { if (c != null) c.disconnect(); }
+    }
+
     private void reply(final int reqId, final JSONObject o) {
         js("window.onNativeResult&&onNativeResult(" + reqId + "," + o.toString() + ")");
     }
@@ -2600,6 +2645,25 @@ public class MainActivity extends Activity {
                 public void run() {
                     JSONObject o = new JSONObject();
                     try { o.put("body", getJson(url)); } catch (Exception e) { try { o.put("error", String.valueOf(e.getMessage())); if (e instanceof JsonHttpException) { JsonHttpException h=(JsonHttpException)e; o.put("status",h.status); if(h.retryAfter!=null)o.put("retryAfter",h.retryAfter); if(h.reason!=null&&!h.reason.isEmpty())o.put("reason",h.reason); } } catch (Exception ignored) { } }
+                    reply(reqId, o);
+                }
+            }).start();
+        }
+
+        /** 0.0.612: an EPA request answered from the EPA's own list as the Internet Archive saved it (fueleconomy.gov down). */
+        @JavascriptInterface
+        public void epaArchive(final int reqId, final String path) {
+            new Thread(new Runnable() {
+                public void run() {
+                    JSONObject o = new JSONObject();
+                    try {
+                        if (path == null || path.length() > 400) throw new Exception("Invalid EPA request");
+                        EpaArchive a = loadEpaArchive();
+                        String body = a.answer(path);
+                        if (body == null) throw new Exception("not in the saved EPA list");
+                        o.put("body", body);
+                        o.put("archived", epaArchiveStamp());
+                    } catch (Exception e) { try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { } }
                     reply(reqId, o);
                 }
             }).start();

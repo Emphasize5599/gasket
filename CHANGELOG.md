@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.612 — 2026-12-16
+
+- fueleconomy.gov has been down for maintenance for days, which left the add-a-vehicle menus empty. Gasket now says so and fills the menus from the EPA's own vehicle list as saved by the Internet Archive (downloaded once, about 2 MB). If that can't load either, it offers NHTSA's vehicle list, and you enter the mileage yourself.
+
 ## 0.0.611 — 2026-12-16
 
 - Midgrade, premium and diesel searches through your home companion now run many areas at once on one Google Maps page, like regular gas (companion 0.1.18).

@@ -34,6 +34,7 @@
       if (fn === 'fetchHere' || fn === 'fetchGoogleTraffic') timeout = 45000;
       if (fn === 'restImagery') timeout = 30000;
       if (fn === 'restWeatherRequest') timeout = 40000;
+      if (fn === 'epaArchive') timeout = 150000;   // the first one downloads the saved EPA list (~2 MB) and reads it
       if (fn === 'siteRead' && args[0] === 'traffic') timeout = 60000;if(fn==='siteRead'&&args[0]==='restmaps')timeout=40000;if(fn==='siteRead'&&args[0]==='campendium')timeout=65000;
       if (fn === 'tripQueue') timeout = 15000;
       if (timeout) timer = setTimeout(function () {

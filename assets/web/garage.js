@@ -1354,7 +1354,27 @@
     });
   }
   function items(body) { try { var j = JSON.parse(body); var m = j && j.menuItem; return !m ? [] : Array.isArray(m) ? m : [m]; } catch (e) { return []; } }
-  async function epaGet(path) { var r = await call('fetchJson', EPA + path); if (r.error) throw new Error(r.error); return r.body; }
+  // 0.0.612 (owner: fueleconomy.gov down for maintenance for days, with no notice): every EPA request tries the site, then
+  // the EPA's own full list as the Internet Archive saved it (downloaded once by the phone, EpaArchive.java), with a
+  // message that says which. After a failed site the next 10 minutes go straight to the saved list.
+  var epaOut=0,epaSource=null;
+  function epaWhy(r){var st=+(r&&r.status)||+(/HTTP (\d{3})/.exec(r&&r.error||'')||[])[1]||0;
+    return st===503?'fueleconomy.gov is down for maintenance':st>=500?'fueleconomy.gov isn\u2019t answering (HTTP '+st+')':st===429?'fueleconomy.gov is limiting requests':st?'fueleconomy.gov answered HTTP '+st:'Couldn\u2019t reach fueleconomy.gov'+(r&&r.error&&!/^offline$/i.test(r.error)?' ('+r.error+')':'');}
+  function archivedOn(ts){var m=/^(\d{4})(\d{2})(\d{2})/.exec(String(ts||''));if(!m)return '';try{return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12)).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});}catch(e){return m[1]+'-'+m[2]+'-'+m[3];}}
+  function epaNote(){if(!epaSource)return '';var d=archivedOn(epaSource.archived);return epaSource.why+'. Using the EPA\u2019s vehicle list'+(d?' as saved on '+d:'')+' (Internet Archive).';}
+  async function epaGet(path) {
+    var r=null,why='';
+    if(Date.now()-epaOut>600000){r=await call('fetchJson', EPA + path);if(!r.error){epaSource=null;return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400){epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r.status||null,error:r.error});}else throw new Error(why);}
+    else why=epaSource&&epaSource.why||'fueleconomy.gov isn\u2019t answering';
+    var a=await call('epaArchive', path);
+    if(a&&!a.error&&a.body!=null){if(!epaSource||epaSource.archived!==a.archived)LG.info('car','Using the saved EPA vehicle list',{why:why,archived:a.archived||null});epaSource={why:why,archived:a.archived};return a.body;}
+    epaOut=Date.now()-600000;   // try the site again next time
+    var e=new Error(why+(a&&a.error?', and Gasket couldn\u2019t get the EPA\u2019s saved list ('+a.error+')':''));e.epaDown=true;throw e;
+  }
+  /** Both the site and the saved list failed: the message names why and offers the NHTSA vehicle list (custom entry). */
+  function epaDownMsg(c,e){if(!$('eMsg'))return;eMsg((e&&e.message||'Couldn\u2019t reach fueleconomy.gov')+'. You can pick your car from NHTSA\u2019s list instead and enter its mileage yourself.',true);
+    var b=document.createElement('button');b.type='button';b.className='btn tonal sm';b.id='gEpaNhtsa';b.textContent='Browse vehicles (NHTSA)';$('eMsg').appendChild(document.createElement('br'));$('eMsg').appendChild(b);
+    b.onclick=function(){var m=$('gAddMode');if(m&&m.value!=='custom'){m.value='custom';m.onchange&&m.onchange();}c.entryMode='custom';draw();save();var g=$('gCatalog');if(g)g.click();};}
   function fill(sel, list, ph) {
     if(sel.id==='eModel')list=list.map(function(x){return Object.assign({},x,{text:vehicleLabel({year:$('eYear').value,make:$('eMake').value,model:x.value},x.text)});});
     sel.innerHTML = '<option value="">' + ph + '</option>' + list.map(function (x) { return '<option value="' + esc(x.value) + '">' + esc(x.text) + '</option>'; }).join('');
@@ -1416,9 +1436,9 @@
       var years=items(await epaGet('menu/year'));
       if($('eYear')!==field||car()!==c)return;
       years=evMenu(c,0,years,[]);
-      if(!field.value||matching)fill(field, years, 'Year'); if (!had) eMsg('');
+      if(!field.value||matching)fill(field, years, 'Year'); if (!had) eMsg(epaNote());
       bindEpa(c);
-    } catch (e) { if($('eYear')===field)eMsg('Couldn\'t reach fueleconomy.gov: ' + e.message + '.', true);if(matching)throw e; }
+    } catch (e) { if($('eYear')===field)epaDownMsg(c,e);if(matching)throw e; }
     finally{delete field.dataset.loading;}
   }
   function bindEpa(c){
@@ -1428,20 +1448,20 @@
         epaInvalidate(c);
         clearVinField(c,'eYear');
         var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!y) return;
-        try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y)));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
+        try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y)));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
       };
       $('eMake').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eMake');
         var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!mk) return;
-        try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
+        try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
       };
       $('eModel').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eModel');
         var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!md) return;
         var opts;
-        try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md)));}catch(e){if(car()===c&&$('eOpt')){eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
+        try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md)));}catch(e){if(car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
         if(car()!==c||!$('eModel')||$('eYear').value!==y||$('eMake').value!==mk||$('eModel').value!==md)return;
         fill($('eOpt'), opts, 'Engine / transmission');
         // Trims depend on model, not the EPA engine selection; start promptly.
@@ -1462,8 +1482,8 @@
         if (r.error) { eMsg(r.error, true); return; }
         clearVinField(c,'eOpt');['gEngine','gTrans','gDrive'].forEach(function(key){if(missingVinDetails(c).indexOf(key)<0)clearVinField(c,key);});
         epaPending.delete(c);editing = true; epaOpen = true; draw(); epaOpen = false; changed();
-        eMsg(r.msg);
-        }catch(e){if(epaEpoch.get(c)===epoch){needVinFields(c,['eOpt'],'EPA record request failed');eMsg('EPA lookup failed. Choose again to retry.',true);LG.warn('car','EPA record request failed',{message:e.message});}}finally{if(epaEpoch.get(c)===epoch)epaPending.delete(c);editorGate(c);}
+        eMsg([r.msg,epaNote()].filter(Boolean).join(' '));
+        }catch(e){if(epaEpoch.get(c)===epoch){needVinFields(c,['eOpt'],'EPA record request failed');if(e.epaDown)epaDownMsg(c,e);else eMsg('EPA lookup failed. Choose again to retry.',true);LG.warn('car','EPA record request failed',{message:e.message});}}finally{if(epaEpoch.get(c)===epoch)epaPending.delete(c);editorGate(c);}
       };
   }
   /** Expand saved selections into editable menus without replaying selection changes.
