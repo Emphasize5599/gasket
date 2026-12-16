@@ -107,6 +107,30 @@ o = Object.assign({}, base, { startGal: 6, lastFull: true, stopPenalty: 0.25, re
 p = T.plan(o);
 assert.equal(p.stops[p.stops.length - 1].c.id, 'lateCheap');
 
+// 7c) 0.0.616: most gas at each destination along the way (fullLegsAt): the last stop before a destination at 150 mi
+// fills the tank, and no hop skips past that destination; the final destination needs nothing (lastFull off).
+const legRun = (extra) => T.plan(Object.assign({}, base, { startGal: 11, refPrice: 2.90, cands: [at(100, 3.10, 0.2, 'early'), at(140, 3.30, 0.2, 'pre'), at(200, 3.40, 0.2, 'post'), at(270, 3.20, 0.2, 'late')] }, extra));
+assert.equal(legRun({}).stops.length, 0, 'no stop needed without the option');
+p = legRun({ fullLegsAt: [150] });
+assert.ok(p.ok);
+{ const before = p.stops.filter(s => s.c.d < 150), lastBefore = before[before.length - 1];
+  assert.ok(lastBefore, 'a stop before the destination at 150 mi: ' + JSON.stringify(p.stops.map(s => s.c.id)));
+  assert.ok(Math.abs(lastBefore.departGal - 12) < 1e-9, 'it fills the tank: ' + lastBefore.departGal);
+  assert.ok(!p.stops.some(s => s.c.d > 150), 'nothing needed after it'); }
+// both: each destination and the final one
+p = legRun({ fullLegsAt: [150], lastFull: true });
+assert.ok(Math.abs(p.stops.filter(s => s.c.d < 150).pop().departGal - 12) < 1e-9);
+assert.ok(Math.abs(p.stops[p.stops.length - 1].departGal - 12) < 1e-9 && p.stops[p.stops.length - 1].c.d > 150, 'and the last stop of the trip fills up');
+// a destination with no station before it (since the start) asks for no stop there
+p = T.plan(Object.assign({}, base, { startGal: 11, refPrice: 2.90, fullLegsAt: [60], cands: [at(200, 3.00, 0.2, 'post')] }));
+assert.ok(p.ok); assert.equal(p.stops.length, 0);
+// the Club CITGO planner (optimizeRewards) honours it too
+{ const club = (c) => Object.assign(c, { citgo: { bit: 1, cap: 30, ordinary: 0.03, extra: 0.1, price: c.price, period: '2026-12', kind: 'tuesday', normal: { steps: [] }, bonus: { steps: [] }, none: { steps: [] } } });
+  p = T.plan(Object.assign({}, base, { startGal: 11, refPrice: 3.30, fullLegsAt: [150], cands: [club(at(100, 3.10, 0.2, 'early')), at(140, 3.30, 0.2, 'pre'), at(200, 3.00, 0.2, 'post')] }));
+  assert.ok(p.ok);
+  const lastBefore = p.stops.filter(s => s.c.d < 150).pop();
+  assert.ok(lastBefore && Math.abs(lastBefore.departGal - 12) < 1e-9, 'rewards planner fills before the destination: ' + JSON.stringify(p.stops.map(s => [s.c.id, s.departGal]))); }
+
 // 8) top-ups near the destination
 o = Object.assign({}, base, { startGal: 11, lastFull: true, refPrice: 3.30, cands: [at(100, 3.10, 0.2, 'early'), at(250, 3.20, 0.2, 'late'), at(275, 3.60, 0.1, 'pricey')] });
 p = T.plan(o);

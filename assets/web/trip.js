@@ -488,7 +488,25 @@
   }
   /** A stop away from the trip's preferred chains (restrooms.js) costs extra, so a preferred one wins when it's in reach. */
   function prefCost(o, c) { return o.preferChains && !o.preferChains[c.chain] ? (o.preferPenalty || 0) : 0; }
+  // 0.0.616 (owner): "arrive with the most gas" split in two. o.lastFull = the final destination (the start again on a
+  // round trip); o.fullLegsAt = the distances of the destinations along the way whose last stop before them fills the tank.
+  // Those destinations become 'leg' nodes no hop may skip. If that leaves no plan at all, plan without them and say so.
   function optimize(o, priceFn, stopCostFn) {
+    if (!(o.fullLegsAt && o.fullLegsAt.length)) return optimize1(o, priceFn, stopCostFn);
+    var r = optimize1(o, priceFn, stopCostFn); if (r.ok) return r;
+    var x = optimize1(Object.assign({}, o, { fullLegsAt: null }), priceFn, stopCostFn); if (x.ok) x.fullLegsSkipped = true; return x;
+  }
+  function legNodesOf(o, events) {
+    var L = o.model.totalMi;
+    return (o.fullLegsAt || []).filter(function (d) { return d > 1e-6 && d < L - 1e-6 && !(events || []).some(function (e) { return Math.abs(e.d - d) < 1e-6; }); });
+  }
+  // stopIn[j]: some station lies between node j and the boundary before it (origin, a destination or a charging stop).
+  function stopsBefore(nodes, isStop, isBoundary) {
+    var out = [], seen = false;
+    nodes.forEach(function (n, j) { out.push(seen); if (isStop(n)) seen = true; else if (j === 0 || isBoundary(n)) seen = false; });
+    return out;
+  }
+  function optimize1(o, priceFn, stopCostFn) {
     // Ordinary Club discounts are linear when a tank cannot exceed the purchase
     // cap. Only actual monthly eligibility or a reachable cap needs reward states.
     var grain=o.step||.1,levels=Math.max(1,Math.round(o.capGal/grain)),maxBuy=(o.fillCap?Math.max(1,Math.min(levels,Math.round(o.fillCap/grain))):levels)*grain;
@@ -499,7 +517,9 @@
     var LV = Math.max(1, Math.round(o.capGal / STEP)), FL = o.fillCap ? Math.max(1, Math.min(LV, Math.floor(o.fillCap / STEP+1e-9))) : LV;
     var cands = o.cands.slice().sort(function (a, b) { return a.d - b.d; });
     var events=(o.destinationCharges||[]).filter(function(e){return e.d>0&&e.d<=model.totalMi;});
-    var nodes = [{ kind: 'origin', d: 0 }].concat(cands.map(function (c) { return { kind: 'stop', d: c.d, c: c }; })).concat(events.map(function(e){return {kind:'charge',d:e.d,event:e};})).sort(function(a,b){return a.d-b.d||(a.kind==='charge'?1:0)-(b.kind==='charge'?1:0);}).concat([{ kind: 'dest', d: model.totalMi }]);
+    var rank={origin:0,stop:0,leg:1,charge:2};
+    var nodes = [{ kind: 'origin', d: 0 }].concat(cands.map(function (c) { return { kind: 'stop', d: c.d, c: c }; })).concat(events.map(function(e){return {kind:'charge',d:e.d,event:e};})).concat(legNodesOf(o,events).map(function(d){return {kind:'leg',d:d};})).sort(function(a,b){return a.d-b.d||rank[a.kind]-rank[b.kind];}).concat([{ kind: 'dest', d: model.totalMi }]);
+    var stopIn = stopsBefore(nodes, function (n) { return n.kind === 'stop'; }, function (n) { return n.kind === 'leg' || n.kind === 'charge'; });
     var N = nodes.length, INF = 1e18;
     var lv = function (g) { return Math.round(g / STEP); };
     var start = Math.min(LV, Math.floor(o.startGal / STEP + 1e-9));
@@ -554,8 +574,9 @@
       reachMi = Math.max(reachMi, nodes[i].d);
 
       for (var j = i + 1; j < N; j++) {
-        if(j>i+1&&nodes[j-1].kind==='charge')break; // A leg boundary with charging is mandatory; never teleport past it.
-        if (o.lastFull && nodes[j].kind === 'dest' && N > 2 && nodes[i].kind !== 'stop') continue;   // must stop to fill
+        if(j>i+1&&(nodes[j-1].kind==='charge'||nodes[j-1].kind==='leg'))break; // a destination with charging or a fill-up is mandatory; never teleport past it
+        var fillJ = nodes[i].kind === 'stop' && (o.lastFull && nodes[j].kind === 'dest' || nodes[j].kind === 'leg');
+        if ((o.lastFull && nodes[j].kind === 'dest' || nodes[j].kind === 'leg') && stopIn[j] && nodes[i].kind !== 'stop') continue;   // must stop to fill
         var burnG = routeGal[j] - routeGal[i] + detGal(nodes[i]) / 2 + detGal(nodes[j]) / 2;
         var burn = Math.ceil(burnG / STEP - 1e-9);
         if (routeGal[j] - routeGal[i] > o.capGal) break;              // beyond a full tank: stop looking
@@ -565,10 +586,10 @@
         var add = nodes[j].kind === 'stop' ? stopCost(nodes[j].c) : 0;
         var credit = nodes[j].kind === 'dest' ? (o.refPrice || 0) * STEP : 0;
         // "arrive with the most gas": you asked for the final fill-up, so it doesn't have to clear the per-stop threshold
-        if (o.lastFull && nodes[j].kind === 'dest' && nodes[i].kind === 'stop') add -= (o.stopPenalty || 0);
+        if (fillJ) add -= (o.stopPenalty || 0);
         var dj = dp[j], pj = par[j];
         var gLo = Math.max(burn + minA,firstFuel);
-        if (o.lastFull && nodes[j].kind === 'dest' && nodes[i].kind === 'stop') gLo = FL;   // last stop fills the tank
+        if (fillJ) gLo = FL;   // last stop fills the tank
         for (g = gLo; g <= lastFuel; g++) {
           if (best[g] >= INF) continue;
           var f2 = g - burn, val = best[g] + add - f2 * credit;
@@ -610,7 +631,8 @@
   // consume the first eligible reward automatically, including a small partial fill. Zero buys don't.
   function optimizeRewards(o,priceFn,stopCostFn){
     var step=o.step||0.1,m=o.model,lv=Math.max(1,Math.round(o.capGal/step)),fl=o.fillCap?Math.max(1,Math.min(lv,Math.round(o.fillCap/step))):lv,w=lv+1,size=4*w,inf=1e18;
-    var cs=o.cands.slice().sort(function(a,b){return a.d-b.d;}),nodes=[{d:0}].concat(cs.map(function(c){return {d:c.d,c:c};}),[{d:m.totalMi}]),n=nodes.length;
+    var cs=o.cands.slice().sort(function(a,b){return a.d-b.d;}),nodes=[{d:0}].concat(cs.map(function(c){return {d:c.d,c:c};}).concat(legNodesOf(o).map(function(d){return {d:d,leg:true};})).sort(function(a,b){return a.d-b.d||(a.leg?1:0)-(b.leg?1:0);}),[{d:m.totalMi}]),n=nodes.length;
+    var stopIn=stopsBefore(nodes,function(x){return !!x.c;},function(x){return !!x.leg;});
     var dp=nodes.map(function(){return new Float64Array(size).fill(inf);}),par=nodes.map(function(){return new Int32Array(size).fill(-1);}),from=[];
     var rg=nodes.map(function(x){return m.galTo(x.d);}),reserveAt=reserveChecker(o),det=function(i){return nodes[i].c?(nodes[i].c.detourMi||0)*m.cityGpm/2:0;};
     var period=function(i){return nodes[i].c&&(nodes[i].c.rewardMonth||(nodes[i].c.citgo||{}).period);};
@@ -650,14 +672,15 @@
       for(mask=0;mask<4;mask++)for(g=0;g<=lv;g++)if(best[mask*w+g]<inf){lows[mask]=Math.min(lows[mask],g);highs[mask]=g;active=true;}
       if(!active)continue;reach=Math.max(reach,nodes[i].d);
       for(var j=i+1;j<n;j++){
-        var dest=j===n-1;if(o.lastFull&&dest&&n>2&&!c)continue;
+        if(j>i+1&&nodes[j-1].leg)break;
+        var dest=j===n-1,fillAt=o.lastFull&&dest||!!nodes[j].leg;if(fillAt&&stopIn[j]&&!c)continue;
         if(rg[j]-rg[i]>o.capGal)break;
         var burn=Math.ceil((rg[j]-rg[i]+det(i)+det(j))/step-1e-9),reserve=dest?o.arriveGal:i===0&&o.firstDip?0:legPolicy(o,nodes[j].d).bufferGal;
         var min=Math.ceil(reserveAt(nodes[i].d,nodes[j].d,reserve,det(j),rg[j])/step-1e-9);
         if(lv-burn<min)continue;
         var cj=nodes[j].c,pen=cj?(stopCostFn?stopCostFn(cj):(o.stopPenalty||0)+(cj.penalty||0)+prefCost(o,cj)+((cj.detourMin||0)>1.5?(o.detourPenalty||0):0)+(o.timeValue||0)*((cj.detourMin||0)+(o.stopMinutes||0))/60):0;
-        if(o.lastFull&&dest&&c)pen-=o.stopPenalty||0;
-        var lo=o.lastFull&&dest&&c?fl:burn+min;
+        if(fillAt&&c)pen-=o.stopPenalty||0;
+        var lo=fillAt&&c?fl:burn+min;
         var resetPeriod=period(i)&&period(j)&&period(i)!==period(j);
         for(mask=0;mask<4;mask++)for(g=Math.max(lo,lows[mask]);g<=highs[mask];g++){
           var bi=mask*w+g;if(best[bi]>=inf)continue;
@@ -756,7 +779,7 @@
     if (!best.ok) return { ok: false, reachMi: best.reachMi, noStopGal: noStopGal, refPrice: o.refPrice, tooFar: tooFar };
     var bestEval = evaluate(oo, best);
     if (o.lite) return { ok: true, lite: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, refPrice: o.refPrice, noStopGal: noStopGal,
-      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm };
+      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped };
     // baseline: what you'd do without the app -- fewest stops, closest to the road, fill up each time
     var easy = optimize(Object.assign({}, oo, { fillUp: true, refPrice: oo.refPrice * 1e-4 }),
       function (c) { return c.price * 1e-4; },
@@ -774,7 +797,7 @@
     });
     best.stops.forEach(function (s, k) { s.why = best.rewards||(best.destinationCharges||[]).length?null:whyNotCheaper(oo, best.stops, k, cands, farList); });
     return { ok: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, easy: easy.ok ? { stops: easy.stops,destinationCharges:easy.destinationCharges||[], totals: easyEval } : null,
-      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip,
+      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped,
       arriveMi: best.arriveGal / o.model.combGpm, savings: easyEval ? easyEval.net - bestEval.net : null };
   }
 
