@@ -77,13 +77,13 @@ final class GoogleMapHost implements MapHost {
     private final Map<String, BitmapDescriptor[]> frames = new HashMap<>();   // icon key -> scaled copies (index = 10 x scale)
     private boolean animOn = true, ticking;
     private int popsThisMessage;
-    static final int POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 620, SWAP_MS = 50, MAX_RUNNING = 160;
+    static final int POP_MS = 240, SHRINK_MS = 180, SLIDE_MS = 280, SWAY_MS = 620, SWAP_MS = 200, SWAP_FADE_MS = 120, MAX_RUNNING = 160;
     static final float SWAY_DEG = 6f;
     private static final int POP = 1, SHRINK = 2, SLIDE = 3, SWAY = 4, SWAP = 5;
 
     private static final class Info { String key, an; float cx, cy; }
     private static final class Anim {
-        Marker m; String id, key; Bitmap pic; LatLng at; int type, delay, idx = -1; long t0; float from = 1f, dx, dy, s = 1f; boolean sway;
+        Marker m; String id, key; Bitmap pic; LatLng at; int type, delay, idx = -1; long t0; float from = 1f, dx, dy, s = 1f, z; boolean sway; Marker n; Anim with;
     }
 
     private static final class Prepared {
@@ -313,22 +313,28 @@ final class GoogleMapHost implements MapHost {
                 m.setTag(key);
                 return;
             }
-            // a new picture: a new marker on top, the old one goes once the new one has drawn
-            Marker n = map.addMarker(new MarkerOptions().position(at).icon(icon).anchor(u, v).zIndex(z).flat(false));
+            // a new picture: a new marker on top, the old one stays under it until the new one has surely drawn.
+            // 0.0.595: Google uploads a new marker's picture a few frames after addMarker; removing the old one after
+            // 50 ms left a gap (owner: labels "are there, then disappear, then play their animation")
+            Marker n = map.addMarker(new MarkerOptions().position(at).icon(icon).anchor(u, v).zIndex(z + 0.5f).flat(false));
             if (n == null) return;
             n.setTag(key);
             markers.put(id, n);
+            Anim cur0 = find(m);
+            if (cur0 != null && cur0.type == SLIDE) m.setPosition(at);
             cancel(m);
+            m.setRotation(0f);
             Anim old = new Anim();
-            old.m = m; old.id = id; old.type = SWAP;
-            begin(old);
+            old.m = m; old.id = id; old.type = SWAP; old.n = n; old.z = z; old.at = at;
             float dx = was != null ? was.cx - now.cx : 0f, dy = was != null ? was.cy - now.cy : 0f;
             if ("l".equals(an) && !calm && Math.hypot(dx, dy) > 4 * d) {   // moved around its dot: glide there, then sway
                 Anim a = new Anim();
                 a.m = n; a.id = id; a.key = key; a.at = at; a.type = SLIDE; a.dx = dx; a.dy = dy; a.sway = true;
                 offset(n, at, dx, dy);
                 begin(a);
+                old.with = a; old.dx = dx; old.dy = dy;   // the old picture glides along under it (same bubble spot)
             }
+            begin(old);
             return;
         }
         dropMarker(id);
@@ -461,7 +467,15 @@ final class GoogleMapHost implements MapHost {
                         done = p >= 1f;
                         break;
                     }
-                    default: if (t >= SWAP_MS) { a.m.remove(); done = true; }
+                    default: {   // SWAP: the old picture under the new one, gliding with it, then fading
+                        Anim w = a.with;
+                        if (w != null && w.type == SLIDE && running.contains(w)) {
+                            float e = 1f - cubicOut(Math.min(1f, (now - w.t0 - w.delay) / (float) SLIDE_MS));
+                            offset(a.m, a.at, -a.dx * (1f - e), -a.dy * (1f - e));
+                        }
+                        if (t > SWAP_FADE_MS) a.m.setAlpha(Math.max(0f, 1f - (t - SWAP_FADE_MS) / (float) (SWAP_MS - SWAP_FADE_MS)));
+                        if (t >= SWAP_MS) { a.m.remove(); if (a.n != null && markers.get(a.id) == a.n) a.n.setZIndex(a.z); done = true; }
+                    }
                 }
                 if (done) { running.remove(a); release(a.key); }
             }

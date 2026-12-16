@@ -311,7 +311,9 @@
 
   // ---------- location ----------
   var firstFix = true, located = false, locatedWait = [];
-  function markLocated() { if (located) return; located = true; var q = locatedWait; locatedWait = []; q.forEach(function (f) { try { f(); } catch (e) {} }); }
+  function markLocated() { if (located) return; located = true; var q = locatedWait; locatedWait = []; q.forEach(function (f) { try { f(); } catch (e) {} });
+    // 0.0.595: the loading screen lifts once the stations around you are drawn (render + placeBubs' 40 ms)
+    if (window.GasketStartup && GasketStartup.release) setTimeout(function () { GasketStartup.release('location'); }, 120); }
   function whenLocated(fn) { if (located) fn(); else locatedWait.push(fn); }
   window.onLocation = function (lat, lng, acc) {
     me = { lat: lat, lng: lng, acc: acc };
@@ -1880,6 +1882,8 @@
   if (lastFetch) map.setView([lastFetch.lat, lastFetch.lng], zoomForRadius(S.radiusMi));
   render();
   // The short first-run walkthrough starts after all feature modules have loaded.
+  // 0.0.595 (owner): the loading screen stays up while Gasket finds you (at most the 6 s below, plus a margin)
+  if (window.GasketStartup && GasketStartup.hold) GasketStartup.hold('location', 7000);
   N.locate();
   setTimeout(function () { if (!located) { markLocated(); render(); } }, 6000);   // no fix: draw where the map is
   window.addEventListener('resize', sizeSheet);
@@ -2002,7 +2006,7 @@
     .observe(document.body, { childList: true, subtree: true });
   qify(document.body);
 
-  window.__app = { whenLocated: whenLocated, showSiteCheck:showSiteCheck, setMode: setMode, altMode: altMode, rebuild: function () { buildGrades(); render(); }, justRestored: justRestored, ldBar: function (label) { return '<div class="parse-load ind-load"><span>' + esc(label) + '</span><span class="pbar"><i></i></span></div>'; },  gAttr: gAttr, syncMapGAttr: syncMapGAttr, ignore: IG, bl: { buttons: blButtons, bind: bindBl, has: function (st) { return BL.has(st); } }, qBtn: qBtn, KV: KV, S: S, save: save, N: N, map: map, P: P, $: $, status: status, esc: esc, priceHtml: priceHtml, ago: ago,
+  window.__app = { whenLocated: whenLocated, located: function () { return located; }, showSiteCheck:showSiteCheck, setMode: setMode, altMode: altMode, rebuild: function () { buildGrades(); render(); }, justRestored: justRestored, ldBar: function (label) { return '<div class="parse-load ind-load"><span>' + esc(label) + '</span><span class="pbar"><i></i></span></div>'; },  gAttr: gAttr, syncMapGAttr: syncMapGAttr, ignore: IG, bl: { buttons: blButtons, bind: bindBl, has: function (st) { return BL.has(st); } }, qBtn: qBtn, KV: KV, S: S, save: save, N: N, map: map, P: P, $: $, status: status, esc: esc, priceHtml: priceHtml, ago: ago,
     me: function () { return me; }, stations: function () { return stations.filter(function(st){return !IG.has(st);}); }, siteOn: siteOn, closeDetail: closeDetail, refreshStatus: refreshStatus,
     openDetail: openDetail, openSettings: openSettings, setDemo: function (v) { demo = v; }, fetchAround: fetchAround, render: render,
     logoHtml: logoHtml, badgeHtml: badgeHtml, confirmDel: confirmDel, job: function () { return job; }, jobStart: jobStart, jobProg: jobProg, jobEnd: jobEnd, jobDraw: jobDraw, jobShort: jobShort, toast: function (m) { toast(m); }, dotsRenderer: dotsRenderer, syncMain: syncMain, loader: loader, scrollHint: scrollHint, subPage: subPage, capMsg: capMsg, qify: qify, reloadLogos: function () { LOGO = {}; logoRun = false; try { KV.clear('logos'); } catch (e) { } loadLogos(); } };

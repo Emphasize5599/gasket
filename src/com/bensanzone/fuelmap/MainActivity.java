@@ -460,6 +460,9 @@ public class MainActivity extends Activity {
 
     private void initializeApp() {
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        // 0.0.595: start finding you now, while the WebView and the page's scripts load (the loading screen waits for
+        // the first location result); the page's own locate() then gets this fix at once. Never asks for permission here.
+        if (hasLocPerm()) { try { startLocation(); } catch (Exception e) { android.util.Log.w("Gasket", "Early location failed", e); } }
 
         migrateCarPictures();
         web = new WebView(this);
@@ -1315,6 +1318,7 @@ public class MainActivity extends Activity {
                     Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
             return;
         }
+        Location prior = best;   // 0.0.595: a fix from the early start (before the page could hear it)
         stopLocation();
         best = null;
         List<String> providers = lm.getProviders(true);
@@ -1322,6 +1326,7 @@ public class MainActivity extends Activity {
             js("window.onLocationError&&onLocationError(" + q("Location is turned off. Enable it in quick settings.") + ")");
             return;
         }
+        if (prior != null && System.currentTimeMillis() - prior.getTime() < 120000) consider(prior);
         for (String p : providers) {
             if ("passive".equals(p)) continue;
             try {

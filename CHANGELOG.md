@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.595 — 2026-12-16
+
+- The loading screen now stays up until Gasket has found you, so the map opens on your location with your stations already drawn (at most about 7 seconds if no location comes).
+- Faster start: the phone starts finding your location as soon as the app opens, while the rest of Gasket loads, instead of afterwards.
+- Google build: price bubbles no longer vanish for a moment after you pan or zoom before gliding to their new spot. The old bubble now stays until the new one is drawn.
+- The debug log's startup entry now lists the slowest-loading parts of the app.
+
 ## 0.0.594 — 2026-12-15
 
 - Price bubbles on the map now move: they pop out of their station's dot when they appear, shrink back into it when they go, glide to their new side of the dot when they move, and sway a little around the dot afterwards. Both builds; off when Android's animations are turned off.
