@@ -1973,6 +1973,12 @@ body .task-hub.compact.full-message .job-bar { height:auto; }
 body .task-hub.compact.full-message .jb-t { white-space:normal; }
 .task-more { flex:0 0 42px; width:42px; min-height:44px; border-radius:12px; background:var(--surface); color:var(--accent); border:1px solid var(--line); font-size:25px; display:grid; place-items:center; }
 .task-more.hidden { display:none; }
+/* 0.0.627: after the other tasks finish, the chevron waits 3 s (inert), then slides away and the ✕ moves over */
+.task-more.held { pointer-events:none; }
+.task-more.held .chev { opacity:.35; }
+.task-more { transition:flex-basis .22s ease, width .22s ease, opacity .22s ease, margin .22s ease, border-width .22s ease; }
+.task-more.leaving { flex-basis:0; width:0; opacity:0; margin-left:-8px; border-width:0; overflow:hidden; }
+@media (prefers-reduced-motion: reduce) { .task-more { transition:none; } }
 .task-list { margin-top:6px; border:1px solid var(--line); border-radius:16px; padding:4px 10px; background:var(--surface); box-shadow:0 4px 20px #0002; max-height:35vh; max-height:min(60dvh,calc(100dvh - var(--task-space,60px) - var(--st) - 24px)); overflow:auto; overscroll-behavior:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
 .task-list.hidden { display:none; }
 .vc-batch-estimate { margin:16px 0 4px; padding:16px; border:1px solid var(--accent); border-radius:16px; }
