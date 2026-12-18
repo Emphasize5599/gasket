@@ -36,6 +36,7 @@ import com.google.android.gms.maps.model.Gap;
 import com.google.android.gms.maps.model.JointType;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.MapColorScheme;
+import com.google.android.gms.maps.model.MapStyleOptions;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.gms.maps.model.PatternItem;
@@ -143,7 +144,7 @@ final class GoogleMapHost implements MapHost {
             m.getUiSettings().setMapToolbarEnabled(false);
             m.getUiSettings().setIndoorLevelPickerEnabled(false);
             m.setIndoorEnabled(false);
-            m.setMapColorScheme(this.dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
+            style(m, this.dark);
             m.setPadding(pad[0], pad[1], pad[2], pad[3]);
             if (pending != null) { move(pending, pendingMs); pending = null; }
             for (Prepared p : waiting) apply(p);
@@ -175,9 +176,50 @@ final class GoogleMapHost implements MapHost {
         if (map != null) map.setPadding(left, top, right, bottom);
     }
 
+    // ---------- the base map's labels (owner on 0.0.624: state names overlapped the route and markers) ----------
+    // Google draws its own place names into the base map, and on Android an app can't lift its lines above them; on
+    // the small maps (pictures) they sit under the page's see-through lines. Hidden: state, country, neighborhood and
+    // parcel names, and points of interest (businesses, schools, ... and their icons: Gasket shows its own stations).
+    // Kept: roads and their names and shields, city and town names, water, parks, borders.
+    static final String HIDE =
+            "{\"featureType\":\"administrative.country\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
+          + "{\"featureType\":\"administrative.province\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
+          + "{\"featureType\":\"administrative.neighborhood\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
+          + "{\"featureType\":\"administrative.land_parcel\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
+          + "{\"featureType\":\"poi\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]}";
+    // A map with a JSON style doesn't show Google's dark color scheme (Maps SDK docs, "Map color scheme"), so dark mode
+    // brings its own colors: neutral greys close to Google's dark map, leaving the route blues and hazard colors to Gasket.
+    static final String DARK =
+            "{\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#1f2226\"}]},"
+          + "{\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9aa0a6\"}]},"
+          + "{\"elementType\":\"labels.text.stroke\",\"stylers\":[{\"color\":\"#1f2226\"}]},"
+          + "{\"featureType\":\"administrative\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#4b5057\"}]},"
+          + "{\"featureType\":\"administrative.locality\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c3c7cc\"}]},"
+          + "{\"featureType\":\"landscape.natural\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#22262a\"}]},"
+          + "{\"featureType\":\"poi\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#25292e\"}]},"
+          + "{\"featureType\":\"poi.park\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#1d2a23\"}]},"
+          + "{\"featureType\":\"road\",\"elementType\":\"geometry.fill\",\"stylers\":[{\"color\":\"#363a40\"}]},"
+          + "{\"featureType\":\"road\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#1a1d21\"}]},"
+          + "{\"featureType\":\"road\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9aa0a6\"}]},"
+          + "{\"featureType\":\"road.highway\",\"elementType\":\"geometry.fill\",\"stylers\":[{\"color\":\"#4a4f56\"}]},"
+          + "{\"featureType\":\"road.highway\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c3c7cc\"}]},"
+          + "{\"featureType\":\"transit\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#2c3036\"}]},"
+          + "{\"featureType\":\"water\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#0f1620\"}]},"
+          + "{\"featureType\":\"water\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#4e5d6c\"}]}";
+
+    /** The base map's look: dark or light, with the colliding labels hidden. A style Google refuses falls back to its
+     *  own look (all labels, dark scheme) rather than a broken map. */
+    static void style(GoogleMap m, boolean dark) {
+        m.setMapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
+        boolean ok = false;
+        try { ok = m.setMapStyle(new MapStyleOptions("[" + (dark ? DARK + "," : "") + HIDE + "]")); }
+        catch (Exception e) { android.util.Log.w("Gasket", "Map style refused", e); }
+        if (!ok) { android.util.Log.w("Gasket", "Map style not applied; Google's own look"); m.setMapStyle(null); }
+    }
+
     @Override public void dark(boolean d) {
         dark = d;
-        if (map != null) map.setMapColorScheme(d ? MapColorScheme.DARK : MapColorScheme.LIGHT);
+        if (map != null) style(map, d);
     }
 
     @Override public Object prepareOverlay(String json) throws Exception {
@@ -508,6 +550,7 @@ final class GoogleMapHost implements MapHost {
     private MapView snapView;
     private GoogleMap snapMap;
     private Snap snapping;
+    private int snapStyle;   // the hidden map's style: 0 none yet, 1 light, 2 dark
     private boolean started, resumed;
     private final Runnable hideSnap = () -> { if (snapping == null && snapView != null) snapView.setVisibility(View.INVISIBLE); };
 
@@ -590,7 +633,7 @@ final class GoogleMapHost implements MapHost {
         GoogleMap m = snapMap;
         int type = s.sat ? GoogleMap.MAP_TYPE_SATELLITE : GoogleMap.MAP_TYPE_NORMAL;
         if (m.getMapType() != type) m.setMapType(type);
-        m.setMapColorScheme(s.dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
+        if (snapStyle != (s.dark ? 2 : 1)) { style(m, s.dark); snapStyle = s.dark ? 2 : 1; }   // restyling redraws: only on a change
         CameraPosition was = m.getCameraPosition(), to = new CameraPosition(new LatLng(s.lat, s.lng), s.zoom, 0f, 0f);
         // Google says when it has drawn everything for the view it has once the camera is there (onCameraIdle);
         // asked before that, it would answer at once for the old view.
