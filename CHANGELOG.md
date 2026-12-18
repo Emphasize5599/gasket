@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.631 — 2026-12-18
+
+- Republish of 0.0.630: its build couldn't reach GitHub and a tire test failed at start-up. No changes.
+
 ## 0.0.630 — 2026-12-18
 
 - Republish of 0.0.627–0.0.629, which never shipped (checks failed). Includes per-trip settings, the 3-second status chevron and the vehicle-compare fix.
