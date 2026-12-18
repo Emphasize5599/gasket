@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.623 - companion buttons: halves, icons, "Open in browser"
+
+Owner: both buttons half the width each; "Open in browser"; external-link icon on it and a radar-like icon on Test connection; less padding under them. .cmp-btns is a 1fr/1fr grid; icons inline SVG (Material radar; the open icon from CHECK_ICONS); labels wrap to two lines at 320 px instead of clipping; .field.cmp-act drops its bottom border and uses 10px bottom padding; empty #companionTestOut is display:none (it was adding a 12px gap). Checked at 320 px in the browser pane: 128/128 px, no clipping, 16 px from button bottom to card bottom. Made in the coordinator's own worktree (gasket-ui) while the map session works.
+
 ## 0.0.622 - republish of 0.0.621 (EV planning fix)
 
 0.0.621 failed CI (window-ev-estimate-ui, autotrip-ui timed out; no APKs). Trip-planner session found it (branch `trip-ci-fix`, 7754c61): tripui arrivalOpts() / fullEndOn() called arriveNow(), which sets an EV's unset S.trip.arrive to 'destination'; EVCharging.policies then threw "Select at least one destination that has a charger" on trips planned without visiting Parameters. New evDestCharging() reads without setting. arrival-choice test checks neither calls arriveNow(). 159 non-browser tests pass locally.

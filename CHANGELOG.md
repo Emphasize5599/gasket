@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.623 — 2026-12-18
+
+- Home companion settings: Test connection and Open in browser (was "Open externally") each take half the row and have icons, a radar for testing and the usual open-outside arrow. Less empty space under them at the bottom of the card.
+
 ## 0.0.622 — 2026-12-18
 
 - Republish of 0.0.621, which never shipped (two checks failed). Includes 0.0.621's per-destination arrival choices and leaving part-way.

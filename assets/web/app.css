@@ -2734,8 +2734,14 @@ body.draw-on > *:not(#map):not(#drawLayer):not(#drawBar):not(#drawBack):not(#toa
 body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibility: hidden; }
 #drawBack { position: fixed; z-index: 2100; top: calc(var(--st) + 8px); left: 12px; border: 0; padding: 0; color: var(--ink); }
 #drawBack svg { width: 26px; height: 26px; }
-/* 0.0.620: Test connection and Open externally share one row, even at 320 px */
-.cmp-btns .btn { flex: 1 1 0; min-width: 0; margin: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+/* 0.0.620/0.0.623: Test connection and Open in browser take half the row each, with an icon; no empty status line
+   or extra padding under them at the bottom of the card */
+.cmp-btns { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; width: 100%; }
+.cmp-btns .btn { width: 100%; min-width: 0; margin: 0; padding-left: 8px; padding-right: 8px; gap: 6px; white-space: normal; line-height: 1.15; }
+.cmp-btns .btn svg { width: 18px; height: 18px; flex: none; }
+.cmp-btns .btn span { min-width: 0; text-align: left; }
+.field.cmp-act { gap: 8px; padding-bottom: 10px; border-bottom: 0; }
+#companionTestOut:empty { display: none; }
 /* When you get there, per destination (arrivals.js): name, three choices, the extra miles under "Extra to drive around there" */
 .arr-dest { min-width:0; padding:8px 0 10px; border-top:1px solid var(--line); }
 .arr-dest:first-child { border-top:0; padding-top:2px; }
