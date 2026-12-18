@@ -4,6 +4,13 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.626 - Google's own map again; restroom switch; .gasket trip files; hosting moved
+
+- map-google (`map/google-dark`, 7165ae7 + a86725b): owner wants Google's look untouched ("I just wanted all of gasket's layers to be on top"). All MapStyleOptions / DARK / MAP_ID removed; only the light/dark color scheme is set. Markers (bubbles, pins, dots, location) already draw above Google's labels; polylines/shapes can't in the Android SDK (drawing routes as markers or in the page would bring back lag; owner accepted labels over routes). Small maps: snapshot at z 200, Gasket's layers 350+. tests/gmap checks all of this.
+- trip-planner (`trip/share-and-restroom-switch`, b619c39): order under the restroom switch is Brands, "Use the cheapest station near your start or destination" (default on, 0.0.625's 0 → off with 20), then miles. Trip share = .gasket zip (manifest.json, trip.json, summary.txt; ~1-3 KB) saved to Downloads/Gasket and shared via the share sheet; VIEW/SEND intent filters (custom type, application/zip, application/octet-stream: Gasket shows in "Open with" for any zip) read up to 5 MB and confirm before opening; old text import kept; private fields stripped. tests/trip-file (release list). Expiring share links: design proposed, server side not built.
+- Hosting (coordinator): Gasket moved from amidst.sanzone.net to gasket.sanzone.net (own FTPS login, same pinned cert). deploy/gasket.web.config serves only umbrel.git's two git endpoints (rewritten to gasket-git.php, the only path allowing POST, because IIS filters the rewritten path), gasket-icon.svg; all else redirects to GitHub or 404s; pack in App_Data/umbrel-store. Store commit 8e8a2f0 updates icon/website URLs. amidst's web.config restored to pre-Gasket (two rules + umbrel.git location removed); Gasket files there and old probe files here moved into App_Data/retired-*. Owner must re-add the store URL in Umbrel.
+Java compiles only in CI. Not phone-verified (file open from other apps especially).
+
 ## 0.0.625 - Google labels under Gasket's; cheapest near the ends; top-up 20 mi
 
 Owner: Google's state names overlapped routes and markers; cheapest station near where you leave or arrive (restroom used there), default 20 mi; fill-up near destinations default 20 mi incl. older saved trips.

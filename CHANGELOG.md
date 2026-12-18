@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.626 — 2026-12-18
+
+- Google build: the map looks exactly like Google's own again, light and dark, with nothing hidden. Gasket's price bubbles and pins stay on top of Google's place names.
+- Trips: under "Prefer stations known for good restrooms" come Brands, then a new switch "Use the cheapest station near your start or destination", then its miles (default 20) when it's on. Nothing changes for existing trips.
+- Sharing a trip now sends a small .gasket file (a few KB) instead of a long block of text. Opening that file from Files, Messages or email asks to open the trip in Gasket. Trips shared as text still import.
+- The Umbrel store moved to https://gasket.sanzone.net/umbrel.git. Re-add it there in Umbrel to keep getting companion updates.
+
 ## 0.0.625 — 2026-12-18
 
 - Google build: Google's state, country and neighborhood names and its business icons no longer sit on top of your route and price bubbles, on the main map or the small maps. Road and town names stay. Dark mode uses Gasket's own dark map colors, close to Google's.
