@@ -1,6 +1,7 @@
 /* Shared status surface. Station jobs retain their own data locks; unrelated tasks never acquire them. */
 (function (root) {
   'use strict';
+  var MORE_HOLD_MS = 3000, MORE_SLIDE_MS = 220, moreTimer = 0, moreHold = false, moreWas = false;
   var tasks = new Map(), expanded = false, messageExpanded=false, primaryId='', frame = 0, completion = null, completionTimer = 0;
   var doc = root.document, etaTimer=null, etaRates=null;
   var notice = null, noticeTimer = 0;
@@ -115,7 +116,12 @@
     // One dock stays visible on every screen, even when a tile also offers inline progress.
     hub.classList.toggle('hidden',!primary&&!completion);
     doc.body.classList.toggle('tasks-visible',!!(primary||completion));
-    more.classList.toggle('hidden',!multiple); hub.classList.toggle('multiple',multiple);
+    // 0.0.627 (owner: "sometimes I cancel stuff on accident"): when the other tasks finish, the chevron stays put (and
+    // does nothing) for 3 s, then slides away and the ✕ moves into its spot. It still appears at once when needed.
+    if(multiple){clearTimeout(moreTimer);moreTimer=0;moreHold=false;moreWas=true;more.classList.remove('leaving');}
+    else if(moreWas&&(primary||completion)){moreWas=false;moreHold=true;clearTimeout(moreTimer);moreTimer=setTimeout(function(){moreTimer=0;more.classList.add('leaving');moreTimer=setTimeout(function(){moreTimer=0;moreHold=false;more.classList.remove('leaving');draw();},MORE_SLIDE_MS);},MORE_HOLD_MS);}
+    else if(!primary&&!completion){clearTimeout(moreTimer);moreTimer=0;moreHold=false;moreWas=false;more.classList.remove('leaving');}
+    more.classList.toggle('hidden',!multiple&&!moreHold); more.classList.toggle('held',!multiple&&moreHold); more.disabled=!multiple; hub.classList.toggle('multiple',multiple);
     if(!multiple)expanded=false;
     more.setAttribute('aria-expanded',String(expanded)); more.setAttribute('aria-label',(expanded?'Hide':'Show')+' background tasks ('+all.length+')');
     more.querySelector('.chev').classList.toggle('up',expanded);
