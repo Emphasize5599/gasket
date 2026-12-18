@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.621 — 2026-12-18
+
+- Trip → When you get there: each destination along the way, and your final destination (back at the start on a round trip), now has its own choice: **Fill up near the end**, **Extra to drive around there** (you set how many miles), or **Keep what I have**. This replaces the two "arrive with the most gas" switches; saved trips keep what they had.
+- Reopening a saved trip with stops along the way asks where you're leaving from. Pick a destination, say how much fuel you have, and Gasket plans the rest of the trip from there. "Plan the whole trip" goes back to the full plan.
+
 ## 0.0.620 — 2026-12-18
 
 - Settings → Connections & usage → Home companion: a new Open externally button next to Test connection opens the companion's page in your phone's default browser. It only needs the companion address.
