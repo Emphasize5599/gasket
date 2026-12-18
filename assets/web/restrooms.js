@@ -19,8 +19,14 @@
   // Owner (0.0.625): near where you just left or are about to arrive you've used, or are about to use, a restroom there,
   // so within NEAR_MI of the trip's start or a destination the cheapest station wins (no brand preference).
   var NEAR_MI = 20;
-  /** Miles around a start or destination where brands don't matter: t.restroomNearMi (0 = off), else NEAR_MI. */
-  function nearMi(t) { var v = t && t.restroomNearMi; return v === 0 || +v > 0 ? Math.min(200, +v) : NEAR_MI; }
+  // Owner (0.0.626): a switch for it (t.restroomNear, on unless false, so 0.0.625 behavior stays) with the miles under it.
+  // 0.0.625's "0 turns this off" is read as the switch off.
+  /** Whether the cheapest station wins near the start and destinations. */
+  function nearOn(t) { return !!t && t.restroomNear !== false && t.restroomNearMi !== 0; }
+  /** The miles for the field: t.restroomNearMi when set, else NEAR_MI. */
+  function nearField(t) { var v = t && t.restroomNearMi; return +v > 0 ? Math.min(200, +v) : NEAR_MI; }
+  /** Miles around a start or destination where brands don't matter (0 = the switch is off). */
+  function nearMi(t) { return nearOn(t) ? nearField(t) : 0; }
 
   /** The chain key for a station's name / website, or '' when it isn't one of CHAINS. */
   function chainOf(name, website) {
@@ -51,14 +57,17 @@
     return '<div class="field rr-field"><div class="lbl">Prefer stations known for good restrooms' +
       '<small>Picks one of these brands when it\'s within your max extra time, otherwise the cheapest station.</small></div>' +
       '<label class="switch"><input type="checkbox" id="' + p + 'Prefer"' + (on ? ' checked' : '') + '><span></span></label></div>' +
-      '<label class="nf rr-near' + (on ? '' : ' hidden') + '" id="' + p + 'NearBox"><span>Cheapest station within (mi) of the start or a destination' +
-      '<small>You just used a restroom there, or soon will. 0 turns this off.</small></span>' +
-      '<input type="number" id="' + p + 'Near" min="0" max="200" step="1" inputmode="decimal" value="' + nearMi(t) + '"></label>' +
       '<details class="rr-chains' + (on ? '' : ' hidden') + '" id="' + p + 'Chains"><summary>Brands <small>' + n + ' of ' + CHAINS.length + ' chosen</small></summary>' +
       '<p class="lead small keep">Restroom reputations come from GasBuddy\'s restroom ratings; truck stops add showers and room to park. Your own experience may differ.</p>' +
       CHAINS.map(function (c) {
         return '<label class="nf chk"><input type="checkbox" data-rr="' + c.k + '"' + (off[c.k] !== false ? ' checked' : '') + '><span>' + esc(c.name) + (c.truck ? ' <small>truck stop</small>' : '') + '</span></label>';
-      }).join('') + '</details>';
+      }).join('') + '</details>' +
+      // only with the preference on; the miles only with this switch on
+      '<div class="field rr-near-sw' + (on ? '' : ' hidden') + '" id="' + p + 'NearSwBox"><div class="lbl">Use the cheapest station near your start or destination' +
+      '<small>You just used a restroom there, or soon will.</small></div>' +
+      '<label class="switch"><input type="checkbox" id="' + p + 'NearOn"' + (nearOn(t) ? ' checked' : '') + '><span></span></label></div>' +
+      '<label class="nf rr-near' + (on && nearOn(t) ? '' : ' hidden') + '" id="' + p + 'NearBox"><span>Within (miles)</span>' +
+      '<input type="number" id="' + p + 'Near" min="1" max="200" step="1" inputmode="decimal" value="' + nearField(t) + '"></label>';
   }
   /** Wires html(): writes t.restroomPrefer / t.restroomChains and calls changed(). At least one brand stays ticked. */
   function bind(host, t, changed, prefix) {
@@ -68,9 +77,11 @@
       var n = box.querySelectorAll('input[data-rr]:checked').length, s = box.querySelector('summary small');
       if (s) s.textContent = n + ' of ' + CHAINS.length + ' chosen';
     };
-    var near = host.querySelector('#' + p + 'Near'), nearBox = host.querySelector('#' + p + 'NearBox');
-    sw.onchange = function () { t.restroomPrefer = sw.checked; box.classList.toggle('hidden', !sw.checked); if (nearBox) nearBox.classList.toggle('hidden', !sw.checked); changed(); };
-    if (near) near.onchange = function () { var v = parseFloat(near.value); t.restroomNearMi = Number.isFinite(v) && v >= 0 ? Math.min(200, Math.round(v * 10) / 10) : NEAR_MI; near.value = t.restroomNearMi; changed(); };
+    var near = host.querySelector('#' + p + 'Near'), nearBox = host.querySelector('#' + p + 'NearBox'), nearSw = host.querySelector('#' + p + 'NearOn'), nearSwBox = host.querySelector('#' + p + 'NearSwBox');
+    var show = function () { box.classList.toggle('hidden', !sw.checked); if (nearSwBox) nearSwBox.classList.toggle('hidden', !sw.checked); if (nearBox) nearBox.classList.toggle('hidden', !(sw.checked && nearSw && nearSw.checked)); };
+    sw.onchange = function () { t.restroomPrefer = sw.checked; show(); changed(); };
+    if (nearSw) nearSw.onchange = function () { t.restroomNear = nearSw.checked; if (nearSw.checked && t.restroomNearMi === 0) { t.restroomNearMi = NEAR_MI; if (near) near.value = NEAR_MI; } show(); changed(); };
+    if (near) near.onchange = function () { var v = parseFloat(near.value); t.restroomNearMi = Number.isFinite(v) && v > 0 ? Math.min(200, Math.round(v * 10) / 10) : NEAR_MI; near.value = t.restroomNearMi; changed(); };
     Array.prototype.forEach.call(box.querySelectorAll('input[data-rr]'), function (cb) {
       cb.onchange = function () {
         if (!cb.checked && !box.querySelector('input[data-rr]:checked')) { cb.checked = true; return; }
@@ -80,7 +91,7 @@
       };
     });
   }
-  var api = { CHAINS: CHAINS, PENALTY: PENALTY, PENALTY_MIN: PENALTY_MIN, NEAR_MI: NEAR_MI, nearMi: nearMi, chainOf: chainOf, prefer: prefer, name: name, html: html, bind: bind };
+  var api = { CHAINS: CHAINS, PENALTY: PENALTY, PENALTY_MIN: PENALTY_MIN, NEAR_MI: NEAR_MI, nearMi: nearMi, nearOn: nearOn, nearField: nearField, chainOf: chainOf, prefer: prefer, name: name, html: html, bind: bind };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Restrooms = api;
 })(typeof window !== 'undefined' ? window : globalThis);

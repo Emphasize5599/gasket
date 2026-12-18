@@ -2531,11 +2531,15 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       return r;
     } catch (e) { LG.warn('link', 'Shared trip block unreadable', String(e)); return null; }
   }
-  function tripBlock() {
-    if (!route) return '';
-    var j = { v: 1, stops: route.stops.map(function (s) {
+  /** The trip as shared (text block and .gasket file): stops, avoid and the route choice. Your location is never included. */
+  function tripData() {
+    if (!route) return null;
+    return { v: 1, stops: route.stops.map(function (s) {
       return s.current ? { current: true, label: 'Your location' } : { address: s.address, label: s.label, lat: s.lat, lng: s.lng, placeId: s.placeId, fromLink: s.fromLink,rest:s.rest };
     }), avoid: S.trip.avoid, avoidDetected: !!route.avoidDetected, routeIndex: route.routeIndex, mapsRoutes: route.mapsRoutes };
+  }
+  function tripBlock(j) {
+    j = j || tripData(); if (!j) return '';
     return TRIP_START + '\n' + JSON.stringify(j) + '\n' + TRIP_END;
   }
 
@@ -2565,7 +2569,26 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
 
   // ---------- sharing ----------
   function money2(v) { return '$' + v.toFixed(2); }
-  function shareTrip() {
+  // Owner (0.0.626): the shared text (summary + the trip block) was a wall of text. Sharing now sends a small .gasket file
+  // (TripFile: a zip with the trip) with the readable summary as the message; an older app (no saveAndShareBytes) still
+  // shares the text. Receiving: Android hands the file to window.onSharedFile (below), which asks before opening it.
+  async function shareTrip() {
+    var lines = tripSummary();
+    if (N.saveAndShareBytes && window.TripFile) {
+      try {
+        var o = route.stops[0], d = route.stops[route.stops.length - 1], name = TripFile.fileName(o.short || o.label, d.short || d.label);
+        var bytes = await TripFile.make(tripData(), lines.join('\n'), { app: N.appVersion ? N.appVersion() : '', title: stopLine(o) + ' → ' + stopLine(d) });
+        var msg = lines.concat(['', 'To plan this trip in Gasket, open the attached ' + TripFile.EXT + ' file.']).join('\n');
+        var res = await call('saveAndShareBytes', name, 'application/octet-stream', TripFile.toBase64(bytes), 'Gasket trip', msg);
+        if (res && res.error) throw Error(res.error);
+        LG.info('share', 'Shared trip file', { bytes: bytes.length, stops: route.stops.length });
+        return;
+      } catch (e) { LG.warn('share', 'Trip file share failed; sharing text', String(e && e.message || e)); }
+    }
+    N.shareText('Gasket trip', lines.concat(['', 'To plan this trip in Gasket, paste this whole message into the trip link box:', tripBlock()]).join('\n'));
+    LG.info('share', 'Shared trip summary');
+  }
+  function tripSummary() {
     var r = result, p = r && r.plan;
     var o = route.stops[0], d = route.stops[route.stops.length - 1];
     var L = ['Gasket trip: ' + stopLine(o) + ' → ' + stopLine(d), Math.round(model.totalMi) + ' mi · ' + fmtDur(model.durationSec) + ' · ' + gradeLabel(r.grade).toLowerCase()];
@@ -2580,9 +2603,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if(!ex.one.tooMany)L.push('', 'Open in Google Maps: ' + ex.one.url);
       else ex.legs.forEach(function(x){L.push('', 'Leg '+(x.leg+1)+(x.parts>1?' · Part '+(x.part+1)+' of '+x.parts:'')+': '+stopLine(x.from)+' → '+stopLine(x.to),x.url);});
     }
-    L.push('', 'To plan this trip in Gasket, paste this whole message into the trip link box:', tripBlock());
-    N.shareText('Gasket trip', L.join('\n'));
-    LG.info('share', 'Shared trip summary');
+    return L;
   }
   function report() {
     var safeSettings = JSON.parse(JSON.stringify(S));
@@ -6551,6 +6572,21 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     closePicker(); newTrip(text);
   };
   if (window.__pendingShare) { var t0 = window.__pendingShare; window.__pendingShare = null; window.onSharedText(t0); }
+  // A .gasket file opened from Files / Messages / email (MainActivity.readSharedFile): what's in it, then open it on yes.
+  window.onSharedFile = async function (name, b64) {
+    var f;
+    try { f = await TripFile.read(TripFile.fromBase64(b64)); }
+    catch (e) { LG.warn('share', 'Shared file not opened', { name: String(name || ''), reason: e.message }); A.toast(e.message || 'That file isn\'t a Gasket trip.'); return; }
+    var st = f.trip.stops, nm = function (s) { return s.current ? 'Your location' : s.short || s.label || T.shortLabel(s.address || '') || 'Stop'; };
+    var mid = st.slice(1, -1).filter(function (s) { return !s.rest; }).length, rests = st.filter(function (s) { return s.rest; }).length;
+    var when = Date.parse(f.manifest.created), body = '<p><b>' + esc(nm(st[0])) + ' → ' + esc(nm(st[st.length - 1])) + '</b></p><p class="lead small keep">' +
+      [mid ? mid + ' stop' + (mid === 1 ? '' : 's') + ' along the way' : '', rests ? rests + ' rest stop' + (rests === 1 ? '' : 's') : '', Number.isFinite(when) ? 'shared ' + new Date(when).toLocaleDateString() : ''].filter(Boolean).join(' · ') +
+      '</p><p class="lead small keep">Gasket plans it again with today\'s prices and your car.</p>';
+    var ok = await A.confirmDel({ always: true, title: 'Open this shared trip?', body: body, action: 'Open trip', no: 'Cancel', goClass: 'primary' });
+    LG.info('share', 'Shared trip file', { opened: !!ok, stops: st.length, version: f.manifest.version });
+    if (ok) { closePicker(); newTrip(tripBlock(f.trip)); }
+  };
+  if (window.__pendingFile) { var f0 = window.__pendingFile; window.__pendingFile = null; window.onSharedFile(f0[0], f0[1]); }
 
   // the car's recalls and VIN check run in the background soon after the app starts (NHTSA, never Google), so Advisory is ready
   setTimeout(function () { if (window.Advisory) Advisory.init(call); }, 4000);

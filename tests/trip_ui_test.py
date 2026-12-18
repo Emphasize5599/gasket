@@ -498,7 +498,8 @@ with sync_playwright() as p:
         sh = pg.evaluate('window.__shared')
         shtxt = sh['text'] if isinstance(sh, dict) else str(sh)
         print('  shared trip:', shtxt[:300].replace('\n', ' | '))
-        assert 'Open in Google Maps: https://www.google.com/maps/dir/' in shtxt and '-----GASKET TRIP-----' in shtxt and 'FUEL+' not in shtxt, shtxt
+        assert 'Open in Google Maps: https://www.google.com/maps/dir/' in shtxt and '-----GASKET TRIP-----' not in shtxt and 'FUEL+' not in shtxt, shtxt
+        assert sh.get('file', '').endswith('.gasket'), 'shared as a .gasket file'
         pg.evaluate("window.__shared = null; window.__saved = null"); pg.click('#tsReport'); pg.wait_for_timeout(400)
         rep = pg.evaluate('window.__shared'); assert rep and rep.get('file', '').endswith('.json'), 'shared as a file'
         rtxt = pg.evaluate('window.__saved.text')

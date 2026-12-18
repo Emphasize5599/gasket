@@ -15,6 +15,20 @@ assert.deepEqual(o.preferFreeAt, [0, 50, 283.5]); assert.equal(o.preferFreeMi, 2
 assert.equal(R.prefer({ restroomPrefer: true, restroomNearMi: 0 }, [0, 50]).preferFreeAt, undefined, 'off: no free zone');
 assert.deepEqual(R.prefer({ restroomPrefer: false }, [0, 50]), {}, 'nothing without the preference');
 
+// 0.0.626: a switch (restroomNear, on unless false) with the miles under it; 0.0.625's 0 reads as off
+assert.equal(R.nearOn({}), true, 'on for existing users');
+assert.equal(R.nearMi({ restroomNear: false, restroomNearMi: 30 }), 0, 'switch off');
+assert.equal(R.nearField({ restroomNear: false, restroomNearMi: 30 }), 30, 'miles kept while off');
+assert.equal(R.nearOn({ restroomNearMi: 0 }), false); assert.equal(R.nearField({ restroomNearMi: 0 }), 20);
+{ const h = R.html({ restroomPrefer: true }, x => x, 'p'), at = k => h.indexOf(k);
+  assert.ok(at('id="pPrefer"') < at('id="pChains"') && at('id="pChains"') < at('id="pNearOn"') && at('id="pNearOn"') < at('id="pNear"'), 'toggle, Brands, near switch, miles');
+  assert.match(h, /Use the cheapest station near your start or destination/);
+  assert.ok(!/id="pNearSwBox"[^>]*hidden|class="field rr-near-sw hidden"/.test(h), 'near switch shown with the preference on');
+  const off = R.html({}, x => x, 'p');
+  assert.match(off, /class="field rr-near-sw hidden"/, 'near switch hidden with the preference off');
+  assert.match(R.html({ restroomPrefer: true, restroomNear: false }, x => x, 'p'), /class="nf rr-near hidden"/, 'miles hidden with the near switch off'); }
+assert.match(fs.readFileSync('assets/web/plannedtrip.js', 'utf8'), /t\.restroomPrefer&&t\.restroomNear===false\?\['restroomNear'\]:\[\]/, 'turning it off replans a saved plan');
+
 // ---- the planner ----
 const line = []; for (let i = 0; i <= 500; i++) line.push({ lat: 35, lng: -92 + 5 * i / 500 });
 const totalMi = 283.5, steps = [];
