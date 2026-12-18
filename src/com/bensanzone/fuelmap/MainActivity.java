@@ -1693,11 +1693,51 @@ public class MainActivity extends Activity {
     }
 
     private void handleShare(Intent i) {
-        if (i == null || !Intent.ACTION_SEND.equals(i.getAction())) return;
+        if (i == null) return;
+        // A shared trip file (.gasket, 0.0.626): opened from Files / email (VIEW) or sent to Gasket (SEND with a stream).
+        Uri file = null;
+        if (Intent.ACTION_VIEW.equals(i.getAction())) file = i.getData();
+        else if (Intent.ACTION_SEND.equals(i.getAction())) { try { file = (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM); } catch (Exception ignored) { } }
+        if (file != null && ("content".equals(file.getScheme()) || "file".equals(file.getScheme()))) {
+            if (i.getBooleanExtra("gasketFileRead", false)) return;   // the same intent again after the page restarts
+            i.putExtra("gasketFileRead", true); readSharedFile(file); return;
+        }
+        if (!Intent.ACTION_SEND.equals(i.getAction())) return;
         String t = i.getStringExtra(Intent.EXTRA_TEXT);
         if (t == null) return;
         final String call = "window.onSharedText?onSharedText(" + q(t) + "):(window.__pendingShare=" + q(t) + ")";
         if (pageReady) js(call); else pendingShare = call;
+    }
+
+    static final int SHARED_FILE_MAX = 5 * 1024 * 1024;
+    /** Reads a shared file off the main thread and hands it to the page as base64: window.onSharedFile(name, b64). */
+    private void readSharedFile(final Uri u) {
+        new Thread(new Runnable() {
+            public void run() {
+                String name = "";
+                String call;
+                try {
+                    android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+                    if (c != null) { try { if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0); } finally { c.close(); } }
+                } catch (Exception ignored) { }
+                if (name == null || name.isEmpty()) name = String.valueOf(u.getLastPathSegment());
+                try {
+                    InputStream in = getContentResolver().openInputStream(u);
+                    if (in == null) throw new Exception("couldn't open the file");
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    try { while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > SHARED_FILE_MAX) throw new Exception("the file is too large for a Gasket trip"); } }
+                    finally { in.close(); }
+                    String b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+                    call = "window.onSharedFile?onSharedFile(" + q(name) + "," + q(b64) + "):(window.__pendingFile=[" + q(name) + "," + q(b64) + "])";
+                } catch (Exception e) {
+                    call = "window.toast&&toast(" + q("Couldn't open that file: " + e.getMessage()) + ")";
+                }
+                final String js = call;
+                main.post(new Runnable() { public void run() { if (pageReady) js(js); else pendingShare = js; } });
+            }
+        }).start();
     }
 
     @Override
@@ -2195,6 +2235,21 @@ public class MainActivity extends Activity {
          */
         @JavascriptInterface
         public void saveAndShare(final int reqId, final String name, final String mime, final String text, final String subject) {
+            byte[] data;
+            try { data = text.getBytes("UTF-8"); } catch (Exception e) { data = new byte[0]; }
+            saveShare(reqId, name, mime, data, subject, null);
+        }
+
+        /** A binary file (base64 from the page: a .gasket trip, 0.0.626) saved to Downloads/Gasket and shared, with an optional message. */
+        @JavascriptInterface
+        public void saveAndShareBytes(final int reqId, final String name, final String mime, final String b64, final String subject, final String text) {
+            byte[] data;
+            try { data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT); }
+            catch (Exception e) { JSONObject o = new JSONObject(); try { o.put("error", "bad file data"); } catch (Exception ignored) { } reply(reqId, o); return; }
+            saveShare(reqId, name, mime, data, subject, text);
+        }
+
+        private void saveShare(final int reqId, final String name, final String mime, final byte[] data, final String subject, final String text) {
             new Thread(new Runnable() {
                 public void run() {
                     final JSONObject o = new JSONObject();
@@ -2208,7 +2263,7 @@ public class MainActivity extends Activity {
                         uri = getContentResolver().insert(Uri.parse("content://media/external/downloads"), v);
                         if (uri == null) throw new Exception("couldn't create the file");
                         OutputStream os = getContentResolver().openOutputStream(uri);
-                        os.write(text.getBytes("UTF-8"));
+                        os.write(data);
                         os.close();
                         o.put("path", "Downloads/Gasket/" + savedName);
                     } catch (Exception e) { try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { } }
@@ -2220,6 +2275,7 @@ public class MainActivity extends Activity {
                                 i.setType(mime);
                                 i.putExtra(Intent.EXTRA_SUBJECT, subject);
                                 i.putExtra(Intent.EXTRA_STREAM, u);
+                                if (text != null && !text.isEmpty()) i.putExtra(Intent.EXTRA_TEXT, text);
                                 i.setClipData(android.content.ClipData.newRawUri(subject, u));
                                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                                 try { startActivity(Intent.createChooser(i, subject)); }

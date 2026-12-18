@@ -41,6 +41,7 @@
       saveLog: function (t) { mem.log = t; }, loadLog: function () { return mem.log || ''; },
       shareText: function (subj, t) { window.__shared = { subject: subj, text: t }; },
       saveAndShare: function (req, name, mime, t, subj) { window.__saved = { name: name, text: t }; window.__shared = { subject: subj, file: name }; setTimeout(function () { window.onNativeResult(req, { path: 'Downloads/Gasket/' + name }); }, 30); },
+      saveAndShareBytes: function (req, name, mime, b64, subj, t) { window.__saved = { name: name, mime: mime, b64: b64, text: t }; window.__shared = { subject: subj, file: name, text: t }; setTimeout(function () { window.onNativeResult(req, { path: 'Downloads/Gasket/' + name }); }, 30); },
       backupAll: function (req, name) { window.__backupName = name; setTimeout(function () { window.onNativeResult(req, { path: 'Downloads/Gasket/' + name, prefs: 5, kv: 42 }); }, 30); },
       pickAndRestore: function (req) { setTimeout(function () { window.onNativeResult(req, window.__mocks && window.__mocks.restoreFile ? standinRestore(window.__mocks.restoreFile) : window.__restoreMock || { cancelled: true }); }, 30); },
       saveDownload: function (name, mime, t) { window.__saved = { name: name, text: t }; return 'Downloads/Gasket/' + name; },
