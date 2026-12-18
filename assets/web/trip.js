@@ -487,7 +487,14 @@
     };
   }
   /** A stop away from the trip's preferred chains (restrooms.js) costs extra, so a preferred one wins when it's in reach. */
-  function prefCost(o, c) { return o.preferChains && !o.preferChains[c.chain] ? (o.preferPenalty || 0) : 0; }
+  function prefCost(o, c) { return o.preferChains && !o.preferChains[c.chain] && !preferFree(o, c) ? (o.preferPenalty || 0) : 0; }
+  /** A stop within o.preferFreeMi route miles of the start or a destination (o.preferFreeAt) ignores the brand preference:
+   *  you just left, or are about to reach, a restroom there, so the cheapest station is fine (owner, 0.0.625). */
+  function preferFree(o, c) {
+    var mi = o.preferFreeMi, at = o.preferFreeAt; if (!(mi > 0) || !at || !c || !Number.isFinite(c.d)) return false;
+    for (var i = 0; i < at.length; i++) if (Math.abs(c.d - at[i]) <= mi + 1e-9) return true;
+    return false;
+  }
   // 0.0.616 (owner): "arrive with the most gas" split in two. o.lastFull = the final destination (the start again on a
   // round trip); o.fullLegsAt = the distances of the destinations along the way whose last stop before them fills the tank.
   // Those destinations become 'leg' nodes no hop may skip. If that leaves no plan at all, plan without them and say so.
@@ -783,7 +790,7 @@
     // Time is a separate objective in minutes, not a hidden dollars/hour preference.
     // Nonlinear EV charging/thermal estimates are validated by propulsionPlan below.
     // With a charging curve the charging minutes come from it (optimize's chargeTimes), not a flat average kW.
-    function choose(){if(o.objective!=='time')return optimize(oo);var curve=!!chargeTimes(o,1,1);return optimize(Object.assign({},oo,{refPrice:0,stopPenalty:0}),function(c){return (curve?0:serviceMinutes({c:c,buyGal:1},o.fuelKind))+Math.max(0,c.price)*1e-8;},function(c){return (c.detourMin||0)+(o.stopMinutes||0)+(o.preferChains&&!o.preferChains[c.chain]?(o.preferMinutes||0):0);});}
+    function choose(){if(o.objective!=='time')return optimize(oo);var curve=!!chargeTimes(o,1,1);return optimize(Object.assign({},oo,{refPrice:0,stopPenalty:0}),function(c){return (curve?0:serviceMinutes({c:c,buyGal:1},o.fuelKind))+Math.max(0,c.price)*1e-8;},function(c){return (c.detourMin||0)+(o.stopMinutes||0)+(o.preferChains&&!o.preferChains[c.chain]&&!preferFree(o,c)?(o.preferMinutes||0):0);});}
     var best = choose();
     if (!best.ok) { oo.firstDip = true; best = choose(); }
     if (!best.ok) return { ok: false, reachMi: best.reachMi, noStopGal: noStopGal, refPrice: o.refPrice, tooFar: tooFar };
@@ -1257,7 +1264,7 @@
 
   var api = { withSpeeds: withSpeeds, reachable: reachable, speedRates: speedRates, extraBetween: extraBetween, fuelCheck: fuelCheck, projectLegs: projectLegs, coveredBefore: coveredBefore, legModels: legModels, joinRoutes: joinRoutes, exportLegs: exportLegs, fullAddress: fullAddress, parseData: parseData, shortLabel: shortLabel, extractUrl: extractUrl, isShortLink: isShortLink, parseMapsUrl: parseMapsUrl, decodePolyline: decodePolyline,
     encodePolyline: encodePolyline, buildRoute: buildRoute, project: project, chunks: chunks, samplePoints: samplePoints,
-    optimize: optimize, previewCandidates:previewCandidates, plan: plan, topUps: topUps, account: account, legSummaries:legSummaries, mirror: mirror, reverseModel: reverseModel, exportUrl: exportUrl, hav: hav, bufferSweep: bufferSweep, marks: marks, idealStart: idealStart };
+    optimize: optimize, preferFree: preferFree, previewCandidates:previewCandidates, plan: plan, topUps: topUps, account: account, legSummaries:legSummaries, mirror: mirror, reverseModel: reverseModel, exportUrl: exportUrl, hav: hav, bufferSweep: bufferSweep, marks: marks, idealStart: idealStart };
   /** Absolute stop-aware clock, with destination departure constraints kept out of driving time. */
   function travelClock(m,d,depart,stops,waits,options,charges){
     var before=function(at,inclusive){return ((stops||[]).filter(function(s){return s.c.d<at||inclusive&&s.c.d===at;}).reduce(function(n,s){return n+stopDelay(options||{},s);},0)+(charges||[]).filter(function(s){return s.d<at||inclusive&&s.d===at;}).reduce(function(n,s){return n+s.minutes;},0))*60000;},extra=0;
