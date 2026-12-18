@@ -225,34 +225,29 @@ function recorder(available = true) {
   load(recorder().n, 24).GMap.attach(m3, false);
   assert.equal(added, 0);
 }
-// Owner on 0.0.624: Google's state names overlapped the route and markers; on 0.0.625: use Google's own light and dark
-// maps. Light = Google's light map with state, country, neighborhood, parcel and point-of-interest names hidden (roads
-// and towns kept); dark = Google's dark scheme with no JSON style (a JSON style turns it off), so its names show.
-// A map ID (cloud styles for both) replaces the JSON style when set; empty by default.
+// Owner on 0.0.626: no hidden names, Gasket's layers on top. Google's own light and dark maps exactly as Google draws
+// them (no JSON style, which would also turn the dark scheme off; no map ID). Everything Gasket shows as a point (price
+// bubbles, pins, station and location dots) goes to Google as a marker, which Google draws above its place names; no
+// ground overlays. On the small maps Google's picture is in Leaflet's lowest pane, under every Gasket layer.
 {
   const g = fs.readFileSync(path.join(__dirname, '../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java'), 'utf8');
-  const javaString = (name) => {
-    const m = g.match(new RegExp('static final String ' + name + ' =([\\s\\S]*?);\\r?\\n'));
-    assert(m, name + ' style');
-    return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => JSON.parse('"' + x[1] + '"')).join('');
-  };
-  const hide = JSON.parse('[' + javaString('HIDE') + ']');
-  const off = (rules, type) => rules.some((r) => r.featureType === type && r.elementType === 'labels' && r.stylers.some((s) => s.visibility === 'off'));
-  for (const t of ['administrative.province', 'administrative.country', 'administrative.neighborhood', 'poi']) assert(off(hide, t), t + ' names hidden');
-  for (const t of ['administrative.locality', 'road', 'road.highway', 'water']) assert(!hide.some((r) => r.featureType === t), t + ' kept as Google draws it');
-  assert(!hide.some((r) => r.stylers.some((s) => s.color)), 'Google\'s own colors');
-  assert(!/static final String DARK/.test(g), 'no colors of our own for dark mode');
-  assert.equal(javaString('MAP_ID'), '', 'no map ID until the owner makes one');
-  // style(): light gets the JSON style, dark clears it before Google's dark scheme; a map ID skips JSON styling
+  assert(!/MapStyleOptions|setMapStyle|MAP_ID|mapId\(/.test(g), 'Google\'s look untouched');
   const style = g.slice(g.indexOf('static void style(GoogleMap m, boolean dark)'), g.indexOf('@Override public void dark('));
-  assert(/if \(MAP_ID\.isEmpty\(\)\) \{/.test(style));
-  assert(/if \(!dark\) \{[\s\S]*ok = m\.setMapStyle\(new MapStyleOptions\("\[" \+ HIDE \+ "\]"\)\)/.test(style));
-  assert(/if \(!ok\) m\.setMapStyle\(null\);/.test(style), 'dark (or a refused style): no JSON style');
-  assert(style.indexOf('setMapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT)') > style.indexOf('setMapStyle(null)'), 'scheme after the style is cleared');
+  assert(/^static void style\(GoogleMap m, boolean dark\) \{\s*m\.setMapColorScheme\(dark \? MapColorScheme\.DARK : MapColorScheme\.LIGHT\);\s*\}\s*$/.test(style.trim()));
   assert.equal((g.match(/setMapColorScheme\(/g) || []).length, 1, 'only inside style()');
-  assert.equal((g.match(/if \(!MAP_ID\.isEmpty\(\)\) o\.mapId\(MAP_ID\);/g) || []).length, 2, 'main map and the small maps\' hidden map');
   assert(/style\(m, this\.dark\);/.test(g) && /if \(map != null\) style\(map, d\);/.test(g) && /style\(m, s\.dark\); snapStyle =/.test(g));
-  assert(/import com\.google\.android\.gms\.maps\.model\.MapStyleOptions;/.test(g));
+  assert(!/addGroundOverlay|addTileOverlay/.test(g), 'no ground or tile overlays (they draw under the names)');
+  const mirror = fs.readFileSync(path.join(__dirname, '../assets/web/gmirror.js'), 'utf8');
+  assert(/if \(l instanceof L\.CircleMarker\) \{[\s\S]{0,400}?item: \{ t: 'm'/.test(mirror), 'dots are markers');
+  assert(/else if \(l instanceof L\.Tooltip\) \{ d = domItem\(/.test(mirror) && /else if \(l instanceof L\.Marker\) \{ d = domItem\(/.test(mirror), 'bubbles and pins are markers');
+  assert(/return \{ item: \{ t: 'm', a: ll\.lat, o: ll\.lng, k: key \}/.test(mirror), 'domItem sends a marker');
+  const snap = fs.readFileSync(path.join(__dirname, '../assets/web/gsnap.js'), 'utf8');
+  assert(/L\.imageOverlay\(e\.url, e\.bounds, \{ pane: 'tilePane'/.test(snap));
+  for (const f of ['tripui.js', 'vehiclecompareui.js', 'windowplanning.js']) {
+    const s = fs.readFileSync(path.join(__dirname, '../assets/web', f), 'utf8');
+    assert(!/pane:\s*'tilePane'/.test(s), f + ': no Gasket layer under the picture');
+    for (const m of s.matchAll(/createPane\('[\w-]+'\)\.style\.zIndex\s*=\s*(\d+)/g)) assert(+m[1] > 200, f + ': pane above the picture');
+  }
 }
 
 console.log('Google map: follows Leaflet with logo padding, OSM without a native map, Google build only; gestures on Google\'s map, Leaflet follows');

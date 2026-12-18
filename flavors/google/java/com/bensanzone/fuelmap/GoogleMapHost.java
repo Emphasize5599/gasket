@@ -36,7 +36,6 @@ import com.google.android.gms.maps.model.Gap;
 import com.google.android.gms.maps.model.JointType;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.MapColorScheme;
-import com.google.android.gms.maps.model.MapStyleOptions;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.gms.maps.model.PatternItem;
@@ -103,7 +102,6 @@ final class GoogleMapHost implements MapHost {
         GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
                 .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(true).zoomGesturesEnabled(true)
                 .minZoomPreference(2f).maxZoomPreference(20f);   // 20: the page's Leaflet maximum
-        if (!MAP_ID.isEmpty()) o.mapId(MAP_ID);   // Google's cloud styles (see style)
         return new GoogleMapHost(new MapView(a, o), dark);
     }
 
@@ -177,38 +175,11 @@ final class GoogleMapHost implements MapHost {
         if (map != null) map.setPadding(left, top, right, bottom);
     }
 
-    // ---------- the base map's labels (owner on 0.0.624: state names overlapped the route and markers) ----------
-    // Google draws its own place names into the base map, and on Android an app can't lift its lines above them; on
-    // the small maps (pictures) they sit under the page's see-through lines. Hidden: state, country, neighborhood and
-    // parcel names, and points of interest (businesses, schools, ... and their icons: Gasket shows its own stations).
-    // Kept: roads and their names and shields, city and town names, water, parks, borders.
-    static final String HIDE =
-            "{\"featureType\":\"administrative.country\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"administrative.province\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"administrative.neighborhood\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"administrative.land_parcel\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"poi\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]}";
-    // Owner on 0.0.625: Google's own light and dark maps, as people know them. A map with a JSON style doesn't show
-    // Google's dark scheme (Maps SDK docs, "Map color scheme"), so the names above are hidden on the light map only;
-    // the dark map is Google's dark map as it is, its names included.
-    // Both light and dark with those names hidden need cloud-based styling: a map ID from Google Cloud Console with a
-    // light and a dark style that hide them. Set MAP_ID to it (it isn't secret: it only works with the app's key); the
-    // map then takes Google's look from those styles and no JSON style is used. Empty: the JSON way above.
-    static final String MAP_ID = "";
-
-    /** Light: Google's light map with the colliding names hidden; dark: Google's dark map. With a map ID, Google's
-     *  cloud styles for both. A JSON style Google refuses leaves Google's own light map (all names) rather than a
-     *  broken one. */
+    // ---------- the base map's look ----------
+    // Google's own light and dark maps, exactly as Google draws them (owner on 0.0.625/626: no hidden names; 0.0.625's
+    // JSON style also turned Google's dark scheme off). Gasket's markers (price bubbles, dots, pins) draw above Google's
+    // place names; its lines and areas are Google shapes, which the SDK always draws under them.
     static void style(GoogleMap m, boolean dark) {
-        if (MAP_ID.isEmpty()) {
-            boolean ok = false;
-            if (!dark) {
-                try { ok = m.setMapStyle(new MapStyleOptions("[" + HIDE + "]")); }
-                catch (Exception e) { android.util.Log.w("Gasket", "Map style refused", e); }
-                if (!ok) android.util.Log.w("Gasket", "Map style not applied; Google's own look");
-            }
-            if (!ok) m.setMapStyle(null);   // dark: no JSON style, so Google's dark scheme shows
-        }
         m.setMapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
     }
 
@@ -586,7 +557,6 @@ final class GoogleMapHost implements MapHost {
         GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
                 .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(false).zoomGesturesEnabled(false)
                 .minZoomPreference(1f).maxZoomPreference(21f);
-        if (!MAP_ID.isEmpty()) o.mapId(MAP_ID);
         snapView = new MapView(view.getContext(), o);
         snapView.setClickable(false);
         snapView.setFocusable(false);
