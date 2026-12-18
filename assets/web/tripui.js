@@ -6769,10 +6769,12 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     return list;
   }
   function comparePersist(){
-    if(!route||!route.histId)return;persistJob={id:route.histId,entries:Array.from(compareEntries.values())};clearTimeout(persistTimer);persistTimer=setTimeout(comparePersistNow,1500);
+    if(!route||!route.histId)return;// The vehicle on screen and its settings go with the comparison (0.0.628): picking another vehicle in Compare doesn't
+    // save the trip again, and reopening it must show that vehicle, not the one planned last. Not mid-batch (S is another car's).
+    persistJob={id:route.histId,entries:Array.from(compareEntries.values()),prefs:window.TripPrefs&&!queueWorking&&!queueSwitching&&compareEntries.has(S.carId)?TripPrefs.read(S):null};clearTimeout(persistTimer);persistTimer=setTimeout(comparePersistNow,1500);
   }
   function comparePersistNow(){clearTimeout(persistTimer);persistTimer=0;var job=persistJob;persistJob=null;if(!job)return;var o=A.KV.get('trips','trip|'+job.id);if(!o||!o.v)return;
-    o.v.comparison=compareFit(job.entries.map(function(s){return VehicleCompare.portable(s);}));A.KV.put('trips','trip|'+job.id,o.v);
+    o.v.comparison=compareFit(job.entries.map(function(s){return VehicleCompare.portable(s);}));if(job.prefs)o.v.prefs=job.prefs;A.KV.put('trips','trip|'+job.id,o.v);
   }
   window.addEventListener('pagehide',comparePersistNow);document.addEventListener('visibilitychange',function(){if(document.hidden)comparePersistNow();});
   function compareCapture(){
