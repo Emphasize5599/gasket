@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.624 — 2026-12-18
+
+- Google build: the small maps now show Google's map too, not just the main map. That covers trip route options, stop proposals, hazard maps (trip, rest timing, time windows) and the vehicle comparison map. Lines, pins and labels are drawn on top as before and scroll with the page. The Libre build, and phones where Google's map can't load, keep OpenStreetMap.
+
 ## 0.0.623 — 2026-12-18
 
 - Home companion settings: Test connection and Open in browser (was "Open externally") each take half the row and have icons, a radar for testing and the usual open-outside arrow. Less empty space under them at the bottom of the card.

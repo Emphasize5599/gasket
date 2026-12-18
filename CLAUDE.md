@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.624 - Google's map on the small maps
+
+Owner: "not every screen uses the google map (stops menu…); libre is just a fallback". Built by the map-google component session (branch `map/google-embedded`, 25b5bbf; hand-over notes map-small-maps-google.md). Small maps sit in scrolling pages, so no live MapView under each: new assets/web/gsnap.js asks the app (Native.gmapSnap / gmapSnapDrop → MapHost.snapshot / dropSnapshot) for a picture from a hidden second GoogleMap (GoogleMap.snapshot) at the small map's exact center/zoom/size; it goes under the Leaflet overlays as an image layer, refreshed when the map stops (last 3 kept, 24 cached). No native map, or two failed pictures in a row: the caller's OSM layer as before. tripui.js baseMap() for hazardMap, the hazard sandwich page, proposal minis and route maps; vehiclecompareui map. Not changed: the rest-stop live satellite view (restui.js openLiveSat, own imagery). Java compiles only in CI. Not phone-verified.
+
 ## 0.0.623 - companion buttons: halves, icons, "Open in browser"
 
 Owner: both buttons half the width each; "Open in browser"; external-link icon on it and a radar-like icon on Test connection; less padding under them. .cmp-btns is a 1fr/1fr grid; icons inline SVG (Material radar; the open icon from CHECK_ICONS); labels wrap to two lines at 320 px instead of clipping; .field.cmp-act drops its bottom border and uses 10px bottom padding; empty #companionTestOut is display:none (it was adding a 12px gap). Checked at 320 px in the browser pane: 128/128 px, no clipping, 16 px from button bottom to card bottom. Made in the coordinator's own worktree (gasket-ui) while the map session works.
