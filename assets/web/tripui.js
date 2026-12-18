@@ -2062,7 +2062,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (k === ST_PARAMS) {
       fuel(); // apply a newly selected demo car's fuel and detour defaults before rendering inputs
       var kd = KIND();
-      return '<div class="card"><h3>' + (kd === 'ev' ? 'How charged is it?' : 'How much gas do you have?') + '</h3><div id="tFuel"></div><div id="tEmpty"></div>' +
+      return '<div class="card"><h3>' + (kd === 'ev' ? 'How charged is it?' : 'How much gas do you have?') + '</h3>'+leaveNoteHtml()+'<div id="tFuel"></div><div id="tEmpty"></div>' +
         (kd==='ev'?'<label class="nf"><span>Starting battery temperature (°C)</span><input id="tBatteryTemp" type="number" min="-40" max="65" step="1"></label><button type="button" class="btn tonal sm" id="tBatterySoak"></button>':'')+
         '<div class="grid2">' + num('tBuffer', 'Buffer (miles)', t.bufferMi, 5, 'never go below') +
         (kd==='gas'?num('tTankPrice',"Your tank’s gas ($/gal)",t.tankPrice||'',.01,'Blank uses typical prices on the route'):'')+'</div></div>' +
@@ -2073,13 +2073,10 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       '<div class="grid2">' + num('tMinSave', 'Min. savings ($)', t.minSave, 0.25, 'per stop or detour') + num('tMaxMin', 'Max. extra time (1.0–30.0 min)', t.maxDetourMin, 0.1, 'extra driving per stop',1,30) + '</div>' +
       (kd==='gas'&&window.Restrooms?Restrooms.html(t,esc,'tRr'):'')+
       '<div class="sub-h">When you get there <button type="button" class="qi" id="tArriveQ" aria-label="More info">?</button></div>' +
-      // 0.0.616 (owner): one choice was ambiguous; now a switch for the destinations along the way and one for the final
-      // destination (the start again on a round trip). Both off = just keep your buffer. EVs keep the charger choice.
+      // After 0.0.619 (owner): each destination along the way and the final one (the start again on a round trip) gets
+      // Fill up near the end / Extra to drive around there / Keep what I have (Arrivals, arrivals.js). EVs keep the charger choice.
       (kd==='ev'?'<div class="field"><div class="lbl">At least one of my destinations will have a charger<small>Tell Gasket where you can charge and how much, so the next leg starts with that charge.</small></div>'+sw('tArriveCharger',arriveNow()==='destination')+'</div>':'')+
-      '<div id="tFullBox"'+(arriveNow()==='destination'?' class="hidden"':'')+'>'+
-      '<div class="field'+(midDestinations()?'':' hidden')+'" id="tFullLegsRow"><div class="lbl">Arrive at each destination along the way with the most '+(kd === 'ev' ? 'charge' : kd === 'h2' ? 'hydrogen' : 'gas')+'<small>The last stop before each of your destinations '+(kd==='ev'?'charges up':'fills the tank')+'.</small></div>'+sw('tFullLegs',!!t.fullLegs)+'</div>'+
-      '<div class="field"><div class="lbl">'+(t.returnTrip?'Arrive back at the start':'Arrive at your final destination')+' with the most '+(kd === 'ev' ? 'charge' : kd === 'h2' ? 'hydrogen' : 'gas')+'<small>The trip\u2019s last stop '+(kd==='ev'?'charges up':'fills the tank')+', late and as cheaply as possible.</small></div>'+sw('tFullEnd',fullEndOn())+'</div>'+
-      '</div>'+
+      '<div id="tFullBox"'+(arriveNow()==='destination'?' class="hidden"':'')+'>'+arrivalRowsHtml(kd)+'</div>'+
       (kd==='ev'&&window.EVCharging?EVCharging.html(t,route&&route.stops||[],Garage.car(),ChargerData.referencePrice('ev'),esc):'')+
 
       '<div class="grid2' + (fullEndOn() && arriveNow() !== 'destination' ? '' : ' hidden') + '" id="tTopBox">' + num('tTopMi', 'Top-up within (mi)', t.topUpMi, 0.1, 'for an optional last top-up') + '<span></span></div>' +
@@ -2240,12 +2237,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     }
     var again = function () { collectSafe(); result = null;adjustError=''; };
     var arriveHelp = function () {
-      var charger = !!($('tArriveCharger') && $('tArriveCharger').checked), full = !charger && !!($('tFullEnd') && $('tFullEnd').checked), ev = KIND() === 'ev';
+      var endOn = $('tFullBox') && $('tFullBox').querySelector('[data-arr="end"] [data-am].on'), charger = !!($('tArriveCharger') && $('tArriveCharger').checked), full = !charger && !!endOn && endOn.dataset.am === 'fill', ev = KIND() === 'ev';
       $('tArriveQ').dataset.q = encodeURIComponent((ev ? 'A destination has a charger: tell Gasket where you can charge (and how much) when you get there, so the next leg starts with that charge. ' : '') +
-        'With both switches off, Gasket just keeps your buffer: you arrive with at least your buffer, and what\'s left over is counted at the typical price. ' +
-        'Each destination along the way: the last stop before each of them ' + (ev ? 'charges up' : 'fills the tank') + ' (useful when you\'ll drive around there or can\'t count on cheap ' + (ev ? 'charging' : 'gas') + '). ' +
-        'Final destination (back at the start on a round trip): the trip\'s last stop ' + (ev ? 'charges up' : 'fills the tank') + ', late in the trip and as cheaply as possible; you can add a top-up close to the end afterward. ' +
-        'With either on, the “must save” amount drops to $0.25 so those fill-ups aren\'t skipped.');
+        'Choose for each destination. ' + Arrivals.label('fill', KIND()) + ': the last stop before it ' + (ev ? 'charges up' : 'fills the tank') + ', late and as cheaply as possible (the “must save” amount drops to $0.25 so that stop isn\'t skipped; at the final destination you can add a top-up close to the end afterward). ' +
+        'Extra to drive around there: you arrive with your buffer plus the extra miles you set, for driving around once you\'re there; Gasket counts them as used up before you leave. ' +
+        'Keep what I have: you arrive with at least your buffer, and what\'s left over is counted at the typical price.');
       show($('tTopBox'), full);
       if($('evDestinations'))show($('evDestinations'),charger);if($('tFullBox'))show($('tFullBox'),!charger);
     };
@@ -2257,7 +2253,12 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       };
     };
     seg('tMode');
-    ['tArriveCharger','tFullLegs','tFullEnd'].forEach(function(id){var e=$(id);if(e)e.onchange=function(){if(id==='tArriveCharger')S.trip.arriveSet=true;collectSafe();arriveHelp();again();};});
+    if($('tFullBox'))$('tFullBox').querySelectorAll('[data-arr]').forEach(function(row){
+      row.querySelectorAll('[data-am]').forEach(function(b){b.onclick=function(){row.querySelectorAll('[data-am]').forEach(function(x){x.classList.toggle('on',x===b);});show(row.querySelector('[data-arr-extra]'),b.dataset.am==='extra');collectSafe();arriveHelp();again();};});
+      var mi=row.querySelector('[data-arr-mi]');if(mi)mi.addEventListener('input',function(){collectSafe();again();});
+    });
+    if($('tLeaveClear'))$('tLeaveClear').onclick=function(){S.trip.leaveFrom=null;LG.info('trip','Planning the whole trip again (not leaving part-way)');var n=$('tLeaveNote');if(n)n.remove();A.save();again();};
+    ['tArriveCharger'].forEach(function(id){var e=$(id);if(e)e.onchange=function(){if(id==='tArriveCharger')S.trip.arriveSet=true;collectSafe();arriveHelp();again();};});
     if($('tNetworks'))$('tNetworks').querySelectorAll('[data-net]').forEach(function(el){el.onchange=function(){var all=Array.from($('tNetworks').querySelectorAll('[data-net]'));if(!all.some(function(x){return x.checked;})){this.checked=true;A.toast('Keep at least one charging network selected.');return;}var o={};all.forEach(function(x){o[x.dataset.net]=!x.checked;});S.trip.evNetworksOff=o;result=null;choiceCandidates.clear();A.save();gateTabs();};});
     if($('tRouteChargers'))$('tRouteChargers').onclick=function(){step=ST_ROUTE;renderStep();var card=$('tRouteCharging');if(card)card.scrollIntoView({block:'start'});};
     if($('evDestinations'))EVCharging.bind($('evDestinations'),S.trip,route&&route.stops||[],Garage.car(),Garage.tank(),carModel().comb?1/carModel().comb:model?model.combGpm:0,ChargerData.referencePrice('ev'),function(){result=null;stopRecommendations();A.save();gateTabs();},function(i){var charges=result&&result.plan&&result.plan.destinationCharges||[],c=charges.find(function(c){return c.index===i;});return c?c.arriveGal:NaN;});
@@ -2402,8 +2403,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if ($('tAvoid')) Array.prototype.forEach.call($('tAvoid').children, function (b) { t.avoid[b.dataset.av] = b.classList.contains('on'); });if(planningPriority(Garage.car())==='time')t.avoid.tolls=!tollPreference().allowPaid;else t.costAvoidTolls=!!t.avoid.tolls;
     if (segOn('tMode', 'm')) t.fillUp = segOn('tMode', 'm') === 'fill';
     if (on('tArriveCharger') != null) t.arrive = on('tArriveCharger') ? 'destination' : 'buffer'; else if (t.arrive === 'full') { t.arrive = 'buffer'; t.fullEnd = true; }
-    if (on('tFullLegs') != null) t.fullLegs = on('tFullLegs');
-    if (on('tFullEnd') != null) t.fullEnd = on('tFullEnd');
+    if ($('tFullBox')) $('tFullBox').querySelectorAll('[data-arr]').forEach(function (row) { var b = row.querySelector('[data-am].on'), mi = parseFloat((row.querySelector('[data-arr-mi]') || {}).value); Arrivals.set(t, row.dataset.arr, { mode: b ? b.dataset.am : 'keep', extraMi: mi > 0 ? Math.min(500, Math.round(mi * 10) / 10) : Arrivals.DEFAULT_EXTRA_MI }); });
     if($('evDestinations')&&window.EVCharging)EVCharging.collect($('evDestinations'),t,route&&route.stops||[]);
     if (v('tTopMi') != null) t.topUpMi = Math.max(0, Math.round((parseFloat(v('tTopMi')) || 0) * 10) / 10);
     if (on('tRound') != null) t.returnTrip = on('tRound');
@@ -3655,11 +3655,41 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     return '<div class="sub-h">Charging networks '+A.qBtn('Price, charging level and connector must match. Default networks have straightforward published rates. Other readable networks need tariff validation; upper estimates are labeled, not promised arrival prices. Guest sources require the optional add-on in Settings → Connections. Networks with no price reader are unavailable, including in saved trips. Availability is optional. Hotel/dealership charging is never assumed free.')+'</div><div id="tNetworks"><div class="lead small keep">Published prices · on by default</div>'+AltFuel.NET_PRICED.map(function(x){return row(x,false);}).join('')+'<div class="net-review"><div class="lead small keep">Tariff validation · optional</div>'+(AltFuel.NET_REVIEW||[]).map(function(x){return row(x,false);}).join('')+'</div><div class="net-unpriced"><div class="lead small keep">Unavailable · no reliable price reader</div>'+AltFuel.NET_OTHER.map(function(x){return row(x,true);}).join('')+'</div><div class="net-hosted"><div class="lead small keep">Potentially complimentary · verify access & price</div>'+AltFuel.NET_HOSTED.map(function(x){return row(x,false);}).join('')+'</div></div>';}
   /** When you get there: an EV starts on "a destination has a charger" until you pick (arriveSet); gas never has that choice. */
   // Before 0.0.616 arrive 'full' meant the final destination only: that's fullEnd now.
-  function fullEndOn(){var t=S.trip;if(t.arrive==='full'){t.arrive='buffer';t.fullEnd=true;}return t.fullEnd===true&&!(KIND()==='ev'&&arriveNow()==='destination');}
-  function isDestination(p){return !!p&&!p.rest&&p.stopRole!=='rest';}
-  function midDestinations(){if(route&&route.stops)return route.stops.slice(1,-1).filter(isDestination).length;return ((S.trip.via||[]).length)+(S.trip.returnTrip?1:0);}
-  // Distances of the destinations along the way (not rests), for the planner's fill-ups there.
-  function fullLegsAt(m){if(!S.trip.fullLegs||!route||!m||(KIND()==='ev'&&arriveNow()==='destination'))return null;var ends=m.legEnds||[];var out=route.stops.slice(1,-1).map(function(p,i){return isDestination(p)&&Number.isFinite(ends[i])?ends[i]:null;}).filter(function(x){return x!=null;});return out.length?out:null;}
+  // The final destination's choice is "fill up near the end" (top-ups go with it). 0.0.616's fullEnd / older arrive 'full' are its default.
+  function fullEndOn(){var t=S.trip;if(t.arrive==='full'){t.arrive='buffer';t.fullEnd=true;}if(KIND()==='ev'&&arriveNow()==='destination')return false;var end=Arrivals.list(route&&route.stops||[]).filter(function(x){return x.end;})[0];return Arrivals.mode(t,end)==='fill';}
+  // Planner options from the per-destination choices and where you're leaving from (arrivals.js); none while EV destination charging is on.
+  function arrivalOpts(m){var none={lastFull:false,fullLegsAt:null,extraAt:null,extraEndGal:0,startMi:0,anyFill:false};if(!m)return none;var o=Arrivals.opts(S.trip,route&&route.stops||[],m.legEnds,m.combGpm);if(KIND()==='ev'&&arriveNow()==='destination')return Object.assign(none,{startMi:o.startMi});return o;}
+  function arrivalRowsHtml(kd){
+    var t=S.trip,items=Arrivals.list(route&&route.stops||[]),mid=items.length>1;
+    return items.map(function(it){var m=Arrivals.mode(t,it),name=it.end?(t.returnTrip?'Back at the start':mid?'Final destination':'Your destination')+(it.stop&&!t.returnTrip?' \u00b7 '+stopName(it.stop):''):stopName(it.stop);
+      return '<div class="arr-dest" data-arr="'+esc(it.key)+'"><div class="arr-name">'+esc(name)+'</div><div class="seg2 arrive-seg">'+Arrivals.MODES.map(function(x){return '<button type="button" data-am="'+x+'"'+(m===x?' class="on"':'')+'>'+esc(Arrivals.label(x,kd))+'</button>';}).join('')+'</div>'+
+        '<label class="nf arr-extra'+(m==='extra'?'':' hidden')+'" data-arr-extra><span>Extra miles to drive around there</span><input type="number" min="1" max="500" step="1" inputmode="decimal" data-arr-mi value="'+esc(Arrivals.extraMi(t,it))+'"></label></div>';}).join('');
+  }
+  function leaveNoteHtml(){var lv=route&&model&&Arrivals.leaving(S.trip,route.stops,model.legEnds);if(!lv)return '';return '<div class="leave-note" id="tLeaveNote"><span>Leaving from <b>'+esc(stopName(lv.item.stop))+'</b>: the plan starts there with what you have now.</span><button type="button" class="btn tonal sm" id="tLeaveClear">Plan the whole trip</button></div>';}
+  // Owner (after 0.0.619): reopening a saved trip asks which destination you're leaving from; you then say how much fuel you
+  // have and the plan continues from there (trip.leaveFrom, trip.fuel). Not asked for a trip with no destination along the way.
+  // UI tests set window.__noLeaveAsk (tests/onboarding-ui.js) so the dialog doesn't cover the pages they drive.
+  function askLeaving(){
+    if(window.__noLeaveAsk||!route||!route.stops)return null;
+    var items=Arrivals.list(route.stops).filter(function(x){return !x.end;});if(!items.length)return null;
+    var mine=route,cur=S.trip.leaveFrom&&S.trip.leaveFrom.key||'',known=items.some(function(x){return x.key===cur;});if(!known)cur='';
+    var opt=function(key,name,sub){return '<label class="leave-opt"><input type="radio" name="leaveFrom" value="'+esc(key)+'"'+(key===cur?' checked':'')+'><span>'+esc(name)+(sub?'<small>'+esc(sub)+'</small>':'')+'</span></label>';};
+    var asked=A.confirmDel({always:true,title:'Where are you leaving from?',goClass:'primary',action:'Continue',no:'Not now',
+      body:'<div class="leave-list">'+opt('',stopName(route.stops[0]),'The start: plan the whole trip')+items.map(function(it){return opt(it.key,stopName(it.stop),'');}).join('')+'</div>'+
+        '<div id="leaveFuelBox"'+(cur?'':' class="hidden"')+'><div class="leave-q">How much '+(KIND()==='ev'?'charge':KIND()==='h2'?'hydrogen':'gas')+' do you have now?</div><div id="leaveFuel"></div></div>'});
+    var draft=Object.assign({},fuel()),gauge=$('leaveFuel');
+    if(gauge)FuelGauge.render(gauge,{kind:KIND(),tank:Garage.tank(),mpu:Garage.carModel().comb,unit:UN(),fuel:draft,onChange:function(f){draft=f;}});
+    Array.prototype.forEach.call(document.querySelectorAll('#cfm input[name="leaveFrom"]'),function(r){r.onchange=function(){show($('leaveFuelBox'),!!r.value&&r.checked);};});
+    return asked.then(function(ok){
+      var pick=document.querySelector('#cfm input[name="leaveFrom"]:checked'),key=pick?pick.value:'';
+      if(!ok||route!==mine)return false;
+      var was=S.trip.leaveFrom&&S.trip.leaveFrom.key||'';
+      if(key){S.trip.leaveFrom={key:key};S.trip.fuel=draft;syncMilesLeft();}else S.trip.leaveFrom=null;
+      if(!key&&!was)return false;
+      LG.info('trip','Leaving from a destination',{leg:key?items.findIndex(function(x){return x.key===key;})+1:0,fuel:key?draft:null});
+      A.save();result=null;adjustError='';if(ord(step)>ord(ST_ADJ))step=ST_ADJ;renderStep();return true;
+    });
+  }
   function arriveNow(){var t=S.trip,a=t.arrive;if(a==='full'){t.arrive='buffer';t.fullEnd=true;a='buffer';}if(KIND()==='ev'&&!t.arriveSet){t.arrive='destination';return 'destination';}return a==='full'||a==='destination'&&KIND()==='ev'?a:'buffer';}
   /** What's already in the tank / battery cost, typed per fuel kind (a gas price is never a $/kWh). */
   function tankPriceKey(){var k=KIND();return k==='gas'?'tankPrice':k+'TankPrice';}
@@ -4750,20 +4780,20 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var kd = KIND(), cap = Garage.tank(), curve = kd === 'ev' ? ChargeCurve.selected(Garage.car()) : null;
     if(kd==='ev'&&!curve)throw Error('Select your installed battery pack in Garage before planning.');
     var battery=kd==='ev'?batteryStart():null;
-    var basic=basicMode()?basicDefaults(Garage.car()):null;
+    var basic=basicMode()?basicDefaults(Garage.car()):null,arr=arrivalOpts(model);
     var options={ objective:basic&&basic.priority==='time'?'time':null, step: kd === 'ev' ? Math.max(0.1, Math.round(cap / 150 * 10) / 10) : kd === 'h2' ? 0.05 : 0.1, fillCap: kd === 'ev' ? cap * (basic?basic.chargeLimit/100:S.trip.fillUp?0.8:1) : null,preferredFillCap:kd==='ev'&&!S.trip.fillUp?Math.min(cap*.8,basic?cap*basic.chargeLimit/100:cap):null,
       priceAgeHours:kd==='ev'?Math.max(1,Math.min(720,+S.evPriceAgeHours||24)):0,priceNow:Date.now(),requireKnownPrice:kd==='ev'&&S.evAllowUnknownPrices!==true,
       model: model, cands: cands, startGal: startGal, capGal: Garage.tank(), bufferGal: tripBuf() * model.combGpm,
       propulsion:kd==='gas'?null:Object.assign({},Garage.car().propulsion,{kind:kd,capacity:cap,dcKw:curve?curve.peak:+Garage.car().dcKw||150,acKw:+Garage.car().acKw||7.2},kd==='ev'?Garage.evEnergy():{},curve?{curve:curve.points,initialTempC:battery.ambient?null:battery.temperature,ambientStart:battery.ambient===true}:{},S.trafficEnergy?{auxModel:true,preset:window.Climate&&Climate.current?Climate.current(Garage.car()):null}:{}),
       chargeCurve:curve?{points:curve.points,acKw:+Garage.car().acKw||7.2,src:curve.src}:null,propulsionContext:kd==='gas'?null:propulsionContext(model,raw),
       destinationCharges:kd==='ev'&&window.EVCharging?EVCharging.policies(S.trip,route&&route.stops||[],Garage.car(),model,cap,ChargerData.referencePrice('ev')):[],
-      arriveGal: tripBuf() * model.combGpm, fillUp: S.trip.fillUp,
-      // arriving with the most gas: a late, cheap fill-up is the point, so the "must save" bar drops to $0.25
-      stopPenalty: fullEndOn() || fullLegsAt(model) ? Math.min(S.trip.minSave, 0.25) : S.trip.minSave,
-      detourPenalty: fullEndOn() || fullLegsAt(model) ? Math.min(S.trip.minSave, 0.25) : S.trip.minSave,
+      arriveGal: tripBuf() * model.combGpm + arr.extraEndGal, fillUp: S.trip.fillUp,
+      // filling up near the end of a leg: a late, cheap fill-up is the point, so the "must save" bar drops to $0.25
+      stopPenalty: arr.anyFill ? Math.min(S.trip.minSave, 0.25) : S.trip.minSave,
+      detourPenalty: arr.anyFill ? Math.min(S.trip.minSave, 0.25) : S.trip.minSave,
       maxDetourMin: S.trip.maxDetourMin, timeValue: 0, fuelKind:kd, stopMinutes: kd === 'ev' ? 5 : 3,
       rewardDepartAt:departAt().getTime(),rewardPriceAt:function(c,m,stops){if(c.est||!c.station||c.station.brand!=='citgo')return Object.assign({},c,{rewardMonth:P.monthKey(rewardArrival(m,c.d,stops))});var q=P.tripPrice(c.station,gradeOf(),S,new Date(),rewardArrival(m,c.d,stops));return q?Object.assign({},c,q):c;},
-      lastFull: fullEndOn(), fullLegsAt: fullLegsAt(model) };
+      lastFull: arr.lastFull, fullLegsAt: arr.fullLegsAt, extraAt: arr.extraAt, startMi: arr.startMi > 0 ? arr.startMi : 0 };
     options.waits=restRows().length?restClockWaits(model):[];if(options.propulsionContext)options.propulsionContext.waits=options.waits;
     Object.defineProperty(options,'_trafficRaw',{value:raw||rawRoute});return options;
   }
@@ -5054,9 +5084,10 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       LG.info('plan', 'The saved stations can\'t plan this route; finding stations along it', { candidates: cands.length, reachMi: plan.reachMi });
       return findStops0(force, true);
     }
-    if (plan.ok && plan.fullLegsSkipped) notes.push('Gasket couldn\u2019t fill up before every destination along the way with the stations it found, so this plan only keeps your buffer there.');
+    if (plan.ok && plan.fullLegsSkipped) notes.push('Gasket couldn\u2019t fill up (or keep the extra miles) before every destination along the way with the stations it found, so this plan only keeps your buffer there.');
+    if (plan.ok && opts.startMi > 0) { var lvN = Arrivals.leaving(S.trip, route.stops, model.legEnds); if (lvN) notes.push('Planned from ' + stopName(lvN.item.stop) + ' on, with the ' + (KIND() === 'ev' ? 'charge' : 'fuel') + ' you have there now; nothing before it is planned.'); }
     LG.info('plan', plan.ok ? 'Planned ' + plan.stops.length + ' stop(s) in ' + (Date.now() - t0) + ' ms' : 'No workable plan', {
-      candidates: cands.length, unpriced: unpriced, stale: stale, tooFar: plan.tooFar, reachMi: plan.reachMi, fullLegs: opts.fullLegsAt ? opts.fullLegsAt.length : 0, fullEnd: !!opts.lastFull, fullLegsSkipped: !!plan.fullLegsSkipped,reason:plan.propulsionReason,limits:opts.propulsionContext&&opts.propulsionContext.limits.length,weather:opts.propulsionContext&&opts.propulsionContext.weather.length,
+      candidates: cands.length, unpriced: unpriced, stale: stale, tooFar: plan.tooFar, reachMi: plan.reachMi, fullLegs: opts.fullLegsAt ? opts.fullLegsAt.length : 0, extraLegs: opts.extraAt ? opts.extraAt.length : 0, fullEnd: !!opts.lastFull, startMi: opts.startMi ? Math.round(opts.startMi) : 0, fullLegsSkipped: !!plan.fullLegsSkipped,reason:plan.propulsionReason,limits:opts.propulsionContext&&opts.propulsionContext.limits.length,weather:opts.propulsionContext&&opts.propulsionContext.weather.length,
       stops: plan.ok ? plan.stops.map(function (s) { return { name: s.c.station.name, mile: Math.round(s.c.d), price: s.c.price, buy: Math.round(s.buyGal * 10) / 10, why: s.why }; }) : null });
     LG.debug('plan', 'Candidates', cands.map(function (c) { return [c.station.name, Math.round(c.d), c.price, Math.round(c.detourMi * 10) / 10]; }));
     result = { plan: plan, opts: opts, cands: cands, notes: notes, unpriced: unpriced, stale: stale, grade: grade, startGal: startGal,
@@ -5270,7 +5301,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var p = r.plan;
     if(departOwner!==route){departOwner=route;departScope='trip';departLeg=0;}
     var originalLegs=TripStops.groups(route),legCount=originalLegs.length;departLeg=Math.max(0,Math.min(legCount-1,departLeg));
-    var byLeg=p.ok&&departScope==='leg'&&legCount>1,summary=byLeg?TripStops.summaries(route,T.legSummaries(r.opts.model||model,p,r.startGal,r.startPrice,r.top,r.opts.fuelKind))[departLeg]:null;
+    var byLeg=p.ok&&departScope==='leg'&&legCount>1,summary=byLeg?TripStops.summaries(route,T.legSummaries(r.opts.model||model,p,r.startGal,r.startPrice,r.top,r.opts.fuelKind,r.opts.startMi))[departLeg]:null;
     var chooser=legCount>1?'<div class="seg depart-scope" role="group" aria-label="Summary scope"><button type="button" data-depart-scope="trip" class="'+(departScope==='trip'?'on':'')+'">Whole trip</button><button type="button" data-depart-scope="leg" class="'+(departScope==='leg'?'on':'')+'">Per leg</button></div>'+(departScope==='leg'?'<label for="tDepartLeg">Summary for</label><select id="tDepartLeg">'+originalLegs.map(function(g,i){return '<option value="'+i+'"'+(i===departLeg?' selected':'')+'>Leg '+(i+1)+' · '+esc(stopName(route.stops[g.start])+' → '+stopName(route.stops[g.end]))+'</option>';}).join('')+'</select>':''):'';
     var stops=summary?summary.stops:p.ok?p.totals.stops+(r.top?1:0):0,charging=summary?(KIND()==='ev'?summary.chargingMin:summary.refuelingMin):p.ok?serviceMin(p,r.opts.fuelKind)+(r.top?T.serviceMinutes(r.top,r.opts.fuelKind):0):0;
     var h = '<div class="card dep-route">' + numList(route.stops)+chooser+(rawRoute&&rawRoute.websiteApproximate?'<div class="lead small keep">Website route · approximate '+A.qBtn('Verify this route in Google Maps before driving. Website geometry and traffic-inclusive timing make fuel, detour and time estimates less precise than API routing.')+'</div>':'') + '</div>' +
@@ -6043,7 +6074,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       S.trip.altCompare=false;S.trip.restRoutes=false;S.trip.backAuto=true;S.trip.evDestinations=null;
       S.trip.fuel=null;S.trip.milesLeft='';
     }
-    S.trip.link = link || ''; S.trip.from = ''; S.trip.to = ''; S.trip.via = []; S.trip.returnTrip = false;delete S.trip.propulsionRoads;delete S.trip.propulsionOffset;delete S.trip.batteryStart; if (link) S.trip.src = 'link';
+    S.trip.link = link || ''; S.trip.from = ''; S.trip.to = ''; S.trip.via = []; S.trip.returnTrip = false; S.trip.arrivals = null; S.trip.leaveFrom = null;delete S.trip.propulsionRoads;delete S.trip.propulsionOffset;delete S.trip.batteryStart; if (link) S.trip.src = 'link';
     if (link) autoRoute = true;   // a link shared from Google Maps: its routes come by themselves
     A.save();
     openTrip(Garage.need && Garage.need() ? ST_GARAGE : link ? ST_ROUTE : ST_GARAGE);
@@ -6072,7 +6103,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     S.trip.restForecastExtensive=v.trip.restForecastExtensive===true;
     if(!restoredPlan){S.trip.batteryStart=VehicleCompare.clone(v.trip.batteryStart);S.trip.propulsionOffset=v.trip.propulsionOffset;S.trip.propulsionRoads=VehicleCompare.clone(v.trip.propulsionRoads);
     Object.assign(S.trip, { src: v.trip.link ? 'link' : 'typed', link: v.trip.link || '', from: v.trip.from || '', to: v.trip.to || '', via: (v.trip.via || []).slice(), avoid: Object.assign({ tolls: false, highways: false, ferries: false }, v.trip.avoid) });
-    S.trip.plannerMode=v.trip.plannerMode==='basic'?'basic':'advanced';S.trip.hazardExclusions=VehicleCompare.clone(v.trip.hazardExclusions);S.trip.trafficDateShiftPending=VehicleCompare.clone(v.trip.trafficDateShiftPending);S.trip.restRoutes=v.trip.restRoutes===true;S.trip.priceReroute=v.trip.priceReroute!==false;S.trip.restScreen=v.trip.restScreen||null;S.trip.windowPlan=v.trip.windowPlan||null;S.trip.legDepartures=v.trip.legDepartures||null;S.trip.trafficForecast=v.trip.trafficForecast===true;S.trip.trafficPreset=v.trip.trafficPreset||'auto';S.trip.trafficJourney=v.trip.trafficJourney||null;S.trip.evChargers=v.trip.evChargers||null;if(v.trip.evNetworksOff)S.trip.evNetworksOff=v.trip.evNetworksOff;S.trip.evDestinations=v.trip.evDestinations||null;S.trip.arrive=v.trip.arrive||'buffer';S.trip.arriveSet=!!v.trip.arrive;resetChoices(id);S.trip.altCompare=!!v.trip.altCompare;S.trip.altMinSave=v.trip.altMinSave==null?5:v.trip.altMinSave;}
+    S.trip.plannerMode=v.trip.plannerMode==='basic'?'basic':'advanced';S.trip.hazardExclusions=VehicleCompare.clone(v.trip.hazardExclusions);S.trip.trafficDateShiftPending=VehicleCompare.clone(v.trip.trafficDateShiftPending);S.trip.restRoutes=v.trip.restRoutes===true;S.trip.priceReroute=v.trip.priceReroute!==false;S.trip.restScreen=v.trip.restScreen||null;S.trip.windowPlan=v.trip.windowPlan||null;S.trip.legDepartures=v.trip.legDepartures||null;S.trip.trafficForecast=v.trip.trafficForecast===true;S.trip.trafficPreset=v.trip.trafficPreset||'auto';S.trip.trafficJourney=v.trip.trafficJourney||null;S.trip.evChargers=v.trip.evChargers||null;if(v.trip.evNetworksOff)S.trip.evNetworksOff=v.trip.evNetworksOff;S.trip.evDestinations=v.trip.evDestinations||null;S.trip.arrive=v.trip.arrive||'buffer';S.trip.arriveSet=!!v.trip.arrive;S.trip.arrivals=VehicleCompare.clone(v.trip.arrivals)||null;S.trip.leaveFrom=v.trip.leaveFrom||null;if(v.trip.fullLegs!=null)S.trip.fullLegs=v.trip.fullLegs===true;if(v.trip.fullEnd!=null)S.trip.fullEnd=v.trip.fullEnd===true;resetChoices(id);S.trip.altCompare=!!v.trip.altCompare;S.trip.altMinSave=v.trip.altMinSave==null?5:v.trip.altMinSave;}
     routeReview=null;choiceComplete=false;choicePool=null;
     if (!hasFuel() && (v.trip.fuel || v.trip.milesLeft)) { S.trip.fuel = v.trip.fuel || { mode: 'miles', miles: String(v.trip.milesLeft) }; syncMilesLeft(); }
     A.save();
@@ -6100,6 +6131,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     }).catch(function (e) { LG.warn('route', 'Toll-free routes not found', { error: e.message || String(e) }); });
     if(!restoredPlan&&!restoredClock)await restoreChoices();
     if (jumpTo) { var j = jumpTo; jumpTo = 0; advance(j); }
+    if (route === mine) askLeaving();
   }
   function priceText(v) { return '$' + P.fmt3(v); }
   function keepScroll(f) { var el = tpBody(); if (!el) return f(); var y = el.scrollTop; f(); el.scrollTop = y; }

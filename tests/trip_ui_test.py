@@ -669,7 +669,7 @@ with sync_playwright() as p:
         assert 'trip cost' in txt and 'round trip cost' not in txt, 'no more drive-back estimate'
         # arrive with the most gas, then top up within 1.0 mi of the destination
         settings(pg)
-        pg.check('#tFullEnd'); pg.fill('#tTopMi', '1.0'); pg.fill('#tTankPrice', '3.10')
+        pg.click('#tFullBox [data-arr="end"] [data-am="fill"]'); pg.fill('#tTopMi', '1.0'); pg.fill('#tTankPrice', '3.10')
         pg.screenshot(path=f'{OUT}/{name}-t4-arrive-setup.png')
         adj(pg, 1500)
         pg.evaluate("document.querySelector('.topbox').scrollIntoView()"); pg.wait_for_timeout(150)
