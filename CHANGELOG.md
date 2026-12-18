@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.625 — 2026-12-18
+
+- Google build: Google's state, country and neighborhood names and its business icons no longer sit on top of your route and price bubbles, on the main map or the small maps. Road and town names stay. Dark mode uses Gasket's own dark map colors, close to Google's.
+- Trips: with "Prefer stations known for good restrooms" on, stops within 20 miles of where you start or of a destination now go to the cheapest station, since you just used a restroom there or soon will. You can change the distance, or set 0 to turn this off.
+- The optional top-up near your destination now looks 20 miles out instead of 1, on older saved trips too.
+
 ## 0.0.624 — 2026-12-18
 
 - Google build: the small maps now show Google's map too, not just the main map. That covers trip route options, stop proposals, hazard maps (trip, rest timing, time windows) and the vehicle comparison map. Lines, pins and labels are drawn on top as before and scroll with the page. The Libre build, and phones where Google's map can't load, keep OpenStreetMap.

@@ -4,6 +4,13 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.625 - Google labels under Gasket's; cheapest near the ends; top-up 20 mi
+
+Owner: Google's state names overlapped routes and markers; cheapest station near where you leave or arrive (restroom used there), default 20 mi; fill-up near destinations default 20 mi incl. older saved trips.
+- map-google session (`map/label-overlap`, ee1970d): the Android SDK can't draw polylines above base-map labels, so GoogleMapHost applies a MapStyleOptions (HIDE: administrative country/province/neighborhood/land-parcel labels, all POI) to the main map and the hidden snapshot map; dark mode can't combine Google's own dark scheme with a custom style, so DARK supplies neutral greys. Style refused → Google's look, logged. Satellite unaffected. tests/gmap checks both styles (its Java-string regex now accepts CRLF; failed on Windows only).
+- trip-planner session (`trip/cheap-near-ends`, 238d65d): with the restroom preference on, a stop within N mi (new field, default 20, 0 = off; Parameters and Settings → Trip defaults) after the start/leaving point or before/after any destination skips the non-preferred-station penalty ($25 or 20 min); rest stops don't count as destinations. Stop note explains it. topUpMi default 1 → 20; settings and saved trips moved to 20 once (marker topUpMi20). tests/cheap-near-ends (release list).
+Java compiles only in CI. Not phone-verified (check dark map colors).
+
 ## 0.0.624 - Google's map on the small maps
 
 Owner: "not every screen uses the google map (stops menu…); libre is just a fallback". Built by the map-google component session (branch `map/google-embedded`, 25b5bbf; hand-over notes map-small-maps-google.md). Small maps sit in scrolling pages, so no live MapView under each: new assets/web/gsnap.js asks the app (Native.gmapSnap / gmapSnapDrop → MapHost.snapshot / dropSnapshot) for a picture from a hidden second GoogleMap (GoogleMap.snapshot) at the small map's exact center/zoom/size; it goes under the Leaflet overlays as an image layer, refreshed when the map stops (last 3 kept, 24 cached). No native map, or two failed pictures in a row: the caller's OSM layer as before. tripui.js baseMap() for hazardMap, the hazard sandwich page, proposal minis and route maps; vehiclecompareui map. Not changed: the rest-stop live satellite view (restui.js openLiveSat, own imagery). Java compiles only in CI. Not phone-verified.

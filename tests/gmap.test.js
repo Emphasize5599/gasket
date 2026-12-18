@@ -231,7 +231,7 @@ function recorder(available = true) {
 {
   const g = fs.readFileSync(path.join(__dirname, '../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java'), 'utf8');
   const javaString = (name) => {
-    const m = g.match(new RegExp('static final String ' + name + ' =([\\s\\S]*?);\\n'));
+    const m = g.match(new RegExp('static final String ' + name + ' =([\\s\\S]*?);\\r?\\n'));
     assert(m, name + ' style');
     return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => JSON.parse('"' + x[1] + '"')).join('');
   };
