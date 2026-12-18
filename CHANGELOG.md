@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.629 — 2026-12-18
+
+- Republish of 0.0.627/0.0.628, which never shipped (checks failed). Includes per-trip settings, the 3-second status chevron and the vehicle-compare fix.
+- Per-trip settings, fixed further: leaving a trip (closing it, opening another or starting a new one) keeps that trip's settings and car even if it wasn't replanned; Continue reopens a trip with its own settings; a search that finishes after you close a trip saves that trip's settings; the car you last picked in the Garage stays your car.
+
 ## 0.0.628 — 2026-12-18
 
 - Republish of 0.0.627, which never shipped (a check failed). Includes per-trip settings and the 3-second status chevron.

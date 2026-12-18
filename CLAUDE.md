@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.629 - republish (per-trip settings sweep)
+
+0.0.628 failed CI (route-memory-ui: switching cars in a saved trip without replanning wasn't saved, so it reopened on the other car). Trip-planner (`trip/prefs-ci-sweep`, 37c4230) fixed that, made the 0.0.628 compare save read settings at write time and only while that trip is open, and after sweeping 78 trip UI tests also: leaving a trip saves its prefs + car; Continue restores the trip's prefs; late background saves store the trip's prefs; Garage car picked last stays the default car; a trip with no route counts as the user's defaults (most UI tests set fixtures in a blank Advanced trip). Verdicts in the shared notes trip-prefs-ci-sweep.md.
+
 ## 0.0.628 - republish of 0.0.627 (compare reopens on the picked vehicle)
 
 0.0.627 failed CI (vehiclecompare-ui: "the unchanged selected vehicle can review its dated saved plan without rerunning it"; no APKs). Trip-planner (`trip/prefs-ci-fix`, 9a65a81): picking a vehicle in Compare ([data-vc-use]) saved only the comparison, so tripprefs reopened the trip on the last-planned car, whose prefs didn't match the picked car's saved plan. Saving the comparison now also stores the shown vehicle's settings and car (not while a batch runs). trip-prefs covers it.
