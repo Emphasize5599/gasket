@@ -16,6 +16,11 @@
     { k: 'ta', name: 'TA / Petro', truck: true, re: /^ta\b|\bta (travel|express)\b|\btravel ?cent(er|re)s? of america\b|^petro( #?\d+)?$|\bpetro (stopping|travel)\b/, host: /(^|\.)ta-petro\.com$/ }
   ];
   var PENALTY = 25, PENALTY_MIN = 20;
+  // Owner (0.0.625): near where you just left or are about to arrive you've used, or are about to use, a restroom there,
+  // so within NEAR_MI of the trip's start or a destination the cheapest station wins (no brand preference).
+  var NEAR_MI = 20;
+  /** Miles around a start or destination where brands don't matter: t.restroomNearMi (0 = off), else NEAR_MI. */
+  function nearMi(t) { var v = t && t.restroomNearMi; return v === 0 || +v > 0 ? Math.min(200, +v) : NEAR_MI; }
 
   /** The chain key for a station's name / website, or '' when it isn't one of CHAINS. */
   function chainOf(name, website) {
@@ -25,13 +30,17 @@
     if (host) for (var j = 0; j < CHAINS.length; j++) if (CHAINS[j].host.test(host)) return CHAINS[j].k;
     return '';
   }
-  /** Planner options for a trip's settings: {preferChains, preferPenalty, preferMinutes}, or {} when off.
-   *  t.restroomChains holds only the chains you unticked ({key: false}); every chain starts ticked. */
-  function prefer(t) {
+  /** Planner options for a trip's settings: {preferChains, preferPenalty, preferMinutes, preferFreeAt, preferFreeMi}, or {}
+   *  when off. t.restroomChains holds only the chains you unticked ({key: false}); every chain starts ticked.
+   *  ends: route miles of the start and each destination (no rest stops); a stop within nearMi(t) of one has no penalty. */
+  function prefer(t, ends) {
     if (!t || !t.restroomPrefer) return {};
     var off = t.restroomChains || {}, on = {}, any = false;
     CHAINS.forEach(function (c) { if (off[c.k] !== false) { on[c.k] = true; any = true; } });
-    return any ? { preferChains: on, preferPenalty: PENALTY, preferMinutes: PENALTY_MIN } : {};
+    if (!any) return {};
+    var out = { preferChains: on, preferPenalty: PENALTY, preferMinutes: PENALTY_MIN }, mi = nearMi(t);
+    if (mi > 0 && ends && ends.length) { out.preferFreeAt = ends.filter(function (d) { return Number.isFinite(d); }); out.preferFreeMi = mi; }
+    return out;
   }
   function name(k) { for (var i = 0; i < CHAINS.length; i++) if (CHAINS[i].k === k) return CHAINS[i].name; return ''; }
 
@@ -42,6 +51,9 @@
     return '<div class="field rr-field"><div class="lbl">Prefer stations known for good restrooms' +
       '<small>Picks one of these brands when it\'s within your max extra time, otherwise the cheapest station.</small></div>' +
       '<label class="switch"><input type="checkbox" id="' + p + 'Prefer"' + (on ? ' checked' : '') + '><span></span></label></div>' +
+      '<label class="nf rr-near' + (on ? '' : ' hidden') + '" id="' + p + 'NearBox"><span>Cheapest station within (mi) of the start or a destination' +
+      '<small>You just used a restroom there, or soon will. 0 turns this off.</small></span>' +
+      '<input type="number" id="' + p + 'Near" min="0" max="200" step="1" inputmode="decimal" value="' + nearMi(t) + '"></label>' +
       '<details class="rr-chains' + (on ? '' : ' hidden') + '" id="' + p + 'Chains"><summary>Brands <small>' + n + ' of ' + CHAINS.length + ' chosen</small></summary>' +
       '<p class="lead small keep">Restroom reputations come from GasBuddy\'s restroom ratings; truck stops add showers and room to park. Your own experience may differ.</p>' +
       CHAINS.map(function (c) {
@@ -56,7 +68,9 @@
       var n = box.querySelectorAll('input[data-rr]:checked').length, s = box.querySelector('summary small');
       if (s) s.textContent = n + ' of ' + CHAINS.length + ' chosen';
     };
-    sw.onchange = function () { t.restroomPrefer = sw.checked; box.classList.toggle('hidden', !sw.checked); changed(); };
+    var near = host.querySelector('#' + p + 'Near'), nearBox = host.querySelector('#' + p + 'NearBox');
+    sw.onchange = function () { t.restroomPrefer = sw.checked; box.classList.toggle('hidden', !sw.checked); if (nearBox) nearBox.classList.toggle('hidden', !sw.checked); changed(); };
+    if (near) near.onchange = function () { var v = parseFloat(near.value); t.restroomNearMi = Number.isFinite(v) && v >= 0 ? Math.min(200, Math.round(v * 10) / 10) : NEAR_MI; near.value = t.restroomNearMi; changed(); };
     Array.prototype.forEach.call(box.querySelectorAll('input[data-rr]'), function (cb) {
       cb.onchange = function () {
         if (!cb.checked && !box.querySelector('input[data-rr]:checked')) { cb.checked = true; return; }
@@ -66,7 +80,7 @@
       };
     });
   }
-  var api = { CHAINS: CHAINS, PENALTY: PENALTY, PENALTY_MIN: PENALTY_MIN, chainOf: chainOf, prefer: prefer, name: name, html: html, bind: bind };
+  var api = { CHAINS: CHAINS, PENALTY: PENALTY, PENALTY_MIN: PENALTY_MIN, NEAR_MI: NEAR_MI, nearMi: nearMi, chainOf: chainOf, prefer: prefer, name: name, html: html, bind: bind };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Restrooms = api;
 })(typeof window !== 'undefined' ? window : globalThis);
