@@ -2734,3 +2734,5 @@ body.draw-on > *:not(#map):not(#drawLayer):not(#drawBar):not(#drawBack):not(#toa
 body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibility: hidden; }
 #drawBack { position: fixed; z-index: 2100; top: calc(var(--st) + 8px); left: 12px; border: 0; padding: 0; color: var(--ink); }
 #drawBack svg { width: 26px; height: 26px; }
+/* 0.0.620: Test connection and Open externally share one row, even at 320 px */
+.cmp-btns .btn { flex: 1 1 0; min-width: 0; margin: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }

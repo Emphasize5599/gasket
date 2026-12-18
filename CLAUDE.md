@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.620 - Home companion: Open externally
+
+Owner: an Open externally button to the right of Test connection, opening the companion's page in the default browser. app.js settings card: both buttons in `.btns.cmp-btns` (app.css: equal flex, nowrap, so they share one row at 320 px); #companionOpen takes the address field's current value (no token needed; must parse as http/https, else "Enter the companion address first." in #companionTestOut), trims it to the bare page like Companion.pageUrl, and calls N.openUrl → MainActivity.openExternal (ACTION_VIEW = default browser). Checked in the browser pane at 320 px: one row, no clipping, opens https://host:8421/. Not phone-verified. First change made by the coordinator in a separate worktree while the trip-planner session works in the main checkout.
+
 ## 0.0.619 - green best price ignores out-of-date prices
 
 Owner: panning, the best station(s) in view weren't green anymore. render() took bestVal from the cheapest priced station in view, stale or not, then marked only non-stale stations at that price: whenever the cheapest in view was stale (StationStore keeps old prices; areas scanned days ago), nothing was green — on the map (.mbub.best) and in the list (.f.best). Rule unchanged since 0.0.1xx; it just shows more now that panning shows stored stations everywhere. Now bestVal = cheapest non-stale price. Reproduced and verified in the browser pane (stand-in: fresh $2.79 + stale $2.39 → $2.79 green, $2.39 faded). The native label copier (gmirror) was ruled out: its picture key includes the class, and GoogleMapHost swaps a changed picture. tests/best-green-ui (release list). Not phone-verified.

@@ -1451,7 +1451,7 @@
       '<div class="field col"><div class="lbl">Companion address<small>An https address with nothing after the host, or over Tailscale http://&lt;umbrel-name&gt;.&lt;tailnet&gt;.ts.net:8421 (Tailscale encrypts it). The phone adds /v1/read.</small></div><input type="url" id="companionUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" value="' + esc(S.companionUrl || '') + '"></div>' +
       '<div class="field col"><div class="lbl">Companion token<small>From the companion\'s page. A full backup keeps it. Shared exports and the debug log leave it out.</small></div><input type="password" id="companionToken" autocomplete="off" spellcheck="false" value="' + esc(S.companionToken || '') + '"></div>' +
       '<div class="field"><div class="lbl">Use it for regular prices too<small>Signed out, Google Maps sometimes gives this phone a limited view with missing stations or prices. With this on, regular prices are read by the companion too.</small></div>' + sw('companionRegular', S.companionRegular === true) + '</div>' +
-      '<div class="field col"><button class="btn tonal sm" id="companionTest" type="button">Test connection</button><small class="keep" id="companionTestOut" role="status"></small></div></div>';
+      '<div class="field col"><div class="btns cmp-btns"><button class="btn tonal sm" id="companionTest" type="button">Test connection</button><button class="btn tonal sm" id="companionOpen" type="button">Open externally</button></div><small class="keep" id="companionTestOut" role="status"></small></div></div>';
 
     h += '<div class="card"><h3>General</h3>' +
       '<div class="field"><div class="lbl">Ask before deleting<small>A confirmation before anything is deleted or removed — cars, mileage entries, saved trips, lists, the cache.</small></div>' + sw('confirmDeletes', S.confirmDeletes !== false) + '</div></div>';
@@ -1533,6 +1533,16 @@
     if (window.Gemma) Gemma.bindSettings();
     WorkerSettings.bind({S:S,N:N});
     $('sLogView').onclick = function () { showLog(); };
+    // 0.0.620: the companion's own page in the phone's default browser (sign in to Google, answer a check). Only the
+    // address is needed: the page itself doesn't take the token.
+    if ($('companionOpen')) $('companionOpen').onclick = function () {
+      var raw = $('companionUrl').value.trim(), u = null;
+      try { u = new URL(raw); } catch (e) { u = null; }
+      if (!u || !/^https?:$/.test(u.protocol)) { $('companionTestOut').textContent = 'Enter the companion address first.'; return; }
+      u.pathname = u.pathname.replace(/\/+$/, '') + '/'; u.search = ''; u.hash = '';
+      $('companionTestOut').textContent = '';
+      N.openUrl(u.href);
+    };
     if ($('companionTest')) $('companionTest').onclick = function () {
       var b = this, out = $('companionTestOut');
       var cfg = { companionUrl: $('companionUrl').value.trim(), companionToken: $('companionToken').value.trim() };

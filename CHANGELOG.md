@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.620 — 2026-12-18
+
+- Settings → Connections & usage → Home companion: a new Open externally button next to Test connection opens the companion's page in your phone's default browser. It only needs the companion address.
+
 ## 0.0.619 — 2026-12-18
 
 - The cheapest current price on the map is green again when you pan around. An older, out-of-date price that happened to be cheaper used to stop any station from turning green (common in areas scanned a while ago). Old prices still show faded and never turn green.
