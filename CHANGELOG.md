@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.628 — 2026-12-18
+
+- Republish of 0.0.627, which never shipped (a check failed). Includes per-trip settings and the 3-second status chevron.
+- Fixed: a trip comparing vehicles now reopens with the vehicle you last picked, so its saved plan can be reviewed without planning it again.
+
 ## 0.0.627 — 2026-12-18
 
 - Each saved trip now keeps its own settings and vehicle. A trip you plan for someone else opens with their preferences, and editing it doesn't change your own. New trips start from Settings → Trip defaults, and shared trip files carry the trip's preferences too. Older saved trips open once with your defaults, then keep their own.
