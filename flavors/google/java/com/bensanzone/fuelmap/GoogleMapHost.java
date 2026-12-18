@@ -36,7 +36,6 @@ import com.google.android.gms.maps.model.Gap;
 import com.google.android.gms.maps.model.JointType;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.MapColorScheme;
-import com.google.android.gms.maps.model.MapStyleOptions;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.gms.maps.model.PatternItem;
@@ -176,45 +175,12 @@ final class GoogleMapHost implements MapHost {
         if (map != null) map.setPadding(left, top, right, bottom);
     }
 
-    // ---------- the base map's labels (owner on 0.0.624: state names overlapped the route and markers) ----------
-    // Google draws its own place names into the base map, and on Android an app can't lift its lines above them; on
-    // the small maps (pictures) they sit under the page's see-through lines. Hidden: state, country, neighborhood and
-    // parcel names, and points of interest (businesses, schools, ... and their icons: Gasket shows its own stations).
-    // Kept: roads and their names and shields, city and town names, water, parks, borders.
-    static final String HIDE =
-            "{\"featureType\":\"administrative.country\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"administrative.province\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"administrative.neighborhood\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"administrative.land_parcel\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
-          + "{\"featureType\":\"poi\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]}";
-    // A map with a JSON style doesn't show Google's dark color scheme (Maps SDK docs, "Map color scheme"), so dark mode
-    // brings its own colors: neutral greys close to Google's dark map, leaving the route blues and hazard colors to Gasket.
-    static final String DARK =
-            "{\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#1f2226\"}]},"
-          + "{\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9aa0a6\"}]},"
-          + "{\"elementType\":\"labels.text.stroke\",\"stylers\":[{\"color\":\"#1f2226\"}]},"
-          + "{\"featureType\":\"administrative\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#4b5057\"}]},"
-          + "{\"featureType\":\"administrative.locality\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c3c7cc\"}]},"
-          + "{\"featureType\":\"landscape.natural\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#22262a\"}]},"
-          + "{\"featureType\":\"poi\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#25292e\"}]},"
-          + "{\"featureType\":\"poi.park\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#1d2a23\"}]},"
-          + "{\"featureType\":\"road\",\"elementType\":\"geometry.fill\",\"stylers\":[{\"color\":\"#363a40\"}]},"
-          + "{\"featureType\":\"road\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#1a1d21\"}]},"
-          + "{\"featureType\":\"road\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9aa0a6\"}]},"
-          + "{\"featureType\":\"road.highway\",\"elementType\":\"geometry.fill\",\"stylers\":[{\"color\":\"#4a4f56\"}]},"
-          + "{\"featureType\":\"road.highway\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c3c7cc\"}]},"
-          + "{\"featureType\":\"transit\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#2c3036\"}]},"
-          + "{\"featureType\":\"water\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#0f1620\"}]},"
-          + "{\"featureType\":\"water\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#4e5d6c\"}]}";
-
-    /** The base map's look: dark or light, with the colliding labels hidden. A style Google refuses falls back to its
-     *  own look (all labels, dark scheme) rather than a broken map. */
+    // ---------- the base map's look ----------
+    // Google's own light and dark maps, exactly as Google draws them (owner on 0.0.625/626: no hidden names; 0.0.625's
+    // JSON style also turned Google's dark scheme off). Gasket's markers (price bubbles, dots, pins) draw above Google's
+    // place names; its lines and areas are Google shapes, which the SDK always draws under them.
     static void style(GoogleMap m, boolean dark) {
         m.setMapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
-        boolean ok = false;
-        try { ok = m.setMapStyle(new MapStyleOptions("[" + (dark ? DARK + "," : "") + HIDE + "]")); }
-        catch (Exception e) { android.util.Log.w("Gasket", "Map style refused", e); }
-        if (!ok) { android.util.Log.w("Gasket", "Map style not applied; Google's own look"); m.setMapStyle(null); }
     }
 
     @Override public void dark(boolean d) {
