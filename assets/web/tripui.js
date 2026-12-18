@@ -20,7 +20,22 @@
   // Entering the trip pages: what S holds then is your defaults (Settings may have changed them, or the car you picked).
   // window.__tripPrefsHeld: a trip owns S until closeTrip puts the defaults back.
   function holdDefaults(){if(!window.TripPrefs||window.__tripPrefsHeld)return;S.tripDefaults=TripPrefs.read(S);window.__tripPrefsHeld=true;}
-  function releaseDefaults(){if(!window.TripPrefs||!window.__tripPrefsHeld)return;window.__tripPrefsHeld=false;if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);}
+  function releaseDefaults(){if(!window.TripPrefs||!window.__tripPrefsHeld)return;window.__tripPrefsHeld=false;if(S.tripDefaults)defaultsKeepCar();}
+  // Your settings come back, but the vehicle stays the one picked last (0.0.629): the Garage lives only in the trip
+  // planner, so putting the car back too meant a car picked there could never become yours. Saved trips still reopen
+  // with their own vehicle.
+  function defaultsKeepCar(){var car=S.carId;TripPrefs.apply(S,S.tripDefaults);if((S.cars||[]).some(function(c){return c.id===car;}))S.carId=car;}
+  // Leaving a saved trip (close, or opening another one) keeps its settings and vehicle as they are now (0.0.629): a change
+  // with no new plan (another vehicle picked, a setting changed) saved nothing, so the trip reopened on the last planned car.
+  // A trip with no route yet isn't a trip of its own: what changed there is your defaults (a blank Advanced trip opened
+  // only to reach the Garage, then settings changed). The trip you leave is kept in memory too, for Continue.
+  var parkedPrefs=null;
+  // A search that finishes after you closed the trip saves it while S holds your defaults: it saves the trip's own.
+  function tripPrefsNow(){return !window.__tripPrefsHeld&&parkedPrefs&&parkedPrefs.route===route?parkedPrefs.prefs:TripPrefs.read(S);}
+  function keepTripPrefs(){if(!window.TripPrefs||!window.__tripPrefsHeld||queueWorking||queueSwitching)return;
+    if(!route){S.tripDefaults=TripPrefs.read(S);parkedPrefs=null;return;}
+    parkedPrefs={route:route,prefs:TripPrefs.read(S)};if(!route.histId)return;
+    var o=A.KV.get('trips','trip|'+route.histId);if(!o||!o.v)return;o.v.prefs=parkedPrefs.prefs;A.KV.put('trips','trip|'+route.histId,o.v);}
   /** A trip's own preferences: a saved trip's snapshot, else (saved before 0.0.627) your defaults with the trip's car. */
   function savedPrefs(v){if(v&&v.prefs&&v.prefs.version)return v.prefs;var d=S.tripDefaults||{};return Object.assign({},d,{carId:v&&v.ownerVehicle||d.carId});}
   // Consent is session state, never a global default or inferred from a matching route link.
@@ -1668,7 +1683,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       });
   }
   function openTrip(st) {
-    holdDefaults();
+    var resumed=window.TripPrefs&&!window.__tripPrefsHeld;holdDefaults();
+    if(resumed&&parkedPrefs&&route&&parkedPrefs.route===route)TripPrefs.apply(S,parkedPrefs.prefs);   // Continue: that trip's settings again
     A.closeDetail();
     if (st) step = st;
     document.body.classList.add('trip-on'); A.syncMain(); A.syncMapGAttr();
@@ -6030,7 +6046,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var keepStop = function (st) { var o = Object.assign({}, st); delete o.choices; return o; };
     var planned=PlannedTrip.capture(plannedSession(),plannedSettings()),draftClock=captureRestClock();
     var record=function(planned,draftClock){return {
-      planned:planned,draftClock:draftClock,speed:VehicleCompare.clone(S.speed),prefs:window.TripPrefs?TripPrefs.read(S):null,
+      planned:planned,draftClock:draftClock,speed:VehicleCompare.clone(S.speed),prefs:window.TripPrefs?tripPrefsNow():null,
       ownerVehicle:S.carId,route: { typed:!!route.typed,imported:!!route.imported,mode:route.mode,restRecords:route.restRecords,stops: route.stops.map(keepStop), restEditing:!!route.restEditing,restStartAdjustment:route.restStartAdjustment,priceOriginal:route.priceOriginal,priceRestReview:!!route.priceRestReview,avoid: route.avoid, avoidDetected: route.avoidDetected, routeIndex: route.routeIndex, mapsRoutes: route.mapsRoutes,
         legs: route.legs ? route.legs.map(function (L) { return { alts: L.alts, sel: L.sel }; }) : null },
       alts: alts, altSel: altSel, altSure: altSure,
@@ -6107,8 +6123,9 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function jobBlocks() { if(priceReplanning)return true;if(trafficRefreshing){A.toast('Wait for traffic refresh to finish.');return true;}if(schedulePlanning){A.toast('Finish or cancel flexible-time planning first.');return true;}if(compareCalculating){A.toast('Wait for the vehicle recalculation to finish.');return true;}if (!busy || loadingTrip) return false; A.toast('Finish or cancel the station search first (the bar at the top).'); return true; }
   function newTrip(link,mode) {
     if (jobBlocks()) return;
+    keepTripPrefs();
     compareReset();
-    holdDefaults();if(window.TripPrefs&&S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);   // a new trip starts from your defaults
+    holdDefaults();if(window.TripPrefs&&S.tripDefaults)defaultsKeepCar();   // a new trip starts from your defaults, with the car you have now
     resetChoices();adjustError='';evRecovery=null;
     resetAdjust();
     route = null; model = null; rawRoute = null; result = null; replay = null; parsing = null; alts = []; altSel = 0; altSure = false;
@@ -6129,6 +6146,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     comparePersistNow();   // a draft waiting to be written goes in before the record is read
     if (jobBlocks()) return;
     if (busy) return;
+    keepTripPrefs();
     resetAdjust();
     var o = A.KV.get('trips', 'trip|' + id), v = o && o.v;
     if (!v || !v.alts || !v.alts.length) { LG.error('history','Saved trip record missing or unreadable',{id:id,indexPresent:histIndex().some(function(x){return x.id===id;})});toastMsg('Saved route data is missing or damaged. Recreate this trip; its history entry alone cannot restore the route.'); return; }
@@ -6559,7 +6577,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     closeLegs(); clearSel(); if ($('spdSel')) $('spdSel').classList.add('hidden'); collectSafe(); closePage(); closeQ(); mapLoaded();
     layer.clearLayers(); drawn = {}; if (map.hasLayer(layer)) map.removeLayer(layer);
     stopRecommendations();clearRecommendationMaps();
-    releaseDefaults();   // outside a trip: your defaults again
+    keepTripPrefs();releaseDefaults();   // outside a trip: your defaults again
     document.body.classList.remove('trip-on', 'trip-full'); A.save(); routeBounds = null; fitBtn(); hzSync(); requestAnimationFrame(function(){setTimeout(function(){if($('trip').classList.contains('hidden'))A.render();},0);});
     if (A.jobDraw && A.job && A.job()) A.jobDraw();
   }
@@ -6769,12 +6787,15 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     return list;
   }
   function comparePersist(){
-    if(!route||!route.histId)return;// The vehicle on screen and its settings go with the comparison (0.0.628): picking another vehicle in Compare doesn't
-    // save the trip again, and reopening it must show that vehicle, not the one planned last. Not mid-batch (S is another car's).
-    persistJob={id:route.histId,entries:Array.from(compareEntries.values()),prefs:window.TripPrefs&&!queueWorking&&!queueSwitching&&compareEntries.has(S.carId)?TripPrefs.read(S):null};clearTimeout(persistTimer);persistTimer=setTimeout(comparePersistNow,1500);
+    if(!route||!route.histId)return;persistJob={id:route.histId,entries:Array.from(compareEntries.values())};clearTimeout(persistTimer);persistTimer=setTimeout(comparePersistNow,1500);
   }
+  // The vehicle on screen and its settings go with the comparison (0.0.628): picking another vehicle in Compare doesn't
+  // save the trip again, and reopening it must show that vehicle, not the one planned last. Read when written, and only
+  // while that trip is still open (0.0.629: a write left pending at close came after keepTripPrefs and put the old
+  // vehicle back); not mid-batch (S is another car's).
+  function comparePrefsNow(id){return !!(window.TripPrefs&&window.__tripPrefsHeld&&!queueWorking&&!queueSwitching&&route&&route.histId===id&&compareEntries.has(S.carId));}
   function comparePersistNow(){clearTimeout(persistTimer);persistTimer=0;var job=persistJob;persistJob=null;if(!job)return;var o=A.KV.get('trips','trip|'+job.id);if(!o||!o.v)return;
-    o.v.comparison=compareFit(job.entries.map(function(s){return VehicleCompare.portable(s);}));if(job.prefs)o.v.prefs=job.prefs;A.KV.put('trips','trip|'+job.id,o.v);
+    o.v.comparison=compareFit(job.entries.map(function(s){return VehicleCompare.portable(s);}));if(comparePrefsNow(job.id))o.v.prefs=TripPrefs.read(S);A.KV.put('trips','trip|'+job.id,o.v);
   }
   window.addEventListener('pagehide',comparePersistNow);document.addEventListener('visibilitychange',function(){if(document.hidden)comparePersistNow();});
   function compareCapture(){

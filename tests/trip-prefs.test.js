@@ -40,34 +40,54 @@ assert.deepEqual(P.fromShared({ trip: { bufferMi: 50, tankPrice: '9', apiKey: 'x
 assert.equal(P.fromShared('nonsense'), null);
 
 // ---- the flow, with tripui's own functions: defaults held on entry, trips restore theirs, close puts defaults back ----
-const grab = name => { const i = ui.indexOf('  function ' + name + '('); assert.ok(i > 0, name); return ui.slice(i, ui.indexOf('\n', i)); };
+// The helpers run as tripui has them (route, queue state and the KV store stubbed).
+const block = ui.slice(ui.indexOf('  function holdDefaults('), ui.indexOf('  // Consent is session state'));
+const kv = {}, Akv = { KV: { get: (ns, k) => kv[k] ? { v: kv[k] } : null, put: (ns, k, v) => { kv[k] = JSON.parse(JSON.stringify(v)); return true; } } };
+const make = new Function('window', 'S', 'TripPrefs', 'A', 'var route=null,queueWorking=false,queueSwitching=false;\n' + block +
+  '\nreturn {holdDefaults, releaseDefaults, savedPrefs, keepTripPrefs, tripPrefsNow, setRoute: r => { route = r; }, queue: q => { queueWorking = q; }};');
 const win = { TripPrefs: P };
-const make = new Function('window', 'S', 'TripPrefs', [grab('holdDefaults'), grab('releaseDefaults'), grab('savedPrefs'), 'return {holdDefaults, releaseDefaults, savedPrefs};'].join('\n'));
 const S2 = { cars, carId: 'me', trip: { bufferMi: 40, restroomPrefer: false }, earlyDepartOn: false };
-const fn = make(win, S2, P);
+const fn = make(win, S2, P, Akv);
+const close = () => { fn.keepTripPrefs(); fn.releaseDefaults(); };   // closeTrip's order
 // open Mom's saved trip (saved with its own preferences)
-fn.holdDefaults(); P.apply(S2, fn.savedPrefs({ prefs: moms, ownerVehicle: 'mom' }));
+kv['trip|mom'] = { prefs: moms, ownerVehicle: 'mom' };
+fn.holdDefaults(); fn.setRoute({ histId: 'mom' }); P.apply(S2, fn.savedPrefs(kv['trip|mom']));
 assert.equal(S2.trip.bufferMi, 80); assert.equal(S2.carId, 'mom');
-S2.trip.bufferMi = 85;                                   // edit Mom's trip
-const momSaved = P.read(S2);                             // saveTrip stores this
-fn.releaseDefaults();                                    // close it
-assert.equal(S2.trip.bufferMi, 40, 'my defaults are untouched'); assert.equal(S2.carId, 'me'); assert.equal(S2.trip.restroomPrefer, false);
+S2.trip.bufferMi = 85;                                   // edit Mom's trip, no new plan
+close();
+assert.equal(S2.trip.bufferMi, 40, 'my defaults are untouched'); assert.equal(S2.trip.restroomPrefer, false);
+assert.equal(S2.carId, 'mom', 'the vehicle stays the one picked last (the Garage is only in the trip planner)');
+assert.equal(kv['trip|mom'].prefs.trip.bufferMi, 85, 'closing keeps the edit with that trip, planned again or not');
+// the search finishing after the close saves Mom's settings, not mine
+assert.equal(fn.tripPrefsNow().trip.bufferMi, 85);
+S2.carId = 'me';
 // my own old trip (saved before per-trip preferences): my defaults, with its car
-fn.holdDefaults(); P.apply(S2, fn.savedPrefs({ ownerVehicle: 'me', trip: { bufferMi: 85 } }));
-assert.equal(S2.trip.bufferMi, 40, 'an old trip opens with the defaults, not whatever leaked into it'); fn.releaseDefaults();
-// Mom's trip again: her edited settings
-fn.holdDefaults(); P.apply(S2, fn.savedPrefs({ prefs: momSaved })); assert.equal(S2.trip.bufferMi, 85); assert.equal(S2.carId, 'mom'); fn.releaseDefaults();
+kv['trip|old'] = { ownerVehicle: 'me', trip: { bufferMi: 85 } };
+fn.holdDefaults(); fn.setRoute({ histId: 'old' }); P.apply(S2, fn.savedPrefs(kv['trip|old']));
+assert.equal(S2.trip.bufferMi, 40, 'an old trip opens with the defaults, not whatever leaked into it');
+// opening Mom's trip from inside it keeps the old one's vehicle with the old one (route-memory-ui, 0.0.628 CI)
+S2.carId = 'mom'; fn.keepTripPrefs(); assert.equal(kv['trip|old'].prefs.carId, 'mom');
+S2.carId = 'me'; fn.keepTripPrefs(); assert.equal(kv['trip|old'].prefs.carId, 'me');
+fn.setRoute({ histId: 'mom' }); P.apply(S2, fn.savedPrefs(kv['trip|mom'])); assert.equal(S2.trip.bufferMi, 85); assert.equal(S2.carId, 'mom');
+close();
 // a second hold while a trip is open doesn't take the trip's settings as defaults
-fn.holdDefaults(); S2.trip.bufferMi = 7; fn.holdDefaults(); fn.releaseDefaults(); assert.equal(S2.trip.bufferMi, 40);
+fn.holdDefaults(); fn.setRoute({ histId: 'other' }); S2.trip.bufferMi = 7; fn.holdDefaults(); close(); assert.equal(S2.trip.bufferMi, 40);
+// a trip with no route yet (Advanced opened only for the Garage): what changes there is your defaults
+fn.holdDefaults(); fn.setRoute(null); S2.trip.bufferMi = 55; close(); assert.equal(S2.trip.bufferMi, 55); assert.equal(S2.tripDefaults.trip.bufferMi, 55);
+// mid-batch S is another car's: nothing kept
+fn.holdDefaults(); fn.setRoute({ histId: 'mom' }); S2.trip.bufferMi = 99; fn.queue(true); fn.keepTripPrefs(); fn.queue(false); assert.equal(kv['trip|mom'].prefs.trip.bufferMi, 85); close();
 
 // ---- wiring ----
 const app = fs.readFileSync('assets/web/app.js', 'utf8'), html = fs.readFileSync('assets/web/index.html', 'utf8');
 assert.ok(html.indexOf('tripprefs.js') > 0 && html.indexOf('tripprefs.js') < html.indexOf('tripui.js'));
-assert.match(ui, /speed:VehicleCompare\.clone\(S\.speed\),prefs:window\.TripPrefs\?TripPrefs\.read\(S\):null,/, 'a saved trip stores its preferences');
+assert.match(ui, /speed:VehicleCompare\.clone\(S\.speed\),prefs:window\.TripPrefs\?tripPrefsNow\(\):null,/, 'a saved trip stores its preferences');
 assert.match(ui, /compareReset\(\);savedRestBrowsing=false;savedAdjustments=false;\r?\n    holdDefaults\(\);if\(window\.TripPrefs\)\{TripPrefs\.apply\(S,savedPrefs\(v\)\)/, 'opening a saved trip restores them first');
-assert.match(ui, /compareReset\(\);\r?\n    holdDefaults\(\);if\(window\.TripPrefs&&S\.tripDefaults\)TripPrefs\.apply\(S,S\.tripDefaults\);   \/\/ a new trip starts from your defaults/);
-assert.match(ui, /releaseDefaults\(\);   \/\/ outside a trip: your defaults again\r?\n    document\.body\.classList\.remove\('trip-on', 'trip-full'\); A\.save\(\);/, 'closing a trip');
-assert.match(ui, /function openTrip\(st\) \{\r?\n    holdDefaults\(\);/);
+assert.match(ui, /compareReset\(\);\r?\n    holdDefaults\(\);if\(window\.TripPrefs&&S\.tripDefaults\)defaultsKeepCar\(\);   \/\/ a new trip starts from your defaults/);
+assert.match(ui, /keepTripPrefs\(\);releaseDefaults\(\);   \/\/ outside a trip: your defaults again\r?\n    document\.body\.classList\.remove\('trip-on', 'trip-full'\); A\.save\(\);/, 'closing a trip');
+assert.match(ui, /function openTrip\(st\) \{\r?\n    var resumed=window\.TripPrefs&&!window\.__tripPrefsHeld;holdDefaults\(\);\r?\n    if\(resumed&&parkedPrefs&&route&&parkedPrefs\.route===route\)TripPrefs\.apply\(S,parkedPrefs\.prefs\);/, 'Continue brings that trip\'s settings back');
+assert.match(ui, /if \(busy\) return;\r?\n    keepTripPrefs\(\);\r?\n    resetAdjust\(\);/, 'opening another saved trip keeps the one you leave');
+assert.match(ui, /function newTrip\(link,mode\) \{\r?\n    if \(jobBlocks\(\)\) return;\r?\n    keepTripPrefs\(\);/);
+assert.match(ui, /prefs:window\.TripPrefs\?tripPrefsNow\(\):null,/);
 assert.match(ui, /prefs: window\.TripPrefs \? TripPrefs\.share\(TripPrefs\.read\(S\)\) : undefined/, 'shared trips (.gasket and text) carry them');
 assert.match(ui, /prefs: window\.TripPrefs \? TripPrefs\.fromShared\(j\.prefs\) : null/);
 assert.match(ui, /if \(shared\.prefs && window\.TripPrefs\) TripPrefs\.apply\(S, shared\.prefs, true\)/, 'a shared trip opens with its preferences over yours');
@@ -76,6 +96,6 @@ assert.match(app, /if \(window\.TripPrefs && window\.__tripPrefsReady && !window
 // the vehicle planned last and the picked vehicle's dated plan asked to be planned again. The comparison save carries
 // the shown vehicle's settings, except while a batch has another car in S.
 const persist = ui.slice(ui.indexOf('  function comparePersist(){'), ui.indexOf("window.addEventListener('pagehide',comparePersistNow)"));
-assert.match(persist, /prefs:window\.TripPrefs&&!queueWorking&&!queueSwitching&&compareEntries\.has\(S\.carId\)\?TripPrefs\.read\(S\):null/, 'the comparison save takes the shown vehicle\'s settings');
-assert.match(persist, /if\(job\.prefs\)o\.v\.prefs=job\.prefs;A\.KV\.put\('trips','trip\|'\+job\.id,o\.v\)/, 'and stores them with the trip');
+assert.match(persist, /function comparePrefsNow\(id\)\{return !!\(window\.TripPrefs&&window\.__tripPrefsHeld&&!queueWorking&&!queueSwitching&&route&&route\.histId===id&&compareEntries\.has\(S\.carId\)\);\}/, 'the comparison save takes the shown vehicle\'s settings, read when written, only while that trip is open');
+assert.match(persist, /if\(comparePrefsNow\(job\.id\)\)o\.v\.prefs=TripPrefs\.read\(S\);A\.KV\.put/, 'and stores them with the trip');
 console.log('trip prefs: saved with each trip, defaults untouched by trips, new trips from defaults, shared trips carry them');
