@@ -1678,6 +1678,16 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return EPA_KNOWN_SNAPSHOT; } finally { if (c != null) c.disconnect(); }
     }
 
+    /** gmapSnap's answer, on any thread (assets/web/gsnap.js GSnap.done). */
+    private void snapReply(int id, String url, boolean partial, String error) {
+        JSONObject o = new JSONObject();
+        try {
+            if (url != null) { o.put("url", url); if (partial) o.put("partial", true); }
+            else o.put("error", error == null ? "no picture" : error);
+        } catch (Exception ignored) { }
+        js("window.GSnap&&GSnap.done(" + id + "," + o + ")");
+    }
+
     private void reply(final int reqId, final JSONObject o) {
         js("window.onNativeResult&&onNativeResult(" + reqId + "," + o.toString() + ")");
     }
@@ -2021,6 +2031,26 @@ public class MainActivity extends Activity {
             try { prepared = h.prepareOverlay(json); }
             catch (Throwable e) { android.util.Log.w("Gasket", "Map overlay message refused", e); return; }
             main.post(new Runnable() { public void run() { if (mapHost == h) h.applyOverlay(prepared); } });
+        }
+        /** Google build: a picture of Google's map for one of the page's small maps (assets/web/gsnap.js). x, y, w, h
+         *  are the small map's CSS px in the page; the answer is GSnap.done(id, {url, partial} | {error}). */
+        @JavascriptInterface public void gmapSnap(final int id, final double lat, final double lng, final double zoom, final double x, final double y,
+                                                  final double w, final double h, final String type, final boolean dark) {
+            if (mapHost == null) { snapReply(id, null, false, "no Google map"); return; }
+            if (!Double.isFinite(lat) || !Double.isFinite(lng) || !Double.isFinite(zoom) || !Double.isFinite(x) || !Double.isFinite(y)
+                    || !(w >= 8) || !(h >= 8) || Math.abs(lat) > 85.06 || Math.abs(lng) > 180 || zoom < 0 || zoom > 22) { snapReply(id, null, false, "bad picture request"); return; }
+            main.post(new Runnable() { public void run() {
+                MapHost host = mapHost;
+                if (host == null || web == null) { snapReply(id, null, false, "no Google map"); return; }
+                float d = getResources().getDisplayMetrics().density;
+                int pw = Math.round((float) w * d), ph = Math.round((float) h * d);
+                if (pw > 2048 || ph > 2048) { snapReply(id, null, false, "picture too large"); return; }
+                host.snapshot(id, lat, lng, (float) zoom, Math.round(web.getX() + (float) x * d), Math.round(web.getY() + (float) y * d), pw, ph,
+                        "satellite".equals(type), dark, (url, partial, error) -> snapReply(id, url, partial, error));
+            } });
+        }
+        @JavascriptInterface public void gmapSnapDrop(final int id) {
+            main.post(new Runnable() { public void run() { if (mapHost != null) mapHost.dropSnapshot(id); } });
         }
         /** Fixed public imagery endpoints; bounded transient thumbnail, no WebViews, keys or cookies. */
         @JavascriptInterface public void restImagery(final int reqId, final String kind, final double lat, final double lng) {

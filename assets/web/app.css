@@ -235,6 +235,8 @@ ol.steps li { margin: 6px 0; }
 .banner #wmCheckX { width: 36px; height: 36px; border-radius: 50%; color: var(--ink-2); }
 /* OpenStreetMap tiles: darken for dark mode */
 :root[data-theme="dark"] .osm-tiles { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6); }
+/* Google build: a small map's base is a picture of Google's map (gsnap.js), opaque so nothing under the page shows through while it loads */
+.leaflet-container.gsnap-on { background: var(--surface-2, #dfe3e8); }
 
 
 /* ---------- trip planner ---------- */

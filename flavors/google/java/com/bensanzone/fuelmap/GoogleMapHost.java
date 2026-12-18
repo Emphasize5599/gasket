@@ -496,15 +496,166 @@ final class GoogleMapHost implements MapHost {
         return true;
     }
 
-    @Override public void start() { if (!destroyed) view.onStart(); }
-    @Override public void resume() { if (!destroyed) { view.onResume(); readAnimOn(); } }
-    @Override public void pause() { if (!destroyed) view.onPause(); }
-    @Override public void stop() { if (!destroyed) view.onStop(); }
-    @Override public void lowMemory() { if (!destroyed) view.onLowMemory(); }
+    // ---------- pictures for the page's small maps (assets/web/gsnap.js) ----------
+    // A second, hidden Google map: placed under the page's small map (whose page element covers it, so nothing shows
+    // through), sized to it, moved to its center and zoom; once Google says it has drawn, GoogleMap.snapshot. Hidden
+    // again when no picture is wanted for a moment. One picture at a time, in the order asked.
+    static final int SNAP_WAIT_MS = 6000, SNAP_TAKE_MS = 2500, SNAP_HIDE_MS = 1500, SNAP_SETTLE_MS = 80;
+    private static final class Snap { int id, x, y, w, h; double lat, lng; float zoom; boolean sat, dark, taken; Snapped cb; }
+    private final java.util.ArrayDeque<Snap> snaps = new java.util.ArrayDeque<>();
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService encoder = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private MapView snapView;
+    private GoogleMap snapMap;
+    private Snap snapping;
+    private boolean started, resumed;
+    private final Runnable hideSnap = () -> { if (snapping == null && snapView != null) snapView.setVisibility(View.INVISIBLE); };
+
+    @Override public void snapshot(int id, double lat, double lng, float zoom, int x, int y, int w, int h, boolean satellite, boolean dark, Snapped cb) {
+        if (destroyed) { cb.done(null, false, "map closed"); return; }
+        Snap s = new Snap();
+        s.id = id; s.lat = lat; s.lng = lng; s.zoom = zoom; s.x = x; s.y = y; s.w = w; s.h = h; s.sat = satellite; s.dark = dark; s.cb = cb;
+        snaps.add(s);
+        nextSnap();
+    }
+
+    @Override public void dropSnapshot(int id) {
+        for (Iterator<Snap> it = snaps.iterator(); it.hasNext(); ) if (it.next().id == id) it.remove();
+    }
+
+    private void nextSnap() {
+        if (snapping != null || destroyed) return;
+        Snap s = snaps.poll();
+        if (s == null) { ui.removeCallbacks(hideSnap); ui.postDelayed(hideSnap, SNAP_HIDE_MS); return; }
+        ui.removeCallbacks(hideSnap);
+        if (!makeSnapView()) { s.cb.done(null, false, "no place for the picture map"); nextSnap(); return; }
+        snapping = s;
+        final Snap me = s;
+        ui.postDelayed(() -> { if (snapping == me) take(me, true); }, SNAP_WAIT_MS);               // drawn or not
+        ui.postDelayed(() -> { if (snapping == me) endSnap(me, null, false, "no picture"); }, SNAP_WAIT_MS + 2000);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(s.w, s.h);
+        lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+        snapView.setLayoutParams(lp);
+        snapView.setTranslationX(s.x);
+        snapView.setTranslationY(s.y);
+        snapView.setVisibility(View.VISIBLE);
+        aimWhenLaid(s);
+    }
+
+    private boolean makeSnapView() {
+        if (snapView != null) return true;
+        if (!(view.getParent() instanceof android.view.ViewGroup)) return false;
+        GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
+                .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(false).zoomGesturesEnabled(false)
+                .minZoomPreference(1f).maxZoomPreference(21f);
+        snapView = new MapView(view.getContext(), o);
+        snapView.setClickable(false);
+        snapView.setFocusable(false);
+        snapView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        snapView.setVisibility(View.INVISIBLE);
+        snapView.onCreate(null);
+        if (started) snapView.onStart();
+        if (resumed) snapView.onResume();
+        // under everything: the main map and the page draw over it
+        ((android.view.ViewGroup) view.getParent()).addView(snapView, 0, new android.widget.FrameLayout.LayoutParams(1, 1));
+        snapView.getMapAsync(m -> {
+            if (destroyed) return;
+            snapMap = m;
+            m.getUiSettings().setAllGesturesEnabled(false);
+            m.getUiSettings().setMapToolbarEnabled(false);
+            m.getUiSettings().setIndoorLevelPickerEnabled(false);
+            m.setIndoorEnabled(false);
+            m.setOnMarkerClickListener(mk -> true);
+            if (snapping != null) aimWhenLaid(snapping);
+        });
+        return true;
+    }
+
+    /** Once the hidden map has its new size (a camera set before the layout would frame the old size). */
+    private void aimWhenLaid(final Snap s) {
+        if (snapMap == null || snapping != s) return;
+        if (!snapView.isLayoutRequested() && snapView.getWidth() == s.w && snapView.getHeight() == s.h) { aim(s); return; }
+        snapView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (snapping != s) { v.removeOnLayoutChangeListener(this); return; }
+                if (r - l != s.w || b - t != s.h) return;
+                v.removeOnLayoutChangeListener(this);
+                ui.post(() -> aim(s));
+            }
+        });
+    }
+
+    private void aim(final Snap s) {
+        if (snapMap == null || snapping != s) return;
+        GoogleMap m = snapMap;
+        int type = s.sat ? GoogleMap.MAP_TYPE_SATELLITE : GoogleMap.MAP_TYPE_NORMAL;
+        if (m.getMapType() != type) m.setMapType(type);
+        m.setMapColorScheme(s.dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
+        CameraPosition was = m.getCameraPosition(), to = new CameraPosition(new LatLng(s.lat, s.lng), s.zoom, 0f, 0f);
+        // Google says when it has drawn everything for the view it has once the camera is there (onCameraIdle);
+        // asked before that, it would answer at once for the old view.
+        Runnable whenDrawn = () -> {
+            if (snapping != s || snapMap == null) return;
+            snapMap.setOnMapLoadedCallback(() -> ui.postDelayed(() -> { if (snapping == s) take(s, false); }, SNAP_SETTLE_MS));
+            ui.postDelayed(() -> { if (snapping == s) take(s, true); }, SNAP_TAKE_MS);   // never says so (offline, slow)
+        };
+        boolean same = was != null && Math.abs(was.target.latitude - s.lat) < 1e-7 && Math.abs(was.target.longitude - s.lng) < 1e-7 && Math.abs(was.zoom - s.zoom) < 1e-4;
+        if (same) { whenDrawn.run(); return; }
+        m.setOnCameraIdleListener(() -> { snapMap.setOnCameraIdleListener(null); whenDrawn.run(); });
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(to));
+    }
+
+    private void take(final Snap s, final boolean partial) {
+        if (snapMap == null || snapping != s || s.taken) return;
+        s.taken = true;
+        snapMap.snapshot(bm -> {
+            if (bm == null) { endSnap(s, null, false, "Google gave no picture"); return; }
+            encoder.execute(() -> {
+                String url = null, err = null;
+                try {
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    // satellite photos as JPEG; the drawn map as PNG (crisp road names, compresses well)
+                    if (s.sat) { bm.compress(Bitmap.CompressFormat.JPEG, 84, out); url = "data:image/jpeg;base64,"; }
+                    else { bm.compress(Bitmap.CompressFormat.PNG, 100, out); url = "data:image/png;base64,"; }
+                    url += Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                } catch (Throwable e) { url = null; err = "picture not saved: " + e.getClass().getSimpleName(); }
+                finally { bm.recycle(); }
+                final String u = url, e2 = err;
+                ui.post(() -> endSnap(s, u, partial, e2));
+            });
+        });
+    }
+
+    /** The answer goes once per picture (a timeout and the picture can both get here); then the next one. */
+    private void endSnap(Snap s, String url, boolean partial, String error) {
+        Snapped cb = s.cb;
+        s.cb = null;
+        if (cb != null) cb.done(url, partial, error);
+        if (snapping != s) return;
+        snapping = null;
+        if (snapMap != null) snapMap.setOnCameraIdleListener(null);
+        nextSnap();
+    }
+
+    @Override public void start() { if (!destroyed) { started = true; view.onStart(); if (snapView != null) snapView.onStart(); } }
+    @Override public void resume() { if (!destroyed) { resumed = true; view.onResume(); if (snapView != null) snapView.onResume(); readAnimOn(); } }
+    @Override public void pause() { if (!destroyed) { resumed = false; view.onPause(); if (snapView != null) snapView.onPause(); } }
+    @Override public void stop() { if (!destroyed) { started = false; view.onStop(); if (snapView != null) snapView.onStop(); } }
+    @Override public void lowMemory() { if (!destroyed) { view.onLowMemory(); if (snapView != null) snapView.onLowMemory(); } }
     @Override public void destroy() {
         if (destroyed) return;
         destroyed = true; map = null; listener = null; markers.clear(); shapes.clear(); icons.clear(); waiting.clear();
         running.clear(); dying.clear(); frames.clear(); pics.clear(); info.clear();
         view.onDestroy();
+        for (Snap s : snaps) if (s.cb != null) s.cb.done(null, false, "map closed");
+        snaps.clear();
+        if (snapping != null) endSnap(snapping, null, false, "map closed");
+        ui.removeCallbacksAndMessages(null);
+        encoder.shutdown();
+        if (snapView != null) {
+            snapView.onDestroy();
+            if (snapView.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) snapView.getParent()).removeView(snapView);
+            snapView = null; snapMap = null;
+        }
     }
 }

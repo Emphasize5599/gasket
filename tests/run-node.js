@@ -10,7 +10,7 @@ release.push('routechoices','routechoices-ui','vehicle-required','vehicle-identi
 release.push('adaptive-readers');
 release.push('tire-estimate-ui','planner-worker');
 release.push('planner-queue','uiwork','ui-background-input','rest-controller-ui','planner-retention','reader-retention');
-release.push('map-zoom');
+release.push('map-zoom','gsnap');
 release.push('hazard-zones');
 release.push('tasks','gemma','gemma-ui');
 release.push('gemma-cache');
