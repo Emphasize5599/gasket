@@ -9,12 +9,10 @@ while (ob_get_level() > 0) {
 }
 ini_set('display_errors', '0');
 
-// Keep the pack outside the public tree on the shared IIS host.
-$privateData = dirname(__DIR__, 2) . '/App_Data/gasket-umbrel-store-v0.1.0-r4';
-$data = is_dir($privateData) ? $privateData : __DIR__ . '/data';
-if (!is_dir($data)) {
-    $data = __DIR__ . '/umbrel.git/data';
-}
+// gasket.sanzone.net: this file is the site's gasket-git.php; the pack sits in App_Data, which IIS never serves.
+// The local test puts it in ./data instead.
+$privateData = __DIR__ . '/App_Data/umbrel-store';
+$data = is_dir($privateData) ? $privateData : __DIR__ . '/data';
 $shaFile = $data . '/HEAD_SHA';
 $packFile = $data . '/pack.bin';
 $sha = is_file($shaFile) ? trim((string) file_get_contents($shaFile)) : '';
