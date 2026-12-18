@@ -32,6 +32,16 @@ interface MapHost {
      *  applyOverlay on the main thread. */
     Object prepareOverlay(String json) throws Exception;
     void applyOverlay(Object prepared);
+    /** A picture of the native map, for the page's small maps (assets/web/gsnap.js). */
+    interface Snapped {
+        /** On any thread. dataUrl null with an error; partial = the map hadn't finished drawing when it was taken. */
+        void done(String dataUrl, boolean partial, String error);
+    }
+    /** Pictures the page's small map at (lat, lng, zoom) in Leaflet's terms, w x h px, taken by a hidden second map
+     *  placed at x, y px in the app's root view (under the page's own small map); queued, one at a time. */
+    void snapshot(int id, double lat, double lng, float zoom, int x, int y, int w, int h, boolean satellite, boolean dark, Snapped cb);
+    /** The page no longer wants that picture: dropped if it hasn't started. */
+    void dropSnapshot(int id);
     void start();
     void resume();
     void pause();

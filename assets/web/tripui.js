@@ -406,11 +406,13 @@
     overnightPreview:function(){return windows.config().planningMode==='overnight';},
     map:hazardMap
   });
+  // Google build: the trip's small maps show Google's map (gsnap.js); elsewhere the OpenStreetMap layer as before
+  function baseMap(m,osm){return window.GSnap?GSnap.base(m,osm):osm.addTo(m);}
   function hazardMap(el,roads){
     var mini=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}), bounds=L.latLngBounds([]);
     var patterns=[null,'9 5','3 5','12 4 3 4'], neutral='#6697cf', overlay=L.layerGroup();
     mini.attributionControl.setPosition('topright');
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(mini);
+    baseMap(mini,L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}));
     roads.forEach(function(r,i){
       var points=r.model.pts.map(function(p){return [p.lat,p.lng];});
       bounds.extend(points);
@@ -538,7 +540,7 @@
       document.body.appendChild(pg);
       var host=pg.querySelector('.hazard-sandwich-map'),big=L.map(host,{zoomControl:false,attributionControl:true}),b=L.latLngBounds([]),pts=road.model.pts.map(function(p){return [p.lat,p.lng];});
       big.attributionControl.setPosition('topright');
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(big);
+      baseMap(big,L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}));
       b.extend(pts);L.polyline(pts,{color:neutral,weight:5,opacity:.64,interactive:false,className:'tw-road-line'}).addTo(big);
       // A/B badges sit beside the true endpoints, joined by short leaders so the route ends remain visible.
       big.createPane('tw-endpoint-leaders').style.zIndex=650;big.createPane('tw-endpoints').style.zIndex=660;
@@ -1277,7 +1279,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var raw=recommendationRaw(proposal.sel),m=buildModel(raw,carModel()),points=m.pts.map(function(p){return [p.lat,p.lng];});
     var mini=L.map(el,{zoomControl:false,scrollWheelZoom:false,tap:false,attributionControl:true});
     recommendationMaps.push(mini);mini.attributionControl.setPrefix(false);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}).addTo(mini);
+    baseMap(mini,L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}));
     L.polyline(points,{color:'#4285f4',weight:5,interactive:false}).addTo(mini);mini.fitBounds(L.latLngBounds(points),{padding:[16,16]});
     var label=el.parentElement.querySelector('.proposal-weather');
     try{
@@ -3449,7 +3451,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     });
     if (!el || !lines.length) return;
     var rmap = rmaps[mid0] = L.map(el, { zoomControl: false, attributionControl: true, tap: false, scrollWheelZoom: false, zoomSnap: 0.25 });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'osm-tiles', attribution: '© OpenStreetMap' }).addTo(rmap);
+    baseMap(rmap, L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'osm-tiles', attribution: '© OpenStreetMap' }));
     var all = [], tips = [], segs = {}, order = lines.map(function (_, k) { return k; }).filter(function (k) { return k !== sel; }).concat([sel]);   // chosen one drawn on top
     rmap._onPick = onPick;
     order.forEach(function (k) {
