@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.619 — 2026-12-18
+
+- The cheapest current price on the map is green again when you pan around. An older, out-of-date price that happened to be cheaper used to stop any station from turning green (common in areas scanned a while ago). Old prices still show faded and never turn green.
+
 ## 0.0.618 — 2026-12-16
 
 - Republish of 0.0.616 (0.0.617 didn't build either).

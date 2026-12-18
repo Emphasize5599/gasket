@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.619 - green best price ignores out-of-date prices
+
+Owner: panning, the best station(s) in view weren't green anymore. render() took bestVal from the cheapest priced station in view, stale or not, then marked only non-stale stations at that price: whenever the cheapest in view was stale (StationStore keeps old prices; areas scanned days ago), nothing was green — on the map (.mbub.best) and in the list (.f.best). Rule unchanged since 0.0.1xx; it just shows more now that panning shows stored stations everywhere. Now bestVal = cheapest non-stale price. Reproduced and verified in the browser pane (stand-in: fresh $2.79 + stale $2.39 → $2.79 green, $2.39 faded). The native label copier (gmirror) was ruled out: its picture key includes the class, and GoogleMapHost swaps a changed picture. tests/best-green-ui (release list). Not phone-verified.
+
 ## 0.0.618 - republish of 0.0.616 (tire-date-layout waits for the details page)
 
 617's CI part 1 failed tire-date-layout {w 0, h 0, ih 0}: the date field's label had no box at all when measured, i.e. measured right after `#tzDet` before the details page was drawn (same test failed unexplained in 590). It now waits ≤ 5 s for the label to have a width before the same assertions. Parts 2/3 (ev-flow-ui included) were cancelled with it, so 617's EV test fix is first checked here. No app change; 616/617 tags untouched.

@@ -551,8 +551,12 @@
     }
     var list = enriched().filter(shown);
     var priced = list.filter(function (x) { return x.c; }).sort(function (a, b) { return a.c.final - b.c.final; });
-    var bestIds = {}, bestVal = priced.length ? priced[0].c.final : null;
-    priced.forEach(function (x) { if (x.c.final <= bestVal + 0.0005 && !x.c.stale) bestIds[x.s.id] = 1; });
+    // green = the cheapest current price in view. An out-of-date price never turns green, and (0.0.619) it no longer
+    // keeps the cheapest current one from turning green either: panning into an area scanned long ago, an old cheaper
+    // price there left no station green at all.
+    var fresh = priced.filter(function (x) { return !x.c.stale; });
+    var bestIds = {}, bestVal = fresh.length ? fresh[0].c.final : null;
+    fresh.forEach(function (x) { if (x.c.final <= bestVal + 0.0005) bestIds[x.s.id] = 1; });
     var rank = {}; priced.forEach(function (x, i) { rank[x.s.id] = i; });
 
     // zoomed out: only the cheapest few percent get a dot and a bubble (P.mapTier), all of them once a few towns across
