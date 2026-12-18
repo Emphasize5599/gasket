@@ -27,13 +27,19 @@
   function defaultsKeepCar(){var car=S.carId;TripPrefs.apply(S,S.tripDefaults);if((S.cars||[]).some(function(c){return c.id===car;}))S.carId=car;}
   // Leaving a saved trip (close, or opening another one) keeps its settings and vehicle as they are now (0.0.629): a change
   // with no new plan (another vehicle picked, a setting changed) saved nothing, so the trip reopened on the last planned car.
-  // A trip with no route yet isn't a trip of its own: what changed there is your defaults (a blank Advanced trip opened
-  // only to reach the Garage, then settings changed). The trip you leave is kept in memory too, for Continue.
+  // A trip with no route yet is still a trip: what changed there stays with it and is dropped when you leave it unsaved
+  // (owner, 0.0.630: "Keep with the trip"; your defaults change only in Settings → Trip defaults). The Garage car you
+  // picked last stays your car (defaultsKeepCar). The trip you leave is kept in memory too, for Continue.
   var parkedPrefs=null;
+  // A search left running in the background keeps planning with this trip's settings: your defaults come back when it
+  // ends (Settings, refresh and other trips are locked meanwhile). 0.0.629 put them back at once, so a cancelled
+  // background search no longer matched the plan it should keep (background-search, 0.0.629 CI).
+  var releaseAfterJob=false;
+  function releaseIfIdle(){if(!releaseAfterJob||busy)return;releaseAfterJob=false;if(!$('trip').classList.contains('hidden'))return;keepTripPrefs();releaseDefaults();A.save();}
   // A search that finishes after you closed the trip saves it while S holds your defaults: it saves the trip's own.
   function tripPrefsNow(){return !window.__tripPrefsHeld&&parkedPrefs&&parkedPrefs.route===route?parkedPrefs.prefs:TripPrefs.read(S);}
   function keepTripPrefs(){if(!window.TripPrefs||!window.__tripPrefsHeld||queueWorking||queueSwitching)return;
-    if(!route){S.tripDefaults=TripPrefs.read(S);parkedPrefs=null;return;}
+    if(!route){parkedPrefs=null;return;}
     parkedPrefs={route:route,prefs:TripPrefs.read(S)};if(!route.histId)return;
     var o=A.KV.get('trips','trip|'+route.histId);if(!o||!o.v)return;o.v.prefs=parkedPrefs.prefs;A.KV.put('trips','trip|'+route.histId,o.v);}
   /** A trip's own preferences: a saved trip's snapshot, else (saved before 0.0.627) your defaults with the trip's car. */
@@ -1683,6 +1689,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       });
   }
   function openTrip(st) {
+    releaseAfterJob=false;   // back in the trip before its search ended: it still holds S
     var resumed=window.TripPrefs&&!window.__tripPrefsHeld;holdDefaults();
     if(resumed&&parkedPrefs&&route&&parkedPrefs.route===route)TripPrefs.apply(S,parkedPrefs.prefs);   // Continue: that trip's settings again
     A.closeDetail();
@@ -4977,7 +4984,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if(previousContext&&route===preflightOwner&&previousContext===PlannedTrip.identity(Object.assign({},plannedSession(),{result:previousPlan}),plannedSettings())){result=previousPlan;model=previousModel;adjustError='';built[ST_ADJ]=null;built[ST_STOPS]=null;var kept='Refresh did not finish; the previous completed plan is kept.';result.notes=result.notes||[];if(result.notes.indexOf(kept)<0)result.notes.push(kept);LG.info('plan','Previous completed plan retained after interrupted refresh',{});}else result=null;
     }
     if((jobCancel||!scheduleCollecting&&!(result&&result.plan&&result.plan.ok))&&restUI&&restUI.clearQueued)restUI.clearQueued();
-    clearScanPending();busy = false; priceRefreshActive=false;progEnd();
+    clearScanPending();busy = false; priceRefreshActive=false;progEnd();releaseIfIdle();
     var shown = tripShowsJob();
     if (A.jobEnd) A.jobEnd(shown ? null : searchCancelled ? { text: 'Station search cancelled' } :
       result && result.plan ? { text: jobCancel ? 'Search cancelled · planned with the stations found so far' : result.plan.ok ? 'Your stops are ready' : 'Stations found; no plan works yet', action: 'Open', onAction: function () { if (document.body.classList.contains('trip-on')) { step = ST_ADJ; renderStep(); } else openTrip(ST_ADJ); } } : null);
@@ -6577,7 +6584,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     closeLegs(); clearSel(); if ($('spdSel')) $('spdSel').classList.add('hidden'); collectSafe(); closePage(); closeQ(); mapLoaded();
     layer.clearLayers(); drawn = {}; if (map.hasLayer(layer)) map.removeLayer(layer);
     stopRecommendations();clearRecommendationMaps();
-    keepTripPrefs();releaseDefaults();   // outside a trip: your defaults again
+    keepTripPrefs();if(busy&&bgJob)releaseAfterJob=true;else releaseDefaults();   // outside a trip: your defaults again (after a background search)
     document.body.classList.remove('trip-on', 'trip-full'); A.save(); routeBounds = null; fitBtn(); hzSync(); requestAnimationFrame(function(){setTimeout(function(){if($('trip').classList.contains('hidden'))A.render();},0);});
     if (A.jobDraw && A.job && A.job()) A.jobDraw();
   }
