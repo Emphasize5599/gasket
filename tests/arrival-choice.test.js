@@ -120,4 +120,9 @@ assert.match(ui, /S\.trip\.arrivals=VehicleCompare\.clone\(v\.trip\.arrivals\)/,
 assert.match(ui, /S\.trip\.arrivals = null; S\.trip\.leaveFrom = null;/, 'a new trip starts clean');
 assert.match(fs.readFileSync('assets/web/plannedtrip.js', 'utf8'), /'arrivals','leaveFrom'/, 'saved plans are redone when the choices change');
 assert.match(fs.readFileSync('tests/onboarding-ui.js', 'utf8'), /__noLeaveAsk=true/);
+// 0.0.621 CI (window-ev-estimate-ui, autotrip-ui): arrivalOpts called arriveNow(), which sets an EV's unset arrive to
+// 'destination'; makeBaseOpts then hit EVCharging.policies' "Select at least one destination that has a charger".
+const body = name => { const i = ui.indexOf('function ' + name + '('); assert.ok(i > 0, name); return ui.slice(i, ui.indexOf('\n', i)); };
+for (const name of ['arrivalOpts', 'fullEndOn']) assert.ok(!/arriveNow\(/.test(body(name)), name + ' reads destination charging without arriveNow() (no side effect while planning)');
+assert.match(body('evDestCharging'), /S\.trip\.arrive==='destination'/, 'destination charging as EVCharging.policies sees it');
 console.log('arrival choices: per destination, migration, extra miles, leaving part-way, energy estimates and wiring');

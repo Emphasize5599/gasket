@@ -3656,9 +3656,13 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   /** When you get there: an EV starts on "a destination has a charger" until you pick (arriveSet); gas never has that choice. */
   // Before 0.0.616 arrive 'full' meant the final destination only: that's fullEnd now.
   // The final destination's choice is "fill up near the end" (top-ups go with it). 0.0.616's fullEnd / older arrive 'full' are its default.
-  function fullEndOn(){var t=S.trip;if(t.arrive==='full'){t.arrive='buffer';t.fullEnd=true;}if(KIND()==='ev'&&arriveNow()==='destination')return false;var end=Arrivals.list(route&&route.stops||[]).filter(function(x){return x.end;})[0];return Arrivals.mode(t,end)==='fill';}
+  // Destination charging as the planner sees it (EVCharging.policies reads trip.arrive itself). Not arriveNow(): that sets an EV's
+  // unset arrive to 'destination' as a side effect, and from makeBaseOpts that made policies throw "Select at least one destination
+  // that has a charger" on a trip planned without visiting Parameters (0.0.621 CI: window-ev-estimate-ui, autotrip-ui).
+  function evDestCharging(){return KIND()==='ev'&&S.trip.arrive==='destination';}
+  function fullEndOn(){var t=S.trip;if(t.arrive==='full'){t.arrive='buffer';t.fullEnd=true;}if(evDestCharging())return false;var end=Arrivals.list(route&&route.stops||[]).filter(function(x){return x.end;})[0];return Arrivals.mode(t,end)==='fill';}
   // Planner options from the per-destination choices and where you're leaving from (arrivals.js); none while EV destination charging is on.
-  function arrivalOpts(m){var none={lastFull:false,fullLegsAt:null,extraAt:null,extraEndGal:0,startMi:0,anyFill:false};if(!m)return none;var o=Arrivals.opts(S.trip,route&&route.stops||[],m.legEnds,m.combGpm);if(KIND()==='ev'&&arriveNow()==='destination')return Object.assign(none,{startMi:o.startMi});return o;}
+  function arrivalOpts(m){var none={lastFull:false,fullLegsAt:null,extraAt:null,extraEndGal:0,startMi:0,anyFill:false};if(!m)return none;var o=Arrivals.opts(S.trip,route&&route.stops||[],m.legEnds,m.combGpm);if(evDestCharging())return Object.assign(none,{startMi:o.startMi});return o;}
   function arrivalRowsHtml(kd){
     var t=S.trip,items=Arrivals.list(route&&route.stops||[]),mid=items.length>1;
     return items.map(function(it){var m=Arrivals.mode(t,it),name=it.end?(t.returnTrip?'Back at the start':mid?'Final destination':'Your destination')+(it.stop&&!t.returnTrip?' \u00b7 '+stopName(it.stop):''):stopName(it.stop);
