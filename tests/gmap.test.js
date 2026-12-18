@@ -225,9 +225,10 @@ function recorder(available = true) {
   load(recorder().n, 24).GMap.attach(m3, false);
   assert.equal(added, 0);
 }
-// Owner on 0.0.624: Google's state names overlapped the route and markers. The base map hides state, country,
-// neighborhood, parcel and point-of-interest names (main map and the small maps' hidden map), keeps roads and towns;
-// dark mode brings its own colors, since a JSON-styled map doesn't show Google's dark scheme.
+// Owner on 0.0.624: Google's state names overlapped the route and markers; on 0.0.625: use Google's own light and dark
+// maps. Light = Google's light map with state, country, neighborhood, parcel and point-of-interest names hidden (roads
+// and towns kept); dark = Google's dark scheme with no JSON style (a JSON style turns it off), so its names show.
+// A map ID (cloud styles for both) replaces the JSON style when set; empty by default.
 {
   const g = fs.readFileSync(path.join(__dirname, '../flavors/google/java/com/bensanzone/fuelmap/GoogleMapHost.java'), 'utf8');
   const javaString = (name) => {
@@ -235,18 +236,22 @@ function recorder(available = true) {
     assert(m, name + ' style');
     return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => JSON.parse('"' + x[1] + '"')).join('');
   };
-  const hide = JSON.parse('[' + javaString('HIDE') + ']'), dark = JSON.parse('[' + javaString('DARK') + ',' + javaString('HIDE') + ']');
+  const hide = JSON.parse('[' + javaString('HIDE') + ']');
   const off = (rules, type) => rules.some((r) => r.featureType === type && r.elementType === 'labels' && r.stylers.some((s) => s.visibility === 'off'));
   for (const t of ['administrative.province', 'administrative.country', 'administrative.neighborhood', 'poi']) assert(off(hide, t), t + ' names hidden');
   for (const t of ['administrative.locality', 'road', 'road.highway', 'water']) assert(!hide.some((r) => r.featureType === t), t + ' kept as Google draws it');
-  assert(!hide.some((r) => r.stylers.some((s) => s.color)), 'light: Google\'s own colors');
-  assert(dark.some((r) => !r.featureType && r.elementType === 'geometry' && r.stylers[0].color), 'dark: its own colors');
-  assert(off(dark, 'administrative.province'), 'dark hides the same names');
-  // every place the base map's look is set goes through style(); a refused style falls back to Google's own look
+  assert(!hide.some((r) => r.stylers.some((s) => s.color)), 'Google\'s own colors');
+  assert(!/static final String DARK/.test(g), 'no colors of our own for dark mode');
+  assert.equal(javaString('MAP_ID'), '', 'no map ID until the owner makes one');
+  // style(): light gets the JSON style, dark clears it before Google's dark scheme; a map ID skips JSON styling
+  const style = g.slice(g.indexOf('static void style(GoogleMap m, boolean dark)'), g.indexOf('@Override public void dark('));
+  assert(/if \(MAP_ID\.isEmpty\(\)\) \{/.test(style));
+  assert(/if \(!dark\) \{[\s\S]*ok = m\.setMapStyle\(new MapStyleOptions\("\[" \+ HIDE \+ "\]"\)\)/.test(style));
+  assert(/if \(!ok\) m\.setMapStyle\(null\);/.test(style), 'dark (or a refused style): no JSON style');
+  assert(style.indexOf('setMapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT)') > style.indexOf('setMapStyle(null)'), 'scheme after the style is cleared');
   assert.equal((g.match(/setMapColorScheme\(/g) || []).length, 1, 'only inside style()');
+  assert.equal((g.match(/if \(!MAP_ID\.isEmpty\(\)\) o\.mapId\(MAP_ID\);/g) || []).length, 2, 'main map and the small maps\' hidden map');
   assert(/style\(m, this\.dark\);/.test(g) && /if \(map != null\) style\(map, d\);/.test(g) && /style\(m, s\.dark\); snapStyle =/.test(g));
-  assert(/ok = m\.setMapStyle\(new MapStyleOptions\("\[" \+ \(dark \? DARK \+ "," : ""\) \+ HIDE \+ "\]"\)\)/.test(g));
-  assert(/if \(!ok\) \{[^}]*m\.setMapStyle\(null\); \}/.test(g));
   assert(/import com\.google\.android\.gms\.maps\.model\.MapStyleOptions;/.test(g));
 }
 

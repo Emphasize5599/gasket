@@ -103,6 +103,7 @@ final class GoogleMapHost implements MapHost {
         GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
                 .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(true).zoomGesturesEnabled(true)
                 .minZoomPreference(2f).maxZoomPreference(20f);   // 20: the page's Leaflet maximum
+        if (!MAP_ID.isEmpty()) o.mapId(MAP_ID);   // Google's cloud styles (see style)
         return new GoogleMapHost(new MapView(a, o), dark);
     }
 
@@ -187,34 +188,28 @@ final class GoogleMapHost implements MapHost {
           + "{\"featureType\":\"administrative.neighborhood\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
           + "{\"featureType\":\"administrative.land_parcel\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]},"
           + "{\"featureType\":\"poi\",\"elementType\":\"labels\",\"stylers\":[{\"visibility\":\"off\"}]}";
-    // A map with a JSON style doesn't show Google's dark color scheme (Maps SDK docs, "Map color scheme"), so dark mode
-    // brings its own colors: neutral greys close to Google's dark map, leaving the route blues and hazard colors to Gasket.
-    static final String DARK =
-            "{\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#1f2226\"}]},"
-          + "{\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9aa0a6\"}]},"
-          + "{\"elementType\":\"labels.text.stroke\",\"stylers\":[{\"color\":\"#1f2226\"}]},"
-          + "{\"featureType\":\"administrative\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#4b5057\"}]},"
-          + "{\"featureType\":\"administrative.locality\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c3c7cc\"}]},"
-          + "{\"featureType\":\"landscape.natural\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#22262a\"}]},"
-          + "{\"featureType\":\"poi\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#25292e\"}]},"
-          + "{\"featureType\":\"poi.park\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#1d2a23\"}]},"
-          + "{\"featureType\":\"road\",\"elementType\":\"geometry.fill\",\"stylers\":[{\"color\":\"#363a40\"}]},"
-          + "{\"featureType\":\"road\",\"elementType\":\"geometry.stroke\",\"stylers\":[{\"color\":\"#1a1d21\"}]},"
-          + "{\"featureType\":\"road\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#9aa0a6\"}]},"
-          + "{\"featureType\":\"road.highway\",\"elementType\":\"geometry.fill\",\"stylers\":[{\"color\":\"#4a4f56\"}]},"
-          + "{\"featureType\":\"road.highway\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#c3c7cc\"}]},"
-          + "{\"featureType\":\"transit\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#2c3036\"}]},"
-          + "{\"featureType\":\"water\",\"elementType\":\"geometry\",\"stylers\":[{\"color\":\"#0f1620\"}]},"
-          + "{\"featureType\":\"water\",\"elementType\":\"labels.text.fill\",\"stylers\":[{\"color\":\"#4e5d6c\"}]}";
+    // Owner on 0.0.625: Google's own light and dark maps, as people know them. A map with a JSON style doesn't show
+    // Google's dark scheme (Maps SDK docs, "Map color scheme"), so the names above are hidden on the light map only;
+    // the dark map is Google's dark map as it is, its names included.
+    // Both light and dark with those names hidden need cloud-based styling: a map ID from Google Cloud Console with a
+    // light and a dark style that hide them. Set MAP_ID to it (it isn't secret: it only works with the app's key); the
+    // map then takes Google's look from those styles and no JSON style is used. Empty: the JSON way above.
+    static final String MAP_ID = "";
 
-    /** The base map's look: dark or light, with the colliding labels hidden. A style Google refuses falls back to its
-     *  own look (all labels, dark scheme) rather than a broken map. */
+    /** Light: Google's light map with the colliding names hidden; dark: Google's dark map. With a map ID, Google's
+     *  cloud styles for both. A JSON style Google refuses leaves Google's own light map (all names) rather than a
+     *  broken one. */
     static void style(GoogleMap m, boolean dark) {
+        if (MAP_ID.isEmpty()) {
+            boolean ok = false;
+            if (!dark) {
+                try { ok = m.setMapStyle(new MapStyleOptions("[" + HIDE + "]")); }
+                catch (Exception e) { android.util.Log.w("Gasket", "Map style refused", e); }
+                if (!ok) android.util.Log.w("Gasket", "Map style not applied; Google's own look");
+            }
+            if (!ok) m.setMapStyle(null);   // dark: no JSON style, so Google's dark scheme shows
+        }
         m.setMapColorScheme(dark ? MapColorScheme.DARK : MapColorScheme.LIGHT);
-        boolean ok = false;
-        try { ok = m.setMapStyle(new MapStyleOptions("[" + (dark ? DARK + "," : "") + HIDE + "]")); }
-        catch (Exception e) { android.util.Log.w("Gasket", "Map style refused", e); }
-        if (!ok) { android.util.Log.w("Gasket", "Map style not applied; Google's own look"); m.setMapStyle(null); }
     }
 
     @Override public void dark(boolean d) {
@@ -591,6 +586,7 @@ final class GoogleMapHost implements MapHost {
         GoogleMapOptions o = new GoogleMapOptions().compassEnabled(false).zoomControlsEnabled(false).mapToolbarEnabled(false)
                 .rotateGesturesEnabled(false).tiltGesturesEnabled(false).scrollGesturesEnabled(false).zoomGesturesEnabled(false)
                 .minZoomPreference(1f).maxZoomPreference(21f);
+        if (!MAP_ID.isEmpty()) o.mapId(MAP_ID);
         snapView = new MapView(view.getContext(), o);
         snapView.setClickable(false);
         snapView.setFocusable(false);
