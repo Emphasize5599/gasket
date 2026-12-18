@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.622 — 2026-12-18
+
+- Republish of 0.0.621, which never shipped (two checks failed). Includes 0.0.621's per-destination arrival choices and leaving part-way.
+- Fixed: on an electric car, a trip planned without opening Parameters stopped with "Select at least one destination that has a charger". The new arrival options were quietly turning on destination charging.
+
 ## 0.0.621 — 2026-12-18
 
 - Trip → When you get there: each destination along the way, and your final destination (back at the start on a round trip), now has its own choice: **Fill up near the end**, **Extra to drive around there** (you set how many miles), or **Keep what I have**. This replaces the two "arrive with the most gas" switches; saved trips keep what they had.

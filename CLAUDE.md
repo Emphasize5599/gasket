@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.622 - republish of 0.0.621 (EV planning fix)
+
+0.0.621 failed CI (window-ev-estimate-ui, autotrip-ui timed out; no APKs). Trip-planner session found it (branch `trip-ci-fix`, 7754c61): tripui arrivalOpts() / fullEndOn() called arriveNow(), which sets an EV's unset S.trip.arrive to 'destination'; EVCharging.policies then threw "Select at least one destination that has a charger" on trips planned without visiting Parameters. New evDestCharging() reads without setting. arrival-choice test checks neither calls arriveNow(). 159 non-browser tests pass locally.
+
 ## 0.0.621 - per-destination arrival choice; leaving part-way
 
 Built by the trip-planner component session (branch `trip-arrival-fuel`, 27f8807), merged and released by the coordinator. New assets/web/arrivals.js: destinations keyed by address; modes 'fill' / 'extra' (miles) / 'keep'; migration (0.0.616 fullLegs / fullEnd / arrive 'full' become the default for destinations with no choice); planner options; leaving. trip.js: leg nodes carry fill / extra (extra raises that destination's arrival reserve, then is burned there); startMi origin in both planners. tripui.js: rows in #tFullBox, askLeaving popup on reopening a saved trip with in-between destinations, leaving note with "Plan the whole trip". Tests: arrival-choice (release list); ev-flow-ui, trip_ui_test.py updated; UI tests set __noLeaveAsk. Merge conflict only in app.css (both appended); kept both. All 159 non-browser tests pass locally (companion-server's exec-bit check is Windows-only). Not phone-verified.
