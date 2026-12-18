@@ -44,7 +44,7 @@ assert.equal(P.fromShared('nonsense'), null);
 const block = ui.slice(ui.indexOf('  function holdDefaults('), ui.indexOf('  // Consent is session state'));
 const kv = {}, Akv = { KV: { get: (ns, k) => kv[k] ? { v: kv[k] } : null, put: (ns, k, v) => { kv[k] = JSON.parse(JSON.stringify(v)); return true; } } };
 const make = new Function('window', 'S', 'TripPrefs', 'A', '$', 'var route=null,queueWorking=false,queueSwitching=false,busy=false;\n' + block +
-  '\nreturn {holdDefaults, releaseDefaults, savedPrefs, keepTripPrefs, tripPrefsNow, releaseIfIdle, setRoute: r => { route = r; }, queue: q => { queueWorking = q; }, busy: b => { busy = b; }, later: () => { releaseAfterJob = true; }, blank: v => { BLANK_TRIP_SETS_DEFAULTS = v; }};');
+  '\nreturn {holdDefaults, releaseDefaults, savedPrefs, keepTripPrefs, tripPrefsNow, releaseIfIdle, setRoute: r => { route = r; }, queue: q => { queueWorking = q; }, busy: b => { busy = b; }, later: () => { releaseAfterJob = true; }};');
 const win = { TripPrefs: P };
 const S2 = { cars, carId: 'me', trip: { bufferMi: 40, restroomPrefer: false }, earlyDepartOn: false };
 let tripHidden = true; Akv.save = () => {};
@@ -73,16 +73,16 @@ fn.setRoute({ histId: 'mom' }); P.apply(S2, fn.savedPrefs(kv['trip|mom'])); asse
 close();
 // a second hold while a trip is open doesn't take the trip's settings as defaults
 fn.holdDefaults(); fn.setRoute({ histId: 'other' }); S2.trip.bufferMi = 7; fn.holdDefaults(); close(); assert.equal(S2.trip.bufferMi, 40);
-// a trip with no route yet (Advanced opened only for the Garage): what changes there is your defaults
-fn.holdDefaults(); fn.setRoute(null); S2.trip.bufferMi = 55; close(); assert.equal(S2.trip.bufferMi, 55); assert.equal(S2.tripDefaults.trip.bufferMi, 55);
+// a trip with no route yet keeps its changes to itself: leaving it unsaved drops them (owner, 0.0.630: "Keep with the trip")
+const carBefore = S2.carId; fn.holdDefaults(); fn.setRoute(null); S2.trip.bufferMi = 55; S2.carId = carBefore === 'me' ? 'mom' : 'me'; close();
+assert.equal(S2.trip.bufferMi, 40, 'a blank trip\'s settings are not your defaults'); assert.equal(S2.tripDefaults.trip.bufferMi, 40);
+assert.notEqual(S2.carId, carBefore, 'the car picked there is still your car (Garage rule)'); S2.carId = carBefore;
 // a search left running in the background keeps the trip's settings until it ends (background-search, 0.0.629 CI)
 fn.holdDefaults(); fn.setRoute({ histId: 'mom' }); S2.trip.bufferMi = 61; fn.busy(true); fn.keepTripPrefs(); fn.later();
 fn.releaseIfIdle(); assert.equal(S2.trip.bufferMi, 61, 'still searching: the trip\'s settings stay');
-fn.busy(false); fn.releaseIfIdle(); assert.equal(S2.trip.bufferMi, 55, 'search over, trip closed: your defaults'); assert.equal(kv['trip|mom'].prefs.trip.bufferMi, 61);
+fn.busy(false); fn.releaseIfIdle(); assert.equal(S2.trip.bufferMi, 40, 'search over, trip closed: your defaults'); assert.equal(kv['trip|mom'].prefs.trip.bufferMi, 61);
 fn.holdDefaults(); S2.trip.bufferMi = 62; fn.busy(true); fn.later(); tripHidden = false; fn.busy(false); fn.releaseIfIdle();
-assert.equal(S2.trip.bufferMi, 62, 'reopened before it ended: the trip keeps S'); tripHidden = true; close(); assert.equal(S2.trip.bufferMi, 55);
-// the no-route rule has one switch (owner's call pending)
-fn.blank(false); fn.holdDefaults(); fn.setRoute(null); S2.trip.bufferMi = 12; close(); assert.equal(S2.trip.bufferMi, 55, 'switched off: a blank trip\'s changes are dropped'); fn.blank(true);
+assert.equal(S2.trip.bufferMi, 62, 'reopened before it ended: the trip keeps S'); tripHidden = true; close(); assert.equal(S2.trip.bufferMi, 40);
 // mid-batch S is another car's: nothing kept
 const momBefore = kv['trip|mom'].prefs.trip.bufferMi; fn.holdDefaults(); fn.setRoute({ histId: 'mom' }); S2.trip.bufferMi = 99; fn.queue(true); fn.keepTripPrefs(); fn.queue(false); assert.equal(kv['trip|mom'].prefs.trip.bufferMi, momBefore); close();
 

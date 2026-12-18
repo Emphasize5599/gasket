@@ -27,12 +27,10 @@
   function defaultsKeepCar(){var car=S.carId;TripPrefs.apply(S,S.tripDefaults);if((S.cars||[]).some(function(c){return c.id===car;}))S.carId=car;}
   // Leaving a saved trip (close, or opening another one) keeps its settings and vehicle as they are now (0.0.629): a change
   // with no new plan (another vehicle picked, a setting changed) saved nothing, so the trip reopened on the last planned car.
-  // A trip with no route yet isn't a trip of its own: what changed there is your defaults (a blank Advanced trip opened
-  // only to reach the Garage, then settings changed). The trip you leave is kept in memory too, for Continue.
+  // A trip with no route yet is still a trip: what changed there stays with it and is dropped when you leave it unsaved
+  // (owner, 0.0.630: "Keep with the trip"; your defaults change only in Settings → Trip defaults). The Garage car you
+  // picked last stays your car (defaultsKeepCar). The trip you leave is kept in memory too, for Continue.
   var parkedPrefs=null;
-  // Owner's call pending (0.0.630): true = settings changed in a trip with no route yet become your defaults; false = they
-  // are dropped on leaving it, like any trip's.
-  var BLANK_TRIP_SETS_DEFAULTS=true;
   // A search left running in the background keeps planning with this trip's settings: your defaults come back when it
   // ends (Settings, refresh and other trips are locked meanwhile). 0.0.629 put them back at once, so a cancelled
   // background search no longer matched the plan it should keep (background-search, 0.0.629 CI).
@@ -41,7 +39,7 @@
   // A search that finishes after you closed the trip saves it while S holds your defaults: it saves the trip's own.
   function tripPrefsNow(){return !window.__tripPrefsHeld&&parkedPrefs&&parkedPrefs.route===route?parkedPrefs.prefs:TripPrefs.read(S);}
   function keepTripPrefs(){if(!window.TripPrefs||!window.__tripPrefsHeld||queueWorking||queueSwitching)return;
-    if(!route){if(BLANK_TRIP_SETS_DEFAULTS)S.tripDefaults=TripPrefs.read(S);parkedPrefs=null;return;}
+    if(!route){parkedPrefs=null;return;}
     parkedPrefs={route:route,prefs:TripPrefs.read(S)};if(!route.histId)return;
     var o=A.KV.get('trips','trip|'+route.histId);if(!o||!o.v)return;o.v.prefs=parkedPrefs.prefs;A.KV.put('trips','trip|'+route.histId,o.v);}
   /** A trip's own preferences: a saved trip's snapshot, else (saved before 0.0.627) your defaults with the trip's car. */
