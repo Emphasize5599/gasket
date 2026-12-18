@@ -72,4 +72,10 @@ assert.match(ui, /prefs: window\.TripPrefs \? TripPrefs\.share\(TripPrefs\.read\
 assert.match(ui, /prefs: window\.TripPrefs \? TripPrefs\.fromShared\(j\.prefs\) : null/);
 assert.match(ui, /if \(shared\.prefs && window\.TripPrefs\) TripPrefs\.apply\(S, shared\.prefs, true\)/, 'a shared trip opens with its preferences over yours');
 assert.match(app, /if \(window\.TripPrefs && window\.__tripPrefsReady && !window\.__tripPrefsHeld\) S\.tripDefaults = TripPrefs\.read\(S\);/, 'Settings → Trip defaults keeps the defaults current');
+// 0.0.627 CI (vehiclecompare-ui): picking another vehicle in Compare saves only the comparison, so the trip reopened with
+// the vehicle planned last and the picked vehicle's dated plan asked to be planned again. The comparison save carries
+// the shown vehicle's settings, except while a batch has another car in S.
+const persist = ui.slice(ui.indexOf('  function comparePersist(){'), ui.indexOf("window.addEventListener('pagehide',comparePersistNow)"));
+assert.match(persist, /prefs:window\.TripPrefs&&!queueWorking&&!queueSwitching&&compareEntries\.has\(S\.carId\)\?TripPrefs\.read\(S\):null/, 'the comparison save takes the shown vehicle\'s settings');
+assert.match(persist, /if\(job\.prefs\)o\.v\.prefs=job\.prefs;A\.KV\.put\('trips','trip\|'\+job\.id,o\.v\)/, 'and stores them with the trip');
 console.log('trip prefs: saved with each trip, defaults untouched by trips, new trips from defaults, shared trips carry them');
