@@ -14,6 +14,15 @@
   // before (settings and saved trips) moves to 20 once; topUpMi20 marks it, so a distance you set later stays.
   function topUpDefault(t){if(t&&t.topUpMi20!==true){t.topUpMi=20;t.topUpMi20=true;return true;}return false;}
   topUpDefault(S.trip);
+  // Per-trip preferences (tripprefs.js): S.tripDefaults are yours; outside a trip S holds them. The first run keeps what
+  // S has now as the defaults; later starts put them back (the app may have been closed with a trip open).
+  if(window.TripPrefs){if(S.tripDefaults&&S.tripDefaults.version)TripPrefs.apply(S,S.tripDefaults);else S.tripDefaults=TripPrefs.read(S);window.__tripPrefsReady=true;}
+  // Entering the trip pages: what S holds then is your defaults (Settings may have changed them, or the car you picked).
+  // window.__tripPrefsHeld: a trip owns S until closeTrip puts the defaults back.
+  function holdDefaults(){if(!window.TripPrefs||window.__tripPrefsHeld)return;S.tripDefaults=TripPrefs.read(S);window.__tripPrefsHeld=true;}
+  function releaseDefaults(){if(!window.TripPrefs||!window.__tripPrefsHeld)return;window.__tripPrefsHeld=false;if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);}
+  /** A trip's own preferences: a saved trip's snapshot, else (saved before 0.0.627) your defaults with the trip's car. */
+  function savedPrefs(v){if(v&&v.prefs&&v.prefs.version)return v.prefs;var d=S.tripDefaults||{};return Object.assign({},d,{carId:v&&v.ownerVehicle||d.carId});}
   // Consent is session state, never a global default or inferred from a matching route link.
   Object.defineProperty(S.trip,'routeChoices',{value:{},writable:true,configurable:true,enumerable:false});
 
@@ -1659,6 +1668,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       });
   }
   function openTrip(st) {
+    holdDefaults();
     A.closeDetail();
     if (st) step = st;
     document.body.classList.add('trip-on'); A.syncMain(); A.syncMapGAttr();
@@ -2447,7 +2457,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   }
   async function readLink0(text, job) {
     var shared = importTrip(text);
-    if (shared) { LG.info('link', 'Imported a shared trip', { stops: shared.stops.length }); previewCities(shared); return shared; }
+    if (shared) { if (shared.prefs && window.TripPrefs) TripPrefs.apply(S, shared.prefs, true); LG.info('link', 'Imported a shared trip', { stops: shared.stops.length, prefs: !!shared.prefs }); previewCities(shared); return shared; }
     dbg = { linkText: text.slice(0, 2000), at: new Date().toISOString() };
     var url = T.extractUrl(text);
     LG.info('link', 'Reading link', url);
@@ -2527,7 +2537,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if (!j || !j.stops || j.stops.length < 2) return null;
       var r = { stops: j.stops.map(function (s) { return Object.assign({}, s, { short: s.short || T.shortLabel(s.address || s.label || '') }); }),
         avoid: j.avoid || { tolls: false, highways: false, ferries: false }, avoidDetected: !!j.avoidDetected, mode: 'drive',
-        routeIndex: j.routeIndex, mapsRoutes: j.mapsRoutes, note: null, imported: true };
+        routeIndex: j.routeIndex, mapsRoutes: j.mapsRoutes, note: null, imported: true, prefs: window.TripPrefs ? TripPrefs.fromShared(j.prefs) : null };
       return r;
     } catch (e) { LG.warn('link', 'Shared trip block unreadable', String(e)); return null; }
   }
@@ -2536,7 +2546,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (!route) return null;
     return { v: 1, stops: route.stops.map(function (s) {
       return s.current ? { current: true, label: 'Your location' } : { address: s.address, label: s.label, lat: s.lat, lng: s.lng, placeId: s.placeId, fromLink: s.fromLink,rest:s.rest };
-    }), avoid: S.trip.avoid, avoidDetected: !!route.avoidDetected, routeIndex: route.routeIndex, mapsRoutes: route.mapsRoutes };
+    }), avoid: S.trip.avoid, avoidDetected: !!route.avoidDetected, routeIndex: route.routeIndex, mapsRoutes: route.mapsRoutes,
+      prefs: window.TripPrefs ? TripPrefs.share(TripPrefs.read(S)) : undefined };
   }
   function tripBlock(j) {
     j = j || tripData(); if (!j) return '';
@@ -6019,7 +6030,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var keepStop = function (st) { var o = Object.assign({}, st); delete o.choices; return o; };
     var planned=PlannedTrip.capture(plannedSession(),plannedSettings()),draftClock=captureRestClock();
     var record=function(planned,draftClock){return {
-      planned:planned,draftClock:draftClock,speed:VehicleCompare.clone(S.speed),
+      planned:planned,draftClock:draftClock,speed:VehicleCompare.clone(S.speed),prefs:window.TripPrefs?TripPrefs.read(S):null,
       ownerVehicle:S.carId,route: { typed:!!route.typed,imported:!!route.imported,mode:route.mode,restRecords:route.restRecords,stops: route.stops.map(keepStop), restEditing:!!route.restEditing,restStartAdjustment:route.restStartAdjustment,priceOriginal:route.priceOriginal,priceRestReview:!!route.priceRestReview,avoid: route.avoid, avoidDetected: route.avoidDetected, routeIndex: route.routeIndex, mapsRoutes: route.mapsRoutes,
         legs: route.legs ? route.legs.map(function (L) { return { alts: L.alts, sel: L.sel }; }) : null },
       alts: alts, altSel: altSel, altSure: altSure,
@@ -6097,6 +6108,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function newTrip(link,mode) {
     if (jobBlocks()) return;
     compareReset();
+    holdDefaults();if(window.TripPrefs&&S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);   // a new trip starts from your defaults
     resetChoices();adjustError='';evRecovery=null;
     resetAdjust();
     route = null; model = null; rawRoute = null; result = null; replay = null; parsing = null; alts = []; altSel = 0; altSure = false;
@@ -6121,6 +6133,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var o = A.KV.get('trips', 'trip|' + id), v = o && o.v;
     if (!v || !v.alts || !v.alts.length) { LG.error('history','Saved trip record missing or unreadable',{id:id,indexPresent:histIndex().some(function(x){return x.id===id;})});toastMsg('Saved route data is missing or damaged. Recreate this trip; its history entry alone cannot restore the route.'); return; }
     compareReset();savedRestBrowsing=false;savedAdjustments=false;
+    holdDefaults();if(window.TripPrefs){TripPrefs.apply(S,savedPrefs(v));LG.info('history','Trip preferences',{own:!!(v.prefs&&v.prefs.version),car:S.carId});}
     (v.comparison||[]).forEach(function(s){if(carOf(s.id)){var car=carOf(s.id),restored=plannedRestore(s.planned,Object.assign({},s,{profile:VehicleCompare.profile(car)}));s.needsReview=true;s.reviewedAt=0;s.result=restored&&restored.result;s.model=restored&&restored.model;if(restored)s.trip=restored.trip;else{s.trip.routeChoices={};s.trip.depart='';s.trip.departNow=false;s.trip.backAt='';}compareEntries.set(s.id,s);}});
     var rootSaved=v;var draft=compareEntries.get(S.carId);
     if(draft&&(v.ownerVehicle===S.carId||!v.ownerVehicle&&v.route.stops.some(function(p){return p.rest;}))&&(v.savedT||o.t)>(draft.savedAt||0)){
@@ -6546,7 +6559,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     closeLegs(); clearSel(); if ($('spdSel')) $('spdSel').classList.add('hidden'); collectSafe(); closePage(); closeQ(); mapLoaded();
     layer.clearLayers(); drawn = {}; if (map.hasLayer(layer)) map.removeLayer(layer);
     stopRecommendations();clearRecommendationMaps();
-    document.body.classList.remove('trip-on', 'trip-full'); routeBounds = null; fitBtn(); hzSync(); requestAnimationFrame(function(){setTimeout(function(){if($('trip').classList.contains('hidden'))A.render();},0);});
+    releaseDefaults();   // outside a trip: your defaults again
+    document.body.classList.remove('trip-on', 'trip-full'); A.save(); routeBounds = null; fitBtn(); hzSync(); requestAnimationFrame(function(){setTimeout(function(){if($('trip').classList.contains('hidden'))A.render();},0);});
     if (A.jobDraw && A.job && A.job()) A.jobDraw();
   }
   function endTrip() { closeTrip(); }

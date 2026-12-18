@@ -121,6 +121,8 @@
   mergeLookups();
   function save() {
     if (window.__restoring || window.__erasing) return;   // teardown owns storage, not late background completions
+    // outside a trip S holds your trip defaults (tripprefs.js): keep them current (Settings → Trip defaults, the car you pick)
+    if (window.TripPrefs && window.__tripPrefsReady && !window.__tripPrefsHeld) S.tripDefaults = TripPrefs.read(S);
     var o = JSON.parse(JSON.stringify(S)), cc = splitLookups(o), cs = JSON.stringify(cc);
     N.saveSettings(JSON.stringify(o));
     if (cs !== lastLookups && N.kvPut) { try { N.kvPut('lookups', 'cars', JSON.stringify({ t: Date.now(), v: cc })); lastLookups = cs; } catch (e) { } }
