@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.630 - republish (background search keeps its trip; pre-route settings stay with the trip)
+
+0.0.629 failed CI (background-search timed out: closeTrip restored defaults while a background search ran, so the kept plan no longer matched and was dropped). Trip-planner (`trip/bgsearch-fix`): d182b18 closeTrip with a running background job keeps the trip's prefs (releaseAfterJob) until the job ends (releaseIfIdle), Settings/refresh/other trips locked meanwhile; cc2e821 owner decided "Keep with the trip": a trip with no route no longer edits defaults (BLANK_TRIP_SETS_DEFAULTS removed); Garage car picked last still becomes the user's car. Test helper onboarding-ui asTripDefaults(p); traffic-ui uses it. Note: run-node runs every test and lists each FAIL (it does not stop at the first).
+
 ## 0.0.629 - republish (per-trip settings sweep)
 
 0.0.628 failed CI (route-memory-ui: switching cars in a saved trip without replanning wasn't saved, so it reopened on the other car). Trip-planner (`trip/prefs-ci-sweep`, 37c4230) fixed that, made the 0.0.628 compare save read settings at write time and only while that trip is open, and after sweeping 78 trip UI tests also: leaving a trip saves its prefs + car; Continue restores the trip's prefs; late background saves store the trip's prefs; Garage car picked last stays the default car; a trip with no route counts as the user's defaults (most UI tests set fixtures in a blank Advanced trip). Verdicts in the shared notes trip-prefs-ci-sweep.md.
