@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.627 — 2026-12-18
+
+- Each saved trip now keeps its own settings and vehicle. A trip you plan for someone else opens with their preferences, and editing it doesn't change your own. New trips start from Settings → Trip defaults, and shared trip files carry the trip's preferences too. Older saved trips open once with your defaults, then keep their own.
+- Status bar: when the other tasks finish, the down chevron stays put for 3 seconds before the ✕ moves into its spot, so a tap meant for the chevron can't cancel a task. A new task still brings the chevron back right away.
+
 ## 0.0.626 — 2026-12-18
 
 - Google build: the map looks exactly like Google's own again, light and dark, with nothing hidden. Gasket's price bubbles and pins stay on top of Google's place names.

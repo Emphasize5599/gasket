@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.627 - per-trip settings; status chevron holds 3 s
+
+- trip-planner (`trip/per-trip-settings`, 25c3366): Parameters wrote S.trip, which was also the user's defaults, and reopening a saved trip restored only arrival choices, compare-routes, EV options, traffic preset and rest-route options. New assets/web/tripprefs.js: S.tripDefaults captured on trip open and put back on close; saved trips store and restore all trip prefs + vehicle (if still in the garage); old saved trips open with defaults once (old stored values may be leaked); exception: a trip with a finished plan uses that plan's settings. .gasket/text shares carry prefs minus tank prices and car. Not per trip: typed toll prices, data sources/keys, price-refresh options, readers. Settings can't open while a trip is open. Gap: a change on a trip that never replans is stored at its next save. tests/trip-prefs (release list).
+- Coordinator (`coord/status-hold`, 1a8b4af): tasks.js holds #taskMore 3 s (class held, disabled, dimmed) when multiple → single, then .leaving slides it out (220 ms) and the ✕ moves over; multiple again = immediate; hub hidden resets. Owner: "sometimes I cancel stuff on accident". tests/tasks updated (expects the hold).
+Not phone-verified.
+
 ## 0.0.626 - Google's own map again; restroom switch; .gasket trip files; hosting moved
 
 - map-google (`map/google-dark`, 7165ae7 + a86725b): owner wants Google's look untouched ("I just wanted all of gasket's layers to be on top"). All MapStyleOptions / DARK / MAP_ID removed; only the light/dark color scheme is set. Markers (bubbles, pins, dots, location) already draw above Google's labels; polylines/shapes can't in the Android SDK (drawing routes as markers or in the page would bring back lag; owner accepted labels over routes). Small maps: snapshot at z 200, Gasket's layers 350+. tests/gmap checks all of this.
