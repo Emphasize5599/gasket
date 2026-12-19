@@ -510,18 +510,38 @@
   // ---------- computing & rendering ----------
   // the same view, filters and stored data give the same list: redraws after closing a trip / Settings re-read and
   // re-merged every stored station in view (about 0.6 s per redraw on an 8x-throttled CPU)
+  // Owner (0.0.633): what counts as "in view" is the map you can see. Under the bottom sheet (the list or a station's
+  // details) doesn't count: those stations aren't listed, searched or made green. Under the top bar does count (there's
+  // a lot of map around it); their bubbles come out just below it (placeBubs). Measured live: the sheet's top edge.
+  function sheetTop() {
+    if (!mainOn()) return null;
+    var sh = $('detail').classList.contains('hidden') ? $('listSheet') : $('detail');
+    if (!sh || sh.classList.contains('hidden')) return null;
+    var r = sh.getBoundingClientRect(); if (!r.height) return null;
+    return r.top - map.getContainer().getBoundingClientRect().top;
+  }
+  function viewBounds() {
+    var b = map.getBounds(), t = sheetTop(), h = map.getSize().y;
+    if (!b.isValid() || t == null || t >= h) return b;
+    var south = map.containerPointToLatLng(L.point(0, Math.max(48, t))).lat;   // a sheet pulled up nearly all the way still leaves a strip
+    return L.latLngBounds([south, b.getWest()], [b.getNorth(), b.getEast()]);
+  }
+  window.__viewBounds = viewBounds;
   var visibleMemo=null;
   function visibleStations() {
-    var b0=map.getBounds();if(!b0.isValid())return stations;var memoKey=[b0.toBBoxString(),stations.length,JSON.stringify(S.brands),demo,window.__stationRev||0].join('|');if(visibleMemo&&visibleMemo.key===memoKey&&visibleMemo.list===stations)return visibleMemo.out;var result=visibleStations0();visibleMemo={key:memoKey,list:stations,out:result};return result;
+    var b0=viewBounds();if(!b0.isValid())return stations;var memoKey=[b0.toBBoxString(),selectedId,stations.length,JSON.stringify(S.brands),demo,window.__stationRev||0].join('|');if(visibleMemo&&visibleMemo.key===memoKey&&visibleMemo.list===stations)return visibleMemo.out;var result=visibleStations0();visibleMemo={key:memoKey,list:stations,out:result};return result;
   }
   function visibleStations0() {
-    var b=map.getBounds();if(!b.isValid())return stations;
-    var sw=b.getSouthWest(),ne=b.getNorthEast(),box=[sw.lat,sw.lng,ne.lat,ne.lng],out=[];
-    function add(s){if(!s||!S.brands[s.brand]||!Number.isFinite(s.lat)||!Number.isFinite(s.lng)||s.lat<box[0]||s.lat>box[2]||s.lng<box[1]||s.lng>box[3])return;out.push(s);}
+    var full=map.getBounds(),b=viewBounds();if(!full.isValid())return stations;
+    var sw=b.getSouthWest(),ne=b.getNorthEast(),box=[sw.lat,sw.lng,ne.lat,ne.lng],fsw=full.getSouthWest(),fne=full.getNorthEast(),all=[fsw.lat,fsw.lng,fne.lat,fne.lng],out=[];
+    // the station you opened stays listed even while its details sheet covers it (stored ones are looked up over the
+    // whole map for that, then the rest of the area under the sheet is left out)
+    function add(s){if(!s||!S.brands[s.brand]||!Number.isFinite(s.lat)||!Number.isFinite(s.lng))return;if(s.id!==selectedId&&(s.lat<box[0]||s.lat>box[2]||s.lng<box[1]||s.lng>box[3]))return;out.push(s);}
     stations.forEach(add);
     // This is local app storage, not a network lookup. It covers stations from earlier map searches and saved trips.
-    if(!demo&&window.__app&&window.PriceHistory&&PriceHistory.near)PriceHistory.near(box).forEach(add);
-    if(!demo&&window.__app&&window.StationStore)StationStore.query(box,'gas').forEach(add);
+    var q=selectedId?all:box;
+    if(!demo&&window.__app&&window.PriceHistory&&PriceHistory.near)PriceHistory.near(q).forEach(add);
+    if(!demo&&window.__app&&window.StationStore)StationStore.query(q,'gas').forEach(add);
     return P.mergeSites(P.reconcileStations(out));
   }
   // same stations, settings, position and minute: same prices (redraws when closing Settings or a trip repeated it all)
@@ -549,6 +569,7 @@
     // Trip pans/zooms have their own route/station layers. Do not rebuild the
     // hidden main-map list, thousands of markers and price bubbles behind it.
     if(!mainOn())return;
+    var auto = renderAuto; renderAuto = false; viewTop = sheetTop();
     if (altMode() && window.AltFuel) {   // chargers / hydrogen stations take the gas stations' place on the map and in the list
       dotLayer.clearLayers(); AltFuel.renderList($('bestLine'), $('rows'));
       syncMapGAttr(); sizeSheet(); return;
@@ -591,6 +612,19 @@
     syncMapGAttr();
     refreshStatus();
     sizeSheet();
+    // the list just drawn can change the sheet's height, and with it what's in view: one more pass, never a loop
+    if (!auto) sheetMoved(true);
+  }
+  // 0.0.633: the sheet's top moved (dragged, opened, closed, details shown) far enough to change what's in view.
+  // fromRender / a resize: at most one redraw after a user redraw (renderAuto), so a list that keeps changing its
+  // own height can't keep redrawing.
+  var viewTop = null, renderAuto = false, sheetT = 0;
+  function sheetMoved(fromRender) {
+    var t = sheetTop();
+    if (t == null || viewTop == null || Math.abs(t - viewTop) <= 24) return;
+    if (fromRender && renderAuto) return;
+    clearTimeout(sheetT);
+    sheetT = setTimeout(function () { renderAuto = !!fromRender; render(); }, fromRender ? 0 : 60);
   }
   $('rows').addEventListener('click', function (e) {
     var r = e.target.closest('.row'); if (!r) return;
@@ -605,7 +639,7 @@
     Array.prototype.forEach.call($('sort').children, function (x) { x.classList.toggle('on', x === b); });
     setListOpen(true); render();
   });
-  function setListOpen(open) { $('listSheet').classList.toggle('open', open); setTimeout(function () { sizeSheet(); placeBubsSoon(); }, 300); }
+  function setListOpen(open) { $('listSheet').classList.toggle('open', open); setTimeout(function () { sizeSheet(); placeBubsSoon(); sheetMoved(false); }, 300); }
   var listDragged = false;
   $('listGrab').onclick = $('bestLine').onclick = function () { if (listDragged) { listDragged = false; return; } setListOpen(!$('listSheet').classList.contains('open')); };
   // drag the list's handle (or its header) up and down; let go anywhere — near the bottom it closes
@@ -622,7 +656,7 @@
       if (!moved && Math.abs(dy) < 6) return;
       if (!moved) { moved = true; sh.classList.add('dragging'); sh.classList.add('open'); }
       rows.style.maxHeight = Math.max(0, Math.min(innerHeight * 0.75, h0 - dy)) + 'px';
-      sizeSheet(); e.preventDefault();
+      sizeSheet(); placeBubsLive(); e.preventDefault();
     };
     var up = function () {
       if (!on) return; on = false;
@@ -681,6 +715,7 @@
         var el = b.tip.getElement();
         if (el) { el.dataset.id = s.id; el.dataset.brand = s.brand; L.DomEvent.disableClickPropagation(el); el.addEventListener('click', function () { openDetail(s.id); }); }
       } else if (b.html !== html) { b.tip.setContent(html); b.html = html; }
+      b.best = cls.best;
       var e2 = b.tip.getElement(); if (e2) Object.keys(cls).forEach(function (k) { e2.classList.toggle(k, cls[k]); });
     });
     // 0.0.594: a bubble whose station left the list shrinks into its dot first (no-op on the Google build: Google's map
@@ -702,12 +737,41 @@
   function placeBubsSoon() { clearTimeout(bubT); bubT = setTimeout(placeBubs, 40); }
   function placeBubs() {
     if (!mainOn() || altMode() || !window.Labels) return;
-    var tips = bubOrder.filter(function (id) { return bubs[id]; }).map(function (id) { var b = bubs[id]; return { cands: [b.tip.getLatLng()], tip: b.tip, color: '#8a94a6' }; });
+    lastPlace = Date.now();
+    // 0.0.633: the green best bubbles always come out from under the top bar; up to PULL_MAX others too
+    var tips = bubOrder.filter(function (id) { return bubs[id]; }).map(function (id) { var b = bubs[id]; return { cands: [b.tip.getLatLng()], tip: b.tip, color: '#8a94a6', pull: !!b.best }; });
     if (!bubLayer.hasLayer(leadLayer)) bubLayer.addLayer(leadLayer);
-    var sheet = $('detail').classList.contains('hidden') ? $('listSheet') : $('detail');
-    var obst = Labels.rectsOf(map, [document.querySelector('.top'), $('status'), $('btnArea'), $('wmCheck'), $('btnTrip'), $('btnLocate'), $('btnAlt'), $('afLegend'), sheet, document.querySelector('.leaflet-control-attribution')].filter(Boolean), 6);
-    Labels.place(map, tips, { animate: true, obst: obst, hide: true, routeFree: false, passes: 1, repair: false, sep: 6, dists: [12, 28], angles: 8, leaders: leadLayer, leaderPane: 'tleaders' });
+    Labels.place(map, tips, { animate: true, obst: mapCovers(), hide: true, routeFree: false, passes: 1, repair: false, sep: 6, dists: [12, 28], angles: 8, leaders: leadLayer, leaderPane: 'tleaders', pullMax: PULL_MAX });
   }
+  // What sits over the main map, measured now. The top ones (Android's status bar strip, the bar's buttons, the status
+  // pill, Search this area, a site-check banner, the task bar) are `cover`: what's under them still counts as in view,
+  // and a bubble that can't sit beside its station comes out just below them on a line. The sheet and the buttons
+  // beside it just keep bubbles off. 0.0.633: the bar's own pieces, not the whole header (it's see-through between them).
+  var PULL_MAX = 3;
+  function mapCovers() {
+    var q = function (s) { return document.querySelector(s); };
+    var st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0;
+    var top = Labels.rectsOf(map, [$('btnMode'), $('grades'), $('btnRefresh'), $('btnSettings'), $('status'), $('apiCount'), $('btnArea'), $('wmCheck'), q('.task-hub')].filter(Boolean), 6);
+    if (st > 0) top.push({ x: 0, y: 0, w: map.getSize().x, h: st });
+    top.forEach(function (r) { r.cover = true; });
+    var sheet = $('detail').classList.contains('hidden') ? $('listSheet') : $('detail');
+    return top.concat(Labels.rectsOf(map, [$('btnTrip'), $('btnLocate'), $('btnAlt'), $('afLegend'), sheet, q('.leaflet-control-attribution')].filter(Boolean), 6));
+  }
+  window.__mapCovers = mapCovers;
+  // while the sheet is dragged: bubbles move with its edge, at most about 10 times a second (the list redraws when it's let go)
+  var lastPlace = 0, liveT = 0;
+  function placeBubsLive() {
+    clearTimeout(liveT);
+    var wait = 100 - (Date.now() - lastPlace);
+    if (wait <= 0) placeBubs(); else liveT = setTimeout(placeBubs, wait);
+  }
+  // anything over the map changing size (the sheet animating, the status pill wrapping, the status bar inset, a
+  // banner) places the bubbles again, and a sheet edge that moved far enough redraws what's in view
+  (function () {
+    var again = function () { placeBubsLive(); sheetMoved(true); };
+    if (window.ResizeObserver) { var ro = new ResizeObserver(again); ['listSheet', 'detail', 'wmCheck'].forEach(function (id) { if ($(id)) ro.observe($(id)); }); var tq = document.querySelector('.top'); if (tq) ro.observe(tq); }
+    ['listSheet', 'detail'].forEach(function (id) { if ($(id)) $(id).addEventListener('transitionend', function () { placeBubsSoon(); sheetMoved(false); }); });
+  })();
 
   // ---------- brand logos ----------
   // Each brand's own icon (the favicon from its website), fetched once on this phone and kept; until then — or if
@@ -1723,7 +1787,7 @@
   $('btnRefresh').onclick = function () {
     if (altMode() && window.AltFuel) return AltFuel.refresh(movedByUser);
     // Rediscover covers the whole visible map (it was the small circle around you: 5 areas however far you zoomed out)
-    var view=function(){var b=map.getBounds();return [b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];};
+    var view=function(){var b=viewBounds();return [b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];};
     refreshMenu(this,function(){
       var c=map.getCenter(),previous=S.keylessRegular;S.keylessRegular=false;
       try{fetchAround(c.lat,c.lng,view());}finally{S.keylessRegular=previous;}
@@ -1794,7 +1858,7 @@
     // the same blue buttons as the trip's refresh card, each with its (?) beside it; a tap anywhere else closes it
     var row=function(k,label,off,help,why){return '<button class="btn primary'+(why?' rf-off':'')+'" data-refresh="'+k+'" role="menuitem"'+(off||why?' disabled':'')+'><span class="rf-l">'+label+'</span>'+(why?'<small class="rf-why">'+why+'</small>':'')+'</button>'+qBtn(help);};
     // a view too wide to scan whole (more search cells than allowed) can't be rediscovered
-    var wide='';try{var mb=map.getBounds();if(mb.isValid()&&window.KeylessGas)KeylessGas.mapAreas([mb.getSouth(),mb.getWest(),mb.getNorth(),mb.getEast()],P);}catch(e){wide='Disabled - Zoom in to re-enable';}
+    var wide='';try{var mb=viewBounds();if(mb.isValid()&&window.KeylessGas)KeylessGas.mapAreas([mb.getSouth(),mb.getWest(),mb.getNorth(),mb.getEast()],P);}catch(e){wide='Disabled - Zoom in to re-enable';}
     menu.innerHTML=row('web','Refresh prices · No API',!allowWeb,'Updates the prices of the stations already on the map from the Google Maps website, Walmart and Murphy USA. No API calls.'+(!allowWeb?' Nothing on the map to refresh yet.':''))+
       row('discover','Rediscover stations · No API',false,'Scans this area again, including remembered cells, for new or changed stations. Slower: websites can omit stations or prices. Ordinary Search this area only discovers unknown cells.',wide)+
       (drawArea&&window.DrawArea?row('draw','Draw an area · No API',false,'Draw around just the stretch you care about (a corridor, a few towns) instead of searching everything on screen. Only the search areas your outline touches are searched, each one whole, for stations and their prices. Fewer searches, fewer Google checks. No API calls.'):'')+
@@ -1898,7 +1962,7 @@
   }
   $('btnArea').onclick = function () {
     if (altMode() && window.AltFuel) { $('btnArea').classList.add('hidden'); return AltFuel.refresh(true); }
-    var c = map.getCenter(), b = map.getBounds();
+    var c = map.getCenter(), b = viewBounds();   // not what the sheet hides (0.0.633)
     fetchAround(c.lat, c.lng, [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]);
   };
   window.onBack = function () { if (draw) { drawEnd(); return true; } if (window.__cfmClose) { window.__cfmClose(); return true; } if (window.Tasks && Tasks.back()) return true; if (document.querySelector('.qpop')) { window.__closeQ(); return true; } if (window.__subClose) { window.__subClose(); return true; } var lp = $('logPage'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); return true; }

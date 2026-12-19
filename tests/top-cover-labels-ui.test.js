@@ -1,0 +1,49 @@
+// Owner (0.0.633): the green best-price bubble went missing when the cheapest station sat under the top bar. It now
+// comes out just below the bar with a line back to the station. A station under the bottom sheet isn't in view: not
+// listed and never green. Moving the sheet re-measures what's in view.
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME||undefined});
+ try{
+  const p=await browser.newPage({viewport:{width:360,height:740}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const url=pathToFileURL(path.resolve('assets/web/index.html')).href+'#restored';
+  const seed=g=>({s:JSON.stringify({setupDone:true,brands:{exxon:true}}),c:JSON.stringify({lastFetch:{lat:34.745,lng:-92.29,ts:Date.now()-100000},g,o:{}})});
+  await p.addInitScript(v=>{if(!sessionStorage.getItem('standinRestored'))sessionStorage.setItem('standinRestored',v);},JSON.stringify(seed([])));
+  await p.goto(url);await p.waitForSelector('#btnLocate.live');
+  // stations at screen spots: under the price chips, under the sheet (cheapest), mid map, and lower mid map
+  const g=await p.evaluate(()=>{
+   const m=__app.map,now=new Date().toISOString(),sh=document.getElementById('listSheet').getBoundingClientRect().top;
+   const mk=(i,x,y,price)=>{const q=m.containerPointToLatLng([x,y]);return {id:'ChIJTopCover0'+i,brand:'exxon',name:'Exxon',address:i+' Main St',lat:q.lat,lng:q.lng,google:true,prices:{regular:{price,updated:now}}};};
+   return [mk(1,140,30,2.59),mk(2,180,sh+50,2.19),mk(3,120,300,2.99),mk(4,240,sh-120,3.09)];
+  });
+  await p.evaluate(v=>sessionStorage.setItem('standinRestored',v),JSON.stringify(seed(g)));
+  await p.reload();await p.waitForSelector('#btnLocate.live');
+  await p.waitForFunction(()=>document.querySelectorAll('.leaflet-tooltip.mbub').length===3);
+  await p.waitForTimeout(400);
+  const look=()=>p.evaluate(()=>{
+   const st=document.getElementById('status').getBoundingClientRect(),bar=document.querySelector('.top .bar').getBoundingClientRect();
+   const bubs=Object.fromEntries([...document.querySelectorAll('.leaflet-tooltip.mbub')].map(e=>{const r=e.getBoundingClientRect();return [e.dataset.id.slice(-1),{best:e.classList.contains('best'),shown:getComputedStyle(e).visibility!=='hidden',top:r.top,left:r.left,right:r.right}];}));
+   return {bubs,coverBottom:Math.max(st.bottom,bar.bottom),leads:document.querySelectorAll('.leaflet-tleaders-pane path').length,
+    rows:document.querySelectorAll('#rows .f').length,best:[...document.querySelectorAll('#rows .f.best')].length};
+  });
+  let v=await look();
+  assert.ok(!v.bubs[2],'the station under the sheet gets no bubble: '+JSON.stringify(v));
+  assert.equal(v.rows,3,'and is not listed');
+  assert.ok(v.bubs[1]&&v.bubs[1].best&&v.bubs[1].shown,'the cheapest in view (under the bar) is green and shown: '+JSON.stringify(v.bubs));
+  assert.ok(v.bubs[1].top>=v.coverBottom,'below the bar and status: '+v.bubs[1].top+' vs '+v.coverBottom);
+  assert.ok(v.bubs[1].top<v.coverBottom+60,'right below them');
+  assert.ok(v.bubs[1].left<=140&&v.bubs[1].right>=140,'under its station');
+  assert.ok(v.leads>=1,'with a line back to the station');
+  assert.equal(v.best,1,'the list marks the same one');
+  // raise the sheet over station 4: it leaves the list; lower it again: back
+
+  const drag=async(dy)=>{const grab=await p.locator('#listGrab').boundingBox();await p.mouse.move(grab.x+grab.width/2,grab.y+grab.height/2);await p.mouse.down();for(let i=1;i<=8;i++)await p.mouse.move(grab.x+grab.width/2,grab.y+grab.height/2+dy*i/8);await p.mouse.up();await p.waitForTimeout(700);};
+  await drag(-320);
+  v=await look();assert.ok(!v.bubs[4]||!v.bubs[4].shown,'station 4 under the raised sheet has no bubble: '+JSON.stringify(v.bubs));assert.equal(v.rows,2,'and left the list');
+  await drag(400);
+  v=await look();assert.equal(v.rows,3,'lowering the sheet brings it back');
+  assert.ok(v.bubs[1]&&v.bubs[1].best&&v.bubs[1].shown&&v.bubs[1].top>=v.coverBottom,'the green bubble is still below the bar');
+  assert.deepEqual(errors,[]);
+  console.log('Top cover labels UI: green bubble below the bar with a line; sheet area not in view and re-measured on drag');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
