@@ -2764,3 +2764,9 @@ body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibi
 .leave-opt span { min-width:0; overflow-wrap:anywhere; color:var(--ink); }
 .leave-opt small { display:block; color:var(--ink-2); font-size:12px; }
 .leave-q { font-size:13.5px; font-weight:600; color:var(--ink); margin:4px 0 6px; }
+
+/* "Only stop when it's worth filling" (minfill.js): mode buttons, the dash gauge, its readout */
+.mf-rule { padding: 4px 0 10px; }
+.mf-modes { margin-bottom: 6px; }
+.mf-dial .fg-svg { max-width: 240px; }
+.mf-read { text-align: center; font-weight: 600; color: var(--ink-2); margin-top: -2px; }
