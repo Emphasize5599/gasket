@@ -4,9 +4,9 @@ const T = require('../assets/web/trip.js'), M = require('../assets/web/minfill.j
 
 // ---- the setting ----
 assert.deepEqual(M.opts({}), {}, 'off by default');
-assert.deepEqual(M.opts({ minFillOn: true }), { minFill: { mode: 'gauge', value: 0.25 } }, 'on: a quarter tank by default');
-assert.deepEqual(M.opts({ minFillOn: true, minFillMode: 'gal', minFillGal: 8 }), { minFill: { mode: 'gal', value: 8 } });
-assert.deepEqual(M.opts({ minFillOn: true, minFillMode: 'pct', minFillPct: 'x' }), { minFill: { mode: 'pct', value: 50 } }, 'a bad number = the default');
+assert.deepEqual(M.opts({ minFillOn: true }), { minFill: { mode: 'gauge', value: 0.25, rulesWin: true } }, 'on: a quarter tank by default');
+assert.deepEqual(M.opts({ minFillOn: true, minFillMode: 'gal', minFillGal: 8 }), { minFill: { mode: 'gal', value: 8, rulesWin: true } });
+assert.deepEqual(M.opts({ minFillOn: true, minFillMode: 'pct', minFillPct: 'x' }), { minFill: { mode: 'pct', value: 50, rulesWin: true } }, 'a bad number = the default');
 assert.equal(M.describe({ minFillOn: true, minFillGauge: 0.5 }), 'the tank is at 1/2 or below');
 assert.equal(M.value({ minFillMode: 'pct', minFillPct: 120 }), 95, 'out of range: the nearest allowed');
 assert.equal(M.value({ minFillMode: 'gal', minFillGal: '' }), 10, 'blank: the default');
@@ -57,8 +57,40 @@ assert.ok(tiny(p), 'which is the plan without the setting');
 const lite = plan({ minFill: { mode: 'gauge', value: 0.05 }, lite: true });
 assert.ok(lite.ok && lite.minFillSkipped, 'lite sweeps report it too');
 
+var club = (c) => Object.assign(c, { citgo: { bit: 1, cap: 30, ordinary: 0.03, extra: 0.1, price: c.price, period: '2026-12', kind: 'tuesday', normal: { steps: [] }, bonus: { steps: [] }, none: { steps: [] } } });
+// ---- other fill rules override the minimum fill ("Let my other fill rules override this", on by default) ----
+{ const q = (s) => s.stops.find((x) => x.c.id === 'murphy2'), mf = { mode: 'gauge', value: 0.25 };
+  const won = plan({ fillUp: false, lastFull: true, minFill: mf });
+  assert.ok(won.ok && q(won), 'Fill up near the end still plans its stop near the end');
+  assert.ok(q(won).arriveGal > T.minFillMax({ capGal: 24.5, minFill: mf }), 'below the minimum fill');
+  assert.deepEqual(q(won).minFillRule, { kind: 'fill', end: true, d: 1155 }, 'and the stop says why');
+  assert.ok(won.stops.filter((s) => s.minFillRule).length === 1 && !tiny(won), 'only that stop; the 0.4 gal top-up stays gone');
+  const off = plan({ fillUp: false, lastFull: true, minFill: Object.assign({ rulesWin: false }, mf) });
+  assert.ok(off.ok && !q(off) && !off.stops.some((s) => s.minFillRule), 'override off: the rule gives way to the minimum fill');
+  assert.deepEqual(off.rulesYielded, [{ kind: 'fill', end: true, d: 1155 }], 'and the Warnings know which rule');
+  assert.equal(won.rulesYielded, null);
+  const leg = plan({ fillUp: true, fullLegsAt: [960], minFill: mf });
+  assert.ok(leg.ok && leg.stops.some((s) => s.minFillRule && s.minFillRule.kind === 'fill' && !s.minFillRule.end), 'a destination along the way set to fill gets its stop too');
+  assert.match(M.stopNote({ kind: 'fill', end: true }), /^Below your minimum fill: you asked to fill up near the end\.$/);
+  assert.match(M.yieldNote([{ kind: 'fill', end: false, d: 960 }], () => 'Denver'), /fill up before Denver/);
+  assert.equal(M.opts({ minFillOn: true }).minFill.rulesWin, true, 'override on by default');
+  assert.equal(M.opts({ minFillOn: true, minFillRulesWin: false }).minFill.rulesWin, false);
+  assert.ok(require('../assets/web/tripprefs.js').TRIP_KEYS.includes('minFillRulesWin'));
+  assert.match(M.html({ minFillOn: true }, String, 'mf'), /id="mfOver" checked/);
+  // the Club CITGO rewards planner too (a Club station at Loaf 'N Jug): filling up there is worth more, so the end rule's
+  // stop is Buc-ee's at mile 939 (the last stop before the end), let through below the minimum fill
+  for (const fillUp of [true, false]) {
+    const ro = (rulesWin) => Object.assign({ cands: cands().map((c) => c.id === 'loaf' ? club(c) : c) }, base, { fillUp, lastFull: true, refPrice: 2.64, minFill: Object.assign({ rulesWin }, mf) });
+    const r = T.optimize(ro(true)), end = r.ok && r.stops.find((s) => s.minFillRule);
+    assert.ok(r.ok && r.rewards, 'the rewards planner ran (fillUp ' + fillUp + ')');
+    assert.ok(end && end.minFillRule.end && end.minFillRule.kind === 'fill' && end === r.stops[r.stops.length - 1], 'rewards planner: the end rule overrides (fillUp ' + fillUp + ')');
+    assert.ok(end.arriveGal > T.minFillMax({ capGal: 24.5, minFill: mf }) + 1e-9, 'below the minimum fill');
+    const off = T.optimize(ro(false));
+    assert.ok(off.ok && !off.stops.some((s) => s.minFillRule), 'rewards planner, override off: no stop below the minimum fill (fillUp ' + fillUp + ')');
+    assert.deepEqual(T.plan(ro(false)).rulesYielded, [{ kind: 'fill', end: true, d: 1155 }], 'and plan() names the rule that gave way');
+  }
+}
 // ---- the Club CITGO rewards planner (optimizeRewards) follows the same rule ----
-const club = (c) => Object.assign(c, { citgo: { bit: 1, cap: 30, ordinary: 0.03, extra: 0.1, price: c.price, period: '2026-12', kind: 'tuesday', normal: { steps: [] }, bonus: { steps: [] }, none: { steps: [] } } });
 const clubCands = () => cands().map((c) => c.id === 'loaf' ? club(c) : c);
 for (const fillUp of [true, false]) {
   const free = T.plan(Object.assign({ cands: clubCands() }, base, { fillUp }));

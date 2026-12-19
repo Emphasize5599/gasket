@@ -4861,7 +4861,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       detourPenalty: arr.anyFill ? Math.min(S.trip.minSave, 0.25) : S.trip.minSave,
       maxDetourMin: S.trip.maxDetourMin, timeValue: 0, fuelKind:kd, stopMinutes: kd === 'ev' ? 5 : 3,
       rewardDepartAt:departAt().getTime(),rewardPriceAt:function(c,m,stops){if(c.est||!c.station||c.station.brand!=='citgo')return Object.assign({},c,{rewardMonth:P.monthKey(rewardArrival(m,c.d,stops))});var q=P.tripPrice(c.station,gradeOf(),S,new Date(),rewardArrival(m,c.d,stops));return q?Object.assign({},c,q):c;},
-      lastFull: arr.lastFull, fullLegsAt: arr.fullLegsAt, extraAt: arr.extraAt, startMi: arr.startMi > 0 ? arr.startMi : 0 };
+      lastFull: arr.lastFull, fullLegsAt: arr.fullLegsAt, extraAt: arr.extraAt, extraEndGal: arr.extraEndGal || 0, startMi: arr.startMi > 0 ? arr.startMi : 0 };
     options.waits=restRows().length?restClockWaits(model):[];if(options.propulsionContext)options.propulsionContext.waits=options.waits;
     Object.defineProperty(options,'_trafficRaw',{value:raw||rawRoute});return options;
   }
@@ -5158,6 +5158,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       return findStops0(force, true);
     }
     if (plan.ok && plan.fullLegsSkipped) notes.push('Gasket couldn\u2019t fill up (or keep the extra miles) before every destination along the way with the stations it found, so this plan only keeps your buffer there.');
+    if (plan.ok && plan.rulesYielded && window.MinFill) notes.push(MinFill.yieldNote(plan.rulesYielded, ruleDestName));
     if (plan.ok && plan.minFillSkipped && window.MinFill) notes.push('No plan with the stations Gasket found lets every stop wait until ' + MinFill.describe(S.trip) + ', so this plan ignores “Only stop when it’s worth filling”. Choose a lower threshold in Parameters to use it on this trip.');
     if (plan.ok && opts.startMi > 0) { var lvN = Arrivals.leaving(S.trip, route.stops, model.legEnds); if (lvN) notes.push('Planned from ' + stopName(lvN.item.stop) + ' on, with the ' + (KIND() === 'ev' ? 'charge' : 'fuel') + ' you have there now; nothing before it is planned.'); }
     LG.info('plan', plan.ok ? 'Planned ' + plan.stops.length + ' stop(s) in ' + (Date.now() - t0) + ' ms' : 'No workable plan', {
@@ -5979,6 +5980,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     return n.length <= 4 ? n.join(' → ') : n[0] + ' → … → ' + n[n.length - 1];
   }
   function stopName(st) { return st.current ? 'Your location' : (st.short || st.label || st.address || '?'); }
+  /** The destination a minimum-fill rule stop drives to (trip.js stop.minFillRule.d = its route mile), by name. */
+  function ruleDestName(rule) { var ends = model && model.legEnds || [], k = ends.findIndex(function (e) { return Math.abs(e - rule.d) < 0.05; }), st = route && route.stops && route.stops[k + 1]; return k >= 0 && st ? stopName(st) : ''; }
   var stationPositions=RoutePositions.create({get:function(k){var v=A.KV.get('trips',k);return v&&v.v;},put:function(k,v){A.KV.put('trips',k,v);}});
   function plannedSettings(id){var key=id==null?activeKey():id,car=planView(key)||Garage.car(),out={},entry=compareEntries.get(key);if((key===activeKey()?S.trip:entry&&entry.trip||{}).plannerMode==='basic')out.basicTripDefaults=car.basicTripDefaults;['walmartPlus','samsMode','cashbackPct','citgoTier','citgoUsed','citgoHistory','brands','blacklist','dieselRisk','staleHours','evPrice','evPriceAgeHours','evAllowUnknownPrices','trafficEnergy','googleTraffic','hereTraffic','limitLookup','hourlyHazardApproval','restSources','restRefreshDays'].forEach(function(k){out[k]=S[k];});out.grade=car.grade||gradeOf();out.planning=[car.planningPriority,car.autoTripPriority,car.autoTripEnabled,car.tollPreference,S.autoTripPriority];out.ignored=A.ignore?A.ignore.list():[];return out;}
   var savedStopsResults=new WeakSet(),stopsSnapshotPending=null,reviewCheckpoint=null;
@@ -6243,6 +6246,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       ' · <b>~' + Math.max(1, Math.round(T.serviceMinutes(s,result.opts.fuelKind))) + ' min '+(KIND()==='ev'?'charging':'refueling')+'</b>'+(c.kw?' at ~'+Math.round(KIND()==='ev'&&T.serviceMinutes(s,result.opts.fuelKind)>0?s.buyGal*60/T.serviceMinutes(s,result.opts.fuelKind):c.kw)+' kW average':'') + ' · ' + det + (c.detourMi >= 0.15 ? ' / +' + Math.max(1, Math.round(c.detourMin)) + ' min' : '') +
       ' · arrive with ~' + Math.round(s.arriveMi) + ' mi left · ' + fmtDur(s.etaSec) + ' in</div>';
     if(result.opts&&result.opts.preferChains&&window.Restrooms)h+='<div class="lead small keep rr-note">'+(result.opts.preferChains[c.chain]?'Picked for good restrooms ('+esc(Restrooms.name(c.chain))+').':T.preferFree(result.opts,c)?'Close to the start or a destination, where you have a restroom, so Gasket picked this one by price.':'None of your good-restroom brands is within your max extra time here, so Gasket picked this one by price.')+'</div>';
+    if (s.minFillRule && window.MinFill) h += '<div class="lead small keep mf-note">' + esc(MinFill.stopNote(s.minFillRule, ruleDestName(s.minFillRule))) + '</div>';   // let through by "Let my other fill rules override this"
     if (s.why) h += '<div class="why-not"><b>Why not the cheaper one?</b> ' + esc(s.why) + '</div>';
     if(c.citgo){var redemption=s.citgoRedemption;
       h+='<div class="lead small keep">'+(redemption?(redemption.kind==='tuesday'?'Triple Tuesday':'Five Cent Friday')+' · '+esc(redemption.month):'Everyday Club CITGO reward')+' '+A.qBtn('Monthly specials apply to the first planned eligible purchase, once per month. Later CITGO stops use everyday rewards. Club rewards cover up to 30 gallons; the price shown is the purchase average above that amount. Arrival dates include estimated fuel-stop time and use your phone’s timezone. Verify the reward in Club CITGO. Planning does not record a real fill-up.')+'</div>';

@@ -497,6 +497,11 @@
     return Math.max(0, Math.min(1, v)) * cap;
   }
   function minFillLevel(o, step, levels) { var m = minFillMax(o); return m === Infinity ? levels : Math.min(levels, Math.floor(m / step + 1e-9)); }
+  /** "Let my other fill rules override this" (owner, 0.0.633; on unless minFill.rulesWin === false): the stop a fill rule
+   *  asks for may ignore the minimum fill: the last stop before a destination you fill up for ("Fill up near the end",
+   *  each destination along the way set to fill) or keep extra miles for ("Extra to drive around there", o.extraAt /
+   *  o.extraEndGal). Every other stop still follows it. Off: the rule gives way instead (plan(): rulesYielded). */
+  function minFillRulesWin(o) { return !!(o.minFill && o.minFill.rulesWin !== false); }
   /** A stop away from the trip's preferred chains (restrooms.js) costs extra, so a preferred one wins when it's in reach. */
   function prefCost(o, c) { return o.preferChains && !o.preferChains[c.chain] && !preferFree(o, c) ? (o.preferPenalty || 0) : 0; }
   /** A stop within o.preferFreeMi route miles of the start or a destination (o.preferFreeAt) ignores the brand preference:
@@ -542,6 +547,7 @@
     var LV = Math.max(1, Math.round(o.capGal / STEP)), FL = o.fillCap ? Math.max(1, Math.min(LV, Math.floor(o.fillCap / STEP+1e-9))) : LV;
     var cands = o.cands.slice().sort(function (a, b) { return a.d - b.d; });
     var AM = minFillLevel(o, STEP, LV), EB = LV - AM;   // the most you may arrive with and still buy; the least you buy (minFillMax)
+    var RW = EB > 0 && minFillRulesWin(o), bestFromR = [];   // rows without the minimum fill, for the stop a fill rule asks for
     var origin = o.startMi > 0 ? o.startMi : 0;
     var events=(o.destinationCharges||[]).filter(function(e){return e.d>origin&&e.d<=model.totalMi;});
     var rank={origin:0,stop:0,leg:1,charge:2};
@@ -567,39 +573,45 @@
 
     // charging minutes on the curve: the objective when time is what's optimized, else a tie-break between equal costs
     var CT=chargeTimes(o,STEP,LV),TW=o.objective==='time'?1:1e-6;
-    var dp = [], par = [], bestFrom = [];
+    var dp = [], par = [], bestFrom = [], RB = N * (LV + 1);   // par codes >= RB: the hop used the rule row (bestFromR)
     for (var i = 0; i < N; i++) { dp.push(new Float64Array(LV + 1).fill(INF)); par.push(new Int32Array(LV + 1).fill(-1)); }
     dp[0][start] = 0;
     var reachMi = 0;
 
     for (i = 0; i < N - 1; i++) {
-      var row = dp[i], best = new Float64Array(LV + 1).fill(INF), from = new Int16Array(LV + 1).fill(-1), any = false;
+      var row = dp[i], best = new Float64Array(LV + 1).fill(INF), from = new Int16Array(LV + 1).fill(-1), any = false, bestR = null, fromR = null, g;
       if (nodes[i].kind === 'stop') {
-        var p = price(nodes[i].c), runBest = INF, runF = -1, Tc = CT ? CT(nodes[i].c) : null;
+        var p = price(nodes[i].c), Tc = CT ? CT(nodes[i].c) : null;
         var tAt = function (g) { return Tc ? TW * Tc[g] : 0; };
-        if (o.fillUp) {
-          for (var f = 0; f <= LV; f++) if (row[f] < INF) {
-            if (f > FL) { if (row[f] < best[f]) { best[f] = row[f]; from[f] = f; } continue; }   // already above the fill cap
-            if (f > AM) continue;   // not low enough to be worth filling: this stop can't be used at this level
-            var v = row[f] + (FL - f) * STEP * p + tAt(FL) - tAt(f);
-            if (v < best[FL]) { best[FL] = v; from[FL] = f; }
+        // what leaving here with g costs: arrive at or below am and buy at least eb (am = LV, eb = 0: no minimum fill)
+        var buyRow = function (am, eb, best, from) {
+          var runBest = INF, runF = -1, f, g;
+          if (o.fillUp) {
+            for (f = 0; f <= LV; f++) if (row[f] < INF) {
+              if (f > FL) { if (row[f] < best[f]) { best[f] = row[f]; from[f] = f; } continue; }   // already above the fill cap
+              if (f > am) continue;   // not low enough to be worth filling: this stop can't be used at this level
+              var v = row[f] + (FL - f) * STEP * p + tAt(FL) - tAt(f);
+              if (v < best[FL]) { best[FL] = v; from[FL] = f; }
+            }
+          } else {
+            for (g = 0; g <= LV; g++) {
+              if (g > FL) { if (row[g] < INF) { best[g] = row[g]; from[g] = g; } continue; }   // above the fill cap: no buying
+              // min over f<=g of row[f] - f*STEP*p - T(f), then + g*STEP*p + T(g) (curve time stays separable)
+              var fa = g - eb;   // a purchase from fa (at or below am) up to g buys at least eb
+              if (fa >= 0 && fa <= am && row[fa] < INF && row[fa] - fa * STEP * p - tAt(fa) < runBest) { runBest = row[fa] - fa * STEP * p - tAt(fa); runF = fa; }
+              if (runF >= 0) { best[g] = runBest + g * STEP * p + tAt(g); from[g] = runF; }
+            }
           }
-        } else {
-          for (var g = 0; g <= LV; g++) {
-            if (g > FL) { if (row[g] < INF) { best[g] = row[g]; from[g] = g; } continue; }   // above the fill cap: no buying
-            // min over f<=g of row[f] - f*STEP*p - T(f), then + g*STEP*p + T(g) (curve time stays separable)
-            var fa = g - EB;   // a purchase from fa (at or below AM) up to g buys at least EB
-            if (fa >= 0 && fa <= AM && row[fa] < INF && row[fa] - fa * STEP * p - tAt(fa) < runBest) { runBest = row[fa] - fa * STEP * p - tAt(fa); runF = fa; }
-            if (runF >= 0) { best[g] = runBest + g * STEP * p + tAt(g); from[g] = runF; }
-          }
-        }
+        };
+        buyRow(AM, EB, best, from);
+        if (RW) { bestR = new Float64Array(LV + 1).fill(INF); fromR = new Int16Array(LV + 1).fill(-1); buyRow(LV, 0, bestR, fromR); }
       } else if(nodes[i].kind==='charge'){
         for(var f=0;f<=LV;f++)if(row[f]<INF){var charged=destinationCharge(nodes[i].event,f*STEP,o.capGal),depart=Math.max(f,Math.min(LV,Math.floor(charged.departGal/STEP+1e-9))),cost=o.objective==='time'?charged.minutes:(depart-f)*STEP/.9*Math.max(0,+nodes[i].event.price||0);if(row[f]+cost<best[depart]){best[depart]=row[f]+cost;from[depart]=f;}}
       } else { var ex = nodes[i].kind === 'leg' && nodes[i].extra > 0 ? Math.ceil(nodes[i].extra / STEP - 1e-9) : 0;   // driving around there burns the extra
         for (g = ex; g <= LV; g++) { best[g - ex] = row[g]; from[g - ex] = g; } }
-      bestFrom.push(from);
+      bestFrom.push(from); bestFromR.push(fromR);
       var firstFuel=LV+1,lastFuel=-1;
-      for (g = 0; g <= LV; g++) if (best[g] < INF) { any = true;firstFuel=Math.min(firstFuel,g);lastFuel=g; }
+      for (g = 0; g <= LV; g++) if (best[g] < INF || bestR && bestR[g] < INF) { any = true;firstFuel=Math.min(firstFuel,g);lastFuel=g; }
       if (!any) continue;
       reachMi = Math.max(reachMi, nodes[i].d);
 
@@ -620,10 +632,12 @@
         var dj = dp[j], pj = par[j];
         var gLo = Math.max(burn + minA,firstFuel);
         if (fillJ) gLo = FL;   // last stop fills the tank
+        // the stop a fill rule asks for: may ignore the minimum fill (minFillRulesWin)
+        var useR = !!bestR && (fillJ || nodes[j].kind === 'leg' && nodes[j].extra > 0 || nodes[j].kind === 'dest' && o.extraEndGal > 0), src = useR ? bestR : best;
         for (g = gLo; g <= lastFuel; g++) {
-          if (best[g] >= INF) continue;
-          var f2 = g - burn, val = best[g] + add - f2 * credit;
-          if (val < dj[f2]) { dj[f2] = val; pj[f2] = i * (LV + 1) + g; }
+          if (src[g] >= INF) continue;
+          var f2 = g - burn, val = src[g] + add - f2 * credit;
+          if (val < dj[f2]) { dj[f2] = val; pj[f2] = i * (LV + 1) + g + (useR ? RB : 0); }
         }
       }
     }
@@ -636,15 +650,19 @@
     // walk back
     var stops = [], charges=[], cur = last, curF = bestF;
     while (cur > 0) {
-      var code = par[cur][curF];
+      var code = par[cur][curF], viaR = code >= RB; if (viaR) code -= RB;
       var pi = Math.floor(code / (LV + 1)), pg = code % (LV + 1);
-      var pf = bestFrom[pi][pg];
-      if (nodes[pi].kind === 'stop') { var Tw = CT ? CT(nodes[pi].c) : null; stops.unshift(Object.assign({ c: nodes[pi].c, arriveGal: pf * STEP, departGal: pg * STEP, buyGal: (pg - pf) * STEP }, Tw ? { curveMin: Tw[pg] - Tw[pf] } : {})); }
+      var pf = (viaR ? bestFromR : bestFrom)[pi][pg];
+      if (nodes[pi].kind === 'stop') { var Tw = CT ? CT(nodes[pi].c) : null; stops.unshift(Object.assign({ c: nodes[pi].c, arriveGal: pf * STEP, departGal: pg * STEP, buyGal: (pg - pf) * STEP }, Tw ? { curveMin: Tw[pg] - Tw[pf] } : {},
+        viaR && (pf > AM || pg - pf < EB) ? { minFillRule: ruleOf(o, nodes[cur], nodes[cur].kind === 'dest') } : {})); }
       if(nodes[pi].kind==='charge'){var e=nodes[pi].event,ch=destinationCharge(e,pf*STEP,o.capGal);ch.departGal=pg*STEP;ch.buyGal=(pg-pf)*STEP;ch.gridKWh=ch.buyGal/.9;ch.cost=ch.gridKWh*Math.max(0,+e.price||0);charges.unshift(Object.assign(ch,{d:e.d,index:e.index,label:e.label,level:e.level,kw:e.kw,price:e.price}));}
       cur = pi; curF = pf;
     }
     return { ok: true, stops: stops,destinationCharges:charges, arriveGal: bestF * STEP, objective: bestV };
   }
+  /** Why a stop below the minimum fill was allowed (stop.minFillRule): the rule at the destination it drives to.
+   *  {kind 'fill' | 'extra', end: the final destination, d: its route mile}. */
+  function ruleOf(o, n, end) { return { kind: end ? (o.lastFull ? 'fill' : 'extra') : (n.fill ? 'fill' : 'extra'), end: !!end, d: n.d }; }
 
   // A purchase's effective average price, including the 30-gallon Club cap. Never mutate a
   // shared candidate: alternative routes/sweeps must not consume each other's hypothetical reward.
@@ -666,12 +684,13 @@
     var dp=nodes.map(function(){return new Float64Array(size).fill(inf);}),par=nodes.map(function(){return new Int32Array(size).fill(-1);}),from=[];
     var rg=nodes.map(function(x){return m.galTo(x.d);}),reserveAt=reserveChecker(o),det=function(i){return nodes[i].c?(nodes[i].c.detourMi||0)*m.cityGpm/2:0;};
     var period=function(i){return nodes[i].c&&(nodes[i].c.rewardMonth||(nodes[i].c.citgo||{}).period);};
-    var am=minFillLevel(o,step,lv),eb=lv-am,start=Math.min(lv,Math.floor(o.startGal/step+1e-9)),buf=Math.ceil(o.bufferGal/step-1e-9),arr=Math.ceil(o.arriveGal/step-1e-9),reach=0;
+    var am0=minFillLevel(o,step,lv),eb0=lv-am0,RW=eb0>0&&minFillRulesWin(o),fromR=[],RB=n*size,start=Math.min(lv,Math.floor(o.startGal/step+1e-9)),buf=Math.ceil(o.bufferGal/step-1e-9),arr=Math.ceil(o.arriveGal/step-1e-9),reach=0;
     dp[0][start]=0;
     for(var i=0;i<n-1;i++){
-      var row=dp[i],best=new Float64Array(size).fill(inf),src=new Int32Array(size).fill(-1),c=nodes[i].c;
-      function put(mask,g,val,f){var ix=mask*w+g;if(val<best[ix]){best[ix]=val;src[ix]=f;}}
-      for(var mask=0;mask<4;mask++){
+      var row=dp[i],best=new Float64Array(size).fill(inf),src=new Int32Array(size).fill(-1),c=nodes[i].c,bestR=null,srcR=null,tb=best,ts=src;
+      function put(mask,g,val,f){var ix=mask*w+g;if(val<tb[ix]){tb[ix]=val;ts[ix]=f;}}
+      // the purchases at this node with a minimum fill (am, eb), and again without it for the stop a fill rule asks for
+      function fillRow(am,eb){for(var mask=0;mask<4;mask++){
         var off=mask*w;
         if(!c){var ex=nodes[i].leg&&nodes[i].extra>0?Math.ceil(nodes[i].extra/step-1e-9):0;for(var g=ex;g<=lv;g++)if(row[off+g]<inf)put(mask,g-ex,row[off+g],off+g);continue;}
         var r=c.citgo,eligible=!!(r&&r.bit&&!(mask&r.bit)),outMask=eligible?mask|r.bit:mask;
@@ -696,10 +715,12 @@
             if(oldF>=0)put(outMask,g,oldBest+g*step*fullPrice-(r?r.cap:0)*discount,off+oldF);
           }
         }
-      }
-      from[i]=src;
-      var lows=[w,w,w,w],highs=[-1,-1,-1,-1],active=false;
-      for(mask=0;mask<4;mask++)for(g=0;g<=lv;g++)if(best[mask*w+g]<inf){lows[mask]=Math.min(lows[mask],g);highs[mask]=g;active=true;}
+      }}
+      fillRow(am0,eb0);
+      if(RW&&c){bestR=tb=new Float64Array(size).fill(inf);srcR=ts=new Int32Array(size).fill(-1);fillRow(lv,0);}
+      from[i]=src;fromR[i]=srcR;
+      var lows=[w,w,w,w],highs=[-1,-1,-1,-1],active=false,mask,g;
+      for(mask=0;mask<4;mask++)for(g=0;g<=lv;g++)if(best[mask*w+g]<inf||bestR&&bestR[mask*w+g]<inf){lows[mask]=Math.min(lows[mask],g);highs[mask]=g;active=true;}
       if(!active)continue;reach=Math.max(reach,nodes[i].d);
       for(var j=i+1;j<n;j++){
         if(j>i+1&&nodes[j-1].leg)break;
@@ -712,10 +733,11 @@
         if(fillAt&&c)pen-=o.stopPenalty||0;
         var lo=fillAt&&c?fl:burn+min;
         var resetPeriod=period(i)&&period(j)&&period(i)!==period(j);
+        var useR=!!bestR&&(fillAt||nodes[j].leg&&nodes[j].extra>0||dest&&o.extraEndGal>0),bs=useR?bestR:best;   // a fill rule's stop (minFillRulesWin)
         for(mask=0;mask<4;mask++)for(g=Math.max(lo,lows[mask]);g<=highs[mask];g++){
-          var bi=mask*w+g;if(best[bi]>=inf)continue;
-          var nextMask=resetPeriod?0:mask,f2=g-burn,ix=nextMask*w+f2,val=best[bi]+pen-(dest?f2*step*(o.refPrice||0):0);
-          if(val<dp[j][ix]){dp[j][ix]=val;par[j][ix]=i*size+bi;}
+          var bi=mask*w+g;if(bs[bi]>=inf)continue;
+          var nextMask=resetPeriod?0:mask,f2=g-burn,ix=nextMask*w+f2,val=bs[bi]+pen-(dest?f2*step*(o.refPrice||0):0);
+          if(val<dp[j][ix]){dp[j][ix]=val;par[j][ix]=i*size+bi+(useR?RB:0);}
         }
       }
     }
@@ -723,9 +745,10 @@
     for(var x=0;x<size;x++)if(dp[last][x]<bestVal){bestVal=dp[last][x];bestIx=x;}
     if(bestIx<0)return {ok:false,reachMi:reach,nodes:nodes};
     var stops=[],cur=last,curIx=bestIx;
-    while(cur>0){var code=par[cur][curIx],pi=Math.floor(code/size),pg=code%size,pf=from[pi][pg],candidate=nodes[pi].c;
+    while(cur>0){var code=par[cur][curIx],viaR=code>=RB;if(viaR)code-=RB;var pi=Math.floor(code/size),pg=code%size,pf=(viaR?fromR:from)[pi][pg],candidate=nodes[pi].c;
       if(candidate){var buy=(pg%w-pf%w)*step,reward=candidate.citgo,redeem=buy>0&&reward&&reward.bit&&!(Math.floor(pf/w)&reward.bit);
-        stops.unshift({c:candidate,arriveGal:pf%w*step,departGal:pg%w*step,buyGal:buy,citgoRedemption:redeem?{kind:reward.kind,month:reward.period}:null});}
+        stops.unshift(Object.assign({c:candidate,arriveGal:pf%w*step,departGal:pg%w*step,buyGal:buy,citgoRedemption:redeem?{kind:reward.kind,month:reward.period}:null},
+          viaR&&(pf%w>am0||pg%w-pf%w<eb0)?{minFillRule:ruleOf(o,nodes[cur],cur===n-1)}:{}));}
       cur=pi;curIx=pf;
     }
     return {ok:true,stops:stops,arriveGal:bestIx%w*step,objective:bestVal,rewards:true};
@@ -807,12 +830,30 @@
     function choose(){if(o.objective!=='time')return optimize(oo);var curve=!!chargeTimes(o,1,1);return optimize(Object.assign({},oo,{refPrice:0,stopPenalty:0}),function(c){return (curve?0:serviceMinutes({c:c,buyGal:1},o.fuelKind))+Math.max(0,c.price)*1e-8;},function(c){return (c.detourMin||0)+(o.stopMinutes||0)+(o.preferChains&&!o.preferChains[c.chain]&&!preferFree(o,c)?(o.preferMinutes||0):0);});}
     var best = choose();
     if (!best.ok) { oo.firstDip = true; best = choose(); }
+    // Rules don't override the minimum fill (switch off): a fill rule it blocks gives way, and the Warnings say which
+    // (rulesYielded: the rules whose stop the same plan with rules overriding would have put below the minimum fill).
+    // fullLegsSkipped already drops the ones along the way when nothing fits (optimize); the final destination's goes here.
+    var ruleSet = !!(oo.lastFull || oo.extraEndGal > 0 || (oo.fullLegsAt || []).length || (oo.extraAt || []).length), rulesYielded = null;
+    if (oo.minFill && !minFillRulesWin(oo) && ruleSet) {
+      var withRules = Object.assign({}, oo, { minFill: Object.assign({}, oo.minFill, { rulesWin: true }) });
+      if (!best.ok && (oo.lastFull || oo.extraEndGal > 0)) {   // the final destination's rule gives way
+        var keep = { lastFull: oo.lastFull, arriveGal: oo.arriveGal, extraEndGal: oo.extraEndGal, firstDip: oo.firstDip };
+        oo.lastFull = false; oo.arriveGal = Math.max(0, oo.arriveGal - (oo.extraEndGal || 0)); oo.extraEndGal = 0; oo.firstDip = false; best = choose();
+        if (!best.ok) { oo.firstDip = true; best = choose(); }
+        if (!best.ok) Object.assign(oo, keep);
+      }
+      if (best.ok) {
+        var won = optimize(withRules);
+        var ruled = won.ok ? won.stops.filter(function (s) { return s.minFillRule; }).map(function (s) { return s.minFillRule; }) : [];
+        if (ruled.length) rulesYielded = ruled;
+      }
+    }
     // "Only stop when it's worth filling" leaves no plan with these stations: plan without it and say so (tripui notes)
     if (!best.ok && oo.minFill) { oo.minFill = null; oo.firstDip = false; best = choose(); if (!best.ok) { oo.firstDip = true; best = choose(); } if (best.ok) best.minFillSkipped = true; }
     if (!best.ok) return { ok: false, reachMi: best.reachMi, noStopGal: noStopGal, refPrice: o.refPrice, tooFar: tooFar };
     var bestEval = evaluate(oo, best);
     if (o.lite) return { ok: true, lite: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, refPrice: o.refPrice, noStopGal: noStopGal,
-      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped };
+      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped, rulesYielded: rulesYielded };
     // baseline: what you'd do without the app -- fewest stops, closest to the road, fill up each time
     var easy = optimize(Object.assign({}, oo, { fillUp: true, refPrice: oo.refPrice * 1e-4 }),
       function (c) { return c.price * 1e-4; },
@@ -830,7 +871,7 @@
     });
     best.stops.forEach(function (s, k) { s.why = best.rewards||(best.destinationCharges||[]).length?null:whyNotCheaper(oo, best.stops, k, cands, farList); });
     return { ok: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, easy: easy.ok ? { stops: easy.stops,destinationCharges:easy.destinationCharges||[], totals: easyEval } : null,
-      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped,
+      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped, rulesYielded: rulesYielded,
       arriveMi: best.arriveGal / o.model.combGpm, savings: easyEval ? easyEval.net - bestEval.net : null };
   }
 
