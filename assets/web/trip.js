@@ -486,6 +486,17 @@
       return memo[key]=t;
     };
   }
+  /** "Only stop when it's worth filling" (owner, 0.0.632; minfill.js): o.minFill {mode 'gauge'|'gal'|'pct', value}. A stop
+   *  may buy fuel only when you arrive with the tank at or below the gauge level (value 0..1), or with at least value
+   *  gallons / value % of the tank empty, and must buy at least that empty space (Cheapest overall too: no 0.4 gal
+   *  top-ups). A hard rule on every stop, both fill modes. Returns the most fuel you may arrive with, or Infinity. */
+  function minFillMax(o) {
+    var m = o.minFill, cap = o.capGal, v = m && +m.value; if (!m || !(cap > 0) || !Number.isFinite(v)) return Infinity;
+    if (m.mode === 'gal') return Math.max(0, cap - v);
+    if (m.mode === 'pct') return Math.max(0, cap * (1 - Math.min(100, Math.max(0, v)) / 100));
+    return Math.max(0, Math.min(1, v)) * cap;
+  }
+  function minFillLevel(o, step, levels) { var m = minFillMax(o); return m === Infinity ? levels : Math.min(levels, Math.floor(m / step + 1e-9)); }
   /** A stop away from the trip's preferred chains (restrooms.js) costs extra, so a preferred one wins when it's in reach. */
   function prefCost(o, c) { return o.preferChains && !o.preferChains[c.chain] && !preferFree(o, c) ? (o.preferPenalty || 0) : 0; }
   /** A stop within o.preferFreeMi route miles of the start or a destination (o.preferFreeAt) ignores the brand preference:
@@ -530,6 +541,7 @@
     var STEP = o.step || 0.1, model = o.model;
     var LV = Math.max(1, Math.round(o.capGal / STEP)), FL = o.fillCap ? Math.max(1, Math.min(LV, Math.floor(o.fillCap / STEP+1e-9))) : LV;
     var cands = o.cands.slice().sort(function (a, b) { return a.d - b.d; });
+    var AM = minFillLevel(o, STEP, LV), EB = LV - AM;   // the most you may arrive with and still buy; the least you buy (minFillMax)
     var origin = o.startMi > 0 ? o.startMi : 0;
     var events=(o.destinationCharges||[]).filter(function(e){return e.d>origin&&e.d<=model.totalMi;});
     var rank={origin:0,stop:0,leg:1,charge:2};
@@ -568,6 +580,7 @@
         if (o.fillUp) {
           for (var f = 0; f <= LV; f++) if (row[f] < INF) {
             if (f > FL) { if (row[f] < best[f]) { best[f] = row[f]; from[f] = f; } continue; }   // already above the fill cap
+            if (f > AM) continue;   // not low enough to be worth filling: this stop can't be used at this level
             var v = row[f] + (FL - f) * STEP * p + tAt(FL) - tAt(f);
             if (v < best[FL]) { best[FL] = v; from[FL] = f; }
           }
@@ -575,7 +588,8 @@
           for (var g = 0; g <= LV; g++) {
             if (g > FL) { if (row[g] < INF) { best[g] = row[g]; from[g] = g; } continue; }   // above the fill cap: no buying
             // min over f<=g of row[f] - f*STEP*p - T(f), then + g*STEP*p + T(g) (curve time stays separable)
-            if (row[g] < INF && row[g] - g * STEP * p - tAt(g) < runBest) { runBest = row[g] - g * STEP * p - tAt(g); runF = g; }
+            var fa = g - EB;   // a purchase from fa (at or below AM) up to g buys at least EB
+            if (fa >= 0 && fa <= AM && row[fa] < INF && row[fa] - fa * STEP * p - tAt(fa) < runBest) { runBest = row[fa] - fa * STEP * p - tAt(fa); runF = fa; }
             if (runF >= 0) { best[g] = runBest + g * STEP * p + tAt(g); from[g] = runF; }
           }
         }
@@ -652,7 +666,7 @@
     var dp=nodes.map(function(){return new Float64Array(size).fill(inf);}),par=nodes.map(function(){return new Int32Array(size).fill(-1);}),from=[];
     var rg=nodes.map(function(x){return m.galTo(x.d);}),reserveAt=reserveChecker(o),det=function(i){return nodes[i].c?(nodes[i].c.detourMi||0)*m.cityGpm/2:0;};
     var period=function(i){return nodes[i].c&&(nodes[i].c.rewardMonth||(nodes[i].c.citgo||{}).period);};
-    var start=Math.min(lv,Math.floor(o.startGal/step+1e-9)),buf=Math.ceil(o.bufferGal/step-1e-9),arr=Math.ceil(o.arriveGal/step-1e-9),reach=0;
+    var am=minFillLevel(o,step,lv),eb=lv-am,start=Math.min(lv,Math.floor(o.startGal/step+1e-9)),buf=Math.ceil(o.bufferGal/step-1e-9),arr=Math.ceil(o.arriveGal/step-1e-9),reach=0;
     dp[0][start]=0;
     for(var i=0;i<n-1;i++){
       var row=dp[i],best=new Float64Array(size).fill(inf),src=new Int32Array(size).fill(-1),c=nodes[i].c;
@@ -665,20 +679,20 @@
         var cap=r?Math.max(0,Math.floor(r.cap/step+1e-9)):lv,cheap=fullPrice-discount;
         function cost(q){return q*step*fullPrice-Math.min(q*step,r?r.cap:0)*discount;}
         if(o.fillUp){
-          for(var f=0;f<=lv;f++)if(row[off+f]<inf){var to=Math.max(f,fl),q=to-f;put(q?outMask:mask,to,row[off+f]+cost(q),off+f);}
+          for(var f=0;f<=lv;f++)if(row[off+f]<inf&&(f<=am||f>fl)){var to=Math.max(f,fl),q=to-f;put(q?outMask:mask,to,row[off+f]+cost(q),off+f);}
         }else{
           // Sliding minimum for purchases <=30 gal, running minimum beyond the cap: O(fuel levels),
           // not a quadratic quantity loop for every station and every buffer/speed sweep.
           var deque=[],head=0,oldBest=inf,oldF=-1;
           for(g=0;g<=lv;g++){
-            if(row[off+g]<inf)put(mask,g,row[off+g],off+g);
+            if(row[off+g]<inf&&(eb===0||g>fl))put(mask,g,row[off+g],off+g);   // passing by without buying (not with a minimum fill)
             if(g>fl)continue;
-            var add=g-1;
-            if(add>=0&&row[off+add]<inf){var v=row[off+add]-add*step*cheap;while(deque.length>head&&deque[deque.length-1].v>=v)deque.pop();deque.push({f:add,v:v});}
+            var add=g-Math.max(1,eb);
+            if(add>=0&&add<=am&&row[off+add]<inf){var v=row[off+add]-add*step*cheap;while(deque.length>head&&deque[deque.length-1].v>=v)deque.pop();deque.push({f:add,v:v});}
             while(head<deque.length&&deque[head].f<g-cap)head++;
             if(head<deque.length)put(outMask,g,deque[head].v+g*step*cheap,off+deque[head].f);
             var old=g-cap-1;
-            if(old>=0&&row[off+old]<inf&&row[off+old]-old*step*fullPrice<oldBest){oldBest=row[off+old]-old*step*fullPrice;oldF=old;}
+            if(old>=0&&old<=am&&old<=g-eb&&row[off+old]<inf&&row[off+old]-old*step*fullPrice<oldBest){oldBest=row[off+old]-old*step*fullPrice;oldF=old;}
             if(oldF>=0)put(outMask,g,oldBest+g*step*fullPrice-(r?r.cap:0)*discount,off+oldF);
           }
         }
@@ -793,10 +807,12 @@
     function choose(){if(o.objective!=='time')return optimize(oo);var curve=!!chargeTimes(o,1,1);return optimize(Object.assign({},oo,{refPrice:0,stopPenalty:0}),function(c){return (curve?0:serviceMinutes({c:c,buyGal:1},o.fuelKind))+Math.max(0,c.price)*1e-8;},function(c){return (c.detourMin||0)+(o.stopMinutes||0)+(o.preferChains&&!o.preferChains[c.chain]&&!preferFree(o,c)?(o.preferMinutes||0):0);});}
     var best = choose();
     if (!best.ok) { oo.firstDip = true; best = choose(); }
+    // "Only stop when it's worth filling" leaves no plan with these stations: plan without it and say so (tripui notes)
+    if (!best.ok && oo.minFill) { oo.minFill = null; oo.firstDip = false; best = choose(); if (!best.ok) { oo.firstDip = true; best = choose(); } if (best.ok) best.minFillSkipped = true; }
     if (!best.ok) return { ok: false, reachMi: best.reachMi, noStopGal: noStopGal, refPrice: o.refPrice, tooFar: tooFar };
     var bestEval = evaluate(oo, best);
     if (o.lite) return { ok: true, lite: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, refPrice: o.refPrice, noStopGal: noStopGal,
-      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped };
+      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped };
     // baseline: what you'd do without the app -- fewest stops, closest to the road, fill up each time
     var easy = optimize(Object.assign({}, oo, { fillUp: true, refPrice: oo.refPrice * 1e-4 }),
       function (c) { return c.price * 1e-4; },
@@ -814,7 +830,7 @@
     });
     best.stops.forEach(function (s, k) { s.why = best.rewards||(best.destinationCharges||[]).length?null:whyNotCheaper(oo, best.stops, k, cands, farList); });
     return { ok: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, easy: easy.ok ? { stops: easy.stops,destinationCharges:easy.destinationCharges||[], totals: easyEval } : null,
-      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped,
+      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped,
       arriveMi: best.arriveGal / o.model.combGpm, savings: easyEval ? easyEval.net - bestEval.net : null };
   }
 
@@ -1262,7 +1278,7 @@
     return false;
   }
 
-  var api = { withSpeeds: withSpeeds, reachable: reachable, speedRates: speedRates, extraBetween: extraBetween, fuelCheck: fuelCheck, projectLegs: projectLegs, coveredBefore: coveredBefore, legModels: legModels, joinRoutes: joinRoutes, exportLegs: exportLegs, fullAddress: fullAddress, parseData: parseData, shortLabel: shortLabel, extractUrl: extractUrl, isShortLink: isShortLink, parseMapsUrl: parseMapsUrl, decodePolyline: decodePolyline,
+  var api = { minFillMax: minFillMax, withSpeeds: withSpeeds, reachable: reachable, speedRates: speedRates, extraBetween: extraBetween, fuelCheck: fuelCheck, projectLegs: projectLegs, coveredBefore: coveredBefore, legModels: legModels, joinRoutes: joinRoutes, exportLegs: exportLegs, fullAddress: fullAddress, parseData: parseData, shortLabel: shortLabel, extractUrl: extractUrl, isShortLink: isShortLink, parseMapsUrl: parseMapsUrl, decodePolyline: decodePolyline,
     encodePolyline: encodePolyline, buildRoute: buildRoute, project: project, chunks: chunks, samplePoints: samplePoints,
     optimize: optimize, preferFree: preferFree, previewCandidates:previewCandidates, plan: plan, topUps: topUps, account: account, legSummaries:legSummaries, mirror: mirror, reverseModel: reverseModel, exportUrl: exportUrl, hav: hav, bufferSweep: bufferSweep, marks: marks, idealStart: idealStart };
   /** Absolute stop-aware clock, with destination departure constraints kept out of driving time. */

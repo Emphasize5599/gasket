@@ -57,8 +57,8 @@
   function arc(a1, a2, r) { var p = pt(a1, r), q = pt(a2, r); return 'M' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + 'A' + r + ' ' + r + ' 0 0 1 ' + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }
 
   /** The dial: a band with eighth marks, E ¼ ½ ¾ F, a red reserve zone, the needle and a low-fuel light. */
-  function gaugeSvg(e) {
-    var s = '<svg class="fg-svg" viewBox="0 0 300 186" role="slider" tabindex="0" aria-label="Fuel gauge: drag the needle to where yours is" aria-valuemin="0" aria-valuemax="16"' +
+  function gaugeSvg(e, aria, lo, hi) {
+    var s = '<svg class="fg-svg" viewBox="0 0 300 186" role="slider" tabindex="0" aria-label="' + esc(aria || 'Fuel gauge: drag the needle to where yours is') + '" aria-valuemin="' + (lo || 0) + '" aria-valuemax="' + (hi == null ? 16 : hi) + '"' +
       (e == null ? ' aria-valuetext="not set"' : ' aria-valuenow="' + e + '" aria-valuetext="' + math.label(e) + '"') + '>';
     s += '<path class="fg-band" d="' + arc(A0, A0 + SWEEP, R) + '"/>';
     s += '<path class="fg-res" d="' + arc(A0, A0 + SWEEP / 8, R) + '"/>';
@@ -106,18 +106,6 @@
     function changed(redraw) {
       Array.prototype.forEach.call(host.querySelectorAll('.need'), function (x) { x.classList.remove('need'); });   // answered: drop the "missing" outline
       o.onChange(f); if (redraw) draw(); else { var r = host.querySelector('#tFuelRead'); if (r) r.innerHTML = readout(); } }
-    function setE(e) {
-      if (String(f.n16) === String(e)) return;
-      f.n16 = e;
-      var N = root.__app && root.__app.N; if (N && N.tick) N.tick();   // a light tick on every sixteenth
-      var svg = host.querySelector('.fg-svg'), nd = svg && svg.querySelector('.fg-needle');
-      if (nd) {   // move the needle (CSS animates it) instead of redrawing, so it swings
-        nd.classList.remove('unset'); nd.style.transform = 'rotate(' + (A0 + SWEEP * e / 16 - 270).toFixed(1) + 'deg)';
-        svg.setAttribute('aria-valuenow', e); svg.setAttribute('aria-valuetext', math.label(e));
-        svg.querySelector('.fg-pump').classList.toggle('lit', e <= 2);   // an eighth or less: the low-fuel light
-      }
-      changed(false);
-    }
     function bind() {
       host.querySelector('#tFuelMode').onclick = function (ev2) {
         var b = ev2.target.closest('button'); if (!b || b.dataset.fm === f.mode) return;
@@ -126,28 +114,46 @@
       };
       var pIn = host.querySelector('#tFuelPct'); if (pIn) pIn.oninput = function () { f.pct = pIn.value; changed(false); };
       var mIn = host.querySelector('#tMiles'); if (mIn) mIn.oninput = function () { f.miles = mIn.value; changed(false); };
-      var svg = host.querySelector('.fg-svg'); if (!svg) return;
-      var dragging = false;
-      function at(e2) {
-        var m = svg.getScreenCTM(); if (!m) return null;
-        var p = svg.createSVGPoint(); p.x = e2.clientX; p.y = e2.clientY; p = p.matrixTransform(m.inverse());
-        return math.stepAt(Math.atan2(p.y - CY, p.x - CX) * 180 / Math.PI);
-      }
-      svg.addEventListener('pointerdown', function (e2) { dragging = true; try { svg.setPointerCapture(e2.pointerId); } catch (x) { } var v = at(e2); if (v != null) setE(v); e2.preventDefault(); });
-      svg.addEventListener('pointermove', function (e2) { if (!dragging) return; var v = at(e2); if (v != null) setE(v); });
-      svg.addEventListener('pointerup', function () { dragging = false; });
-      svg.addEventListener('pointercancel', function () { dragging = false; });
-      svg.addEventListener('keydown', function (e2) {
-        var cur = f.n16 == null || f.n16 === '' ? -1 : +f.n16, k = e2.key, v = null;
-        if (k === 'ArrowRight' || k === 'ArrowUp') v = Math.min(16, cur + 1);
-        else if (k === 'ArrowLeft' || k === 'ArrowDown') v = Math.max(0, cur < 0 ? 0 : cur - 1);
-        else if (k === 'Home') v = 0; else if (k === 'End') v = 16;
-        if (v != null) { setE(v); e2.preventDefault(); }
-      });
+      var svg = host.querySelector('.fg-svg'); if (svg) dial(svg, function () { return f.n16; }, function (e) { f.n16 = e; changed(false); });
     }
     draw();
   }
 
-  root.FuelGauge = { math: math, render: render };
+  /** Makes a gaugeSvg() draggable (and arrow keys): the needle snaps to sixteenths within lo..hi (default E..F) and
+   *  swings there; set(n16) is called on every change. Also used by minfill.js (the "worth filling" gauge). */
+  function dial(svg, get, set, lo, hi) {
+    lo = lo || 0; hi = hi == null ? 16 : hi;
+    var clamp = function (v) { return Math.max(lo, Math.min(hi, v)); };
+    function setE(e) {
+      e = clamp(e); if (String(get()) === String(e)) return;
+      var N = root.__app && root.__app.N; if (N && N.tick) N.tick();   // a light tick on every sixteenth
+      var nd = svg.querySelector('.fg-needle');
+      if (nd) {   // move the needle (CSS animates it) instead of redrawing, so it swings
+        nd.classList.remove('unset'); nd.style.transform = 'rotate(' + (A0 + SWEEP * e / 16 - 270).toFixed(1) + 'deg)';
+        svg.setAttribute('aria-valuenow', e); svg.setAttribute('aria-valuetext', math.label(e));
+        svg.querySelector('.fg-pump').classList.toggle('lit', e <= 2);   // an eighth or less: the low-fuel light
+      }
+      set(e);
+    }
+    var dragging = false;
+    function at(e2) {
+      var m = svg.getScreenCTM(); if (!m) return null;
+      var p = svg.createSVGPoint(); p.x = e2.clientX; p.y = e2.clientY; p = p.matrixTransform(m.inverse());
+      return math.stepAt(Math.atan2(p.y - CY, p.x - CX) * 180 / Math.PI);
+    }
+    svg.addEventListener('pointerdown', function (e2) { dragging = true; try { svg.setPointerCapture(e2.pointerId); } catch (x) { } var v = at(e2); if (v != null) setE(v); e2.preventDefault(); });
+    svg.addEventListener('pointermove', function (e2) { if (!dragging) return; var v = at(e2); if (v != null) setE(v); });
+    svg.addEventListener('pointerup', function () { dragging = false; });
+    svg.addEventListener('pointercancel', function () { dragging = false; });
+    svg.addEventListener('keydown', function (e2) {
+      var g = get(), cur = g == null || g === '' ? -1 : +g, k = e2.key, v = null;
+      if (k === 'ArrowRight' || k === 'ArrowUp') v = Math.min(16, cur + 1);
+      else if (k === 'ArrowLeft' || k === 'ArrowDown') v = Math.max(0, cur < 0 ? 0 : cur - 1);
+      else if (k === 'Home') v = lo; else if (k === 'End') v = hi;
+      if (v != null) { setE(v); e2.preventDefault(); }
+    });
+  }
+
+  root.FuelGauge = { math: math, render: render, svg: gaugeSvg, dial: dial };
   if (typeof module !== 'undefined') module.exports = root.FuelGauge;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -13,7 +13,7 @@
   var TRIP_KEYS = ['bufferMi', 'bufferFloor', 'minSave', 'maxDetourMin', 'fillUp', 'topUpMi', 'topUpMi20', 'tankPrice', 'evTankPrice', 'h2TankPrice',
     'altCompare', 'altMinSave', 'avoid', 'tollCompare', 'costAvoidTolls', 'restroomPrefer', 'restroomChains', 'restroomNear', 'restroomNearMi',
     'arrive', 'arriveSet', 'fullLegs', 'fullEnd', 'evChargers', 'evNetworksOff', 'trafficPreset', 'trafficForecast', 'restRoutes', 'restTraffic',
-    'priceReroute'];
+    'priceReroute', 'minFillOn', 'minFillMode', 'minFillGauge', 'minFillGal', 'minFillPct'];
   // top-level settings that shape a trip's plan (Settings → Trip defaults, the Timing tile, rest-stop and EV choices)
   var TOP_KEYS = ['speed', 'earlyDepartOn', 'earlyDepartMin', 'earlyDepartAutoRaise', 'trafficEnergy', 'limitLookup', 'hourlyHazardApproval',
     'autoTripPriority', 'evPriceAgeHours', 'evAllowUnknownPrices', 'restSources', 'restDetourMin', 'restHideUnsightly', 'restChargerMode',

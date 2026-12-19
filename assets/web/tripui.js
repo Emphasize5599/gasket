@@ -2111,6 +2111,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       '<h4 class="card-h4">Is a stop or detour worth it?</h4>' +
       '<div class="grid2">' + num('tMinSave', 'Min. savings ($)', t.minSave, 0.25, 'per stop or detour') + num('tMaxMin', 'Max. extra time (1.0–30.0 min)', t.maxDetourMin, 0.1, 'extra driving per stop',1,30) + '</div>' +
       (kd==='gas'&&window.Restrooms?Restrooms.html(t,esc,'tRr'):'')+
+      (kd==='gas'&&window.MinFill?MinFill.html(t,esc,'tMf'):'')+
       '<div class="sub-h">When you get there <button type="button" class="qi" id="tArriveQ" aria-label="More info">?</button></div>' +
       // After 0.0.619 (owner): each destination along the way and the final one (the start again on a round trip) gets
       // Fill up near the end / Extra to drive around there / Keep what I have (Arrivals, arrivals.js). EVs keep the charger choice.
@@ -2313,6 +2314,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (speedOff()) grayOut($('tRule').closest('.card'));
     $('tTruck').onchange = function () { S.speed.truck = this.checked; A.save(); LG.info('speed', 'Truck limits ' + (this.checked ? 'on' : 'off')); again(); };
     if(window.Restrooms&&$('tRrPrefer'))Restrooms.bind($('tRrPrefer').closest('.card'),S.trip,function(){A.save();LG.info('trip','Restroom brand preference',{on:!!S.trip.restroomPrefer,off:Object.keys(S.trip.restroomChains||{})});again();},'tRr');
+    // "Only stop when it's worth filling" (minfill.js): turning it on asks first, every time it goes from off to on
+    if(window.MinFill&&$('tMfOn'))MinFill.bind($('tMfOn').closest('.card'),S.trip,function(){A.save();LG.info('trip','Minimum fill',{on:!!S.trip.minFillOn,mode:MinFill.mode(S.trip),value:MinFill.value(S.trip)});again();},'tMf',function(title,body){return A.confirmDel({always:true,title:title,body:esc(body),no:'Keep off',action:'Turn on',goClass:'primary'});});
     ['tBuffer', 'tMinSave', 'tMaxMin', 'tTopMi', 'tTankPrice', 'tMaxUnder', 'tAltSave'].forEach(function (id) {
       if ($(id)) $(id).addEventListener('input', function () { collectSafe(); again(); });
     });
@@ -4873,6 +4876,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   async function planAsync(opts,valid,priority){
     // good-restroom brands (restrooms.js): set or cleared on every plan, so switching the preference off takes effect
     delete opts.preferChains;delete opts.preferFreeAt;delete opts.preferFreeMi;if(KIND()==='gas'&&window.Restrooms)Object.assign(opts,Restrooms.prefer(S.trip,restroomEnds(opts)));
+    // minimum fill (minfill.js): a hard rule on every stop; set or cleared on every plan, gas only
+    delete opts.minFill;if(KIND()==='gas'&&window.MinFill)Object.assign(opts,MinFill.opts(S.trip));
     // stations you told Gasket not to use (Station lists) never become stops
     if(A.ignore&&A.ignore.list().length&&opts.cands){var kept=opts.cands.filter(function(c){return !A.ignore.has(c.station);});if(kept.length!==opts.cands.length)opts.cands=kept;}
     // a closed trip (✕ / Cancel search) drops its queued plans: sweeps used to keep the workers and the page busy
@@ -5153,6 +5158,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       return findStops0(force, true);
     }
     if (plan.ok && plan.fullLegsSkipped) notes.push('Gasket couldn\u2019t fill up (or keep the extra miles) before every destination along the way with the stations it found, so this plan only keeps your buffer there.');
+    if (plan.ok && plan.minFillSkipped && window.MinFill) notes.push('No plan with the stations Gasket found lets every stop wait until ' + MinFill.describe(S.trip) + ', so this plan ignores “Only stop when it’s worth filling”. Choose a lower threshold in Parameters to use it on this trip.');
     if (plan.ok && opts.startMi > 0) { var lvN = Arrivals.leaving(S.trip, route.stops, model.legEnds); if (lvN) notes.push('Planned from ' + stopName(lvN.item.stop) + ' on, with the ' + (KIND() === 'ev' ? 'charge' : 'fuel') + ' you have there now; nothing before it is planned.'); }
     LG.info('plan', plan.ok ? 'Planned ' + plan.stops.length + ' stop(s) in ' + (Date.now() - t0) + ' ms' : 'No workable plan', {
       candidates: cands.length, unpriced: unpriced, stale: stale, tooFar: plan.tooFar, reachMi: plan.reachMi, fullLegs: opts.fullLegsAt ? opts.fullLegsAt.length : 0, extraLegs: opts.extraAt ? opts.extraAt.length : 0, fullEnd: !!opts.lastFull, startMi: opts.startMi ? Math.round(opts.startMi) : 0, fullLegsSkipped: !!plan.fullLegsSkipped,reason:plan.propulsionReason,limits:opts.propulsionContext&&opts.propulsionContext.limits.length,weather:opts.propulsionContext&&opts.propulsionContext.weather.length,
