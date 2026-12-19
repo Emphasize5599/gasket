@@ -2169,7 +2169,11 @@ public class MainActivity extends Activity {
         });}
         @JavascriptInterface public void tripQueue(final int id,final String action,final String payload){main.post(()->{
             try{
-                if(!java.util.Arrays.asList("start","progress","ready","check","finish","stop").contains(action))throw new IllegalArgumentException("Unknown queue action");
+                if(!java.util.Arrays.asList("start","progress","ready","check","clear","finish","stop").contains(action))throw new IllegalArgumentException("Unknown queue action");
+                if("clear".equals(action)){ // the website check passed, was skipped or its scan ended
+                    if(pendingQueueNotification!=null&&!pendingQueueNotification.optString("site","").isEmpty())pendingQueueNotification=null;
+                    TripQueueService.clearCheck(MainActivity.this);js("onNativeResult("+id+",{ok:true})");return;
+                }
                 JSONObject p=new JSONObject(payload);Intent i=new Intent(MainActivity.this,TripQueueService.class).putExtra("action",action);
                 for(String k:new String[]{"title","text","car","trip","site"})i.putExtra(k,p.optString(k,""));
                 if("ready".equals(action)||"check".equals(action)){

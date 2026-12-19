@@ -428,6 +428,7 @@
     if (pending && sitePending[key]) { sitePending[key] = false; siteNeedsCheck(key); sourceDone(); }
   };
   window.onSiteVerified = function (key) {
+    window.dispatchEvent(new CustomEvent('sitecheckdone',{detail:{key:key}})); // cancels that site's "Website check needed" notification
     if(window.EVPrices&&EVPrices.onVerified(key))return;
     if(/^(tesla|chargepoint)$/.test(key))return;
     if(key==='restmaps'){window.dispatchEvent(new Event('restmapsverified'));return;}
@@ -1710,6 +1711,7 @@
       if (window.onSiteVerified) window.onSiteVerified(k);
       return;
     }
+    if (checkKey && N.siteVerify) window.dispatchEvent(new Event('sitecheckopened')); // the notification stays until the check is done
     $('wmCheck').classList.add('hidden'); if (checkKey && N.siteVerify) N.siteVerify(checkKey);
   };
   $('wmCheckX').onclick = function () { $('wmCheck').classList.add('hidden');if(checkKey==='restmaps')window.dispatchEvent(new Event('restmapscancel'));window.dispatchEvent(new Event('trafficcancel'));if(window.EVPrices)EVPrices.dismissCheck();if(window.KeylessGas&&KeylessGas.isPaused&&KeylessGas.isPaused())KeylessGas.cancel(); };
