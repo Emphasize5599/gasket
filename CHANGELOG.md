@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.632 — 2026-12-19
+
+- New "Only stop when it's worth filling" switch in trip settings and Trip defaults. Gasket only plans a stop once the gauge is low enough, or enough gallons or percent of the tank are empty, so no more 0.4 gal top-ups. Each stop also buys at least that much. A warning explains it can cost savings.
+- The "Website check needed" notification now goes away once you finish the check, skip it, or the scan ends.
+
 ## 0.0.631 — 2026-12-18
 
 - Republish of 0.0.630: its build couldn't reach GitHub and a tire test failed at start-up. No changes.

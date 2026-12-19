@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.632 - minimum fill per stop; site check notification clears
+
+Merged trip/min-fill (Trips session): tripprefs minFill {on, mode gauge|gallons|percent}, hard constraint in both fill modes and the rewards planner, each stop must also buy at least the threshold's empty space, fallback plans without it with a Warnings note; gauge dial shared from the fuel-gauge module; tests/minfill.test.js. Merged site-checks/clear-notification (Site checks session): TripNotify.clear(key) on onSiteVerified, × skip / scan cancel, and gas scan end; native tripQueue 'clear' action -> TripQueueService.clearCheck; tests/tripnotifications.test.js.
+
 ## 0.0.631 - republish of 0.0.630
 
 0.0.630 CI: one run's checkout failed (github.com refused connections, curl 7 / GnuTLS -110); the other failed tire-date-layout after 1.2 s with a bare Error (unrelated to the trip changes; that test also forced the 0.0.618 republish). Same code, new version.
