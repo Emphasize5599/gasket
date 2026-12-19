@@ -40,6 +40,8 @@ public final class TripQueueService extends Service {
         n.notify(PRICE,new Notification.Builder(context,"price-warnings").setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle(title).setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true).build());
     }
+    /** The "Website check needed" notification (one id for every site): cancelled once the check is done or moot. */
+    public static void clearCheck(Context context){context.getSystemService(NotificationManager.class).cancel(CHECK);}
     public static void alert(Context context,String title,String text,String car,String hist,String site){channels(context);context.getSystemService(NotificationManager.class).notify(site.isEmpty()?READY:CHECK,note(context,title,text,car,hist,site,false));}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(i==null){stopSelf();return START_NOT_STICKY;}
