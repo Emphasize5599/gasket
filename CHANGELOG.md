@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.633 — 2026-12-19
+
+- The cheapest station no longer loses its green label when it sits behind the buttons and chips at the top of the map. Its label shows just below them, with a line to the station.
+- Stations hidden under the bottom sheet no longer count as in view, for the green best price, the list and Search this area.
+
 ## 0.0.632 — 2026-12-19
 
 - New "Only stop when it's worth filling" switch in trip settings and Trip defaults. Gasket only plans a stop once the gauge is low enough, or enough gallons or percent of the tank are empty, so no more 0.4 gal top-ups. Each stop also buys at least that much. A warning explains it can cost savings.
