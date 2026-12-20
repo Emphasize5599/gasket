@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.646 - daytime rests
+
+Merged trip/daytime-rests (Trips), TODO 75: Timing modes exact / windows / daytime / overnight / overnight+daytime. Daytime rests default 45 min per 4 h driving per leg, none in a leg's last 30 min, dropped (with a Stops note) if they'd break the latest arrival; they use the nightly-rest code so windows, itinerary, hazard/traffic timing and arrive-by count them. Stops 'Daytime rests' card; rest-site search only on request (test helper's auto rest search disabled in daytime-rests-ui). Hours I won't leave unchanged, moved into a collapsed Advanced tile. Tests daytimerest (node), daytime-rests-ui (UTC 320 / Denver 448); overnight-ui, window-form-ui, first-night-rests updated. TODO 75 removed.
+
 ## 0.0.645 - Garage car order
 
 Merged garage/car-order (Garage session): 'Edit' -> 'Edit car' plus 'Edit car order' (half width each, order button hidden with one car). New carorder.js: pure helpers move/apply/ids/same and CarOrder.open page with drag handles (mouse+touch), up/down arrows, Cancel/Back restore, Done reorders S.cars in place (every list already follows S.cars; selection and per-trip cars untouched; no migration). Tests carorder (node), car-order-ui (Playwright, 320/448 px).

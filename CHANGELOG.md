@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.646 — 2026-12-20
+
+- Timing now offers Daytime rests and Overnight + daytime rests. Gasket plans breaks inside your time windows (45 minutes after every 4 hours of driving by default), shows when you'd reach each one on Stops, and looks for rest stops only when you ask.
+- Hours I won't leave is now under Advanced on the time windows page. "Plan around overnight rests" is now called Overnight rests.
+
 ## 0.0.645 — 2026-12-20
 
 - Garage: Edit car order. Drag cars by their handle or use the arrows to set the order your cars are listed in everywhere. Edit is now Edit car.

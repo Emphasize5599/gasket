@@ -53,8 +53,6 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
 
 56. [ ] **Validate rest-aware timing on real trips.** Rest-site selection, five-minute checked departure suggestions, approval, routing and downstream hazard/energy/arrival revalidation have shipped. Check multi-leg/round-trip waits, charging overlap, stay restrictions and local clock/hours behavior on phones; verify no missing forecast is treated as clear traffic. Check288 earlier-departure tolerance across the whole itinerary. Suggestions remain provisional and recommendations bounded rather than a proof of the global optimum. Related to53 and55.
 
-75. [ ] **Plan optional daytime rests within time windows.** Let users choose restorative daytime breaks without switching the trip to overnight planning. Derive feasible rest windows from the user's departure and arrival windows, route timing and selected rest duration; screen sites only after the user asks to plan rests, then show arrival-time and traffic forecasts with uncertainty. Keep overnight-rest behavior separate and don't require rest-site discovery for window-only trips.
-
 52. [ ] **Clearer fossil-fuel speed guidance.** Review the gas/diesel speed graph using the EV distinction between lowest energy use, lowest trip cost and an energy/time balance. Show concise choices and their cost/time differences; do not call a percentage-based compromise the most efficient or a proven optimum. Retain per-road controls, speed caps and feasibility checks. Coordinate with energy-model validation (50).
 
 ### Onboarding and visual explanations
