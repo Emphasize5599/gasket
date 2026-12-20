@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.637 — 2026-12-20
+
+- Republish of 0.0.636, which never shipped (a check timed out). Includes route centering that leaves room for the API request counter, and stations showing their own brand's logo.
+
 ## 0.0.636 — 2026-12-19
 
 - Centering a route, its stops or hazards now leaves room for the API request counter and everything else at the top of the map, and fits again when the counter grows.
