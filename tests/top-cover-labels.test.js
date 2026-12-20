@@ -53,7 +53,7 @@ assert.match(app,/\$\('btnArea'\)\.onclick[\s\S]{0,200}map\.getBounds\(\)/,'Sear
 assert.match(app,/var view=function\(\)\{var b=map\.getBounds\(\);/,'and so does Rediscover');
 assert.match(app,/pull: !!b\.best/,'the green bubble may come out from under the bar');
 assert.match(app,/obst: mapCovers\(\)/);assert.match(app,/pullMax: PULL_MAX/);
-assert.match(app,/function mapCovers\(\)[\s\S]{0,900}cover = true/,'top elements are marked as covers');
+assert.match(app,/function topCovers\(pad\)[\s\S]{0,900}cover = true/,'top elements are marked as covers');assert.match(app,/function mapCovers\(\)[\s\S]{0,200}topCovers\(6\)/,'labels use the shared top covers (0.0.636)');
 assert.match(app,/again = function \(\) { placeBubsLive\(\); sheetMoved\(true\); };\s*if \(window.ResizeObserver\) { var ro = new ResizeObserver\(again\)/,'measured live on resize');
 assert.match(app,/placeBubsLive\(\)/,'and while dragging the sheet');
 console.log('Top cover labels: best bubble below the bar with a line; sheet area not in view');
