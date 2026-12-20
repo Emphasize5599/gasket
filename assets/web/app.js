@@ -748,16 +748,40 @@
   // and a bubble that can't sit beside its station comes out just below them on a line. The sheet and the buttons
   // beside it just keep bubbles off. 0.0.633: the bar's own pieces, not the whole header (it's see-through between them).
   var PULL_MAX = 3;
-  function mapCovers() {
-    var q = function (s) { return document.querySelector(s); };
+  /** What sits over the top of the main map, measured now (container px, padded by pad): the bar's buttons and chips,
+   *  the status pill, the API request counter, Search this area, the check banner, the task bar and the status-bar
+   *  strip. Hidden ones (display none, visibility hidden, .hidden) don't count. */
+  function topCovers(pad) {
+    var els = [$('btnMode'), $('grades'), $('btnRefresh'), $('btnSettings'), $('status'), $('apiCount'), $('btnArea'), $('wmCheck'), document.querySelector('.task-hub')]
+      .filter(function (e) { return e && getComputedStyle(e).visibility !== 'hidden'; });
     var st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--st')) || 0;
-    var top = Labels.rectsOf(map, [$('btnMode'), $('grades'), $('btnRefresh'), $('btnSettings'), $('status'), $('apiCount'), $('btnArea'), $('wmCheck'), q('.task-hub')].filter(Boolean), 6);
+    var top = Labels.rectsOf(map, els, pad);
     if (st > 0) top.push({ x: 0, y: 0, w: map.getSize().x, h: st });
     top.forEach(function (r) { r.cover = true; });
+    return top;
+  }
+  function mapCovers() {
+    var q = function (s) { return document.querySelector(s); };
     var sheet = $('detail').classList.contains('hidden') ? $('listSheet') : $('detail');
-    return top.concat(Labels.rectsOf(map, [$('btnTrip'), $('btnLocate'), $('btnAlt'), $('afLegend'), sheet, q('.leaflet-control-attribution')].filter(Boolean), 6));
+    return topCovers(6).concat(Labels.rectsOf(map, [$('btnTrip'), $('btnLocate'), $('btnAlt'), $('afLegend'), sheet, q('.leaflet-control-attribution')].filter(Boolean), 6));
   }
   window.__mapCovers = mapCovers;
+  /** Leaflet padding for fitting a route, stops or stations on the main map below what covers its top, measured live
+   *  (owner, 0.0.636: centering the route ignored the API request counter, which grows to two or three lines).
+   *  o.bottom: px covered at the bottom (a trip panel); default: the station list or details sheet. o.side, o.gap
+   *  (below the top covers), o.bottomGap. A fit area under 80 px tall gives way at the bottom. */
+  function fitPadding(o) {
+    o = o || {};
+    var sz = map.getSize(), gap = o.gap != null ? o.gap : 14, side = o.side != null ? o.side : 24, top = 0;
+    topCovers(0).forEach(function (r) { if (r.y < sz.y / 2) top = Math.max(top, r.y + r.h); });
+    top = Math.round(top + gap);
+    var bottom = o.bottom;
+    if (bottom == null) { var t = sheetTop(); bottom = t == null ? 0 : Math.max(0, sz.y - t); }
+    bottom = Math.round(bottom + (o.bottomGap != null ? o.bottomGap : gap));
+    if (sz.y - top - bottom < 80) bottom = Math.max(0, sz.y - top - 80);
+    return { paddingTopLeft: [side, top], paddingBottomRight: [side, bottom] };
+  }
+  window.__fitPadding = fitPadding;
   // while the sheet is dragged: bubbles move with its edge, at most about 10 times a second (the list redraws when it's let go)
   var lastPlace = 0, liveT = 0;
   function placeBubsLive() {
@@ -2117,7 +2141,7 @@
   qify(document.body);
 
   window.__app = { whenLocated: whenLocated, located: function () { return located; }, showSiteCheck:showSiteCheck, setMode: setMode, altMode: altMode, rebuild: function () { buildGrades(); render(); }, justRestored: justRestored, ldBar: function (label) { return '<div class="parse-load ind-load"><span>' + esc(label) + '</span><span class="pbar"><i></i></span></div>'; },  gAttr: gAttr, syncMapGAttr: syncMapGAttr, ignore: IG, bl: { buttons: blButtons, bind: bindBl, has: function (st) { return BL.has(st); } }, qBtn: qBtn, KV: KV, S: S, save: save, N: N, map: map, P: P, $: $, status: status, esc: esc, priceHtml: priceHtml, ago: ago,
-    me: function () { return me; }, stations: function () { return stations.filter(function(st){return !IG.has(st);}); }, siteOn: siteOn, closeDetail: closeDetail, refreshStatus: refreshStatus,
+    me: function () { return me; }, fitPadding: fitPadding, stations: function () { return stations.filter(function(st){return !IG.has(st);}); }, siteOn: siteOn, closeDetail: closeDetail, refreshStatus: refreshStatus,
     openDetail: openDetail, openSettings: openSettings, setDemo: function (v) { demo = v; }, fetchAround: fetchAround, render: render,
     logoHtml: logoHtml, badgeHtml: badgeHtml, confirmDel: confirmDel, job: function () { return job; }, jobStart: jobStart, jobProg: jobProg, jobEnd: jobEnd, jobDraw: jobDraw, jobShort: jobShort, toast: function (m) { toast(m); }, dotsRenderer: dotsRenderer, syncMain: syncMain, loader: loader, scrollHint: scrollHint, subPage: subPage, capMsg: capMsg, qify: qify, reloadLogos: function () { LOGO = {}; logoRun = false; try { KV.clear('logos'); } catch (e) { } loadLogos(); } };
   window.__app.confirmDiscard=function(){return confirmDel({always:true,title:'Discard changes?',body:'Your changes in this editor will be undone.',action:'Discard changes',goClass:'tonal caution'});};

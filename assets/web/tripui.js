@@ -6391,7 +6391,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function fitRoute(animate) {
     if (!routeBounds || !document.body.classList.contains('trip-on')) return;
     fitting = true;
-    map.fitBounds(routeBounds, { paddingTopLeft: [24, 100], paddingBottomRight: [24, sheetCover() + 18], animate: animate !== false, maxZoom: 15 });
+    // 0.0.636: below whatever covers the top right now (the API request counter grows to two or three lines)
+    map.fitBounds(routeBounds, Object.assign(A.fitPadding({ side: 24, gap: 18, bottom: sheetCover() }), { animate: animate !== false, maxZoom: 15 }));
     setTimeout(function () { fitting = false; }, animate === false ? 50 : 450);
   }
   function fitBtn() {
@@ -6408,6 +6409,18 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   }
   map.on('dragstart', function () { if (!fitting) { userMoved = true; fitBtn(); } });
   map.on('zoomstart', function () { if (!fitting && routeBounds && document.body.classList.contains('trip-on')) { userMoved = true; fitBtn(); } });
+  // 0.0.636: the API request counter (or anything else on top) changing size after the fit fits the route again,
+  // unless you've moved the map yourself
+  (function () {
+    if (!window.ResizeObserver) return;
+    var t = 0, last = '', ro = new ResizeObserver(function () {
+      var top = document.querySelector('.top'), h = top ? Math.round(top.getBoundingClientRect().height) + ':' + ($('apiCount') ? $('apiCount').offsetHeight : 0) : '';
+      if (h === last) return; last = h;
+      clearTimeout(t); t = setTimeout(function () { if (!userMoved && routeBounds && document.body.classList.contains('trip-on')) fitRoute(false); }, 120);
+    });
+    ['apiCount', 'wmCheck'].forEach(function (id) { if ($(id)) ro.observe($(id)); });
+    var top = document.querySelector('.top'); if (top) ro.observe(top);
+  })();
   /**
    * The panel is as tall as you drag it. The one exception: with "Speed by road" open and on screen, it grows to at
    * least ~75% so the chart and the sliders fit together (and drops back to your height when you close it).
@@ -6561,7 +6574,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     L.polyline(ll, { color: '#ffffff', weight: 13, opacity: 0.95, interactive: false }).addTo(selLayer);
     L.polyline(ll, { color: '#18a957', weight: 8, opacity: 1, interactive: false }).addTo(selLayer);
     fitting = true;
-    map.flyToBounds(L.latLngBounds(ll), { paddingTopLeft: [70, 120], paddingBottomRight: [70, sheetCover() + 70], maxZoom: 13, duration: 0.45 });
+    map.flyToBounds(L.latLngBounds(ll), Object.assign(A.fitPadding({ side: 70, gap: 40, bottom: sheetCover(), bottomGap: 70 }), { maxZoom: 13, duration: 0.45 }));
     setTimeout(function () { fitting = false; }, 650);
   }
   function clearSel() {

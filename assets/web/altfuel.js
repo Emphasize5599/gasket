@@ -353,7 +353,7 @@
         A.setMode('h2');
         $('afH2Msg').textContent = h2List.length + ' open public stations · just now';
         showH2(); A.rebuild();
-        if (h2List.length) { close(); map.fitBounds(L.latLngBounds(h2List.map(function (s) { return [s.lat, s.lng]; })).pad(0.1)); }
+        if (h2List.length) { close(); map.fitBounds(L.latLngBounds(h2List.map(function (s) { return [s.lat, s.lng]; })).pad(0.1), A.fitPadding ? A.fitPadding() : {}); }
       } catch (e) { $('afH2Msg').textContent = e.message; $('afH2Msg').classList.add('err'); }
       b.disabled = false; b.textContent = 'Fetch all hydrogen stations again';
     };
