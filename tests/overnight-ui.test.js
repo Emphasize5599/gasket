@@ -100,6 +100,7 @@ if(width===448){
   const zone=document.getElementById('twDepartStart').dataset.timeZone;
   return {start,from:WindowClock.wall(start-15*60000,zone).slice(11),to:WindowClock.wall(start+45*60000,zone).slice(11)};
  });
+ await p.click('#twAdvanced summary');   // 0.0.646: Hours I won't leave is under Advanced (collapsed)
  await p.click('#twNlAdd');
  await p.fill('[data-nl-from]',local.from);
  await p.fill('[data-nl-to]',local.to);

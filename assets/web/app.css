@@ -2808,3 +2808,10 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .tpl-ask select, .tpl-ask input[type=text] { width: 100%; }
 .tpl-ask .field { border: 0; padding: 6px 0; }
 .tpl-ask input.need { outline: 2px solid var(--danger); }
+
+/* 0.0.646 daytime rests: Advanced (Hours I won’t leave) on the windows page; the Stops list */
+#twAdvanced > summary small { display:block; margin:4px 20px 0 0; font-size:12px; line-height:1.4; font-weight:400; color:var(--ink-2); }
+#twAdvanced > .card { border:0; box-shadow:none; padding:0; margin:0; background:none; }
+.day-rests { margin:8px 0 10px; padding-left:22px; }
+.day-rests li { margin:6px 0; }
+.day-rests small { color:var(--ink-2); }

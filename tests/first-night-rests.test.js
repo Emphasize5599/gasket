@@ -9,7 +9,7 @@ const source=fs.readFileSync('assets/web/restui.js','utf8'),windowSource=fs.read
   vm.createContext(c);vm.runInContext(source.slice(source.indexOf('  async function runRestFollowups('),source.indexOf('  async function autoReco(')),c);
   await c.runRestFollowups(s,1);assert.deepEqual(calls,['enable','access','suggestions','suggestions','chargers','later-night-coverage']);
   const ui={config:()=>trip.windowPlan,enabled:()=>true,C:{}};vm.createContext(ui);vm.runInContext(windowSource.split('\n').find(l=>l.includes('function modeHtml(')),ui);
-  const html=ui.modeHtml();assert(!html.includes('twAutoRests'));assert(!/Prepare every first-night/.test(html));assert(html.includes('Plan around overnight rests'),'overnight window planning remains available');
+  const html=ui.modeHtml();assert(!html.includes('twAutoRests'));assert(!/Prepare every first-night/.test(html));assert(html.includes('>Overnight rests<'),'overnight window planning remains available');
  }
  assert(!source.includes('preparedFirstNight'),'bulk preview cache and sweep are removed');
  console.log('Legacy first-night setting cannot start bulk forecasts; quick suggestions, charger discovery and overnight planning remain');

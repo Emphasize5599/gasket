@@ -739,6 +739,26 @@ function hazardOverlap(list){
     if(repaired.length)LG.info('timing','Generated rest windows reconciled with rest records',{sections:repaired.map(function(i){return i+1;})});
     if(changed.length){route.restEditing=true;restDraft=null;result=null;compareReviewed=0;A.save();LG.info('timing','Old rest clocks need new departure choices',{sections:changed.map(function(i){return i+1;}),keptSites:true,keptDestinationWindows:true});}
   }
+  function windowDaytime(c){return window.DaytimeRest&&DaytimeRest.on(c)?DaytimeRest.defaults(c.daytime):null;}
+  // Stops: the daytime rests the plan made room for, when you could reach each (from your windows) and a way to look for
+  // places to take them (the rest finder, only when you ask: TODO 75). Nothing is searched for this card itself.
+  function daytimeTile(){
+    if(!windows||!windows.enabled()||!result||!result.plan||!result.plan.ok||!route)return '';
+    var c=windows.config(),day=windowDaytime(c);if(!day)return '';
+    var timeline;try{timeline=windowTimeline(result.opts,result.plan);}catch(e){LG.warn('rest','Daytime rests could not be estimated',{reason:String(e.message||e)});return '';}
+    var arrivals=windows.arrivals(),bounds=windows.bounds(true),rows=[],skipped=0;
+    var fmt=function(t,i){var z=windowPointZone(i),o={weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'};if(window.WindowClock&&WindowClock.zone(z))o.timeZone=z;return new Date(t).toLocaleString([],o);};
+    timeline.forEach(function(t,i){
+      var parts=t.restParts||[],driving=parts.reduce(function(n,p){return p.kind==='drive'?n+p.minutes:n;},0),other=parts.reduce(function(n,p){return p.kind==='fuel'||p.kind==='charge'?n+p.minutes:n;},0),d=windowDestination(i-1);
+      var dep=i===0?bounds.depart:d.leaveStart&&d.leaveEnd?{start:Date.parse(d.leaveStart),end:Date.parse(d.leaveEnd)}:{start:t.depart,end:t.depart},
+        span=DaytimeRest.windowsFor(driving,other,dep,arrivals[i],day),planned=(t.estimatedRestStops||[]).filter(function(r){return r.daytime;});
+      span.forEach(function(w){var r=planned.find(function(x){return x.after===w.after;});if(!r){skipped++;return;}
+        rows.push('<li data-day-rest><b>About mile '+Math.round(r.d)+'</b> · '+r.minutes+' min<br><small>Arrive about '+esc(fmt(r.at,i))+(w.fits?' · your windows allow '+esc(fmt(w.earliest,i))+' to '+esc(fmt(w.latest,i)):'')+'</small></li>');});
+    });
+    if(!rows.length&&!skipped)return '';
+    return '<div class="card" id="tDaytimeRests"><h3>Daytime rests</h3>'+(rows.length?'<ol class="day-rests">'+rows.join('')+'</ol>':'')+(skipped?'<p class="lead small keep warn">'+skipped+' rest'+(skipped===1?'':'s')+' left out: no time for '+(skipped===1?'it':'them')+' before your latest arrival.</p>':'')+
+      '<p class="lead small keep">Estimates within your time windows. Traffic and arrival forecasts for each place show once you look for rest stops.</p>'+(rows.length?'<button type="button" class="btn tonal" id="tDayFind">Find rest stops near these</button>':'')+'</div>';
+  }
   function windowDestination(i){return windows.config().destinations&&windows.config().destinations[i]||{};}
   function windowRoutes(){return choiceLists().map(function(list,i){return list.map(function(a,k){var m=T.buildRoute(a,carModel());return {key:RouteChoices.key(i,a),index:k,raw:a,name:a.description||'Route '+(k+1),model:m};});});}
   function windowRows(roads,bounds){
@@ -828,24 +848,25 @@ return conditions;
     if(t.missedRests&&t.missedRests.length)return {why:'rest',leg:i};var lo=t.arrive,hi=t.arrive;
     if(a&&hi<a.start)return {why:'early',leg:i,ms:a.start-hi};if(a&&lo>a.end)return {why:'late',leg:i};}return null;}
   function windowTimeline(o,p){
-    var c=windows.config();if(c.planningMode!=='overnight')return T.scheduleTimeline(o,p);
-    var arrivals=windows.arrivals(),nightly=Overnight.defaults(c.overnight),ends=o.model.legEnds;
+    // 0.0.646: daytime rests (windowPlan.daytime) are planned through the same rest timeline as nightly rests.
+    var c=windows.config(),day=windowDaytime(c);if(c.planningMode!=='overnight'&&!day)return T.scheduleTimeline(o,p);
+    var arrivals=windows.arrivals(),nightly=c.planningMode==='overnight'?Overnight.defaults(c.overnight):null,ends=o.model.legEnds;
     return WindowSchedule.plannedTimeline(o,p,(ends&&ends.length?ends:[o.model.totalMi]).map(function(_,i){
       var group=TripStops.group(route,i),key=group&&TripStops.nightKey(route,group),skips=(c.driveThroughNights&&c.driveThroughNights[key]||[]).slice();
       // A selected rest already contributes its real stay to this group.
       if(group)route.stops.slice(group.start+1,group.end+1).forEach(function(p){if(p.rest&&p.rest.nightDate)skips.push(p.rest.nightDate);});
-      return {zone:windowPointZone(i),point:route.stops[i],nightly:nightly,deadline:arrivals[i]&&arrivals[i].end,skips:skips};
+      return {zone:windowPointZone(i),point:route.stops[i],nightly:nightly,daytime:day,deadline:arrivals[i]&&arrivals[i].end,skips:skips};
     }));
   }
   function windowRestPreview(row,m,session){
-    var c=windows.config();
-    if(c.planningMode!=='overnight'||!route||!(m.durationSec>0))return null;
+    var c=windows.config(),day=windowDaytime(c),night=c.planningMode==='overnight';
+    if(!night&&!day||!route||!(m.durationSec>0))return null;
     var i=row.leg, context=(session.restPreviews||(session.restPreviews=[]))[i];
     if(!context){
       var g=TripStops.group(route,i),key=g&&TripStops.nightKey(route,g),skips=(c.driveThroughNights&&c.driveThroughNights[key]||[]).slice();
       if(g)route.stops.slice(g.start+1,g.end+1).forEach(function(p){if(p.rest&&p.rest.nightDate)skips.push(p.rest.nightDate);});
       var zone=windowPointZone(i)||c.windowTimes&&c.windowTimes.zones&&c.windowTimes.zones[i],arrival=windows.arrivals()[i];
-      context=session.restPreviews[i]={zone:zone,point:route.stops[i],midpointRest:true,nightly:session.previewNightly||(session.previewNightly=Overnight.defaults(c.overnight)),deadline:arrival&&arrival.end,skips:skips};
+      context=session.restPreviews[i]={zone:zone,point:route.stops[i],midpointRest:true,daytime:day,nightly:night?session.previewNightly||(session.previewNightly=Overnight.defaults(c.overnight)):null,deadline:arrival&&arrival.end,skips:skips};
     }
     var parts=WindowSchedule.restParts([{kind:'drive',minutes:m.durationSec/60}],row.depart,context,context.nightly,context.deadline==null?Infinity:context.deadline,context.skips);
     var drive=0,out=[];
@@ -859,7 +880,7 @@ return conditions;
     return out;
   }
   function windowRestRange(i,t){
-    var c=windows.config();if(c.planningMode!=='overnight')return {min:0,max:0};
+    var c=windows.config(),day=windowDaytime(c);if(c.planningMode!=='overnight'){if(!day)return {min:0,max:0};var n=DaytimeRest.points(Math.max(0,(t.arrive-t.depart)/60000),day).length*day.minutes;return {min:0,max:n};}
     var g=TripStops.group(route,i),skips=g&&c.driveThroughNights&&c.driveThroughNights[TripStops.nightKey(route,g)]||[],
       parts=WindowSchedule.restParts([{kind:'drive',minutes:Math.max(0,(t.arrive-t.depart)/60000)}],t.depart,{zone:windowPointZone(i),point:route.stops[i]},Overnight.defaults(c.overnight),Infinity,skips),
       rest=parts.filter(function(p){return p.kind==='rest';}).reduce(function(n,p){return n+p.minutes;},0);
@@ -5479,7 +5500,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     bindBuf(); bindDet();
     if (p.ok&&!autoPriority()) {renderTripSpeed();startDetSweep();}
     if ($('tsStopsH')) $('tsStopsH').onclick = function () { r.stopsShut = r.stopsShut === false; keepScroll(showResult); };
-    bindStops();if(restUI){var restHost=$('tsResults');if(restHost&&!restHost.querySelector('[data-rest-tile]')){restHost.insertAdjacentHTML('afterbegin',(autoPriority()?automaticRefreshTile():'')+restUI.tile());restUI.bind(restHost);}}
+    bindStops();if(restUI){var restHost=$('tsResults');if(restHost&&!restHost.querySelector('[data-rest-tile]')){restHost.insertAdjacentHTML('afterbegin',(autoPriority()?automaticRefreshTile():'')+daytimeTile()+restUI.tile());restUI.bind(restHost);var dayFind=$('tDayFind');if(dayFind)dayFind.onclick=function(){var f=restHost.querySelector('[data-rest-find]');if(f){f.click();f.scrollIntoView({block:'nearest'});}var tile=restHost.querySelector('[data-rest-tile]');if(tile&&!f)tile.scrollIntoView({block:'nearest'});dayFind.disabled=true;};}}
     if (A.qify) { if (el) A.qify(el); if (ea) A.qify(ea); }
     sheetSize();
     routeGate();

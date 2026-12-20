@@ -3,6 +3,7 @@
  'use strict';
  var MIN=60000, STEP=5*MIN, HANDLE_STEP=15*MIN, H=60*MIN, DAY=24*H;
  var OPPOSITE={ds:'de',de:'ds',as:'ae',ae:'as'};
+ var DR=typeof module!=='undefined'&&module.exports?require('./daytimerest'):root.DaytimeRest;
  // 0.0.454: civil dawn begins, sunrise ends, sunset begins, civil dusk ends (SunCalc's names), drawn as small icons.
  var SUN_KINDS=['dawn','sunriseEnd','sunsetStart','dusk'],
      SUN_NAMES={dawn:'Dawn begins',sunriseEnd:'Sunrise ends',sunsetStart:'Sunset begins',dusk:'Dusk ends'};
@@ -114,6 +115,8 @@
   });
  }
  function restParts(parts,depart,leg,c,deadline,skipped){
+  // 0.0.646: daytime rests (leg.daytime) go in first; nightly rests (c) then plan around them like a selected rest.
+  if(leg&&leg.daytime&&leg.daytime.on&&DR)parts=DR.insert(parts,depart,leg.daytime,deadline);
   if(!c)return parts;
   var out=[],at=depart,notBefore=depart,nights=0,skip=new Set(skipped||[]),lastStop=null,
       selected=new Set(parts.filter(function(p){return p.kind==='rest'&&p.night;}).map(function(p){return p.night;}));
@@ -201,7 +204,7 @@
    var elapsedDrive=0,restStops=[];
    estimated.forEach(function(part){if(part.kind==='drive')elapsedDrive+=part.minutes;else if(part.kind==='rest'){
     var lo=t.from,hi=t.to;for(var k=0;k<24;k++){var mid=(lo+hi)/2;if(drive(t.from,mid)<elapsedDrive)lo=mid;else hi=mid;}
-    restStops.push({d:(lo+hi)/2,minutes:part.minutes,night:part.night});
+    restStops.push({d:(lo+hi)/2,minutes:part.minutes,night:part.night,daytime:part.daytime||undefined,after:part.after,at:depart+(elapsedDrive+estimated.slice(0,estimated.indexOf(part)).reduce(function(n,q){return q.kind==='drive'?n:n+q.minutes;},0))*MIN});
    }});
    var result=Object.assign({},t,{estimatedRestStops:restStops,depart:depart,arrive:arrive,ready:ready,waitMinutes:(depart-clock)/MIN,
     restMinutes:rest,restParts:estimated,missedRests:estimated.filter(function(p){return p.kind==='norest';})});
