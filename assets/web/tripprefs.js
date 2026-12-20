@@ -6,7 +6,7 @@
  * Now: S.tripDefaults holds the defaults. A new trip starts from them; a saved trip stores its own snapshot (record.prefs)
  * and opens with it; closing a trip puts the defaults back, so outside a trip S shows (and Settings edits) the defaults.
  * read(S) / apply(S, prefs[, partial]) / share(prefs). Pure: runs in the page and in Node (tests).
- * 0.0.637 (owner: "a way for the user to make a default trip template … they can configure most things without [a
+ * 0.0.639 (owner: "a way for the user to make a default trip template … they can configure most things without [a
  * route]"): Settings → Trip defaults opens the trip planner's own steps in template mode (tripui.js openTemplate), which
  * saves S.tripDefaults; gasket(appDefaults, carId) is "Reset to Gasket's defaults". trip.arrivalDefaults {leg, end}
  * ({mode, extraMi}) is the template's arrival choice for a destination that has none of its own (arrivals.js). */

@@ -112,7 +112,7 @@ assert.match(ui, /kd==='gas'&&window\.MinFill\?MinFill\.html\(t,esc,'tMf'\)/, 'P
 assert.match(ui, /MinFill\.bind\(\$\('tMfOn'\)\.closest\('\.card'\),S\.trip,[^\n]*'tMf',function\(title,body\)\{return A\.confirmDel\(/, 'Parameters asks before turning it on');
 assert.match(ui, /delete opts\.minFill;if\(KIND\(\)==='gas'&&window\.MinFill\)Object\.assign\(opts,MinFill\.opts\(S\.trip\)\);/, 'every plan gets it or loses it');
 assert.match(ui, /plan\.minFillSkipped && window\.MinFill\) notes\.push\(/, 'the fallback is explained');
-// Trip defaults is your trip template (0.0.637): the same Parameters card in template mode, so it can't drift
+// Trip defaults is your trip template (0.0.639): the same Parameters card in template mode, so it can't drift
 assert.doesNotMatch(nav, /MinFill\.(html|bind)\(/, 'no separate Trip defaults copy of the minimum fill');
 assert.match(nav, /__trip\.template\.open\(/, 'Trip defaults opens the template');
 

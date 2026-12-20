@@ -1,4 +1,4 @@
-// Settings → Trip defaults (your trip template, 0.0.637): "Prefer stations known for good restrooms" and its brand list, at 320 and 448 px.
+// Settings → Trip defaults (your trip template, 0.0.639): "Prefer stations known for good restrooms" and its brand list, at 320 and 448 px.
 const assert = require('assert/strict'), path = require('path'), { pathToFileURL } = require('url'), { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });

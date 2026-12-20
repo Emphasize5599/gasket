@@ -8,7 +8,7 @@ module.exports=async function(p,group){
  while(await p.locator('.settings-group:not(.hidden) details[data-ux-performance]:not([open])').count())await p.locator('.settings-group:not(.hidden) details[data-ux-performance]:not([open])').first().locator(':scope > summary').click();
 };
 
-// Settings → Trip defaults → Edit trip template (0.0.637): the trip planner's steps in template mode, waited on by state.
+// Settings → Trip defaults → Edit trip template (0.0.639): the trip planner's steps in template mode, waited on by state.
 // step = the step's title (Garage, Route, Parameters, Timing); returns once that step is the one shown.
 module.exports.template=async function(p,step){
  await module.exports(p,'trip');

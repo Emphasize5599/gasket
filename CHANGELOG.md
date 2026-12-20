@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.639 — 2026-12-20
+
+- Settings → Trip defaults is now a trip template. "Edit trip template" walks the trip planner's own steps without a route: vehicle, route options, reserve, fill mode, minimum fill and its override, restrooms and brands, cheap stations near the ends, arrival choices, planning priority, timing and energy. New trips start from it; saved trips keep their own settings.
+- Also new: "Reset to Gasket's defaults" in the template, and "Save these settings as my template" in a trip's Parameters.
+
 ## 0.0.638 — 2026-12-20
 
 - The Home companion address can be a Tailscale IP over http (http://100.x.y.z:8421), not only a ts.net name. Gasket sends it only while Tailscale is on, and otherwise asks you to turn Tailscale on.

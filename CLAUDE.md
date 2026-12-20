@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.639 - trip template
+
+Merged trip/template (Trips): tripui.js openTemplate reuses Garage/Route/Parameters/Timing steps with route-dependent parts hidden, a Trip template banner and Save template; writes S.tripDefaults. New trip.arrivalDefaults {leg,end} used by destinations without their own choice (arrivals.js). Reset to Gasket's defaults; Save these settings as my template from Parameters. Fuel/battery level stay per trip. During onboarding the template shows a finish-setup toast. Tests trip-template (node), trip-template-ui (Playwright); restrooms-ui, ui-flow, onboarding-preferences updated. Code comments renumbered 0.0.637 -> 0.0.639.
+
 ## 0.0.638 - companion over a Tailscale IP
 
 Merged companion/tailscale-ip (Companion session): companion.js sends http to 100.64.0.0/10 or fd7a:115c:a1e0::/48 through Native.companionHttp (new CompanionHttp.java, plain socket bound to the active VPN network; only POST /v1/read and GET /v1/status; refuses unless TRANSPORT_VPN with a Tailscale address). Manifest adds ACCESS_NETWORK_STATE. network_security_config unchanged (https + ts.net). Test companion-tailnet-ip. Redacted a real Tailscale IP from the 0.0.579 entry.

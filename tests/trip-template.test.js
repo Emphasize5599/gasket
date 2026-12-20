@@ -1,4 +1,4 @@
-// Your trip template (0.0.637, owner: "a way for the user to make a default trip template … convert [Settings → Trip
+// Your trip template (0.0.639, owner: "a way for the user to make a default trip template … convert [Settings → Trip
 // defaults] to a template walkthrough … they won't put a route in but they can configure most things without it").
 // Settings opens the trip planner's own steps in template mode; saving writes S.tripDefaults, which new trips start
 // from. The page itself is checked in trip-template-ui.test.js; this checks the parts that run without a browser.

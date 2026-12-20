@@ -1,4 +1,4 @@
-// Your trip template (0.0.637): Settings → Trip defaults → Edit trip template walks the trip planner's own steps with
+// Your trip template (0.0.639): Settings → Trip defaults → Edit trip template walks the trip planner's own steps with
 // no route (Garage, Route options, Parameters, Timing), saves S.tripDefaults; new trips start from it, saved trips keep
 // theirs, old defaults carry over, Cancel keeps them, Reset brings back Gasket's own. Waits on state, not animations.
 const assert = require('assert/strict'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url'), { chromium } = require('playwright');
@@ -14,7 +14,7 @@ const closeTrip = async p => { await p.click('#tClose'); await p.waitForFunction
       await p.route(/^https?:\/\//, r => r.abort());
       await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
       await require('./onboarding-ui')(p);
-      // Trip defaults as set before 0.0.637 (the Settings form): the template must start from them
+      // Trip defaults as set before 0.0.639 (the Settings form): the template must start from them
       await p.evaluate(() => { const S = __app.S; Garage.installDemo(); S.trip.bufferMi = 33; S.trip.minSave = 2.5; S.trip.fullEnd = true; S.trafficEnergy = false; S.tripDefaults = TripPrefs.read(S); __app.save(); });
 
       // ---- the template: the trip's own steps, minus the route ----

@@ -1775,7 +1775,7 @@
     if ($('fuelKey')) { var fk = $('fuelKey').value.trim(); if (fk !== (S.fuelKey || '')) { S.fuelKey = fk; if (window.CarPics) CarPics.keyChanged(); } }
     if ($('companionUrl')) S.companionUrl = $('companionUrl').value.trim();
     if ($('companionToken')) S.companionToken = $('companionToken').value.trim();
-    // 0.0.637: Trip defaults (buffer, savings, detour, …) are edited in the trip template (tripui.js openTemplate)
+    // 0.0.639: Trip defaults (buffer, savings, detour, …) are edited in the trip template (tripui.js openTemplate)
     pg.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
       var k = cb.dataset.k;
       if(!k)return;

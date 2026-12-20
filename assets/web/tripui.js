@@ -1628,7 +1628,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function ord(k){return k===ST_TIMING?4.5:k;}
   function rank(k){return STEP_ORDER.indexOf(k);}
   function basicMode(){return !tmpl&&S.trip.plannerMode==='basic';}
-  // ---------- your trip template (0.0.637) ----------
+  // ---------- your trip template (0.0.639) ----------
   // Owner: "a way for the user to make a default trip template … convert [Settings → Trip defaults] to a template
   // walkthrough. like obviously they won't put a route in but they can configure most things without it". Settings opens
   // these same steps (Garage, Route's options, Parameters, Timing) with no trip: whatever needs a route is hidden

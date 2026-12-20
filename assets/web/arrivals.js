@@ -28,7 +28,7 @@
     if (!out.length || !out[out.length - 1].end) out.push({ key: 'end', index: -1, leg: -1, end: true, stop: null });
     return out;
   }
-  // trip.arrivalDefaults {leg, end}: your trip template's choice (0.0.637), for a destination with none of its own
+  // trip.arrivalDefaults {leg, end}: your trip template's choice (0.0.639), for a destination with none of its own
   function tplOf(trip, item) { var d = trip && trip.arrivalDefaults, x = d && d[item.end ? 'end' : 'leg']; return x && MODES.indexOf(x.mode) >= 0 ? x : null; }
   function mode(trip, item) {
     var x = (trip.arrivals || {})[item.key];

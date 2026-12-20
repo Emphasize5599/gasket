@@ -66,7 +66,7 @@
   }
   Array.from(views.trip.children).filter(function(card){return card!==trip&&!card.querySelector('input,button,select');}).forEach(function(card){card.remove();});
   views.rest.innerHTML=root.RestSettings?RestSettings.html(A):'';if(root.RestSettings)RestSettings.bind(A,views.rest);
-  // 0.0.637: your trip template is edited in the trip planner's own steps (tripui.js openTemplate), not a form here.
+  // 0.0.639: your trip template is edited in the trip planner's own steps (tripui.js openTemplate), not a form here.
   var tpl=document.createElement('div');tpl.className='card';tpl.id='tplCard';tpl.innerHTML=templateHtml(A);views.trip.prepend(tpl);bindTemplate(A,tpl);
   var defaults=section('div','Timing and energy',views.trip);tpl.after(defaults);
   ['earlyDepartOn','earlyDepartMin','earlyDepartAutoRaise','trafficEnergy','limitLookup'].forEach(function(id){var field=trip&&trip.querySelector('#'+id+',[data-k="'+id+'"]');if(field)defaults.appendChild(field.closest('.field'));});
