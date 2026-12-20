@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.644 — 2026-12-20
+
+- Shared trip files now include when you leave, when you head back, each destination's times and rest-stop times, and opening the file restores them. If those times have passed, Gasket asks whether to keep them or choose new ones.
+- Exact times now have the "Allow dates and times in the past" switch, for hypothetical trips.
+- Fixed: an imported round trip no longer gets switched back to one-way on the Route step.
+
 ## 0.0.643 — 2026-12-20
 
 - Republish of 0.0.642 (near-end fill within your top-up distance, Head back times honored, shared trips open as round trips), which never shipped because a check depended on the computer's time zone.
