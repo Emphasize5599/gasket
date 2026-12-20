@@ -75,7 +75,7 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
 
 ## perf — measurements and efficiency
 
-None open (14, 16, 17 and 48 retired 2026-12-20; see RETIRED_WORK.md).
+None open (16, 17 and 48 retired 2026-12-20; see RETIRED_WORK.md).
 
 ## chore — release, services and rights decisions
 
