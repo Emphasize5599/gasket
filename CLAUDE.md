@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.645 - Garage car order
+
+Merged garage/car-order (Garage session): 'Edit' -> 'Edit car' plus 'Edit car order' (half width each, order button hidden with one car). New carorder.js: pure helpers move/apply/ids/same and CarOrder.open page with drag handles (mouse+touch), up/down arrows, Cancel/Back restore, Done reorders S.cars in place (every list already follows S.cars; selection and per-trip cars untouched; no migration). Tests carorder (node), car-order-ui (Playwright, 320/448 px).
+
 ## 0.0.644 - shared trip times; past-times switch on exact times
 
 Merged trip/share-times (Trips): trip.json gains a times block (leaving or now, round trip, head back, planned departures, window plan) as absolute moments; import restores them; summary.txt lists leave/head-back. Past shared times prompt Keep past times (turns on the 0.0.599 'Allow dates and times in the past' switch, now also on the exact-times card, per trip) or Choose new times. Fixed the Route step's Round trip switch overriding an imported round trip. Test share-times-ui (UTC 320 px, America/Denver 448 px). windowplanning-ui fails locally on this PC only (also on 0.0.641, which passed CI).

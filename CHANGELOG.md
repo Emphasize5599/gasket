@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.645 — 2026-12-20
+
+- Garage: Edit car order. Drag cars by their handle or use the arrows to set the order your cars are listed in everywhere. Edit is now Edit car.
+
 ## 0.0.644 — 2026-12-20
 
 - Shared trip files now include when you leave, when you head back, each destination's times and rest-stop times, and opening the file restores them. If those times have passed, Gasket asks whether to keep them or choose new ones.
