@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.641 — 2026-12-20
+
+- Republish of 0.0.639–0.0.640 (the trip template), which never shipped.
+- You can keep several trip templates (Settings → Trip defaults: new, edit, make default, rename, delete). With more than one, Basic and Advanced ask which template the trip starts from, and "Save these settings as my template" can save into any template or a new one.
+- Fixed: on the Google map, a price bubble that was gliding into place when the map attached could stay drawn off its dot.
+
 ## 0.0.640 — 2026-12-20
 
 - Republish of 0.0.639 (the trip template), which never shipped. Also fixed: the template can't be opened in the middle of setup (its Settings entry waits until setup is done), and "Save these settings as my template" is no longer covered by the scroll arrow.
