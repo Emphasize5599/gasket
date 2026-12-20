@@ -75,6 +75,9 @@ public class MainActivity extends Activity {
     }
     private final java.util.concurrent.ExecutorService trafficRequests = trafficExecutor();
     private final java.util.concurrent.ExecutorService imageryRequests = trafficExecutor();
+    private final java.util.concurrent.ExecutorService companionRequests = trafficExecutor();
+    /** Open companion sockets by request, so the page can cancel a read (closing the socket ends it). */
+    private final java.util.concurrent.ConcurrentHashMap<Integer, java.net.Socket> companionSockets = new java.util.concurrent.ConcurrentHashMap<>();
     private static java.lang.ref.WeakReference<MainActivity> queueActivity=new java.lang.ref.WeakReference<>(null);
     public static void queueTimeout(){MainActivity a=queueActivity.get();if(a!=null)a.js("window.onTripQueueTimeout&&onTripQueueTimeout()");}
     private void handleQueueIntent(Intent i){
@@ -1688,6 +1691,10 @@ public class MainActivity extends Activity {
         js("window.GSnap&&GSnap.done(" + id + "," + o + ")");
     }
 
+    private void companionReply(final int reqId, final JSONObject o) {
+        js("window.onCompanionHttp&&onCompanionHttp(" + reqId + "," + o.toString() + ")");
+    }
+
     private void reply(final int reqId, final JSONObject o) {
         js("window.onNativeResult&&onNativeResult(" + reqId + "," + o.toString() + ")");
     }
@@ -2162,6 +2169,54 @@ public class MainActivity extends Activity {
                 finally { if (c != null && !reusable) c.disconnect(); }
                 reply(reqId, out);
             } });
+        }
+        /** Home companion at a Tailscale IP over plain http (companion.js sends only those here). The WebView can't: Android
+         * allows cleartext per host name only. Sent only when the phone's active network is a VPN carrying a Tailscale
+         * address, with the socket bound to that network, so the request travels inside Tailscale's encrypted tunnel;
+         * otherwise refused (code novpn) and nothing is sent. Every other host stays https (or ts.net) in the WebView. */
+        @JavascriptInterface public void companionHttp(final int reqId, final String method, final String url, final String token, final String body, final int timeoutMs) {
+            companionRequests.execute(new Runnable() { public void run() {
+                JSONObject out = new JSONObject(); java.net.Socket s = null;
+                try {
+                    final CompanionHttp.Target t;
+                    try { t = CompanionHttp.target(method, url); }
+                    catch (IllegalArgumentException e) { out.put("error", e.getMessage()); out.put("code", "invalid"); companionReply(reqId, out); return; }
+                    android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+                    android.net.Network net = cm == null ? null : cm.getActiveNetwork();
+                    android.net.NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
+                    android.net.LinkProperties lp = net == null ? null : cm.getLinkProperties(net);
+                    boolean tailscale = false;
+                    if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) && lp != null)
+                        for (android.net.LinkAddress la : lp.getLinkAddresses()) if (CompanionHttp.tailnetAddress(la.getAddress())) { tailscale = true; break; }
+                    if (!tailscale) {
+                        out.put("error", "Turn on Tailscale to reach the companion at a 100.x address"); out.put("code", "novpn");
+                        companionReply(reqId, out); return;
+                    }
+                    long deadline = System.currentTimeMillis() + Math.max(1000, Math.min(215000, timeoutMs));
+                    s = new java.net.Socket();
+                    net.bindSocket(s);
+                    companionSockets.put(reqId, s);
+                    s.connect(new java.net.InetSocketAddress(t.address, t.port), (int) Math.max(1, Math.min(15000, deadline - System.currentTimeMillis())));
+                    CompanionHttp.Result r = CompanionHttp.exchange(s, t, token, body, deadline);
+                    out.put("status", r.status); out.put("body", r.body);
+                } catch (java.net.SocketTimeoutException e) {
+                    try { out.put("error", "Home companion timed out"); out.put("code", "timeout"); } catch (Exception ignored) { }
+                } catch (Exception e) {
+                    try {
+                        boolean cancelled = s != null && !companionSockets.containsKey(reqId);
+                        out.put("error", cancelled ? "Cancelled" : "Home companion could not be reached: " + e.getClass().getSimpleName());
+                        out.put("code", cancelled ? "cancelled" : "network");
+                    } catch (Exception ignored) { }
+                } finally {
+                    companionSockets.remove(reqId);
+                    if (s != null) try { s.close(); } catch (Exception ignored) { }
+                }
+                companionReply(reqId, out);
+            } });
+        }
+        @JavascriptInterface public void companionHttpCancel(final int reqId) {
+            java.net.Socket s = companionSockets.remove(reqId);
+            if (s != null) try { s.close(); } catch (Exception ignored) { }
         }
         /** 0.0.604: keylessgas tells the user Google's limited view leaves prices incomplete (at most daily, page side). */
         @JavascriptInterface public void priceNotice(final String title,final String text){main.post(()->{

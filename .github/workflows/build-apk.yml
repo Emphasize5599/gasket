@@ -154,6 +154,7 @@ jobs:
           GASKET_NATIVE_TESTS=1 node tests/routes-budget.test.js
           GASKET_NATIVE_TESTS=1 node tests/gemma-native.test.js
           GASKET_NATIVE_TESTS=1 node tests/backup-io.test.js
+          GASKET_NATIVE_TESTS=1 node tests/companion-tailnet-ip.test.js
           GASKET_NATIVE_TESTS=1 node tests/epa-archive.test.js
           GASKET_NATIVE_TESTS=1 node tests/kv-store.test.js
           GASKET_NATIVE_TESTS=1 node tests/reader-resources.test.js
