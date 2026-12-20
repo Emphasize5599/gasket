@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.634 - scans read the full map; fill rules override min-fill
+
+0.0.633 CI failed map-scan-merge and map-refresh (vehicle-catalog timeout, likely flaky). Merged map/top-overlay-fix (Maps): Search this area, Rediscover and the zoom check use map.getBounds() again; only the list and bestVal use viewBounds(). map-scan-merge test moved its shared store above the sheet. Merged trip/min-fill-override (Trips): minFill.rulesOverride (default on, per trip + Trip defaults); the last stop before a destination with fill/extra arrival may ignore the threshold in both planners, marked with the rule; off = rule gives way and Warnings names it. Top-ups and cheap-near-ends are not exempt.
+
 ## 0.0.633 - covered best label pulled below the top bar; sheet area excluded
 
 Merged map/top-overlay-labels (Maps session): app.js viewBounds() = map bounds cut at the sheet's live top edge, used by visibleStations (bestVal, list, Search this area, Rediscover, zoom check). Top overlays are marked cover; labels.js pulls a covered label just below its cover with a leader line (green always, up to PULL_MAX=3 others), mirrored natively by gmirror. Re-placed on sheet drag (~100 ms) and overlay resize. Trip maps unaffected. Tests: top-cover-labels (node), top-cover-labels-ui (Playwright).

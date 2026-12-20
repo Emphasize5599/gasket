@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.634 — 2026-12-19
+
+- Republish of 0.0.633 (its checks failed), with fixes: Search this area and Rediscover read the whole screen again, including what's under the list. Only the list and the green best price skip what the list covers.
+- "Only stop when it's worth filling" no longer blocks your other fill rules. "Fill up near the end", filling up at a destination along the way, and "Extra to drive around there" still get their stop, even below your minimum fill, and that stop says why. A new switch, "Let my other fill rules override this" (on by default, saved per trip and in Trip defaults), lets the minimum fill win instead, and Warnings names the rule that gave way.
+
 ## 0.0.633 — 2026-12-19
 
 - The cheapest station no longer loses its green label when it sits behind the buttons and chips at the top of the map. Its label shows just below them, with a line to the station.
