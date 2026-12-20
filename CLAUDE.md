@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.636 - route fits pad for top covers; brand logos fixed
+
+Merged map/fit-padding (Maps): app.js topCovers()/fitPadding() (exposed __app.fitPadding) measure live top covers incl. #apiCount; fitRoute, selected-stretch fly and altfuel hydrogen fit use it; ResizeObserver refits unless the user moved the map. Tests fit-padding, fit-padding-ui. Merged brands/logo-match (Brands): Murphy's 'Speedway' logo was DuckDuckGo's copy of murphyusa.com favicon.ico (a speedometer). Brand icons now only from hand-checked URLs, old cached icons cleared once; Exxon uses a letter badge; stricter name matching (street names, Murphy needs USA/Express/Oil, Murphy before Walmart); tracked brands no longer merge with other brands at one spot; companion reader copies of pricing.js/keylessgas.js updated. Test brand-match.
+
 ## 0.0.635 - republish (map-scan-merge test fix)
 
 0.0.634 CI: map-scan-merge timed out (31.6 s). Cause: 0.0.634's test moved the shared store outside the first scanned area's 8-mile radius (keylessgas contains()), so the first wait never finished. map/scan-merge-timeout (Maps) restores the 0.0.632 store position and hides the bottom sheet with a stylesheet on every load. Test-only.

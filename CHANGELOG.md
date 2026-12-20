@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.636 — 2026-12-19
+
+- Centering a route, its stops or hazards now leaves room for the API request counter and everything else at the top of the map, and fits again when the counter grows.
+- Stations show their own brand's logo: Murphy USA no longer shows a speedometer icon that looked like Speedway's, and nearby stations of other brands no longer borrow a tracked brand's logo. Exxon shows its letter badge.
+
 ## 0.0.635 — 2026-12-19
 
 - Republish of 0.0.633–0.0.634, which never shipped (checks failed). Includes the green best-price label shown below the top bar with a line to its station, the list and best price skipping what the bottom sheet covers, and other fill rules overriding the minimum fill.
