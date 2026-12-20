@@ -23,9 +23,22 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
     N.gmapAvailable=()=>true;N.gmapShow=()=>{};N.gmapCamera=()=>{};N.gmapPadding=()=>{};N.gmapDark=()=>{};
     N.gmapOverlay=j=>__msgs.push(JSON.parse(j));
     window.__motion=[];N.gmapMotion=on=>__motion.push(on);   // must exist when GMap attaches (gmap.js motion())
+    // 0.0.641: bubbles may still be gliding (labelanim.js slide: a translate on top of Leaflet's, after the second
+    // placement re-points them) when the Google map attaches. A picture taken mid-glide shows the bubble away from its
+    // dot, and the glide's end changes nothing in the DOM, so nothing redrew it (CI 0.0.589 dx -50, 0.0.599 dx -14.9,
+    // 0.0.640). Here one bubble is held mid-glide and the page's own animations are held too, all finished after
+    // 500 ms: gmirror must wait them out. (Scaled / rotated bubbles were already refused by the raster.)
+    const el=document.querySelector('.leaflet-tooltip.mbub');
+    el.animate([{transform:'translate(-15px,-5px)'},{transform:'translate(0px,0px)'}],{duration:280,composite:'add'});
+    window.__bubAnims=__app.map.getContainer().getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect&&a.effect.target&&a.effect.target.classList.contains('mbub'));
+    __bubAnims.forEach(a=>a.pause());
     GMap._reset();GMap.attach(__app.map,true);
   });
-  await p.waitForFunction(()=>{const m={};__msgs.forEach(x=>(x.set||[]).forEach(s=>m[s.i]=s));return Object.values(m).filter(s=>s.t==='m').length>=9;},null,{timeout:5000});
+  assert(await p.evaluate(()=>__bubAnims.length)>0,'[attach] bubbles still animating when the Google map attaches (else the picture check proves nothing)');
+  await new Promise(r=>setTimeout(r,500));
+  await p.evaluate(()=>__bubAnims.forEach(a=>{try{a.finish();}catch(e){}}));
+  await p.waitForFunction(()=>{const m={};__msgs.forEach(x=>(x.set||[]).forEach(s=>m[s.i]=s));return Object.values(m).filter(s=>s.t==='m').length>=9;},null,{timeout:10000})
+    .catch(e=>{throw Error('[first pictures] fewer than 9 markers sent in 10 s: '+e.message);});
   const first=await p.evaluate(()=>__msgs[0]);
   assert.equal(first.reset,true,'starts by clearing anything left natively');
 
@@ -48,7 +61,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   assert.equal(pics.length,4,'four bubbles drawn natively');
   for(const q of pics){
     assert(q.w>=q.rw*2&&q.h>=q.rh*2&&q.w<=4096&&q.h<=4096,'picture at least the size of the bubble '+JSON.stringify(q));
-    assert(q.dx>=0&&q.dy>=0&&q.dx+q.rw<=q.w/2+1&&q.dy+q.rh<=q.h/2+1,'the bubble sits inside its picture where the page shows it '+JSON.stringify(q));
+    assert(q.dx>=0&&q.dy>=0&&q.dx+q.rw<=q.w/2+1&&q.dy+q.rh<=q.h/2+1,'[pictures] the bubble sits inside its picture where the page shows it '+JSON.stringify(q));
     assert(q.u>=0&&q.u<=1&&q.v>=0&&q.v<=1,'anchor inside the picture');
   }
   const shapes=await p.evaluate(()=>{const all={};__msgs.forEach(x=>(x.set||[]).forEach(s=>all[s.i]=s));return Object.values(all).filter(s=>s.t!=='m').map(s=>s.t);});

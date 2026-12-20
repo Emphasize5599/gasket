@@ -280,7 +280,24 @@
   // second through the bridge), which held the phone to 20-30 frames a second.
   function busy() {
     var now = performance.now(), map = M.map;
-    return map._animatingZoom || (map._panAnim && map._panAnim._inProgress) || now - M.lastMove < 120 || (M.moving && now - M.lastMove < 1500);
+    return map._animatingZoom || (map._panAnim && map._panAnim._inProgress) || now - M.lastMove < 120 || (M.moving && now - M.lastMove < 1500) || animating(map);
+  }
+  // 0.0.641: a bubble still gliding (labelanim.js slide, a translate the raster accepts; started before html.gmap-on,
+  // e.g. by the second placement re-pointing it) sits away from its dot: a picture taken then keeps that offset, and the
+  // glide's end changes nothing in the DOM, so no later pass fixed it (gmirror-ui on CI 0.0.589 / 0.0.599 / 0.0.640).
+  // Wait while a finite animation in the map runs or is paused (later() retries every 150 ms); endless CSS animations
+  // (a pulsing dot) don't count.
+  function animating(map) {
+    var c = map.getContainer();
+    if (!c || typeof c.getAnimations !== 'function') return false;
+    var list = c.getAnimations({ subtree: true });
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (a.playState !== 'running' && a.playState !== 'paused' && !a.pending) continue;
+      var t = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+      if (t && isFinite(t.endTime)) return true;
+    }
+    return false;
   }
   function pass() {
     M.raf = 0;
