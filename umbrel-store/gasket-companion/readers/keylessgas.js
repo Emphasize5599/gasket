@@ -155,7 +155,7 @@
     var out=[],ids=new Map(),bins=new Map();
     stations.forEach(function(s){
       if(!s||!Number.isFinite(s.lat)||!Number.isFinite(s.lng)||Math.abs(s.lat)>85||Math.abs(s.lng)>180)return;
-      s=Object.assign({},s,{brand:P.detectBrand(s.name,s.website)||s.brand||'other',prices:Object.assign({},s.prices)});
+      s=P.rebrand?P.rebrand(s):s;s=Object.assign({},s,{brand:P.detectBrand(s.name,s.website)||s.brand||'other',prices:Object.assign({},s.prices)});
       var id=s.placeId||s.featureId||s.id,x=Math.floor(s.lat*100),y=Math.floor(s.lng*100),same=id&&ids.get(id);
       function conflict(t){return ['wmStoreId','murphyStore'].some(function(k){return t[k]!=null&&s[k]!=null&&String(t[k])!==String(s[k]);});}
       if(same&&conflict(same))same=null;
