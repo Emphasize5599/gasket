@@ -2778,5 +2778,5 @@ body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibi
 .tpl-banner span { font-size: 13px; color: var(--ink-2); }
 body.trip-template #tSrc, body.trip-template #tSrcLink, body.trip-template #tSrcTyped, body.trip-template #tParsed, body.trip-template #tRouteGo,
 body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.trip-template #basicEditDefaults { display: none !important; }
-.tpl-save { width: 100%; margin-top: 4px; }
+.tpl-save { width: 100%; margin: 4px 0 52px; }   /* clear of the scroll hint (↑) at the end of the step */
 #tplCard #tplReset { margin-top: 10px; }

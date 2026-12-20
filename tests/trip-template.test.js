@@ -16,7 +16,10 @@ assert.match(ui, /if\(save\)S\.tripDefaults=TripPrefs\.read\(S\);else S\.tripDef
 assert.match(ui, /if\(tmpl\)\{closeTemplate\(false\);return;\}/, 'closing the template saves nothing');
 // Settings → Trip defaults: the template entry, not a second form that could drift from the trip's own
 ['prefBuffer', 'prefMinSave', 'prefDetour', 'prefAltSave', "'prefRr'", "'prefMf'"].forEach(id => assert.ok(!nav.includes(id), 'Settings no longer has ' + id));
-assert.match(nav, /id="tplEdit"><span><b>Edit trip template<\/b>/);
+assert.match(nav, /id="tplEdit"'\+\(later\?' disabled data-after-setup="1"':''\)\+'><span><b>Edit trip template<\/b>/, 'during setup the entry waits (disabled)');
+// setup's Trip defaults shortcut removes #onboarding while Settings is open: its own flag is what says setup is running
+assert.match(nav, /function inSetup\(\)\{return !!\(window\.__onboardingSettings\|\|document\.getElementById\('onboarding'\)\);\}/);
+assert.match(fs.readFileSync('assets/web/onboarding.js', 'utf8'), /function configure\(group,target\)\{read\(\);window\.__onboardingSettings=true;pg\.remove\(\);/, 'onboarding.js sets the flag and removes its page');
 assert.match(nav, /Reset to Gasket\\u2019s defaults/);
 
 // ---- Reset to Gasket's defaults = what a new install starts with ----
