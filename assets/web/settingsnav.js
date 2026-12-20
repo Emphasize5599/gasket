@@ -3,14 +3,18 @@
  var groups=[['downloads','Data downloads','Chargers, campgrounds and AI model'],['map','Map & stations','Display, discovery and refresh'],['rest','Rest stops','Sources and source-specific filters'],['trip','Trip defaults','Routes, speed limits and energy prices'],['savings','Savings','Memberships and rewards'],['ai','Local AI','AI model settings and processor'],['connections','Connections & usage','Optional keys and API budgets'],['data','Your data','Backups, exports and deletion'],['help','Help & troubleshooting','Setup guide, logs and app information']];
  var current='',page=null;
  /** Settings → Trip defaults: what your template sets, Edit trip template (the trip steps in template mode) and Reset. */
- function templateHtml(A){var d=A.S.tripDefaults||{},t=d.trip||A.S.trip||{},car=(A.S.cars||[]).filter(function(c){return c.id===(d.carId||A.S.carId);})[0];
+ // Setup's "Trip defaults" shortcut (onboarding.js configure) removes the walkthrough page while Settings is open and sets
+ // window.__onboardingSettings until Settings closes: the template (a trip page) can't open on top of setup, so it waits.
+ function inSetup(){return !!(window.__onboardingSettings||document.getElementById('onboarding'));}
+ function templateHtml(A){var later=inSetup(),d=A.S.tripDefaults||{},t=d.trip||A.S.trip||{},car=(A.S.cars||[]).filter(function(c){return c.id===(d.carId||A.S.carId);})[0];
   var bits=[car&&root.Garage&&Garage.shortName?Garage.shortName(car):'',(t.bufferMi!=null?t.bufferMi:40)+' mi reserve',t.fillUp?'fill up at each stop':'cheapest overall','up to '+(t.maxDetourMin!=null?t.maxDetourMin:10)+' min extra per stop'].filter(Boolean);
   return '<h3>Trip template</h3><p class="lead small keep">New trips start with your template: vehicle, reserve, fuel stops, arrival choices, route options and timing. Your saved trips keep their own settings.</p>'+
-   '<button type="button" class="sub-ent" id="tplEdit"><span><b>Edit trip template</b><small id="tplSummary">'+A.esc(bits.join(' \u00b7 '))+'</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>'+
+   (later?'<p class="lead small keep" id="tplLater">You can edit your trip template once setup is done.</p>':'')+
+   '<button type="button" class="sub-ent" id="tplEdit"'+(later?' disabled data-after-setup="1"':'')+'><span><b>Edit trip template</b><small id="tplSummary">'+A.esc(bits.join(' \u00b7 '))+'</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>'+
    '<button type="button" class="btn tonal sm" id="tplReset">Reset to Gasket\u2019s defaults</button>';}
  function bindTemplate(A,card){
   card.querySelector('#tplEdit').onclick=function(){
-   if(document.getElementById('onboarding')){A.toast('Finish the setup walkthrough first, then edit your template in Settings → Trip defaults.');return;}
+   if(inSetup()){A.toast('Finish the setup walkthrough first, then edit your template in Settings → Trip defaults.');return;}
    if(!root.__trip||!__trip.template){A.toast('The trip planner is still loading.');return;}
    A.$('sDone').click();
    __trip.template.open({done:function(){A.openSettings(false);var b=document.querySelector('[data-settings-group="trip"]');if(b)b.click();}});
