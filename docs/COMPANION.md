@@ -13,6 +13,7 @@ Walmart, Murphy, and the other site readers still run on the phone. This version
 2. Install **Gasket Companion**. Umbrel downloads the published image; the first download can take several minutes.
 3. Open the app. It is behind your Umbrel login. Copy the address it shows and the token.
 4. If the page says the address is not https, use Umbrel's remote https address or a Tailscale https name. The phone checks the certificate. Do not turn that check off.
+   Over Tailscale, plain http on the companion's port also works: `http://<tailscale-ip>:8421` (the Umbrel's 100.x address, from the Tailscale app → Machines) or `http://<umbrel-name>.<your-tailnet>.ts.net:8421`. Tailscale encrypts the connection. Gasket sends plain http only to those: to a 100.x address only while Tailscale is on (the phone's network is Tailscale's VPN); otherwise it says "Turn on Tailscale to reach the companion at a 100.x address" and sends nothing, since 100.x addresses are also used by mobile carriers.
 5. In Gasket, open Settings → Connections → Home companion. Paste the address with nothing after the host, and paste the token.
 
 The phone calls `https://that-address/v1/read`. Umbrel only lets the phone through on that path and on `/v1/status`. The sign-in page and the browser stay behind your Umbrel login.

@@ -15,14 +15,14 @@ function run(plain, status) {
 }
 const tok = 'x'.repeat(32);
 assert.equal(C.configured({ companionUrl: 'http://umbrel.tail1234.ts.net:8421', companionToken: tok }), true);
-assert.equal(C.configured({ companionUrl: 'http://100.80.40.59:8421', companionToken: tok }), false);
+assert.equal(C.configured({ companionUrl: 'http://100.101.102.103:8421', companionToken: tok }), true);
 assert.equal(C.configured({ companionUrl: 'http://evil.ts.net.example.com', companionToken: tok }), false);
 assert.equal(C.configured({ companionUrl: 'http://umbrel.local:8421', companionToken: tok }), false);
-assert.equal(C.tailnetIp('100.80.40.59'), true);
+assert.equal(C.tailnetIp('100.101.102.103'), true);
 assert.equal(C.tailnetIp('100.20.1.1'), false);
 (async () => {
-  const ip = await C.probe({ companionUrl: 'http://100.80.40.59:8421', companionToken: tok });
-  assert.equal(ip.step, 'setup'); assert.match(ip.message, /ts\.net/);
+  const ip = await C.probe({ companionUrl: 'http://192.168.1.20:8421', companionToken: tok });
+  assert.equal(ip.step, 'setup'); assert.match(ip.message, /ts\.net/); assert.match(ip.message, /tailscale-ip/);
   assert.equal((await C.probe({ companionUrl: 'http://x', companionToken: 'x'.repeat(32) })).step, 'setup');
   let p = await run(false); assert.equal(p.step, 'unreachable'); assert.match(p.message, /gasket\.home\.example/);
   assert.equal((await run(true, 'blocked')).step, 'blocked');
