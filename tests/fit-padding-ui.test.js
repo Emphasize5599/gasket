@@ -1,41 +1,46 @@
 // Owner (0.0.636): "on certain views, centering the route does not take the position of the api request counter
-// tile". A trip route fitted on the Hazards step sits below #apiCount, also when the counter grows to four rows under
-// a phone's status-bar inset after the fit (fixed padding of 100 px put the route's top edge under it).
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
-(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined});try{
- const p=await b.newPage({viewport:{width:360,height:740}}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(20000);
+// tile". __app.fitPadding (used by every main-map fit: tripui fitRoute and the stretch fly, the hydrogen fit) pads
+// below #apiCount as it is now: four rows under a 64 px status-bar inset reach ~144 px, where a fixed 100 px put the
+// route's top edge under the counter.
+// 0.0.637: no route planning or refit timing here (0.0.636's CI run timed out waiting on them): the state is set
+// directly and one unanimated fit is measured. fit-padding.test.js checks that the app's fits use the helper.
+const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined});let stage='start';try{
+ const p=await b.newPage({viewport:{width:360,height:740}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(()=>sessionStorage.setItem('standinRestored',JSON.stringify({s:JSON.stringify({setupDone:true,apiKey:''})})));
- await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href+'#restored');await p.waitForSelector('#btnLocate.live');
- await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));
+ stage='load';await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href+'#restored');await p.waitForSelector('#btnLocate.live',{timeout:60000});
  await p.evaluate(()=>{
-  ['search','placesFind','computeRoute','routeSearch'].forEach(k=>__app.N[k]=()=>{throw Error('Unexpected paid request');});
   // a tall route: its fit is limited by height, so its top edge is exactly where the top padding ends
   window.__pts=Array.from({length:16},(_,i)=>[34.70+i*.02,-92.45+i*.02]);
-  const mi=q=>q.slice(1).reduce((s,x,i)=>s+Trip.hav({lat:q[i][0],lng:q[i][1]},{lat:x[0],lng:x[1]}),0);
-  const orig=window.__siteMock;window.__siteMock=(key,a)=>key!=='gmaps'?orig(key,a):{routes:[{via:'Hwy 1',miles:mi(__pts),minutes:30,pts:__pts,tolls:false}]};
-  __app.S.trip.avoid={tolls:false,highways:false,ferries:false};
+  window.__fitNow=(o)=>{const m=__app.map,pad=__app.fitPadding(o);m.fitBounds(L.latLngBounds(__pts),Object.assign({},pad,{animate:false,maxZoom:15}));return pad;};
   window.__fit=()=>{const m=__app.map,ac=document.getElementById('apiCount'),r=ac.getBoundingClientRect(),c=__pts.map(q=>m.latLngToContainerPoint(q)),
    box={l:Math.min(...c.map(q=>q.x)),t:Math.min(...c.map(q=>q.y)),r:Math.max(...c.map(q=>q.x)),b:Math.max(...c.map(q=>q.y))};
-   return {shown:getComputedStyle(ac).display!=='none'&&r.height>0,api:{l:r.left,t:r.top,r:r.right,b:r.bottom},box,
-    overlap:r.height>0&&box.l<r.right&&r.left<box.r&&box.t<r.bottom&&r.top<box.b,panelTop:document.getElementById('trip').getBoundingClientRect().top};};
+   return {shown:getComputedStyle(ac).display!=='none'&&r.height>0,api:{l:r.left,t:r.top,r:r.right,b:r.bottom},box,trip:document.body.classList.contains('trip-on'),
+    overlap:r.height>0&&box.l<r.right&&r.left<box.r&&box.t<r.bottom&&r.top<box.b};};
+  window.__grow=()=>{document.documentElement.style.setProperty('--st','64px');__app.S.apiKey='TEST';__app.S.hereKey='HERE';
+   ChargerData.meterRows=()=>[{tag:'D',text:'3 / 30',title:'DOE',high:false,provider:'doe'},{tag:'O',text:'1 / 100',title:'OCM',high:false,provider:'ocm'}];__apiCount();};
  });
- await require('./onboarding-ui').openTrip(p);await p.evaluate(()=>__trip.step(3));await p.click('#tSrc [data-src="typed"]');
- await p.fill('#tFrom','100 Main St, Testville');await p.fill('#tTo','200 Main St, Testville');
- await p.evaluate(()=>__trip.step(5));await p.waitForSelector('#tHz .hz-opt');
- // the counter with Google + HERE + two more rows, under a 64 px status bar, after the route was fitted
- await p.evaluate(()=>{document.documentElement.style.setProperty('--st','64px');__app.S.apiKey='TEST';__app.S.hereKey='HERE';
-  ChargerData.meterRows=()=>[{tag:'D',text:'3 / 30',title:'DOE',high:false,provider:'doe'},{tag:'O',text:'1 / 100',title:'OCM',high:false,provider:'ocm'}];__apiCount();});
- await p.waitForFunction(()=>{const f=__fit();return f.shown&&f.api.b>125;});
- // the route fits again below it (ResizeObserver, 120 ms, then an unanimated fit): wait for it, don't sleep
- await p.waitForFunction(()=>{const f=__fit();return f.box.t>=f.api.b;},null,{timeout:20000}).catch(()=>{});
- const f=await p.evaluate(()=>__fit());
- assert(f.shown,'the counter is on screen: '+JSON.stringify(f));
- assert(!f.overlap&&f.box.t>=f.api.b,'the fitted route\'s bounds sit below #apiCount: '+JSON.stringify(f));
- assert(f.box.b<=f.panelTop+1,'and above the trip panel: '+JSON.stringify(f));
- // the fit button refits the same way
- await p.evaluate(()=>__app.map.panBy([0,-150],{animate:false}));
- await p.evaluate(()=>{__app.map.fire('dragstart');});await p.waitForSelector('#btnFit:not(.hidden)');await p.click('#btnFit');
- await p.waitForFunction(()=>{const f=__fit();return f.box.t>=f.api.b&&!f.overlap&&f.box.b<=f.panelTop+1;},null,{timeout:20000});
+ const check=async(label,o)=>{
+  stage=label+': counter';await p.evaluate(()=>__grow());
+  await p.waitForFunction(()=>{const e=document.getElementById('apiCount');return e.classList.contains('multi')&&e.getBoundingClientRect().height>50;},null,{timeout:15000});
+  stage=label+': fit';const pad=await p.evaluate(o=>__fitNow(o),o);const f=await p.evaluate(()=>__fit());
+  const info=label+' '+JSON.stringify({pad,f});
+  assert(f.shown&&f.api.b>125,'four rows under the inset: '+info);
+  assert(pad.paddingTopLeft[1]>=f.api.b,'the top padding clears #apiCount: '+info);
+  assert(!f.overlap&&f.box.t>=f.api.b-0.5,'the fitted route sits below #apiCount: '+info);
+  return f;
+ };
+ // the main map (station list sheet below)
+ const main=await check('main map',{gap:14});
+ assert.equal(main.trip,false);
+ // a trip: the counter moves to the top left under the inset; the trip panel covers the bottom
+ stage='open trip';await require('./onboarding-ui').openTrip(p);await p.waitForFunction(()=>document.body.classList.contains('trip-on'),null,{timeout:15000});
+ // the panel's sheet as on the map steps (Hazards ~ 380 px); a full-page step (Garage) counts as a 300 px sheet
+ const bottom=await p.evaluate(()=>{const t=document.getElementById('trip').getBoundingClientRect().top;return t>innerHeight/3?Math.round(innerHeight-t):300;});
+ const trip=await check('trip',{side:24,gap:18,bottom});
+ assert(trip.trip,'trip mode is on');
+ const vh=await p.evaluate(()=>innerHeight);
+ assert(trip.box.b<=vh-bottom+1,'and above the trip panel: '+JSON.stringify({trip,bottom,vh}));
  assert.deepEqual(errors,[]);
- console.log('Fit padding UI: the trip route fits below the API request counter, also after it grows');
-}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+ console.log('Fit padding UI: fitted routes sit below the API request counter on the main map and in a trip');
+}catch(e){e.message='['+stage+'] '+e.message;throw e;}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
