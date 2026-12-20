@@ -9,8 +9,10 @@ const DAY = 86400000;
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   try {
-    for (const width of [320, 448]) {
-      const p = await browser.newPage({ viewport: { width, height: 900 } }), errors = [], at = width + 'px';
+    // 0.0.643: CI runs in UTC. The itinerary shows each leg in its place's zone (the route is in Central time), so the phone's
+    // zone is pinned per page and never the route's: the same moment must read the same there whatever the phone's zone.
+    for (const [width, timezoneId] of [[320, 'UTC'], [448, 'America/Denver']]) {
+      const p = await browser.newPage({ viewport: { width, height: 900 }, timezoneId }), errors = [], at = width + 'px ' + timezoneId;
       p.setDefaultTimeout(20000); p.on('pageerror', e => errors.push(e.stack));
       await stage(at, 'round-trip fixture', async () => {
         await p.route(/^https?:\/\//, r => r.abort());
@@ -27,7 +29,7 @@ const DAY = 86400000;
           const local = t => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16), depart = Math.ceil((Date.now() + DAY) / 3600000) * 3600000;
           window.__back = depart + 2 * DAY + 3 * 3600000;   // two days at the destination, then 3 hours more
           window.__timing = { depart: local(depart), backAt: local(__back) };
-          const saved = { route: { stops: [{ ...points[0], label: 'Home' }, { ...points[1], label: 'Lake house' }, { ...points[0], label: 'Home', ret: true }], legs }, alts: [joined], altSel: 0, altSure: true,
+          const zone = 'America/Chicago', saved = { route: { stops: [{ ...points[0], label: 'Home', timeZone: zone }, { ...points[1], label: 'Lake house', timeZone: zone }, { ...points[0], label: 'Home', ret: true, timeZone: zone }], legs }, alts: [joined], altSel: 0, altSure: true,
             trip: { returnTrip: true, backAuto: false, backAt: local(__back), departNow: false, depart: local(depart), fuel: { mode: 'miles', miles: '120' }, milesLeft: '120', bufferMi: 20, minSave: 0, tankPrice: 4, altCompare: false, maxDetourMin: 10, trafficForecast: false },
             stations: { official: stations, google: [{ k: 0, list: stations }], kind: 'gas' }, savedT: Date.now() };
           A.KV.put('trips', 'trip|head-back', saved); A.KV.put('trips', 'index', [{ id: 'head-back', t: saved.savedT, mi: 2 * mi, n: 3 }]);
@@ -51,7 +53,7 @@ const DAY = 86400000;
         await check('first plan');
         await p.evaluate(() => __trip.step(__trip.steps.DEPART)); await p.waitForSelector('#tItinerary');
         await p.click('#tItinerary summary');
-        const leave = await p.evaluate(() => { const z = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }; return new Date(__back).toLocaleString([], z); });
+        const leave = await p.evaluate(() => { const z = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: 'America/Chicago' }; return new Date(__back).toLocaleString([], z); });
         const leg2 = await p.innerText('#tItinerary [data-schedule-leg="1"]');
         assert.ok(leg2.includes('Leave ' + leave), 'the itinerary shows the way back leaving at your time: ' + JSON.stringify(leg2.slice(0, 300)) + ' expected Leave ' + leave);
         assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
