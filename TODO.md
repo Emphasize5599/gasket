@@ -1,6 +1,6 @@
 # Open work
 
-The single backlog for Gasket: features, defects, validation and release decisions. Updated through **0.0.234**, 2026-10-22, including the owner's completed-item confirmations. Add new work here. Remove completed work; move retired, irrelevant or out-of-scope ideas to [RETIRED_WORK.md](RETIRED_WORK.md). Historical implementation notes stay in `CHANGELOG.md`, `CLAUDE.md` and `KEYLESS_EXPERIMENT.md`; `COMPLIANCE.md` is a service/rights reference, not a second task list.
+The single backlog for Gasket: features, defects, validation and release decisions. Updated through **0.0.234**, 2026-10-22, including the owner's completed-item confirmations; 2026-12-20 (0.0.645): removed 22 (done in 0.0.218), retired 14, 16, 17 and 48, narrowed 58. Add new work here. Remove completed work; move retired, irrelevant or out-of-scope ideas to [RETIRED_WORK.md](RETIRED_WORK.md). Historical implementation notes stay in `CHANGELOG.md`, `CLAUDE.md` and `KEYLESS_EXPERIMENT.md`; `COMPLIANCE.md` is a service/rights reference, not a second task list.
 
 Keep existing item numbers so references remain valid; gaps are intentional. New entries start at 71 (do not reuse completed/retired numbers). Items are grouped by category, so numeric order does not imply priority.
 
@@ -57,11 +57,9 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
 
 52. [ ] **Clearer fossil-fuel speed guidance.** Review the gas/diesel speed graph using the EV distinction between lowest energy use, lowest trip cost and an energy/time balance. Show concise choices and their cost/time differences; do not call a percentage-based compromise the most efficient or a proven optimum. Retain per-road controls, speed caps and feasibility checks. Coordinate with energy-model validation (50).
 
-14. [ ] **Cash-price offers and comparisons.** The current one-price-per-grade model does not preserve payment eligibility; Google fuel-price responses have no cash/card field. Add separate explicitly labeled offers, cash/card preferences, correct reward/cashback eligibility and history/cache support, then verify real source coverage. Never infer that an unlabeled price is cash. Findings and a proposed design are in [DATA_OPTIONS.md](docs/DATA_OPTIONS.md).
-
 ### Onboarding and visual explanations
 
-58. [ ] **Road-trip style presets during onboarding.** Let users choose and customize presets such as Speed, Eco, Frugal and Relaxing. Explain the practical tradeoffs visually and apply coherent trip defaults (speed preferences, cost/time priority, detours, reserve and rest style), while keeping every value editable. Allow saving personal presets and switching styles later.
+58. [ ] **Starter trip templates during onboarding.** Trip templates (0.0.641) already save and switch whole sets of trip settings. Remaining: offer a few ready-made starting templates during setup (such as Speed, Eco, Frugal and Relaxing), explain their practical tradeoffs visually, and keep every value editable afterwards.
 
 46. [ ] **Simpler UI flow for everyday users.** Assume users will read very little: make the next action obvious, group related inputs where users expect them, and use concise labels, progressive disclosure and visual feedback instead of explanation walls. Validate common setup and trip tasks with people unfamiliar with Gasket.
 
@@ -77,13 +75,7 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
 
 ## perf — measurements and efficiency
 
-48. [ ] **Optimize Walmart, Murphy and every other web-based scan.** Apply the same measured approach used for Google Maps: determine the minimum resources and browser capabilities required, reduce redundant requests and parsing work, reuse safe caches, and tune parallelism and reader lifetimes. Benchmark cold/warm scans and real-phone RAM/throughput while comparing station identities and every supported fuel grade. Preserve coverage, explicit site checks, pause/resume, cancellation and data integrity; do not assume Google's resource filter is safe for other sites. Related to items 16 and 17.
-
-16. [ ] **Find new ways past the station-scan performance ceiling.** Continue beyond 0.0.182's measured desktop graphics filter, lower-allocation parser, selective recovery and opt-in aggressive admission. Phone logs confirmed large-AI memory competition; compare identical routes after model work finishes, then standard/aggressive 20 and 50 workers. Investigate redundant work, scheduling, shared route coverage, reader lifecycle and persistence overhead while preserving coverage, cancellation and stability. Measure actual phone concurrency/memory and stress-test the optional 50-reader ceiling; desktop memory savings are not proof of safe phone limits. Measurements and rejected experiments: [reader performance](docs/READER_PERFORMANCE.md). Related to item 17.
-    2026-11-16: desktop UI and lifecycle pass documented in [the UI performance audit](docs/UI_PERFORMANCE_AUDIT_2026-11-16.md), including 423 replay clicks, cancellation/scroll/timing stress, lazy reader creation and idle retirement. Remaining device validation must measure PSS, repeated warm-session retention, actual input latency and the residual station-preparation/persistence/final-timing long tasks. Browser fixture heaps are not Android RAM estimates.
-
-
-17. [ ] **Actual web traffic and cache efficiency.** Extend 0.0.181's desktop transfer/renderer-memory and exact-frame parser measurements to actual Android WebView cache hits/misses and more areas/grades. Compare station identities and prices, not only counts; check recovery frequency and non-regular price availability on phones. Investigate safe response reuse beyond the measured graphics filter; a fetch/XHR observer and disabling WebGL were measured and rejected. See [reader performance](docs/READER_PERFORMANCE.md); related to item 16.
+None open (14, 16, 17 and 48 retired 2026-12-20; see RETIRED_WORK.md).
 
 ## chore — release, services and rights decisions
 
@@ -91,5 +83,4 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
 19. [ ] **Direct website provider arrangements.** Review supported feeds/permission or an alternative workflow for Walmart, Murphy USA, ExxonMobil, Tire Rack and Brave Search, covering both tank and spare-tire answers. See compliance entries 4–8. Keep restrictions visible and do not bypass site checks.
 20. [ ] **Vehicle-image rights for broader distribution.** Resolve NHTSA/EVOX image reuse, Fuel API licensing and any proposed keyless stock-photo source; retain per-photo Commons attribution and applicable image restrictions. See compliance entries 9–11.
 21. [ ] **Data-service capacity and distribution model.** Decide whether personal-use service limits fit the intended audience. Recheck Open-Meteo's plan if use becomes commercial and choose hosted/regional OSM data if public Overpass cannot support the audience. No service purchase is authorized merely by this task.
-22. [ ] **Keyless experiment promotion.** After device acceptance and the relevant service decisions, decide when to merge into `main`. Preserve the regular app's package/resource identity rather than copying the separate test-app identity blindly. Public beta readiness is a separate decision from merging personal test improvements.
 23. [ ] **Beta release setup — later milestone.** Set up the proposed beta/RC version naming and distribution process when a beta candidate is ready; keep Android version codes increasing.
