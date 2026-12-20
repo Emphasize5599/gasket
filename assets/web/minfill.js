@@ -3,6 +3,9 @@
 // N gallons / N % of it empty, and must buy at least that space (trip.js minFillMax). Settings live on S.trip
 // (tripprefs.js: per trip, and in Settings → Trip defaults): minFillOn, minFillMode ('gauge' | 'gal' | 'pct'),
 // minFillGauge (0..1), minFillGal, minFillPct. Gas only (the planner gets nothing for an EV).
+// 0.0.633 (owner: "it needs to be relatively easy to override"): minFillRulesWin (on unless false) = "Let my other fill
+// rules override this": the stop that "Fill up near the end" / "Extra to drive around there" asks for may be below the
+// minimum fill (trip.js minFillRulesWin; the stop says why). Off: those rules give way and the Warnings say which.
 (function (root) {
   'use strict';
   var GAUGES = [[0.125, '1/8'], [0.25, '1/4'], [0.375, '3/8'], [0.5, '1/2'], [0.625, '5/8'], [0.75, '3/4']];
@@ -17,6 +20,7 @@
   function gal(t) { return num(t && t.minFillGal, 0.5, 200, DEF.gal); }
   function pct(t) { return num(t && t.minFillPct, 1, 95, DEF.pct); }
   function on(t) { return !!(t && t.minFillOn === true); }
+  function rulesWin(t) { return !(t && t.minFillRulesWin === false); }
   function value(t) { var m = mode(t); return m === 'gal' ? gal(t) : m === 'pct' ? pct(t) : gauge(t); }
   function gaugeText(g) { for (var i = 0; i < GAUGES.length; i++) if (Math.abs(GAUGES[i][0] - g) < 1e-6) return GAUGES[i][1]; return Math.round(g * 16) + '/16'; }
   var MODES = [['gauge', 'Gauge'], ['gal', 'Gallons'], ['pct', 'Percent']];
@@ -29,7 +33,21 @@
     return '<label class="nf"><span>At or below</span><select id="' + p + 'Gauge">' + GAUGES.map(function (x) { return '<option value="' + x[0] + '"' + (Math.abs(x[0] - g) < 1e-6 ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></label>';
   }
   /** The planner's option (trip.js o.minFill), or {} when off. */
-  function opts(t) { return on(t) ? { minFill: { mode: mode(t), value: value(t) } } : {}; }
+  function opts(t) { return on(t) ? { minFill: { mode: mode(t), value: value(t), rulesWin: rulesWin(t) } } : {}; }
+  /** What a rule stop is for (trip.js stop.minFillRule {kind 'fill' | 'extra', end}), with the destination's name. */
+  function asked(rule, name) {
+    var at = rule.end ? 'near the end' : name ? 'before ' + name : 'before your next destination';
+    return rule.kind === 'fill' ? 'fill up ' + at : 'extra miles to drive around ' + (rule.end ? 'at the end' : name || 'your next destination');
+  }
+  /** The note on a stop below the minimum fill because a rule asked for it. */
+  function stopNote(rule, name) { return 'Below your minimum fill: you asked to ' + (rule.kind === 'fill' ? '' : 'have ') + asked(rule, name) + '.'; }
+  /** Warnings when rules don't override (plan.rulesYielded): names(rule) gives the destination's name. */
+  function yieldNote(rules, names) {
+    var seen = {}, list = [];
+    (rules || []).forEach(function (r) { var s = asked(r, names ? names(r) : ''); if (!seen[s]) { seen[s] = 1; list.push(s); } });
+    if (!list.length) return '';
+    return 'Your minimum fill kept Gasket from planning the stop you asked for (' + list.join('; ') + '). Turn on “Let my other fill rules override this” in Parameters to plan it.';
+  }
   /** The rule in words, e.g. "the tank is at 1/4 or below". */
   function describe(t) {
     var m = mode(t);
@@ -49,6 +67,9 @@
       '<div class="mf-box' + (m === 'gauge' ? '' : ' hidden') + '" id="' + p + 'GaugeBox">' + gaugeHtml(p, gauge(t), esc) + '</div>' +
       '<label class="nf' + (m === 'gal' ? '' : ' hidden') + '" id="' + p + 'GalBox"><span>Empty, at least (gal)</span><input type="number" id="' + p + 'Gal" min="0.5" max="200" step="0.5" inputmode="decimal" value="' + gal(t) + '"></label>' +
       '<label class="nf' + (m === 'pct' ? '' : ' hidden') + '" id="' + p + 'PctBox"><span>Empty, at least (%)</span><input type="number" id="' + p + 'Pct" min="1" max="95" step="1" inputmode="decimal" value="' + pct(t) + '"></label>' +
+      '<div class="field mf-over"><div class="lbl">Let my other fill rules override this' +
+      '<small>“Fill up near the end” and “Extra to drive around there” still get their stop, even below your minimum fill.</small></div>' +
+      '<label class="switch"><input type="checkbox" id="' + p + 'Over"' + (rulesWin(t) ? ' checked' : '') + '><span></span></label></div>' +
       '</div>';
   }
   /** Wires html(): writes t.minFill* and calls changed(). Turning it on asks ask(TITLE, WARN) first (a Promise of
@@ -77,9 +98,10 @@
       function (n16) { t.minFillGauge = n16 / 16; if (rd) rd.textContent = gaugeRead(t.minFillGauge); changed(); }, 1, 15);
     if (n) n.onchange = function () { t.minFillGal = Math.round(gal({ minFillGal: n.value }) * 10) / 10; n.value = t.minFillGal; changed(); };
     if (c) c.onchange = function () { t.minFillPct = Math.round(pct({ minFillPct: c.value })); c.value = t.minFillPct; changed(); };
+    var ov = q('Over'); if (ov) ov.onchange = function () { t.minFillRulesWin = ov.checked; changed(); };
     show();
   }
-  var api = { GAUGES: GAUGES, DEF: DEF, TITLE: TITLE, WARN: WARN, on: on, mode: mode, value: value, opts: opts, describe: describe, html: html, bind: bind };
+  var api = { GAUGES: GAUGES, DEF: DEF, TITLE: TITLE, WARN: WARN, on: on, rulesWin: rulesWin, mode: mode, value: value, opts: opts, stopNote: stopNote, yieldNote: yieldNote, describe: describe, html: html, bind: bind };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.MinFill = api;
 })(typeof window !== 'undefined' ? window : globalThis);

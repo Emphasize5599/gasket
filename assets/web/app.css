@@ -2770,3 +2770,5 @@ body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibi
 .mf-modes { margin-bottom: 6px; }
 .mf-dial .fg-svg { max-width: 240px; }
 .mf-read { text-align: center; font-weight: 600; color: var(--ink-2); margin-top: -2px; }
+.mf-over { margin-top: 6px; }
+.mf-note { color: var(--ink-2); }
