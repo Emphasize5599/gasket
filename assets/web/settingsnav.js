@@ -2,29 +2,47 @@
 (function(root){'use strict';
  var groups=[['downloads','Data downloads','Chargers, campgrounds and AI model'],['map','Map & stations','Display, discovery and refresh'],['rest','Rest stops','Sources and source-specific filters'],['trip','Trip defaults','Routes, speed limits and energy prices'],['savings','Savings','Memberships and rewards'],['ai','Local AI','AI model settings and processor'],['connections','Connections & usage','Optional keys and API budgets'],['data','Your data','Backups, exports and deletion'],['help','Help & troubleshooting','Setup guide, logs and app information']];
  var current='',page=null;
- /** Settings → Trip defaults: what your template sets, Edit trip template (the trip steps in template mode) and Reset. */
+ /** Settings → Trip defaults: your trip templates (the trip steps in template mode), New template and Reset. */
  // Setup's "Trip defaults" shortcut (onboarding.js configure) removes the walkthrough page while Settings is open and sets
  // window.__onboardingSettings until Settings closes: the template (a trip page) can't open on top of setup, so it waits.
  function inSetup(){return !!(window.__onboardingSettings||document.getElementById('onboarding'));}
- function templateHtml(A){var later=inSetup(),d=A.S.tripDefaults||{},t=d.trip||A.S.trip||{},car=(A.S.cars||[]).filter(function(c){return c.id===(d.carId||A.S.carId);})[0];
-  var bits=[car&&root.Garage&&Garage.shortName?Garage.shortName(car):'',(t.bufferMi!=null?t.bufferMi:40)+' mi reserve',t.fillUp?'fill up at each stop':'cheapest overall','up to '+(t.maxDetourMin!=null?t.maxDetourMin:10)+' min extra per stop'].filter(Boolean);
-  return '<h3>Trip template</h3><p class="lead small keep">New trips start with your template: vehicle, reserve, fuel stops, arrival choices, route options and timing. Your saved trips keep their own settings.</p>'+
-   (later?'<p class="lead small keep" id="tplLater">You can edit your trip template once setup is done.</p>':'')+
-   '<button type="button" class="sub-ent" id="tplEdit"'+(later?' disabled data-after-setup="1"':'')+'><span><b>Edit trip template</b><small id="tplSummary">'+A.esc(bits.join(' \u00b7 '))+'</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>'+
-   '<button type="button" class="btn tonal sm" id="tplReset">Reset to Gasket\u2019s defaults</button>';}
+ // 0.0.641: several templates (tripprefs.js templates); the default's settings are S.tripDefaults.
+ function tplSummary(A,p){var d=p||{},t=d.trip||{},car=(A.S.cars||[]).filter(function(c){return c.id===(d.carId||A.S.carId);})[0];
+  return [car&&root.Garage&&Garage.shortName?Garage.shortName(car):'',(t.bufferMi!=null?t.bufferMi:40)+' mi reserve',t.fillUp?'fill up at each stop':'cheapest overall','up to '+(t.maxDetourMin!=null?t.maxDetourMin:10)+' min extra per stop'].filter(Boolean).join(' \u00b7 ');}
+ var CHEV='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg>';
+ function templateHtml(A){var later=inSetup(),S=A.S,l=root.TripPrefs?TripPrefs.templates(S):[{id:'default',name:'My template'}],def=S.tripTemplateId||l[0].id,many=l.length>1;
+  var rows=l.slice().sort(function(a,b){return (b.id===def)-(a.id===def);}).map(function(t){var isDef=t.id===def,p=isDef?S.tripDefaults:t.prefs;
+   return '<div class="tpl-row" data-tpl="'+A.esc(t.id)+'"><button type="button" class="sub-ent" data-tpl-edit="'+A.esc(t.id)+'"'+(isDef?' id="tplEdit"':'')+(later?' disabled data-after-setup="1"':'')+'><span><b>'+(many?A.esc(t.name)+(isDef?' <em class="tpl-def">Default</em>':''):'Edit trip template')+'</b><small'+(isDef?' id="tplSummary"':'')+'>'+A.esc(tplSummary(A,p))+'</small></span>'+CHEV+'</button>'+
+    (many?'<div class="tpl-acts">'+(isDef?'':'<button type="button" data-tpl-default="'+A.esc(t.id)+'">Make default</button>')+'<button type="button" data-tpl-rename="'+A.esc(t.id)+'">Rename</button>'+(isDef?'':'<button type="button" class="caution" data-tpl-del="'+A.esc(t.id)+'">Delete</button>')+'</div>':'')+'</div>';}).join('');
+  return '<h3>Trip templates</h3><p class="lead small keep">New trips start with your default template: vehicle, reserve, fuel stops, arrival choices, route options and timing. With more than one, Basic and Advanced ask which to use. Your saved trips keep their own settings.</p>'+
+   (later?'<p class="lead small keep" id="tplLater">You can edit your trip templates once setup is done.</p>':'')+rows+
+   '<div class="tpl-btns"><button type="button" class="btn tonal sm" id="tplAdd"'+(later?' disabled':'')+'>New template</button><button type="button" class="btn tonal sm" id="tplReset">Reset '+(many?'default ':'')+'to Gasket\u2019s defaults</button></div>';}
  function bindTemplate(A,card){
-  card.querySelector('#tplEdit').onclick=function(){
-   if(inSetup()){A.toast('Finish the setup walkthrough first, then edit your template in Settings → Trip defaults.');return;}
-   if(!root.__trip||!__trip.template){A.toast('The trip planner is still loading.');return;}
-   A.$('sDone').click();
-   __trip.template.open({done:function(){A.openSettings(false);var b=document.querySelector('[data-settings-group="trip"]');if(b)b.click();}});
+  var S=A.S,redraw=function(){card.innerHTML=templateHtml(A);bindTemplate(A,card);};
+  var ready=function(){if(inSetup()){A.toast('Finish the setup walkthrough first, then edit your templates in Settings → Trip defaults.');return false;}if(!root.__trip||!__trip.template||!root.TripPrefs){A.toast('The trip planner is still loading.');return false;}return true;};
+  var edit=function(id){A.$('sDone').click();__trip.template.open({id:id,done:function(){A.openSettings(false);var b=document.querySelector('[data-settings-group="trip"]');if(b)b.click();}});};
+  // outside a trip S holds the default template's settings: a new default (or a reset) goes into S, Settings' own fields too
+  var showDefaults=function(){TripPrefs.apply(S,S.tripDefaults);var view=card.closest('.settings-group');if(view)view.querySelectorAll('input[type=checkbox][data-k]').forEach(function(cb){if(TripPrefs.TOP_KEYS.indexOf(cb.dataset.k)>=0)cb.checked=cb.dataset.k==='limitLookup'?S.limitLookup!==false:S[cb.dataset.k]===true;});
+   var em=document.getElementById('earlyDepartMin');if(em)em.value=S.earlyDepartMin==null?20:S.earlyDepartMin;};
+  card.querySelectorAll('[data-tpl-edit]').forEach(function(b){b.onclick=function(){if(ready())edit(b.dataset.tplEdit);};});
+  card.querySelector('#tplAdd').onclick=function(){
+   if(!ready())return;
+   __trip.template.ask({title:'New trip template',text:'It starts as a copy of your default template. Next, set it up like a trip.',name:'',go:'Set it up'}).then(function(r){
+    if(!r)return;var id=TripPrefs.add(S,r.name);A.save();if(root.LG)LG.info('trip','Trip template added',{templates:S.tripTemplates.length});edit(id);});
   };
+  card.querySelectorAll('[data-tpl-rename]').forEach(function(b){b.onclick=function(){
+   if(!ready())return;var t=TripPrefs.template(S,b.dataset.tplRename);
+   __trip.template.ask({title:'Rename template',name:t.name,go:'Rename'}).then(function(r){if(r&&TripPrefs.rename(S,t.id,r.name)){A.save();redraw();}});};});
+  card.querySelectorAll('[data-tpl-default]').forEach(function(b){b.onclick=function(){
+   if(!root.TripPrefs||!TripPrefs.setDefault(S,b.dataset.tplDefault))return;showDefaults();A.save();redraw();
+   A.toast('New trips now start with \u201c'+TripPrefs.template(S,S.tripTemplateId).name+'\u201d.');};});
+  card.querySelectorAll('[data-tpl-del]').forEach(function(b){b.onclick=function(){
+   var t=TripPrefs.template(S,b.dataset.tplDel);
+   A.confirmDel({title:'Delete this template?',body:A.esc(t.name)+'. Trips you planned with it keep their own settings.',action:'Delete'}).then(function(ok){if(ok&&TripPrefs.remove(S,t.id)){A.save();redraw();}});};});
   card.querySelector('#tplReset').onclick=function(){
-   A.confirmDel({always:true,title:'Reset your trip template?',body:'New trips will start with Gasket\u2019s own settings again (your vehicle stays). Your saved trips keep theirs.',no:'Cancel',action:'Reset',goClass:'primary'}).then(function(ok){
-    if(!ok||!root.TripPrefs)return;var S=A.S;S.tripDefaults=TripPrefs.gasket(root.Pricing&&Pricing.DEFAULTS||A.P&&A.P.DEFAULTS,S.carId);TripPrefs.apply(S,S.tripDefaults);
-    var view=card.closest('.settings-group');if(view)view.querySelectorAll('input[type=checkbox][data-k]').forEach(function(cb){if(TripPrefs.TOP_KEYS.indexOf(cb.dataset.k)>=0)cb.checked=cb.dataset.k==='limitLookup'?S.limitLookup!==false:S[cb.dataset.k]===true;});
-    var em=document.getElementById('earlyDepartMin');if(em)em.value=S.earlyDepartMin==null?20:S.earlyDepartMin;
-    card.querySelector('#tplSummary').textContent=templateHtml(A).match(/id="tplSummary">([^<]*)</)[1].replace(/&amp;/g,'&');A.save();A.toast('Trip template reset to Gasket\u2019s defaults.');
+   A.confirmDel({always:true,title:'Reset your '+(S.tripTemplates&&S.tripTemplates.length>1?'default ':'')+'trip template?',body:'New trips will start with Gasket\u2019s own settings again (your vehicle stays). Your saved trips keep theirs.',no:'Cancel',action:'Reset',goClass:'primary'}).then(function(ok){
+    if(!ok||!root.TripPrefs)return;S.tripDefaults=TripPrefs.gasket(root.Pricing&&Pricing.DEFAULTS||A.P&&A.P.DEFAULTS,S.carId);showDefaults();
+    A.save();redraw();A.toast('Trip template reset to Gasket\u2019s defaults.');
    });
   };
  }

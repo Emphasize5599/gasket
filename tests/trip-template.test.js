@@ -12,15 +12,15 @@ assert.match(ui, /function visibleSteps\(\)\{if\(tmpl\)return TPL_STEPS;/, 'no A
 assert.match(ui, /function stepHtml\(k\) \{ var h = stepHtml0\(k\); return tmpl \? tplHead\(\) \+ h : h; \}/, 'the real step markup, under a Template banner');
 assert.match(ui, /if \(tmpl\) return;   \/\/ the template has no route to read or fetch/, 'Route never looks a route up');
 assert.match(ui, /\(last\?'Save template':'Next'\)/, 'the last step saves the template');
-assert.match(ui, /if\(save\)S\.tripDefaults=TripPrefs\.read\(S\);else S\.tripDefaults=t0\.defaults;/, 'saving writes your defaults; Cancel keeps them');
+assert.match(ui, /var edited=TripPrefs\.read\(S\);S\.tripDefaults=t0\.defaults;if\(save\)TripPrefs\.store\(S,t0\.id,edited\);/, 'saving writes the template (the default\'s: your defaults); Cancel keeps them');
 assert.match(ui, /if\(tmpl\)\{closeTemplate\(false\);return;\}/, 'closing the template saves nothing');
 // Settings → Trip defaults: the template entry, not a second form that could drift from the trip's own
 ['prefBuffer', 'prefMinSave', 'prefDetour', 'prefAltSave', "'prefRr'", "'prefMf'"].forEach(id => assert.ok(!nav.includes(id), 'Settings no longer has ' + id));
-assert.match(nav, /id="tplEdit"'\+\(later\?' disabled data-after-setup="1"':''\)\+'><span><b>Edit trip template<\/b>/, 'during setup the entry waits (disabled)');
+assert.match(nav, /\(isDef\?' id="tplEdit"':''\)\+\(later\?' disabled data-after-setup="1"':''\)\+'><span><b>'\+\(many\?[^\n]*:'Edit trip template'\)/, 'during setup the entries wait (disabled); one template reads Edit trip template');
 // setup's Trip defaults shortcut removes #onboarding while Settings is open: its own flag is what says setup is running
 assert.match(nav, /function inSetup\(\)\{return !!\(window\.__onboardingSettings\|\|document\.getElementById\('onboarding'\)\);\}/);
 assert.match(fs.readFileSync('assets/web/onboarding.js', 'utf8'), /function configure\(group,target\)\{read\(\);window\.__onboardingSettings=true;pg\.remove\(\);/, 'onboarding.js sets the flag and removes its page');
-assert.match(nav, /Reset to Gasket\\u2019s defaults/);
+assert.match(nav, /id="tplReset"[^\n]*>Reset '\+\(many\?'default ':''\)\+'to Gasket\\u2019s defaults/);
 
 // ---- Reset to Gasket's defaults = what a new install starts with ----
 const factory = ui.match(/S\.trip = Object\.assign\((\{[\s\S]*?\}), S\.trip \|\| \{\}\);/)[1];

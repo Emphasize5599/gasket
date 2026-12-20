@@ -2779,4 +2779,13 @@ body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibi
 body.trip-template #tSrc, body.trip-template #tSrcLink, body.trip-template #tSrcTyped, body.trip-template #tParsed, body.trip-template #tRouteGo,
 body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.trip-template #basicEditDefaults { display: none !important; }
 .tpl-save { width: 100%; margin: 4px 0 52px; }   /* clear of the scroll hint (↑) at the end of the step */
-#tplCard #tplReset { margin-top: 10px; }
+#tplCard .tpl-row { margin: 8px 0; }
+#tplCard .tpl-row .sub-ent b { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.tpl-def { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 1px 7px; }
+.tpl-acts { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 4px 0; }
+.tpl-acts button { background: none; border: 0; padding: 6px 2px; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.tpl-acts button.caution { color: var(--danger); }
+#tplCard .tpl-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tpl-ask select, .tpl-ask input[type=text] { width: 100%; }
+.tpl-ask .field { border: 0; padding: 6px 0; }
+.tpl-ask input.need { outline: 2px solid var(--danger); }
