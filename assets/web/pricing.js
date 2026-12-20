@@ -62,19 +62,34 @@
     brands: { walmart: true, murphy: true, sams: true, exxon: true, mobil: true, citgo: true, other:true }
   };
 
+  /**
+   * Fuel chains Gasket doesn't track (their stations are "Other stations", gray G). Used only to keep a listing that
+   * names one of them from being taken for a tracked brand: merging it into a Murphy at the same corner, or relabeling
+   * it. Whole words, at the start of the name or after a separator, so "Hwy 76 Mart" or "Shellbourne Rd" don't count.
+   */
+  var OTHER_CHAINS = /(^|[\s\-–—|(\/&,])(speedway|shell|bp|amoco|sunoco|marathon|arco|valero|chevron|texaco|phillips 66|conoco|sinclair|circle k|7-eleven|7 eleven|wawa|sheetz|quiktrip|racetrac|raceway|casey'?s|kum (?:&|and) go|maverik|love'?s travel|pilot|flying j|travelcenters|petro stopping|buc-ee'?s|kwik trip|kwik star|thorntons|cumberland farms|royal farms|gulf|getty|cenex|hess|clark|mapco|fas mart|kangaroo|stripes|allsup'?s|loaf ?n'? ?jug)(?=$|[\s\-–—|),.\/&#'])/;
+  function otherChain(name) { var n = String(name || '').toLowerCase().replace(/[’`]/g, "'"); return OTHER_CHAINS.test(n.replace(ROAD_WORDS, ' ')); }
+  // "Exxon - Walmart Dr", "Shell on Murphy Rd": a brand word that's part of a street name says nothing about the station
+  var ROAD_WORDS = /\b(walmart|wal-mart|murphy|exxon|mobil|citgo|sam'?s club|speedway|shell|marathon|sunoco|gulf)\s+(rd|road|dr|drive|st|street|ave|avenue|blvd|boulevard|hwy|highway|pkwy|parkway|ln|lane|way|pike|ct|court|cir|circle|pl|place|plaza|plz|loop|trl|trail|ter|terrace|crossing|xing)\b\.?/g;
+
   /** Brand from the station's name, or failing that from the brand website Google lists for it
-   *  (independently owned stations are often named after the owner, e.g. "Smith Fuel", but link to exxon.com). */
+   *  (independently owned stations are often named after the owner, e.g. "Smith Fuel", but link to exxon.com).
+   *  Only a brand's own name counts: "Murphy's Market" or a Shell on Murphy Rd is not a Murphy USA. */
   function detectBrand(name, website) {
-    var n = String(name || '').toLowerCase().replace(/[’`]/g, "'");
-    if (/sam'?s club/.test(n)) return 'sams';
-    if (/walmart/.test(n)) return 'walmart';
-    if (/murphy/.test(n)) return 'murphy';
-    if (/exxon/.test(n)) return 'exxon';
-    if (/\bmobil\b/.test(n)) return 'mobil';
-    if (/citgo/.test(n)) return 'citgo';
+    var n = String(name || '').toLowerCase().replace(/[’`]/g, "'").replace(ROAD_WORDS, ' ');
+    if (/\bsam'?s club\b/.test(n)) return 'sams';
+    // Murphy USA / Murphy Express (and the older "Murphy Oil USA" signs) — checked before Walmart: many sit in a
+    // Walmart lot and Maps names them "Murphy USA (Walmart)"
+    if (/\bmurphy\s*(usa|express|oil)\b/.test(n) || /^\s*murphy\s*(#\s*\d+|\d+)?\s*$/.test(n)) return 'murphy';
+    if (/\bwal-?mart\b/.test(n)) return 'walmart';
+    if (/\bexxon/.test(n)) return 'exxon';
+    if (/\bmobil\b/.test(n) && !/\bmobil\s*1\b/.test(n)) return 'mobil';
+    if (/\bcitgo\b/.test(n)) return 'citgo';
     var host = '';
     try { host = String(website || '').toLowerCase().replace(/^[a-z]+:\/\//, '').split('/')[0].replace(/^www\./, ''); } catch (e) { }
     if (!host) return null;
+    // a listing named for another chain (a Speedway whose page links somewhere odd) keeps that name's say
+    if (otherChain(n)) return null;
     if (/(^|\.)samsclub\.com$/.test(host)) return 'sams';
     if (/(^|\.)murphy(usa|express|driverewards)\.com$/.test(host)) return 'murphy';
     if (/(^|\.)mobil\.com$/.test(host)) return 'mobil';
@@ -82,6 +97,42 @@
     if (/(^|\.)citgo\.com$/.test(host)) return 'citgo';
     return null;
   }
+
+  // the brand-from-name rules before 0.0.636 (any "murphy" in the name, "Walmart Dr", …): stations saved under them
+  function oldNameBrand(name) {
+    var n = String(name || '').toLowerCase().replace(/[’`]/g, "'");
+    return /sam'?s club/.test(n) ? 'sams' : /walmart/.test(n) ? 'walmart' : /murphy/.test(n) ? 'murphy' : /exxon/.test(n) ? 'exxon' : /\bmobil\b/.test(n) ? 'mobil' : /citgo/.test(n) ? 'citgo' : null;
+  }
+  var TRACKED = { walmart: 1, murphy: 1, sams: 1, exxon: 1, mobil: 1, citgo: 1 };
+  /**
+   * A Google Maps listing saved with a brand the older, looser name rules gave it ("Murphy's Market", "Shell - Murphy
+   * Rd" as Murphy USA) gets today's answer, else Other stations. Official Walmart / Murphy stores, and brands that came
+   * from a station's website (the name never said it), are left alone.
+   */
+  function rebrand(st) {
+    if (!st || !TRACKED[st.brand] || st._official || st.wmStoreId != null || st.murphyStore != null || /^(wm|mu)-/.test(String(st.id || '')) || /walmart\.com|murphyusa\.com/.test(st.source || '')) return st;
+    if (oldNameBrand(st.name) !== st.brand && !otherChain(st.name)) return st;
+    var now = detectBrand(st.name, st.website) || 'other';
+    return now === st.brand ? st : Object.assign({}, st, { brand: now });
+  }
+
+  /**
+   * Where each brand's icon comes from, in order, checked by hand (2026-12): the brand's own declared icon, never a
+   * guess. murphyusa.com/favicon.ico is a red speedometer that looks like Speedway's (the site's pages declare a
+   * red / blue star), so Murphy uses its apple-touch icon. Google's and DuckDuckGo's services give exxon.com the
+   * combined Exxon Mobil mark and exxon.com refuses direct requests, so Exxon keeps its letter badge rather than show
+   * "Mobil" on an Exxon. No list = the letter on the brand's color.
+   */
+  var LOGO_URLS = {
+    walmart: ['https://www.google.com/s2/favicons?domain=walmart.com&sz=128'],
+    murphy: ['https://www.murphyusa.com/apple-touch-icon.png'],
+    sams: ['https://www.google.com/s2/favicons?domain=samsclub.com&sz=128'],
+    mobil: ['https://www.google.com/s2/favicons?domain=mobil.com&sz=128'],
+    citgo: ['https://www.citgo.com/favicon/apple-touch-icon.png']
+  };
+  /** Bumped when LOGO_URLS changes, so icons saved from older sources are dropped and fetched again. */
+  var LOGO_VERSION = 2;
+  function logoUrls(b) { return (LOGO_URLS[b] || []).slice(); }
 
   function moneyToNumber(p) {
     if (!p) return null;
@@ -173,6 +224,7 @@
   // Keep provider aliases and their observation pages after interrupted scans.
   function stationKey(s) { return (s.brand || '') + '|' + String(s.id || [s.lat,s.lng,s.address].join('|')); }
   function reconcileStations(rows) {
+    rows=(rows||[]).map(rebrand);
     var out=[], identities=new Map();
     function tokens(s) {
       var a=[stationKey(s)].concat(s.stationAliases||[]);
@@ -223,6 +275,12 @@
     var d = haversineMi(a.lat, a.lng, b.lat, b.lng), ka = addrKey(a.address), na = /^\s*(\d+)\s/.exec(a.address || ''), nb = /^\s*(\d+)\s/.exec(b.address || '');
     return d < 0.02 || ka && ka === addrKey(b.address) && d < 0.1 || na && nb && na[1] === nb[1] && d < 0.04;
   }
+  // a tracked brand never merges with a listing naming another brand (a Murphy USA beside a Speedway): it would hand
+  // one the other's logo and discount. Two untracked chains still merge (both gray; often an old brand still listed).
+  function brandsClash(a, b) {
+    var ka = TRACKED[a.brand] ? a.brand : (otherChain(a.name) ? 'chain' : null), kb = TRACKED[b.brand] ? b.brand : (otherChain(b.name) ? 'chain' : null);
+    return !!(ka && kb && ka !== kb && (TRACKED[ka] || TRACKED[kb]));
+  }
   function mergeSites(rows) {
     var maps = function (s) { return s && Number.isFinite(s.lat) && Number.isFinite(s.lng) && s.wmStoreId == null && s.murphyStore == null && !s._official && !/walmart\.com|murphyusa\.com/.test(s.source || '') && !!(s.featureId || s.placeId || s.google || s.source === 'Google Maps web'); };
     var up = rows.map(function (_, i) { return i; }), bins = new Map();
@@ -230,7 +288,7 @@
     rows.forEach(function (s, i) {
       if (!maps(s)) return;
       var x = Math.floor(s.lat * 100), y = Math.floor(s.lng * 100);
-      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) (bins.get((x + dx) + '|' + (y + dy)) || []).forEach(function (j) { if (sameSite(rows[j], s)) up[root(i)] = root(j); });
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) (bins.get((x + dx) + '|' + (y + dy)) || []).forEach(function (j) { if (sameSite(rows[j], s) && !brandsClash(rows[j], s)) up[root(i)] = root(j); });
       var k = x + '|' + y; if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i);
     });
     var groups = new Map();
@@ -241,11 +299,13 @@
       if (g.length === 1 || g.length > 4) { out.push(s); return; }
       if (g[0] !== s) return;
       var agree = Object.keys(GRADES).every(function (gr) { return new Set(g.filter(function (t) { return t.prices && t.prices[gr] && Number.isFinite(t.prices[gr].price); }).map(function (t) { return t.prices[gr].price.toFixed(3); })).size <= 1; });
-      if (!agree) { out.push.apply(out, g); return; }
+      // listings joined through a third (a nameless "Food Mart" between a Murphy and a Speedway) still clash
+      var clash = g.some(function (a, x) { return g.some(function (b, y) { return y > x && brandsClash(a, b); }); });
+      if (!agree || clash) { out.push.apply(out, g); return; }
       var count = function (t) { return Object.keys(t.prices || {}).length; };
       var keep = g.slice().sort(function (a, b) { return count(b) - count(a) || (b.brand !== 'other') - (a.brand !== 'other') || !!b.address - !!a.address; })[0];
       var m = Object.assign({}, keep, { prices: Object.assign({}, keep.prices) }), named = Array.from(new Set(g.map(function (t) { return t.brand; }).filter(function (b) { return b && b !== 'other'; })));
-      if (m.brand === 'other' && named.length === 1) m.brand = named[0];
+      if (m.brand === 'other' && named.length === 1 && !otherChain(m.name)) m.brand = named[0];
       g.forEach(function (t) {
         if (t === keep) return;
         Object.keys(t.prices || {}).forEach(function (gr) { var o = m.prices[gr], f = t.prices[gr]; if (!o || (f.observedAt || 0) > (o.observedAt || 0)) m.prices[gr] = f; });
@@ -462,7 +522,7 @@
   /** A gas brand, a charger / hydrogen station, or a plain gray stand-in — never undefined. */
   function brand(b) { return BRANDS[b] || ALT[b] || { name: '', short: '?', color: '#777' }; }
 
-  var api = { stationKey: stationKey, reconcileStations: reconcileStations, mergeSites: mergeSites, mapTier: mapTier, BRANDS: BRANDS, ALT: ALT, brand: brand, displayName: displayName, GRADES: GRADES, DEFAULTS: DEFAULTS, detectBrand: detectBrand, normalize: normalize, normalizeWalmart: normalizeWalmart, normalizeMurphy: normalizeMurphy, mergeOfficial: mergeOfficial, mergeWalmart: mergeWalmart,
+  var api = { stationKey: stationKey, reconcileStations: reconcileStations, mergeSites: mergeSites, mapTier: mapTier, BRANDS: BRANDS, ALT: ALT, brand: brand, displayName: displayName, GRADES: GRADES, DEFAULTS: DEFAULTS, detectBrand: detectBrand, otherChain: otherChain, rebrand: rebrand, logoUrls: logoUrls, LOGO_VERSION: LOGO_VERSION, normalize: normalize, normalizeWalmart: normalizeWalmart, normalizeMurphy: normalizeMurphy, mergeOfficial: mergeOfficial, mergeWalmart: mergeWalmart,
     compute: compute, tripPrice: tripPrice, citgoRedeemed: citgoRedeemed, setCitgoRedeemed: setCitgoRedeemed, isBad: isBad, fmtSign: fmtSign, fmt3: fmt3, setCents: setCents, haversineMi: haversineMi, todayKey: todayKey, monthKey: monthKey, citgoBonus: citgoBonus, moneyToNumber: moneyToNumber };
   api.priceFresh=function(p,hours,now){if(!p)return false;now=now==null?Date.now():now;var t=p.updated?(typeof p.updated==='number'?p.updated:Date.parse(p.updated)):NaN;if(!Number.isFinite(t))t=Number(p.observedAt);return t>0&&t<=now+300000&&now-t<=Math.max(1,+hours||24)*3600e3;};
   api.workerSource='('+initPricing.toString()+')(self);';

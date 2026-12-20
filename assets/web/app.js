@@ -798,9 +798,9 @@
   })();
 
   // ---------- brand logos ----------
-  // Each brand's own icon (the favicon from its website), fetched once on this phone and kept; until then — or if
-  // it can't be fetched — the brand's letter on its color.
-  var LOGO = {}, LOGO_SITES = { walmart: 'www.walmart.com', murphy: 'www.murphyusa.com', sams: 'www.samsclub.com', exxon: 'www.exxon.com', mobil: 'www.mobil.com', citgo: 'www.citgo.com' };
+  // Each brand's own icon, fetched once on this phone from the addresses Pricing.logoUrls lists (checked by hand) and
+  // kept; until then — or if it can't be fetched, or a brand has none (Exxon) — the brand's letter on its color.
+  var LOGO = {}, LOGO_BRANDS = ['walmart', 'murphy', 'sams', 'exxon', 'mobil', 'citgo'];
   // an icon that won't draw (a bad download) quietly falls back to the letter
   var IMG_ERR = ' onerror="this.parentNode.classList.add(\'bad\')"';
   function logoHtml(brand) {
@@ -812,16 +812,22 @@
     return '<span class="badge' + (u ? ' logo' : '') + (cls ? ' ' + cls : '') + '" style="--bc:' + br.color + ';background:' + (u ? '#fff' : br.color) + '">' + (u ? '<img src="' + u + '" alt=""' + IMG_ERR + '><i>' + esc(br.short) + '</i>' : esc(br.short)) + '</span>';
   }
   /**
-   * Brand icons: kept on this phone once found. Any that are missing are looked up on the internet each time the app
-   * starts (Google's and DuckDuckGo's icon services, then the brand's own site) — one at a time, each with its own
-   * time limit, so a failure never holds anything else up; the letters stay until an icon arrives.
+   * Brand icons: kept on this phone once found. Any that are missing are looked up each time the app starts, from that
+   * brand's own listed addresses only — one at a time, each with its own time limit, so a failure never holds
+   * anything else up; the letters stay until an icon arrives. Icons saved from older sources (before
+   * Pricing.LOGO_VERSION) are dropped first: those came from whichever icon service answered, and Murphy USA's site
+   * icon is a red speedometer that reads as Speedway's.
    */
   var logoRun = false;
   function loadLogos(tries) {
-    try { Object.keys(LOGO_SITES).forEach(function (b) { var o = KV.get('logos', b); if (o && o.v && o.v.img) LOGO[b] = o.v.img; }); } catch (e) { }
+    try {
+      var ver = KV.get('logos', 'version');
+      if (!ver || !ver.v || ver.v.n !== P.LOGO_VERSION) { KV.clear('logos'); KV.put('logos', 'version', { n: P.LOGO_VERSION }); }
+      LOGO_BRANDS.forEach(function (b) { var o = KV.get('logos', b); if (o && o.v && o.v.img && P.logoUrls(b).length) LOGO[b] = o.v.img; });
+    } catch (e) { }
     if (!N.fetchIcon || logoRun) return;
     if (!window.__trip || !window.__trip.call) { if ((tries || 0) < 40) setTimeout(function () { loadLogos((tries || 0) + 1); }, 250); return; }
-    var todo = Object.keys(LOGO_SITES).filter(function (b) { return !LOGO[b]; });
+    var todo = LOGO_BRANDS.filter(function (b) { return !LOGO[b] && P.logoUrls(b).length; });
     if (!todo.length) return;
     logoRun = true;
     var ask = function (url) {
@@ -836,9 +842,7 @@
     (async function () {
       var got = 0, fails = [];
       for (var i = 0; i < todo.length; i++) {
-        var b = todo[i], site = LOGO_SITES[b], dom = site.replace(/^www\./, ''), img = null;
-        var urls = ['https://www.google.com/s2/favicons?domain=' + dom + '&sz=128', 'https://icons.duckduckgo.com/ip3/' + dom + '.ico',
-          'https://' + site + '/apple-touch-icon.png', 'https://' + site + '/favicon.ico', 'https://' + site + '/'];   // last: the icon the home page links to
+        var b = todo[i], urls = P.logoUrls(b), img = null;
         for (var k = 0; k < urls.length && !img; k++) {
           try {
             var r = await ask(urls[k]);
