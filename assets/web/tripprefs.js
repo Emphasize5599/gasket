@@ -77,7 +77,53 @@
     return out;
   }
 
-  var api = { VERSION: VERSION, FACTORY_TRIP: FACTORY_TRIP, FACTORY_SPEED: FACTORY_SPEED, gasket: gasket, TRIP_KEYS: TRIP_KEYS, TOP_KEYS: TOP_KEYS, NOT_SHARED: NOT_SHARED, read: read, apply: apply, share: share, fromShared: fromShared };
+  // ---------- several trip templates (0.0.641) ----------
+  // Owner: "the ability to add multiple templates. There will be a template selected by default, but when the user selects
+  // a planning mode, there should be a popup with a dropdown that lists their different templates if they have more than
+  // the default". S.tripTemplates = [{id, name, prefs}], S.tripTemplateId = the default one. The default template's
+  // settings stay in S.tripDefaults (everything that reads your defaults still does), so its entry has no prefs; the others
+  // keep their own. Before 0.0.641 there was one: it becomes "My template", with nothing lost.
+  var FIRST_ID = 'default', NAME_MAX = 40;
+  function cleanName(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX); }
+  /** The template list (made once from your defaults), each non-default with its prefs, the default without. */
+  function templates(S) {
+    var l = Array.isArray(S.tripTemplates) ? S.tripTemplates.filter(function (t) { return t && t.id && typeof t.id === 'string'; }) : [];
+    if (!l.length) l = [{ id: FIRST_ID, name: 'My template' }];
+    if (!S.tripDefaults) S.tripDefaults = read(S);
+    if (!l.some(function (t) { return t.id === S.tripTemplateId; })) S.tripTemplateId = l[0].id;
+    l.forEach(function (t) {
+      t.name = cleanName(t.name) || 'Template';
+      if (t.id === S.tripTemplateId) delete t.prefs; else if (!t.prefs || typeof t.prefs !== 'object') t.prefs = clone(S.tripDefaults);
+    });
+    S.tripTemplates = l;
+    return l;
+  }
+  function template(S, id) { return templates(S).filter(function (t) { return t.id === id; })[0] || null; }
+  /** A template's settings (unknown id: the default's). */
+  function prefsOf(S, id) { var t = template(S, id) || template(S, S.tripTemplateId); return t.id === S.tripTemplateId ? S.tripDefaults : t.prefs; }
+  /** Saves settings into a template; the default's go to S.tripDefaults. */
+  function store(S, id, prefs) { var t = template(S, id); if (!t || !prefs) return false; if (t.id === S.tripTemplateId) S.tripDefaults = clone(prefs); else t.prefs = clone(prefs); return true; }
+  /** Makes another template the default. The caller puts S.tripDefaults into S (outside a trip S holds your defaults). */
+  function setDefault(S, id) {
+    var t = template(S, id), cur = template(S, S.tripTemplateId); if (!t || t === cur) return false;
+    cur.prefs = clone(S.tripDefaults); S.tripDefaults = t.prefs; delete t.prefs; S.tripTemplateId = t.id; return true;
+  }
+  /** A new template (settings: prefs, else a copy of the default's); returns its id. */
+  function add(S, name, prefs) {
+    var l = templates(S), id;
+    do { id = 't' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); } while (l.some(function (t) { return t.id === id; }));
+    l.push({ id: id, name: cleanName(name) || 'Template ' + (l.length + 1), prefs: clone(prefs || S.tripDefaults) });
+    return id;
+  }
+  function rename(S, id, name) { var t = template(S, id), n = cleanName(name); if (!t || !n) return false; t.name = n; return true; }
+  /** Deletes a template that isn't the default (the default always stays). */
+  function remove(S, id) {
+    var l = templates(S); if (id === S.tripTemplateId || !l.some(function (t) { return t.id === id; })) return false;
+    S.tripTemplates = l.filter(function (t) { return t.id !== id; }); return true;
+  }
+
+  var api = { VERSION: VERSION, FACTORY_TRIP: FACTORY_TRIP, FACTORY_SPEED: FACTORY_SPEED, gasket: gasket, NAME_MAX: NAME_MAX,
+    templates: templates, template: template, prefsOf: prefsOf, store: store, setDefault: setDefault, add: add, rename: rename, remove: remove, TRIP_KEYS: TRIP_KEYS, TOP_KEYS: TOP_KEYS, NOT_SHARED: NOT_SHARED, read: read, apply: apply, share: share, fromShared: fromShared };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TripPrefs = api;
 })(typeof window !== 'undefined' ? window : globalThis);

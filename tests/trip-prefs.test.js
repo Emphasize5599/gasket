@@ -95,7 +95,7 @@ assert.match(ui, /compareReset\(\);\r?\n    holdDefaults\(\);if\(window\.TripPre
 assert.match(ui, /keepTripPrefs\(\);if\(busy&&bgJob\)releaseAfterJob=true;else releaseDefaults\(\);   \/\/ outside a trip: your defaults again \(after a background search\)\r?\n    document\.body\.classList\.remove\('trip-on', 'trip-full'\); A\.save\(\);/, 'closing a trip');
 assert.match(ui, /function openTrip\(st\) \{\r?\n    releaseAfterJob=false;[^\n]*\n    var resumed=window\.TripPrefs&&!window\.__tripPrefsHeld;holdDefaults\(\);\r?\n    if\(resumed&&parkedPrefs&&route&&parkedPrefs\.route===route\)TripPrefs\.apply\(S,parkedPrefs\.prefs\);/, 'Continue brings that trip\'s settings back');
 assert.match(ui, /if \(busy\) return;\r?\n    keepTripPrefs\(\);\r?\n    resetAdjust\(\);/, 'opening another saved trip keeps the one you leave');
-assert.match(ui, /function newTrip\(link,mode\) \{\r?\n    if \(jobBlocks\(\)\) return;\r?\n    keepTripPrefs\(\);/);
+assert.match(ui, /function newTrip\(link,mode,templateId\) \{\r?\n    if \(jobBlocks\(\)\) return;\r?\n    keepTripPrefs\(\);/);
 assert.match(ui, /prefs:window\.TripPrefs\?tripPrefsNow\(\):null,/);
 assert.match(ui, /keepTripPrefs\(\);if\(busy&&bgJob\)releaseAfterJob=true;else releaseDefaults\(\);/, 'closing with a background search defers your defaults');
 assert.match(ui, /clearScanPending\(\);busy = false; priceRefreshActive=false;progEnd\(\);releaseIfIdle\(\);/, 'and the search\'s end puts them back');

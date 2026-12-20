@@ -1635,27 +1635,29 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   // (body.trip-template in app.css), Next walks the steps without the route checks, and the last step saves S.tripDefaults
   // (tripprefs.js), which every new trip starts from. A trip you had open (Continue) is set aside and comes back as it was.
   var tmpl=null,TPL_STEPS=[ST_GARAGE,ST_ROUTE,ST_PARAMS,ST_TIMING];
-  function tplHead(){return '<div class="tpl-banner" role="note"><b>Trip template</b><span>New trips start with these settings. Your saved trips keep their own.</span></div>';}
+  function tplHead(){var many=TripPrefs.templates(S).length>1,def=tmpl.id===S.tripTemplateId;return '<div class="tpl-banner" role="note"><b>Trip template'+(many&&tmpl.name?': '+esc(tmpl.name):'')+'</b><span>'+(def?'New trips start with these settings.':'Trips you start with this template use these settings.')+' Your saved trips keep their own.</span></div>';}
   function openTemplate(o){
     o=o||{};
     if(tmpl||!window.TripPrefs)return false;
     if(busy||queueWorking||document.body.classList.contains('trip-on')){A.toast('Close the trip (and let its search finish) first.');return false;}
     var t0=S.trip;
-    tmpl={done:o.done||null,held:!!window.__tripPrefsHeld,trip:JSON.parse(JSON.stringify(t0)),choices:t0.routeChoices,route:route,model:model,rawRoute:rawRoute,result:result,step:step,defaults:S.tripDefaults};
-    if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);else S.tripDefaults=TripPrefs.read(S);
+    TripPrefs.templates(S);   // (makes your first template from your defaults)
+    var tp=TripPrefs.template(S,o.id)||TripPrefs.template(S,S.tripTemplateId);
+    tmpl={id:tp.id,name:tp.name,done:o.done||null,held:!!window.__tripPrefsHeld,trip:JSON.parse(JSON.stringify(t0)),choices:t0.routeChoices,route:route,model:model,rawRoute:rawRoute,result:result,step:step,defaults:S.tripDefaults};
+    TripPrefs.apply(S,TripPrefs.prefsOf(S,tp.id));
     window.__tripPrefsHeld=true;   // app.js doesn't copy S into your defaults while you edit (Cancel keeps them)
     S.trip=Object.assign({},S.trip,{link:'',from:'',to:'',via:[],arrivals:{},leaveFrom:null,returnTrip:false});
     Object.defineProperty(S.trip,'routeChoices',{value:{},writable:true,configurable:true,enumerable:false});
     route=null;model=null;rawRoute=null;result=null;
     resetSteps();step=ST_GARAGE;document.body.classList.add('trip-template');
-    LG.info('trip','Trip template opened');
+    LG.info('trip','Trip template opened',{default:tp.id===S.tripTemplateId,templates:S.tripTemplates.length});
     openTrip(ST_GARAGE);return true;
   }
   /** Leaves the template: save = write it to your defaults; else they stay as they were. */
   function closeTemplate(save){
     if(!tmpl)return;var t0=tmpl;
     collectSafe();
-    if(save)S.tripDefaults=TripPrefs.read(S);else S.tripDefaults=t0.defaults;
+    var edited=TripPrefs.read(S);S.tripDefaults=t0.defaults;if(save)TripPrefs.store(S,t0.id,edited);   // the default's go to S.tripDefaults
     closePage();mapLoaded();document.body.classList.remove('trip-on','trip-full','trip-template');
     tmpl=null;resetSteps();
     route=t0.route;model=t0.model;rawRoute=t0.rawRoute;result=t0.result;step=t0.step;
@@ -1663,7 +1665,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     window.__tripPrefsHeld=t0.held;
     if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);   // whole: the template you saved, or your defaults as before
     A.save();A.syncMain();
-    if(save){LG.info('trip','Trip template saved',{trip:Object.keys(S.tripDefaults.trip||{}).length,top:Object.keys(S.tripDefaults.top||{}).length});A.toast('Template saved. New trips start with it.');}
+    if(save){LG.info('trip','Trip template saved',{default:t0.id===S.tripTemplateId,trip:Object.keys(edited.trip||{}).length,top:Object.keys(edited.top||{}).length});A.toast(t0.id===S.tripTemplateId?'Template saved. New trips start with it.':'Template \u201c'+t0.name+'\u201d saved.');}
     if(t0.done)t0.done(!!save);
   }
   function tplTimingHtml(){var m=S.earlyDepartMin==null?20:S.earlyDepartMin;return '<div class="card" id="tTplTiming"><h3>Timing and energy</h3>'+
@@ -2330,8 +2332,12 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   }
   function bindSettings() {
     if($('tSaveTemplate'))$('tSaveTemplate').onclick=function(){
-      A.confirmDel({always:true,title:'Save as your trip template?',body:'New trips will start with this trip\u2019s settings and vehicle. Your saved trips keep their own.',no:'Cancel',action:'Save template',goClass:'primary'}).then(function(ok){
-        if(!ok)return;collectSafe();S.tripDefaults=TripPrefs.read(S);A.save();LG.info('trip','Trip settings saved as the template');A.toast('Saved as your trip template.');
+      tplAsk({title:'Save as a trip template?',text:'The template you pick gets this trip\u2019s settings and vehicle; a new one is added to your templates. Your saved trips keep their own.',pick:true,newOption:true,go:'Save template'}).then(function(r){
+        if(!r)return;collectSafe();var p=TripPrefs.read(S),id=r.id;
+        if(id)TripPrefs.store(S,id,p);else id=TripPrefs.add(S,r.name,p);
+        // inside a trip S.tripDefaults is what closing the trip puts back: storing the default's there is all it takes
+        A.save();LG.info('trip','Trip settings saved as a template',{default:id===S.tripTemplateId,added:!r.id});
+        A.toast(id===S.tripTemplateId?'Saved as your default trip template.':'Saved as template \u201c'+TripPrefs.template(S,id).name+'\u201d.');
       });
     };
     if($('tBatteryTemp')){
@@ -6176,8 +6182,10 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     requestAnimationFrame(function () { bg.classList.add('on'); });
     var close = function () { bg.classList.remove('on'); setTimeout(function () { bg.remove(); }, 200); };
     bg.onclick = function (e) { if (e.target === bg) close(); };
-    $('tripModeBasic').onclick = function () { if(!jobBlocks()){closePicker();newTrip(null,'basic');} };
-    bg.querySelector('[data-trip-advanced]').onclick = function () { if(!jobBlocks()){closePicker();newTrip(null,'advanced');} };
+    // a planning mode, then (with more than one template) which template it starts from
+    var start=function(mode){if(jobBlocks())return;pickTemplate().then(function(id){if(id==null||jobBlocks())return;closePicker();newTrip(null,mode,id);});};
+    $('tripModeBasic').onclick = function () { start('basic'); };
+    bg.querySelector('[data-trip-advanced]').onclick = function () { start('advanced'); };
     if ($('tpCont')) $('tpCont').onclick = function () { closePicker(); openTrip(); };
     bg.querySelectorAll('[data-hist]').forEach(function (b) { b.onclick = function () { close(); openSaved(b.dataset.hist); }; });
     bg.querySelectorAll('[data-hdel]').forEach(function (b) {
@@ -6206,11 +6214,47 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   /** A fresh trip: keep the car and your settings, forget the route. */
   /** Another trip (new, saved or shared from Maps) while a search runs would pull its route away from under it. */
   function jobBlocks() { if(priceReplanning)return true;if(trafficRefreshing){A.toast('Wait for traffic refresh to finish.');return true;}if(schedulePlanning){A.toast('Finish or cancel flexible-time planning first.');return true;}if(compareCalculating){A.toast('Wait for the vehicle recalculation to finish.');return true;}if (!busy || loadingTrip) return false; A.toast('Finish or cancel the station search first (the bar at the top).'); return true; }
-  function newTrip(link,mode) {
+  /** Which template a new trip starts from: the default at once when it's your only one, else a popup with a dropdown
+   *  (the default first). Resolves the template's id, or null for Cancel. */
+  function pickTemplate(){
+    if(!window.TripPrefs)return Promise.resolve(undefined);
+    var l=TripPrefs.templates(S);if(l.length<2)return Promise.resolve(S.tripTemplateId);
+    return tplAsk({title:'Which template?',text:'This trip starts with the template\u2019s settings and vehicle. You can still change them as you plan.',pick:true,go:'Start'}).then(function(r){return r?r.id:null;});
+  }
+  /** The templates' small dialog: a dropdown of your templates (pick, default first, newOption adds "New template…") and/or
+   *  a name field (name: its starting text; shown for "New template…" too). Resolves {id, name} or null (Cancel). */
+  function tplAsk(o){
+    return new Promise(function(resolve){
+      var old=$('tplAsk');if(old)old.remove();
+      var l=o.pick?TripPrefs.templates(S).slice().sort(function(a,b){return (b.id===S.tripTemplateId)-(a.id===S.tripTemplateId);}):[];
+      var opts=l.map(function(t){return '<option value="'+esc(t.id)+'">'+esc(t.name)+(t.id===S.tripTemplateId?' (default)':'')+'</option>';}).join('')+(o.newOption?'<option value="">New template\u2026</option>':'');
+      var bg=document.createElement('div');bg.className='cfm-bg';bg.id='tplAsk';
+      bg.innerHTML='<div class="cfm tpl-ask" role="alertdialog" aria-modal="true" aria-labelledby="tplAskT"><div class="cfm-t" id="tplAskT">'+esc(o.title)+'</div><div class="cfm-b">'+(o.text?'<p>'+esc(o.text)+'</p>':'')+
+        (o.pick?'<label class="field col"><span class="lbl">Template</span><select id="tplAskSel">'+opts+'</select></label>':'')+
+        '<label class="field col'+(o.pick&&!(o.newOption&&!l.length)?' hidden':'')+'" id="tplAskNameF"><span class="lbl">Template name</span><input type="text" id="tplAskName" maxlength="'+TripPrefs.NAME_MAX+'" autocomplete="off" value="'+esc(o.name||'')+'"></label>'+
+        '</div><div class="cfm-btns"><button class="btn tonal" id="tplAskNo">Cancel</button><button class="btn primary" id="tplAskYes">'+esc(o.go||'OK')+'</button></div></div>';
+      document.body.appendChild(bg);requestAnimationFrame(function(){bg.classList.add('on');});
+      var sel=$('tplAskSel'),nameF=$('tplAskNameF'),name=$('tplAskName');
+      var named=function(){return !sel||!sel.value;};
+      var sync=function(){if(sel)nameF.classList.toggle('hidden',!named());};
+      if(sel)sel.onchange=sync;sync();
+      var done=function(v){window.__cfmClose=null;bg.classList.remove('on');setTimeout(function(){bg.remove();},160);resolve(v);};
+      window.__cfmClose=function(){done(null);};
+      bg.onclick=function(e){if(e.target===bg)done(null);};
+      $('tplAskNo').onclick=function(){done(null);};
+      $('tplAskYes').onclick=function(){var n=name.value.replace(/\s+/g,' ').trim();if(named()&&!n){name.classList.add('need');name.focus();return;}done({id:sel&&sel.value||null,name:n});};
+      name.onkeydown=function(e){if(e.key==='Enter')$('tplAskYes').click();};
+      (sel||name).focus();
+    });
+  }
+  function newTrip(link,mode,templateId) {
     if (jobBlocks()) return;
     keepTripPrefs();
     compareReset();
     holdDefaults();if(window.TripPrefs&&S.tripDefaults)defaultsKeepCar();   // a new trip starts from your defaults, with the car you have now
+    if(window.TripPrefs&&templateId&&templateId!==S.tripTemplateId&&TripPrefs.template(S,templateId)){   // or from the template you picked, with its car
+      TripPrefs.apply(S,TripPrefs.prefsOf(S,templateId));LG.info('trip','Trip started from a template',{templates:S.tripTemplates.length});
+    }
     resetChoices();adjustError='';evRecovery=null;
     resetAdjust();
     route = null; model = null; rawRoute = null; result = null; replay = null; parsing = null; alts = []; altSel = 0; altSure = false;
@@ -7082,5 +7126,5 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     },
     tolls: function () { return choiceLists().map(function (l) { return l.map(function (a) { return { via: a.description, tolls: tollsOf(a), tag: tollTag(a) }; }); }); },
     state: function () { var nl = model ? hzLegs() : 0, no = 0; for (var i = 0; i < nl; i++) no += hzAlts(i).length; return { route: route, model: model, result: result, busy: !!priceReplanning || busy || planning > 0 || searchSoon, planning: planning, step: step, legs: nl, options: no,locked:compareLocked(),evRecovery:evRecovery?{state:evRecovery.state,checked:evRecovery.checked,usable:evRecovery.options.length,errors:evRecovery.errors}:null }; } };
-  window.__trip.template = { open: openTemplate, close: closeTemplate, on: function () { return !!tmpl; } };
+  window.__trip.template = { open: openTemplate, close: closeTemplate, on: function () { return !!tmpl; }, ask: tplAsk, pick: pickTemplate };
 })();

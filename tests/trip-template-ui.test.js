@@ -112,7 +112,8 @@ const stage = async (where, name, fn) => { try { return await fn(); } catch (e) 
         await p.locator('#tpS4').evaluate(e => { const b = e.closest('.tp-body') || e; b.scrollTop = b.scrollHeight; });
         await p.waitForFunction(() => { const h = document.querySelector('.scroll-hint.up:not(.hidden)'), b = document.getElementById('tSaveTemplate').getBoundingClientRect(); return h && b.bottom > 0 && b.bottom <= innerHeight; });
         assert.equal(await p.evaluate(() => { const b = document.getElementById('tSaveTemplate').getBoundingClientRect(), es = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2), h = document.querySelector('.scroll-hint:not(.hidden)'), e = es.find(x => x.closest('.scroll-hint')); return !e && es.some(x => x.closest('#tSaveTemplate')) ? 'button' : (e ? 'the scroll hint' : 'not the button') + ' at the button, ' + Math.round(b.top) + '-' + Math.round(b.bottom) + (h ? ', hint ' + Math.round(h.getBoundingClientRect().top) : ''); }), 'button', 'the scroll hint stays clear of Save these settings as my template');
-        await p.click('#tSaveTemplate'); await p.waitForSelector('#cfm.on'); await p.click('#cfmYes');
+        await p.click('#tSaveTemplate'); await p.waitForSelector('#tplAsk.on');   // which template (0.0.641): your one, already picked
+        assert.equal(await p.inputValue('#tplAskSel'), 'default'); await p.click('#tplAskYes');
         await p.waitForFunction(() => __app.S.tripDefaults.trip.bufferMi === 77);
         await closeTrip(p);
       });
