@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.635 — 2026-12-19
+
+- Republish of 0.0.633–0.0.634, which never shipped (checks failed). Includes the green best-price label shown below the top bar with a line to its station, the list and best price skipping what the bottom sheet covers, and other fill rules overriding the minimum fill.
+
 ## 0.0.634 — 2026-12-19
 
 - Republish of 0.0.633 (its checks failed), with fixes: Search this area and Rediscover read the whole screen again, including what's under the list. Only the list and the green best price skip what the list covers.

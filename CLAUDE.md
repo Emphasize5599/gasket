@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.635 - republish (map-scan-merge test fix)
+
+0.0.634 CI: map-scan-merge timed out (31.6 s). Cause: 0.0.634's test moved the shared store outside the first scanned area's 8-mile radius (keylessgas contains()), so the first wait never finished. map/scan-merge-timeout (Maps) restores the 0.0.632 store position and hides the bottom sheet with a stylesheet on every load. Test-only.
+
 ## 0.0.634 - scans read the full map; fill rules override min-fill
 
 0.0.633 CI failed map-scan-merge and map-refresh (vehicle-catalog timeout, likely flaky). Merged map/top-overlay-fix (Maps): Search this area, Rediscover and the zoom check use map.getBounds() again; only the list and bestVal use viewBounds(). map-scan-merge test moved its shared store above the sheet. Merged trip/min-fill-override (Trips): minFill.rulesOverride (default on, per trip + Trip defaults); the last stop before a destination with fill/extra arrival may ignore the threshold in both planners, marked with the rule; off = rule gives way and Warnings names it. Top-ups and cheap-near-ends are not exempt.
