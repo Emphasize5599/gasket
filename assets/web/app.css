@@ -2772,3 +2772,11 @@ body.draw-on .leaflet-tooltip-pane, body.draw-on .leaflet-tleaders-pane { visibi
 .mf-read { text-align: center; font-weight: 600; color: var(--ink-2); margin-top: -2px; }
 .mf-over { margin-top: 6px; }
 .mf-note { color: var(--ink-2); }
+/* 0.0.637 trip template (tripui.js openTemplate): the trip steps without a route */
+.tpl-banner { display: flex; flex-direction: column; gap: 2px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--ink); }
+.tpl-banner b { color: var(--accent); }
+.tpl-banner span { font-size: 13px; color: var(--ink-2); }
+body.trip-template #tSrc, body.trip-template #tSrcLink, body.trip-template #tSrcTyped, body.trip-template #tParsed, body.trip-template #tRouteGo,
+body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.trip-template #basicEditDefaults { display: none !important; }
+.tpl-save { width: 100%; margin-top: 4px; }
+#tplCard #tplReset { margin-top: 10px; }

@@ -112,8 +112,9 @@ assert.match(ui, /kd==='gas'&&window\.MinFill\?MinFill\.html\(t,esc,'tMf'\)/, 'P
 assert.match(ui, /MinFill\.bind\(\$\('tMfOn'\)\.closest\('\.card'\),S\.trip,[^\n]*'tMf',function\(title,body\)\{return A\.confirmDel\(/, 'Parameters asks before turning it on');
 assert.match(ui, /delete opts\.minFill;if\(KIND\(\)==='gas'&&window\.MinFill\)Object\.assign\(opts,MinFill\.opts\(S\.trip\)\);/, 'every plan gets it or loses it');
 assert.match(ui, /plan\.minFillSkipped && window\.MinFill\) notes\.push\(/, 'the fallback is explained');
-assert.match(nav, /MinFill\.html\(t,A\.esc,'prefMf'\)/, 'Trip defaults');
-assert.match(nav, /MinFill\.bind\(defaults,[^\n]*'prefMf',function\(title,body\)\{return A\.confirmDel\(/, 'Trip defaults asks too');
+// Trip defaults is your trip template (0.0.637): the same Parameters card in template mode, so it can't drift
+assert.doesNotMatch(nav, /MinFill\.(html|bind)\(/, 'no separate Trip defaults copy of the minimum fill');
+assert.match(nav, /__trip\.template\.open\(/, 'Trip defaults opens the template');
 
 // the gauge option draws the dash gauge (fuelgauge.js), limited to 1/16..15/16, and stores sixteenths
 global.window = global; window.FuelGauge = require('../assets/web/fuelgauge.js');

@@ -1775,7 +1775,7 @@
     if ($('fuelKey')) { var fk = $('fuelKey').value.trim(); if (fk !== (S.fuelKey || '')) { S.fuelKey = fk; if (window.CarPics) CarPics.keyChanged(); } }
     if ($('companionUrl')) S.companionUrl = $('companionUrl').value.trim();
     if ($('companionToken')) S.companionToken = $('companionToken').value.trim();
-    if($('prefBuffer')){var tripPrefs=S.trip||(S.trip={});[['prefBuffer','bufferMi'],['prefMinSave','minSave'],['prefDetour','maxDetourMin'],['prefAltSave','altMinSave']].forEach(function(x){var v=parseFloat($(x[0]).value);if(Number.isFinite(v))tripPrefs[x[1]]=Math.max(0,v);});}
+    // 0.0.637: Trip defaults (buffer, savings, detour, …) are edited in the trip template (tripui.js openTemplate)
     pg.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
       var k = cb.dataset.k;
       if(!k)return;
