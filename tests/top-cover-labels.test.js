@@ -49,7 +49,8 @@ assert.equal(lines.length,0);assert.notEqual(open.tip.options.direction,'center'
 const app=read('assets/web/app.js');
 assert.match(app,/function sheetTop\(\)/);assert.match(app,/function viewBounds\(\)/);
 assert.match(app,/function visibleStations\(\)[\s\S]{0,300}viewBounds\(\)/,'the list (and so bestVal) uses the viewed area');
-assert.match(app,/\$\('btnArea'\)\.onclick[\s\S]{0,200}viewBounds\(\)/,'Search this area uses the viewed area');
+assert.match(app,/\$\('btnArea'\)\.onclick[\s\S]{0,200}map\.getBounds\(\)/,'Search this area still reads the whole map, under the sheet too');
+assert.match(app,/var view=function\(\)\{var b=map\.getBounds\(\);/,'and so does Rediscover');
 assert.match(app,/pull: !!b\.best/,'the green bubble may come out from under the bar');
 assert.match(app,/obst: mapCovers\(\)/);assert.match(app,/pullMax: PULL_MAX/);
 assert.match(app,/function mapCovers\(\)[\s\S]{0,900}cover = true/,'top elements are marked as covers');

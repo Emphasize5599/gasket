@@ -9,7 +9,9 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
  await p.evaluate(()=>{
   __app.map.fitBounds([[34,-93],[35,-91]],{animate:false});__app.siteOn=()=>false;
   window.__paid=0;__app.N.search=()=>__paid++;__app.N.computeRoute=()=>__paid++;
-  const c=__app.map.getCenter(),b=__app.map.getBounds();
+  // the shared store lands well inside the listed part of the map (0.0.633: what the sheet covers isn't listed, and its
+  // edge moves while the job runs), the corner one at the top right
+  const c=__app.map.getCenter(),b=__app.map.getBounds(),v=window.__viewBounds?__viewBounds():b;
   window.__official={id:'wm-99001',wmStoreId:'99001',brand:'walmart',name:'Walmart Fuel Station',address:'200 Main St, Testville',lat:c.lat,lng:c.lng,source:'walmart.com',prices:{diesel:{price:4.1,observedAt:1000,source:'walmart.com'}}};
   window.__maps={...__official,id:'web:test-fuel',featureId:'test-fuel',lat:c.lat+0.002,address:'101 Side Drive',source:'Google Maps web',prices:{regular:{price:3.1}}};
   window.__edge={...__maps,id:'web:corner',featureId:'corner',wmStoreId:'99002',lat:b.getNorth()-0.001,lng:b.getEast()-0.001};
@@ -18,7 +20,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
    if(!/^gasweb/.test(key))return setTimeout(()=>onNativeResult(id,{stores:[]}),0);
    __calls++;
    if(__hold&&__calls>1)return;
-   if(__calls===1){const m=JSON.parse(json).url.match(/@([\d.-]+),([\d.-]+),/),lat=Math.max(b.getSouth()+.01,Math.min(b.getNorth()-.01,+m[1])),lng=Math.max(b.getWest()+.01,Math.min(b.getEast()-.01,+m[2]));Object.assign(__official,{lat,lng});Object.assign(__maps,{lat:lat+.002,lng});}
+   if(__calls===1){const m=JSON.parse(json).url.match(/@([\d.-]+),([\d.-]+),/),lat=Math.max(v.getSouth()+(v.getNorth()-v.getSouth())/4,Math.min(v.getNorth()-.01,+m[1])),lng=Math.max(b.getWest()+.01,Math.min(b.getEast()-.01,+m[2]));Object.assign(__official,{lat,lng});Object.assign(__maps,{lat:lat+.002,lng});}
    // Official readers checkpoint before a later Maps identity is linked.
    PriceHistory.observe([__official]);
    setTimeout(()=>onNativeResult(id,{stores:[structuredClone(__maps),structuredClone(__edge)],detail:{exhausted:true}}),0);

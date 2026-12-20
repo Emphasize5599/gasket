@@ -1787,7 +1787,7 @@
   $('btnRefresh').onclick = function () {
     if (altMode() && window.AltFuel) return AltFuel.refresh(movedByUser);
     // Rediscover covers the whole visible map (it was the small circle around you: 5 areas however far you zoomed out)
-    var view=function(){var b=viewBounds();return [b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];};
+    var view=function(){var b=map.getBounds();return [b.getSouth(),b.getWest(),b.getNorth(),b.getEast()];};
     refreshMenu(this,function(){
       var c=map.getCenter(),previous=S.keylessRegular;S.keylessRegular=false;
       try{fetchAround(c.lat,c.lng,view());}finally{S.keylessRegular=previous;}
@@ -1858,7 +1858,7 @@
     // the same blue buttons as the trip's refresh card, each with its (?) beside it; a tap anywhere else closes it
     var row=function(k,label,off,help,why){return '<button class="btn primary'+(why?' rf-off':'')+'" data-refresh="'+k+'" role="menuitem"'+(off||why?' disabled':'')+'><span class="rf-l">'+label+'</span>'+(why?'<small class="rf-why">'+why+'</small>':'')+'</button>'+qBtn(help);};
     // a view too wide to scan whole (more search cells than allowed) can't be rediscovered
-    var wide='';try{var mb=viewBounds();if(mb.isValid()&&window.KeylessGas)KeylessGas.mapAreas([mb.getSouth(),mb.getWest(),mb.getNorth(),mb.getEast()],P);}catch(e){wide='Disabled - Zoom in to re-enable';}
+    var wide='';try{var mb=map.getBounds();if(mb.isValid()&&window.KeylessGas)KeylessGas.mapAreas([mb.getSouth(),mb.getWest(),mb.getNorth(),mb.getEast()],P);}catch(e){wide='Disabled - Zoom in to re-enable';}
     menu.innerHTML=row('web','Refresh prices · No API',!allowWeb,'Updates the prices of the stations already on the map from the Google Maps website, Walmart and Murphy USA. No API calls.'+(!allowWeb?' Nothing on the map to refresh yet.':''))+
       row('discover','Rediscover stations · No API',false,'Scans this area again, including remembered cells, for new or changed stations. Slower: websites can omit stations or prices. Ordinary Search this area only discovers unknown cells.',wide)+
       (drawArea&&window.DrawArea?row('draw','Draw an area · No API',false,'Draw around just the stretch you care about (a corridor, a few towns) instead of searching everything on screen. Only the search areas your outline touches are searched, each one whole, for stations and their prices. Fewer searches, fewer Google checks. No API calls.'):'')+
@@ -1962,7 +1962,7 @@
   }
   $('btnArea').onclick = function () {
     if (altMode() && window.AltFuel) { $('btnArea').classList.add('hidden'); return AltFuel.refresh(true); }
-    var c = map.getCenter(), b = viewBounds();   // not what the sheet hides (0.0.633)
+    var c = map.getCenter(), b = map.getBounds();   // scans read the whole map, under the sheet too (0.0.634)
     fetchAround(c.lat, c.lng, [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]);
   };
   window.onBack = function () { if (draw) { drawEnd(); return true; } if (window.__cfmClose) { window.__cfmClose(); return true; } if (window.Tasks && Tasks.back()) return true; if (document.querySelector('.qpop')) { window.__closeQ(); return true; } if (window.__subClose) { window.__subClose(); return true; } var lp = $('logPage'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); return true; }
