@@ -11,6 +11,7 @@ release.push('adaptive-readers');
 release.push('tire-estimate-ui','planner-worker');
 release.push('planner-queue','uiwork','ui-background-input','rest-controller-ui','planner-retention','reader-retention');
 release.push('map-zoom','gsnap');
+release.push('top-cover-labels','top-cover-labels-ui');
 release.push('hazard-zones');
 release.push('tasks','gemma','gemma-ui');
 release.push('gemma-cache');

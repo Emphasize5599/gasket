@@ -94,22 +94,24 @@
     });
     /** What's already on the map, from a list of decisions (minus the ones skipped). */
     var envOf = function (decs, skip) {
-      var placed = obst.slice(), lead = [];
+      var placed = obst.slice(), lead = [], pulls = 0;
       decs.forEach(function (d) {
         if (!d.b || (skip && skip.indexOf(d) >= 0)) return;
+        if (d.pulled && !d.it.t.pull) pulls++;
         placed.push({ x: d.b.r.x, y: d.b.r.y, w: d.b.r.w, h: d.b.r.h, bub: true });
         if (d.b.end) lead.push({ a: d.b.pt, b: d.b.end, owner: d.it.t });
       });
-      return { placed: placed, lead: lead };
+      return { placed: placed, lead: lead, pulls: pulls };
     };
-    var free = function (env, r, pt, end, owner, soft) {
+    // underCover: the line may run under covers (it comes out from under the top bar)
+    var free = function (env, r, pt, end, owner, soft, underCover) {
       var placed = env.placed, lead = env.lead;
       if (r.x < 2 || r.y < 2 || r.x + r.w > size.x - 2 || r.y + r.h > size.y - 2) return -1;
       for (var q = 0; q < placed.length; q++) if (hits(r, placed[q])) return -1;
       for (var k = 0; k < lead.length; k++) if (lead[k].owner !== owner && segRect(lead[k].a, lead[k].b, r, 2)) return -1;
       if (end) {
         for (k = 0; k < lead.length; k++) if (lead[k].owner !== owner && segX(pt, end, lead[k].a, lead[k].b)) return -1;
-        for (q = 0; q < placed.length; q++) if (segRect(pt, end, placed[q], 1)) return -1;
+        for (q = 0; q < placed.length; q++) if (!(underCover && placed[q].cover) && segRect(pt, end, placed[q], 1)) return -1;
       }
       var cv = grid.cover(r, 3, soft ? 1e9 : 1);
       return !soft && cv ? -1 : cv;
@@ -150,9 +152,36 @@
       });
       return best;
     };
+    // Owner (0.0.633): a station under something on top of the map (the top bar, status, banners: obstacles marked
+    // `cover`) still counts as in view, but its bubble has no room beside it. It comes out just below the cover, as
+    // close above its spot as it fits, joined to the spot by the usual line (which runs under the cover). Bubbles
+    // marked `pull` always may; others only while fewer than o.pullMax have.
+    var covering = function (pt) {
+      var c = null;
+      obst.forEach(function (q) { if (q.cover && inR(pt, q, 0) && (!c || q.y + q.h > c.y + c.h)) c = q; });
+      return c;
+    };
+    var pullSearch = function (env, t, w, h) {
+      var c0 = m.latLngToContainerPoint(t.cands[0]), cov = covering(c0);
+      if (!cov) return null;
+      var best = null, shifts = [0, -(w / 2 + SEP), w / 2 + SEP, -(w + SEP), w + SEP];
+      // the covers stack (status strip, bar, status pill, banner): start below the one over the spot, then lower
+      for (var row = 0; row < 4 && !best; row++) {
+        var y = cov.y + cov.h + PAD + 1 + row * (h + SEP);
+        shifts.forEach(function (dx, si) {
+          var x = Math.max(2, Math.min(size.x - w - 2, c0.x - w / 2 + dx)), r = { x: x, y: y, w: w, h: h };
+          var end = { x: Math.max(r.x + 6, Math.min(r.x + r.w - 6, c0.x)), y: r.y - 1 };
+          if (free(env, r, c0, end, t, false, true) < 0) return;
+          var score = 2 + row * 1.5 + si * 0.2 + crowd(env, r);
+          if (!best || score < best.score) best = { c: t.cands[0], pt: c0, r: r, dir: 'center', off: [x + w / 2 - c0.x, y + h / 2 - c0.y], end: end, score: score };
+        });
+      }
+      return best;
+    };
     var choose = function (env, it) {
       var t = it.t, b = search(env, t, it.fw, it.fh, false);
       if (b) return { it: it, b: b, kind: 'full' };
+      if ((t.pull || env.pulls < (o.pullMax || 0)) && (b = pullSearch(env, t, it.fw, it.fh))) return { it: it, b: b, kind: 'full', pulled: true };
       if (t.compact && (b = search(env, t, it.mw, it.mh, false))) return { it: it, b: b, kind: 'mini' };   // only when nothing full-size fits
       if (o.routeFree !== false) {
         if ((b = search(env, t, it.fw, it.fh, true))) return { it: it, b: b, kind: 'full', soft: true };          // last resort: over a route
