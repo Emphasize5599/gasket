@@ -293,7 +293,7 @@
   function fitRestStart(opts,plan,stops,departures,arrivals){if(stops===route.stops)departures=restDepartureAnchors();if(!windows||!windows.enabled()||!Array.isArray(departures)||!stops.some(function(p,i){return i>0&&!p.rest&&Number.isFinite(departures[i]);}))return null;return RestPlan.fitStart(opts,plan,stops,departures,Math.max(windows.bounds(true).depart.start,nowFloor()),arrivals||windows.arrivals(),function(i,row){return restUI&&restUI.laterNight({route:{stops:stops}},i,row.depart,row.arrive);});}
   /** 0.0.604: the earliest a window departure may be: now, or no limit on a hypothetical trip (the windows set the bounds).
    *  Kept beside fitRestStart and reading `windows` itself: rest-departure-anchors runs this slice on its own. */
-  function nowFloor(){return windows&&windows.allowPast&&windows.allowPast()?-Infinity:Math.ceil(Date.now()/60000)*60000;}
+  function nowFloor(){var past=windows&&windows.allowPast&&windows.allowPast()||!(windows&&windows.enabled&&windows.enabled())&&typeof S!=='undefined'&&S.trip&&S.trip.allowPast===true;return past?-Infinity:Math.ceil(Date.now()/60000)*60000;}
   function applyRestStart(at){if(!(at<departAt().getTime()-1000))return;var old=departAt().getTime(),wp=S.trip.windowPlan,meta=route.restStartAdjustment||(route.restStartAdjustment={originalDepart:S.trip.depart,originalDepartNow:S.trip.departNow,originalFirst:S.trip.legDepartures&&S.trip.legDepartures[0],originalOvernightDepart:wp&&wp.overnightSelection&&wp.overnightSelection.depart});S.trip.depart=windowLocal(at);S.trip.departNow=false;if(Array.isArray(S.trip.legDepartures))S.trip.legDepartures[0]=at;if(wp&&wp.overnightSelection)wp.overnightSelection=Object.assign({},wp.overnightSelection,{depart:at});meta.adjustedDepart=S.trip.depart;LG.info('rest','Earlier first-leg start preserves original destination departures',{earlierMinutes:Math.round((old-at)/60000)});}
   function restoreRestStart(){var meta=route&&route.restStartAdjustment;if(!meta||route.stops.some(function(p){return p.rest;}))return;if(S.trip.depart===meta.adjustedDepart){S.trip.depart=meta.originalDepart;S.trip.departNow=meta.originalDepartNow;if(Array.isArray(S.trip.legDepartures))S.trip.legDepartures[0]=meta.originalFirst;var wp=S.trip.windowPlan;if(wp&&wp.overnightSelection&&Number.isFinite(meta.originalOvernightDepart))wp.overnightSelection=Object.assign({},wp.overnightSelection,{depart:meta.originalOvernightDepart});}delete route.restStartAdjustment;}
   async function previewRestStart(change,leg,d,previous){var departures=restDepartureAnchors();departures.splice(change.index,0,null);if(!windows||!windows.enabled())return null;var nextModel=buildModel(change.raw,carModel()),delta=nextModel.totalMi-model.totalMi,prior=previous&&previous.plan||{},plan={stops:(prior.stops||[]).map(function(stop){return Object.assign({},stop,{c:Object.assign({},stop.c,{d:stop.c.d>d?stop.c.d+delta:stop.c.d})});}),destinationCharges:(prior.destinationCharges||[]).map(function(c){return Object.assign({},c,{index:c.index>=leg?c.index+1:c.index,d:c.d>d?c.d+delta:c.d});})};var arrivals=(windows.arrivals()||[]).slice();arrivals.splice(leg,0,null);var owner=route,original=departAt().getTime(),options={model:nextModel,rewardDepartAt:original,fuelKind:KIND(),stopMinutes:KIND()==='ev'?5:3},fit=null,error=null;try{fit=fitRestStart(options,plan,change.route.stops,departures,arrivals);}catch(e){error=e;}if((!fit||!fit.shiftMs)&&!error)return fit;if(!traffic||!traffic.enabled||!traffic.enabled()){if(error)throw error;return fit;}for(var pass=0;pass<2;pass++){var target=fit?fit.depart:Math.max(windows.bounds(true).depart.start,nowFloor()),waits=RestPlan.anchoredTiming(Object.assign({},options,{rewardDepartAt:target}),plan,change.route.stops,departures).waits,updated=await trafficPrepare(change.raw,T.buildRoute(change.raw,carModel()),target,{valid:function(){return route===owner;},waits:waits,waitAt:null,stops:plan.stops.map(function(s){return {d:s.c.d,seconds:T.stopDelay(options,s)*60};}),phase:'rest-departure-fit'});if(route!==owner)throw Error('Trip changed while checking the earlier rest departure');options.model=updated;fit=fitRestStart(options,plan,change.route.stops,departures,arrivals);if(Math.abs(fit.depart-target)<60000)return fit;}return fit;}
@@ -2159,7 +2159,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (k === ST_TIMING && tmpl) return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+tplTimingHtml();
     if (k === ST_TIMING) {
       // 0.0.454: when you travel, kept off Route so reviewing a vehicle can't change the places
-      return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+(windows?'<div class="trip-time-mode">'+windows.modeHtml()+'</div>':'')+'<div class="card'+(windows&&windows.enabled()&&!t.returnTrip?' hidden':'')+'" id="tExactTiming"><div class="field col'+(windows&&windows.enabled()?' hidden':'')+'" id="tLeaveBox"><div class="lbl">Leaving<span class="req" aria-label="required">*</span><small>Discounts that only apply on certain days (like Club CITGO\'s Tuesday and Friday bonuses) are counted for the day you\'ll reach each station. Now fills in this minute. Prices can change before you go.</small></div>' +
+      return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+(windows?'<div class="trip-time-mode">'+windows.modeHtml()+'</div>':'')+'<div class="card'+(windows&&windows.enabled()&&!t.returnTrip?' hidden':'')+'" id="tExactTiming">'+exactPastHtml()+'<div class="field col'+(windows&&windows.enabled()?' hidden':'')+'" id="tLeaveBox"><div class="lbl">Leaving<span class="req" aria-label="required">*</span><small>Discounts that only apply on certain days (like Club CITGO\'s Tuesday and Friday bonuses) are counted for the day you\'ll reach each station. Now fills in this minute. Prices can change before you go.</small></div>' +
         '<div class="dt-row"><input type="datetime-local" id="tDepart" value="' + esc(S.trip.departNow ? localNow() : futureDepart() ? localStamp(+futureDepart()) : '') + '"><button type="button" class="btn tonal sm" id="tNow">Now</button></div></div>' +
         '<div class="field' + (t.returnTrip ? '' : ' hidden') + '" id="tBackAutoBox"><div class="lbl">Head back right away<small>Starts the way back as soon as you arrive; the weather on that leg is worked out for then. Off: pick when you\'ll head back.</small></div>' + sw('tBackAuto', backAuto()) + '</div>' +
         '<div class="field col' + (t.returnTrip && !backAuto() ? '' : ' hidden') + '" id="tBackBox"><div class="lbl">Head back<span class="req" aria-label="required">*</span><small>When you\'ll start the way back, for the weather on that leg.</small></div>' +
@@ -2319,12 +2319,13 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   /** 0.0.454: Timing (priority, timing mode, leaving / head back, time windows). */
   function bindTiming() {
     bindPlanningCard();
-    var dEl = $('tDepart'), bEl = $('tBackAt'), minNow = function () { dEl.min = bEl.min = localNow(); };
+    var dEl = $('tDepart'), bEl = $('tBackAt'), minNow = function () { dEl.min = bEl.min = pastTrip() ? '' : localNow(); };
     minNow(); dEl.addEventListener('focus', minNow); bEl.addEventListener('focus', minNow);
     if(traffic)traffic.bind();if(windows){windows.bind();if(windows.enabled())$('tBackBox').classList.add('hidden');}
     dEl.addEventListener('change', function () {
       // sanity check: you can't leave in the past (a few minutes' slack for the time it took to pick)
-      if (dEl.value && new Date(dEl.value).getTime() < Date.now() - 5 * 6e4) dEl.value = '';
+      if (dEl.value && !pastTrip() && new Date(dEl.value).getTime() < Date.now() - 5 * 6e4) dEl.value = '';
+      S.trip.timesPastAsk = false;
       S.trip.departNow = false;      // a time you picked: it stays put
       collectSafe(); result = null;if(traffic&&traffic.enabled())trafficInvalidate();gateTabs();if(model&&futureDepart())hzPreload();
     });
@@ -2332,6 +2333,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     $('tNow').onclick = function () {
       dEl.value = localNow(); dEl.classList.remove('need'); dEl.dispatchEvent(new Event('input')); collectSafe(); S.trip.departNow = true; A.save(); result = null;if(traffic&&traffic.enabled())trafficInvalidate();gateTabs();if(model)hzPreload();
     };
+    var pEl = $('tExactPast'); if (pEl) pEl.onchange = function () { if (pEl.checked) S.trip.allowPast = true; else delete S.trip.allowPast; minNow(); if (pEl.checked && S.trip.depart) dEl.value = S.trip.depart; else if (!futureDepart()) dEl.value = ''; A.save(); result = null; if (traffic && traffic.enabled()) trafficInvalidate(); gateTabs(); };
     $('tBackAuto').onchange = function () { collectSafe(); $('tBackBox').classList.toggle('hidden', !S.trip.returnTrip || backAuto() || !!(windows&&windows.enabled())); gateTabs(); };
   }
   function bindSettings() {
@@ -2506,7 +2508,10 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   function futureDepart() {
     if (S.trip.departNow) return nowClock(); var d = S.trip.depart ? new Date(S.trip.depart) : null; return d && !isNaN(d) && (d.getTime() > Date.now() - 600e3 || pastTrip()) ? d : null; }
   /** 0.0.599: a hypothetical trip with time windows may leave in the past ("Allow dates and times in the past"). */
-  function pastTrip() { return !!(windows && windows.allowPast && windows.allowPast()); }
+  // 0.0.643 (owner: "have the past times option for choosing exact times"): exact times get the same switch (S.trip.allowPast).
+  function pastTrip() { return windows && windows.enabled() ? !!(windows.allowPast && windows.allowPast()) : S.trip.allowPast === true; }
+  var PAST_HELP = 'For a hypothetical trip: plan with times that have already passed. Live traffic and weather forecasts don\u2019t exist for past times, so those checks may come back incomplete.';
+  function exactPastHtml() { return '<div class="field' + (windows && windows.enabled() ? ' hidden' : '') + '" id="tPastBox"><label class="nf chk tw-past"><span>Allow dates and times in the past' + A.qBtn(PAST_HELP) + '</span><input type="checkbox" id="tExactPast"' + (S.trip.allowPast === true ? ' checked' : '') + '></label></div>'; }
   function departAt() { return futureDepart() || new Date(); }
   function isHere(x) { return /^(my|your) (current )?location$/i.test(String(x || '').trim()); }
   function sw(id, on) { return '<label class="switch"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span></span></label>'; }
@@ -2561,7 +2566,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   }
   async function readLink0(text, job) {
     var shared = importTrip(text);
-    if (shared) { if (shared.prefs && window.TripPrefs) TripPrefs.apply(S, shared.prefs, true); if (shared.stops.some(function (s) { return s.ret; })) S.trip.returnTrip = true; LG.info('link', 'Imported a shared trip', { stops: shared.stops.length, prefs: !!shared.prefs }); previewCities(shared); return shared; }
+    if (shared) { if (shared.prefs && window.TripPrefs) TripPrefs.apply(S, shared.prefs, true); if (shared.stops.some(function (s) { return s.ret; })) S.trip.returnTrip = true; if (shared.times) await applySharedTimes(shared.times, shared.stops); /* the Route step was drawn before the file was read: its switch would set it back */ if ($('tRound')) $('tRound').checked = !!S.trip.returnTrip; LG.info('link', 'Imported a shared trip', { stops: shared.stops.length, prefs: !!shared.prefs }); previewCities(shared); return shared; }
     dbg = { linkText: text.slice(0, 2000), at: new Date().toISOString() };
     var url = T.extractUrl(text);
     LG.info('link', 'Reading link', url);
@@ -2641,7 +2646,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (!j || !j.stops || j.stops.length < 2) return null;
       var r = { stops: j.stops.map(function (s) { return Object.assign({}, s, { short: s.short || T.shortLabel(s.address || s.label || '') }); }),
         avoid: j.avoid || { tolls: false, highways: false, ferries: false }, avoidDetected: !!j.avoidDetected, mode: 'drive',
-        routeIndex: j.routeIndex, mapsRoutes: j.mapsRoutes, note: null, imported: true, prefs: window.TripPrefs ? TripPrefs.fromShared(j.prefs) : null };
+        routeIndex: j.routeIndex, mapsRoutes: j.mapsRoutes, note: null, imported: true, prefs: window.TripPrefs ? TripPrefs.fromShared(j.prefs) : null, times: j.times && typeof j.times === 'object' ? j.times : null };
       return r;
     } catch (e) { LG.warn('link', 'Shared trip block unreadable', String(e)); return null; }
   }
@@ -2651,7 +2656,47 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return { v: 1, stops: route.stops.map(function (s) {
       return s.current ? { current: true, label: 'Your location' } : { address: s.address, label: s.label, lat: s.lat, lng: s.lng, placeId: s.placeId, fromLink: s.fromLink,rest:s.rest,ret:s.ret||undefined };   // ret: the way back of a round trip (0.0.642: was lost)
     }), avoid: S.trip.avoid, avoidDetected: !!route.avoidDetected, routeIndex: route.routeIndex, mapsRoutes: route.mapsRoutes,
-      prefs: window.TripPrefs ? TripPrefs.share(TripPrefs.read(S)) : undefined };
+      prefs: window.TripPrefs ? TripPrefs.share(TripPrefs.read(S)) : undefined, times: shareTimes() };
+  }
+  // 0.0.643 (owner: "include times"): when you leave, when you head back, each destination's leave/stay times (windowPlan)
+  // and the planned departures; rest stops carry their own leave times in stops[].rest. Absolute (ISO / epoch ms), so a
+  // phone in another time zone reads the same moments.
+  function isoTime(v) { var x = v ? Date.parse(v) : NaN; return Number.isFinite(x) ? new Date(x).toISOString() : ''; }
+  function shareTimes() {
+    var t = S.trip;
+    return { departNow: !!t.departNow, depart: t.departNow ? '' : isoTime(t.depart), returnTrip: !!t.returnTrip, backAuto: backAuto(), backAt: isoTime(t.backAt),
+      legDepartures: Array.isArray(t.legDepartures) ? t.legDepartures.slice() : null, windowPlan: t.windowPlan ? JSON.parse(JSON.stringify(t.windowPlan)) : null, allowPast: t.allowPast === true };
+  }
+  /** The earliest shared moment that has passed (ms), or null. */
+  function timesPassed(x) {
+    var now = Date.now() - 5 * 6e4, all = [];
+    if (!x.departNow && x.depart) all.push(Date.parse(x.depart));
+    if (x.returnTrip && !x.backAuto && x.backAt) all.push(Date.parse(x.backAt));
+    (x.legDepartures || []).forEach(function (v) { if (Number.isFinite(v)) all.push(v); });
+    var w = x.windowPlan && x.windowPlan.enabled && x.windowPlan.windowTimes;
+    if (w) ['depart', 'arrival'].forEach(function (k) { if (w[k] && w[k].start) all.push(Date.parse(w[k].start)); });
+    all = all.filter(function (v) { return Number.isFinite(v) && v < now; }).sort(function (a, b) { return a - b; });
+    return all.length ? all[0] : null;
+  }
+  async function applySharedTimes(x, stops) {
+    if (!x || typeof x !== 'object') return;
+    var t = S.trip, local = function (v) { var ms = Date.parse(v); return Number.isFinite(ms) ? localStamp(ms) : ''; };
+    t.departNow = !!x.departNow; t.depart = x.departNow ? localNow() : local(x.depart);
+    t.returnTrip = !!x.returnTrip || stops.some(function (s) { return s.ret; });
+    t.backAuto = t.returnTrip ? !!x.backAuto : true; t.backAt = t.returnTrip && !t.backAuto ? local(x.backAt) : '';
+    t.legDepartures = Array.isArray(x.legDepartures) ? x.legDepartures.slice() : null;
+    t.windowPlan = x.windowPlan && typeof x.windowPlan === 'object' ? JSON.parse(JSON.stringify(x.windowPlan)) : null;
+    if (x.allowPast === true) t.allowPast = true; else delete t.allowPast;
+    if (windows && windows.clear) windows.clear();
+    var passed = timesPassed(x), past = x.allowPast === true || !!(x.windowPlan && x.windowPlan.allowPast === true);
+    LG.info('share', 'Shared trip times', { departNow: t.departNow, roundTrip: t.returnTrip, headBack: !!t.backAt, windows: !!(t.windowPlan && t.windowPlan.enabled), rests: stops.filter(function (s) { return s.rest; }).length, passed: passed != null, allowPast: past });
+    if (passed == null || past) return;
+    // times that have passed: never applied (or dropped) silently. The same choice Timing offers: Allow dates and times in the past.
+    var when = new Date(passed).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    var keep = await A.confirmDel({ always: true, title: 'This trip\u2019s times have passed', body: '<p class="lead small keep">The shared trip starts ' + esc(when) + '. Plan it with those times anyway (Allow dates and times in the past, for a hypothetical trip), or choose new times in Timing.</p>', action: 'Keep past times', no: 'Choose new times', goClass: 'primary' });
+    LG.info('share', 'Shared trip times have passed', { kept: !!keep });
+    if (keep) { if (t.windowPlan && t.windowPlan.enabled) t.windowPlan.allowPast = true; else t.allowPast = true; }
+    else { if (!t.departNow) t.depart = ''; t.backAt = t.returnTrip && !t.backAuto ? '' : t.backAt; t.legDepartures = null; stops.forEach(function (s) { if (s.rest) { s.rest = Object.assign({}, s.rest, { leaveAt: null, pendingTiming: true }); } }); if (t.windowPlan) t.windowPlan.enabled = false; }
   }
   function tripBlock(j) {
     j = j || tripData(); if (!j) return '';
@@ -2707,6 +2752,10 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var r = result, p = r && r.plan;
     var o = route.stops[0], d = route.stops[route.stops.length - 1];
     var L = ['Gasket trip: ' + stopLine(o) + ' → ' + stopLine(d), Math.round(model.totalMi) + ' mi · ' + fmtDur(model.durationSec) + ' · ' + gradeLabel(r.grade).toLowerCase()];
+    var at = function (v) { var ms = Date.parse(v); return Number.isFinite(ms) ? new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : ''; }, tm = shareTimes();
+    var when = [tm.departNow ? 'Leaving now' : tm.depart ? 'Leaving ' + at(tm.depart) : '', tm.returnTrip && !tm.backAuto && tm.backAt ? 'heading back ' + at(tm.backAt) : ''].filter(Boolean).join(' · ');
+    if (tm.windowPlan && tm.windowPlan.enabled) when = 'Planned within time windows';
+    if (when) L.push(when);
     if (p && p.ok) {
       p.stops.forEach(function (s, i) {
         L.push((i + 1) + '. ' + s.c.station.name + ' — ' + (s.c.station.address || '') + ' — mile ' + Math.round(s.c.d) + ' — ' + priceText(s.c.price) + '/' + UN() + ' — buy ' + s.buyGal.toFixed(1) + ' ' + UN() + ' (' + money2(s.cost) + ')');
@@ -6272,7 +6321,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     route = null; model = null; rawRoute = null; result = null; replay = null; parsing = null; alts = []; altSel = 0; altSure = false;
     routeBounds = null; userMoved = false; layer.clearLayers(); drawn = {}; resetSteps(); opened = {};
     S.trip.plannerMode=mode==='basic'?'basic':'advanced';
-    delete S.trip.hazardExclusions;
+    delete S.trip.hazardExclusions;delete S.trip.allowPast;   // a hypothetical trip's past times stay with that trip
     if(basicMode()){
       S.trip.src='typed';S.trip.windowPlan=null;S.trip.legDepartures=null;S.trip.departNow=true;
       S.trip.altCompare=false;S.trip.restRoutes=false;S.trip.backAuto=true;S.trip.evDestinations=null;
@@ -7111,7 +7160,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     compareEntries.delete(key);if(compareOwner===key)compareOwner=baseId(key);if(planKey===key)planKey=null;if(queueEngine)queueEngine.select(queueEngine.state().jobs.map(function(j){return j.id;}).filter(function(x){return x!==key;}));
     comparePersist();queueEstimateMemo=null;step=ST_COMPARE;renderStep();
   }
-  window.__trip = { tripData: tripData, holdCompareLock:function(on){compareCalculating=!!on;}, call: call, callP: callP, open: openTrip, steps:{ROUTE:ST_ROUTE,TIMING:ST_TIMING,PARAMS:ST_PARAMS,HAZ:ST_HAZ,COMPARE:ST_COMPARE,DEPART:ST_DEPART}, comparison:function(){compareCapture();return {selected:activeKey(),rows:compareRows(),view:compareView};},addMode:function(id){return compareAddMode(id);},removeMode:function(id){compareRemoveMode(id);}, relogo: function () {
+  window.__trip = { tripData: tripData, tripSummary: function () { return model && result ? tripSummary() : null; }, timesNeed: timesNeed, holdCompareLock:function(on){compareCalculating=!!on;}, call: call, callP: callP, open: openTrip, steps:{ROUTE:ST_ROUTE,TIMING:ST_TIMING,PARAMS:ST_PARAMS,HAZ:ST_HAZ,COMPARE:ST_COMPARE,DEPART:ST_DEPART}, comparison:function(){compareCapture();return {selected:activeKey(),rows:compareRows(),view:compareView};},addMode:function(id){return compareAddMode(id);},removeMode:function(id){compareRemoveMode(id);}, relogo: function () {
       drawn = {};
       if (result && onPlan(step)) keepScroll(renderResults);
       if (model && ord(step) >= ST_ADJ && map.hasLayer(layer)) drawRoute();
