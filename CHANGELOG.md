@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.643 — 2026-12-20
+
+- Republish of 0.0.642 (near-end fill within your top-up distance, Head back times honored, shared trips open as round trips), which never shipped because a check depended on the computer's time zone.
+
 ## 0.0.642 — 2026-12-20
 
 - "Fill up near the end" now stops within your top-up distance of the destination, even when the automatic trip picks the fastest plan after traffic. Replans also keep your "Extra to drive around there" miles.

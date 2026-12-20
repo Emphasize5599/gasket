@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.643 - republish (head-back-ui time zone)
+
+0.0.642 CI failed head-back-ui: the itinerary shows legs in the place's zone (America/Chicago), the test formatted its expectation in the browser's zone (UTC on CI). trip/head-back-tz pins stop zones, formats in America/Chicago, runs pages as UTC (320 px) and America/Denver (448 px). Test-only.
+
 ## 0.0.642 - near-end fill within topUpMi; head back time honored
 
 Merged trip/end-fill-traffic (Trips), from the user's 0.0.641 trip+log: the end rule only required the last stop to fill, with no distance limit, so the autotrip 'shortest time' plan (1-min detour cap) moved it to mile 691 of 1162. Now 'near' = within topUpMi (default 20) with detours up to the user's limit, falling back with a note. Five replan paths that reset the arrival reserve now keep extra miles. Head back time was only used by the traffic forecast; plans/itinerary now wait for it. .gasket files mark the way back (times still not shared). Tests end-fill-near, end-fill-ui, head-back-ui; __trip.tripData hook.
