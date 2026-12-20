@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.638 - companion over a Tailscale IP
+
+Merged companion/tailscale-ip (Companion session): companion.js sends http to 100.64.0.0/10 or fd7a:115c:a1e0::/48 through Native.companionHttp (new CompanionHttp.java, plain socket bound to the active VPN network; only POST /v1/read and GET /v1/status; refuses unless TRANSPORT_VPN with a Tailscale address). Manifest adds ACCESS_NETWORK_STATE. network_security_config unchanged (https + ts.net). Test companion-tailnet-ip. Redacted a real Tailscale IP from the 0.0.579 entry.
+
 ## 0.0.637 - republish (fit-padding-ui test fix)
 
 0.0.636 CI: fit-padding-ui timed out at 22.3 s; its 20 s default timeout likely cut the Hazards route-planning wait. map/fit-padding-ci (Maps) sets state directly and checks one unanimated fit via __app.fitPadding on the main map and in a trip. Test-only.
@@ -327,7 +331,7 @@ Owner asked whether a non-regular refresh still returns every grade (yes: readPr
 
 ## 0.0.579 - companion over http on Tailscale names
 
-Owner's 578 Test connection: `https://100.80.40.59:8421` (Tailscale IP) = unreachable: Umbrel's app port is plain http and no certificate exists for an IP. Owner chose http over Tailscale (relaxes the companion's https-only rule; Tailscale's WireGuard encrypts it). `Companion.configured` accepts `http:` only for `*.ts.net` names (`tailnetName`); a 100.64.0.0/10 IP over http gets a setup message naming the ts.net form (`tailnetIp`): Android's cleartext policy (WebView honors it at target ≥ 26) can only be lifted per host name, so `res/xml/network_security_config.xml` (manifest `networkSecurityConfig`) = base cleartext off, `ts.net` + subdomains on. Desktop headless Chromium: a file:// page fetches http://<LAN IP>/v1/status with Authorization (preflight) fine. Not phone-verified (WebView cleartext/Private Network Access behavior for 100.x via ts.net unknown until tried). Test companion-probe.
+Owner's 578 Test connection: `https://<tailscale-ip>:8421` (Tailscale IP) = unreachable: Umbrel's app port is plain http and no certificate exists for an IP. Owner chose http over Tailscale (relaxes the companion's https-only rule; Tailscale's WireGuard encrypts it). `Companion.configured` accepts `http:` only for `*.ts.net` names (`tailnetName`); a 100.64.0.0/10 IP over http gets a setup message naming the ts.net form (`tailnetIp`): Android's cleartext policy (WebView honors it at target ≥ 26) can only be lifted per host name, so `res/xml/network_security_config.xml` (manifest `networkSecurityConfig`) = base cleartext off, `ts.net` + subdomains on. Desktop headless Chromium: a file:// page fetches http://<LAN IP>/v1/status with Authorization (preflight) fine. Not phone-verified (WebView cleartext/Private Network Access behavior for 100.x via ts.net unknown until tried). Test companion-probe.
 
 ## 0.0.578 - companion connection check
 

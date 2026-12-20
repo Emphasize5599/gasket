@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.638 — 2026-12-20
+
+- The Home companion address can be a Tailscale IP over http (http://100.x.y.z:8421), not only a ts.net name. Gasket sends it only while Tailscale is on, and otherwise asks you to turn Tailscale on.
+
 ## 0.0.637 — 2026-12-20
 
 - Republish of 0.0.636, which never shipped (a check timed out). Includes route centering that leaves room for the API request counter, and stations showing their own brand's logo.
