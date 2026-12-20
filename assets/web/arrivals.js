@@ -28,13 +28,19 @@
     if (!out.length || !out[out.length - 1].end) out.push({ key: 'end', index: -1, leg: -1, end: true, stop: null });
     return out;
   }
+  // trip.arrivalDefaults {leg, end}: your trip template's choice (0.0.637), for a destination with none of its own
+  function tplOf(trip, item) { var d = trip && trip.arrivalDefaults, x = d && d[item.end ? 'end' : 'leg']; return x && MODES.indexOf(x.mode) >= 0 ? x : null; }
   function mode(trip, item) {
     var x = (trip.arrivals || {})[item.key];
     if (x && MODES.indexOf(x.mode) >= 0) return x.mode;
+    var d = tplOf(trip, item); if (d) return d.mode;
     if (item.end) return trip.fullEnd === true || trip.arrive === 'full' ? 'fill' : 'keep';
     return trip.fullLegs === true ? 'fill' : 'keep';
   }
-  function extraMi(trip, item) { var x = (trip.arrivals || {})[item.key], v = x ? +x.extraMi : NaN; return v > 0 ? v : DEFAULT_EXTRA_MI; }
+  function extraMi(trip, item) {
+    var x = (trip.arrivals || {})[item.key], v = x ? +x.extraMi : NaN; if (v > 0) return v;
+    var d = tplOf(trip, item); v = d ? +d.extraMi : NaN; return v > 0 ? v : DEFAULT_EXTRA_MI;
+  }
   function set(trip, key, patch) { var a = Object.assign({}, trip.arrivals); a[key] = Object.assign({}, a[key], patch); trip.arrivals = a; }
   /** Write every shown destination's choice down, so the old switches stop mattering for this trip. */
   function settle(trip, stops) { list(stops).forEach(function (it) { if (!(trip.arrivals || {})[it.key]) set(trip, it.key, { mode: mode(trip, it) }); }); }

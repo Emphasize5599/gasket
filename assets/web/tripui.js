@@ -1627,8 +1627,58 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   var STEP_ORDER=[1,2,3,4,10,5,8,6,7,9];
   function ord(k){return k===ST_TIMING?4.5:k;}
   function rank(k){return STEP_ORDER.indexOf(k);}
-  function basicMode(){return S.trip.plannerMode==='basic';}
-  function visibleSteps(){if(basicMode())return STEP_ORDER.filter(function(k){return k!==ST_ADJ&&k!==ST_COMPARE;});return autoPriority()?STEP_ORDER.filter(function(k){return k!==ST_ADJ;}):STEP_ORDER;}
+  function basicMode(){return !tmpl&&S.trip.plannerMode==='basic';}
+  // ---------- your trip template (0.0.637) ----------
+  // Owner: "a way for the user to make a default trip template … convert [Settings → Trip defaults] to a template
+  // walkthrough. like obviously they won't put a route in but they can configure most things without it". Settings opens
+  // these same steps (Garage, Route's options, Parameters, Timing) with no trip: whatever needs a route is hidden
+  // (body.trip-template in app.css), Next walks the steps without the route checks, and the last step saves S.tripDefaults
+  // (tripprefs.js), which every new trip starts from. A trip you had open (Continue) is set aside and comes back as it was.
+  var tmpl=null,TPL_STEPS=[ST_GARAGE,ST_ROUTE,ST_PARAMS,ST_TIMING];
+  function tplHead(){return '<div class="tpl-banner" role="note"><b>Trip template</b><span>New trips start with these settings. Your saved trips keep their own.</span></div>';}
+  function openTemplate(o){
+    o=o||{};
+    if(tmpl||!window.TripPrefs)return false;
+    if(busy||queueWorking||document.body.classList.contains('trip-on')){A.toast('Close the trip (and let its search finish) first.');return false;}
+    var t0=S.trip;
+    tmpl={done:o.done||null,held:!!window.__tripPrefsHeld,trip:JSON.parse(JSON.stringify(t0)),choices:t0.routeChoices,route:route,model:model,rawRoute:rawRoute,result:result,step:step,defaults:S.tripDefaults};
+    if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);else S.tripDefaults=TripPrefs.read(S);
+    window.__tripPrefsHeld=true;   // app.js doesn't copy S into your defaults while you edit (Cancel keeps them)
+    S.trip=Object.assign({},S.trip,{link:'',from:'',to:'',via:[],arrivals:{},leaveFrom:null,returnTrip:false});
+    Object.defineProperty(S.trip,'routeChoices',{value:{},writable:true,configurable:true,enumerable:false});
+    route=null;model=null;rawRoute=null;result=null;
+    resetSteps();step=ST_GARAGE;document.body.classList.add('trip-template');
+    LG.info('trip','Trip template opened');
+    openTrip(ST_GARAGE);return true;
+  }
+  /** Leaves the template: save = write it to your defaults; else they stay as they were. */
+  function closeTemplate(save){
+    if(!tmpl)return;var t0=tmpl;
+    collectSafe();
+    if(save)S.tripDefaults=TripPrefs.read(S);else S.tripDefaults=t0.defaults;
+    closePage();mapLoaded();document.body.classList.remove('trip-on','trip-full','trip-template');
+    tmpl=null;resetSteps();
+    route=t0.route;model=t0.model;rawRoute=t0.rawRoute;result=t0.result;step=t0.step;
+    S.trip=t0.trip;Object.defineProperty(S.trip,'routeChoices',{value:t0.choices||{},writable:true,configurable:true,enumerable:false});
+    window.__tripPrefsHeld=t0.held;
+    if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);   // whole: the template you saved, or your defaults as before
+    A.save();A.syncMain();
+    if(save){LG.info('trip','Trip template saved',{trip:Object.keys(S.tripDefaults.trip||{}).length,top:Object.keys(S.tripDefaults.top||{}).length});A.toast('Template saved. New trips start with it.');}
+    if(t0.done)t0.done(!!save);
+  }
+  function tplTimingHtml(){var m=S.earlyDepartMin==null?20:S.earlyDepartMin;return '<div class="card" id="tTplTiming"><h3>Timing and energy</h3>'+
+    '<div class="field"><div class="lbl">Leave earlier when traffic allows<small>Trips with time windows: leave as early as your window allows when traffic adds no more than the minutes below over the whole trip.</small></div>'+sw('tTplEarly',S.earlyDepartOn===true)+'</div>'+
+    '<div class="grid2">'+num('tTplEarlyMin','Extra traffic allowed (min)',m,1,'whole trip, 0–240',0,240)+'<span></span></div>'+
+    '<div class="field"><div class="lbl">Raise traffic allowance to fit my windows<small>If your usual allowance blocks a plan, try the smallest increase that works. Applies only to that plan.</small></div>'+sw('tTplRaise',S.earlyDepartAutoRaise===true)+'</div>'+
+    '<div class="field"><div class="lbl">Estimate traffic energy (experimental)<small>Stop-and-go fuel use and EV cabin energy from a traffic forecast. Estimates, not measured.</small></div>'+sw('tTplEnergy',S.trafficEnergy===true)+'</div>'+
+    '<div class="field"><div class="lbl">Look up posted speed limits<small>Free, from the Federal Highway Administration (sends points along your route to geo.dot.gov). Off = state maximums only.</small></div>'+sw('tTplLimits',S.limitLookup!==false)+'</div></div>';}
+  function bindTplTiming(){
+    var on=function(id,k){var e=$(id);if(e)e.onchange=function(){S[k]=e.checked;if(k==='trafficEnergy')window.dispatchEvent(new Event('trafficsettingschange'));};};
+    on('tTplEarly','earlyDepartOn');on('tTplRaise','earlyDepartAutoRaise');on('tTplEnergy','trafficEnergy');
+    var lim=$('tTplLimits');if(lim)lim.onchange=function(){S.limitLookup=lim.checked;};
+    var n=$('tTplEarlyMin');if(n)n.onchange=function(){var v=parseInt(n.value,10);S.earlyDepartMin=Number.isFinite(v)?Math.max(0,Math.min(240,v)):20;n.value=S.earlyDepartMin;};
+  }
+  function visibleSteps(){if(tmpl)return TPL_STEPS;if(basicMode())return STEP_ORDER.filter(function(k){return k!==ST_ADJ&&k!==ST_COMPARE;});return autoPriority()?STEP_ORDER.filter(function(k){return k!==ST_ADJ;}):STEP_ORDER;}
   function nextStep(k){var order=visibleSteps();return order.find(function(n){return rank(n)>rank(k);})||order[order.length-1];}
   function prevStep(k){var order=visibleSteps();return order.filter(function(n){return rank(n)<rank(k);}).pop()||order[0];}
   var queueEngine=null,queueWorking=false,queueSwitching=false,queueViewCar=null;
@@ -1708,6 +1758,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     $('tpSteps').onclick = function (e) {
       var b = e.target.closest('[data-step]'); if (!b) return;
       var k = +b.dataset.step; if (k === step || jobLocked(k)) return;
+      if(tmpl){collectSafe();step=k;renderStep();return;}   // the template has no route checks between steps
       if(k===ST_COMPARE){collectSafe();compareCapture();step=k;renderStep();return;}
       if(k===ST_ADJ&&savedPlanCurrent())savedAdjustments=true;
       if (rank(k) < rank(step)) { collectSafe(); step = k; renderStep(); } else advance(k);
@@ -1748,7 +1799,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if(!recommendationActive()){stopRecommendations();clearRecommendationMaps();}
     freshModel();
     setTimeout(function () { if (A.jobDraw && A.job && A.job()) A.jobDraw(); }, 0);   // its status bar shows unless this step shows the search itself
-    var held = step > ST_ADVISORY && step!==ST_COMPARE && !loadingTrip && adviceDue();
+    var held = !tmpl && step > ST_ADVISORY && step!==ST_COMPARE && !loadingTrip && adviceDue();
     if (held) { LG.info('trip', 'Held at Advice: ' + STEPS[step - 1] + ' waits for its tick boxes'); step = ST_ADVISORY; setTimeout(function () { ready(ST_ADVISORY); }, 350); }
     if (window.__apiCount) window.__apiCount();
     var pg = $('trip');
@@ -1821,6 +1872,13 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   function navRender() {
     var nav = $('tpNav');nav.classList.toggle('route-review',step===ST_HAZ&&!!routeReview);
     if(queueWorking){nav.innerHTML='<button class="btn tonal" id="tBack">Cancel queue</button><button class="btn primary" id="tNext"'+(queueWorking||compareLocked()?' disabled':'')+'>Plan queued vehicles</button>';$('tBack').onclick=queueCancel;$('tNext').onclick=queueStart;return;}
+    if(tmpl){
+      var first=step===TPL_STEPS[0],last=step===TPL_STEPS[TPL_STEPS.length-1];
+      nav.innerHTML='<button class="btn tonal" id="tBack">'+(first?'Cancel':'Back')+'</button><button class="btn primary" id="tNext">'+(last?'Save template':'Next')+'</button>';
+      $('tBack').onclick=function(){if(first){closeTemplate(false);return;}collectSafe();step=prevStep(step);renderStep();};
+      $('tNext').onclick=function(){if(last){closeTemplate(true);return;}collectSafe();step=nextStep(step);renderStep();};
+      return;
+    }
     if(schedulePlanning){nav.innerHTML='<button class="btn tonal" id="tBack">Cancel</button><button class="btn primary" id="tNext" disabled>Next</button>';$('tBack').onclick=cancelWindowPlanning;return;}
     if(autoPlanning){nav.innerHTML='<button class="btn tonal" id="tBack">Cancel</button><button class="btn primary" id="tNext" disabled>Next</button>';$('tBack').onclick=function(){autoPlanning.cancelled=true;};return;}
     if (loadingTrip) {   // a saved trip opening: say so where Next will be, and nothing else can be pressed yet
@@ -1998,6 +2056,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   /** The last step you can go straight to: every step before it is done (what Next checks, without pointing at
    * anything). While a saved trip opens, only the Garage. */
   function reach() {
+    if (tmpl) return TPL_STEPS[TPL_STEPS.length - 1];
     if (loadingTrip) return ST_GARAGE;
     if(result&&result.trafficReviewPending)return ST_HAZ;
     if (window.Garage && Garage.ok && !Garage.ok()) return ST_GARAGE;
@@ -2068,7 +2127,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       setTimeout(function () { el.classList.remove('pulse'); }, 1900);
     }
   }
-  function stepHtml(k) {
+  function stepHtml(k) { var h = stepHtml0(k); return tmpl ? tplHead() + h : h; }
+  function stepHtml0(k) {
     var t = S.trip;
     if (k === ST_GARAGE) return '<div id="tGarage"></div><button type="button" class="btn tonal" id="basicEditDefaults">Basic trip defaults</button>';
     if (k === ST_ADVISORY) return '<div id="tAdvisory"></div>';
@@ -2082,7 +2142,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       '<div class="field col"><div class="lbl">From<span class="req" aria-label="required">*</span></div><span class="in-btn"><input type="text" id="tFrom" placeholder="Address or place" value="' + esc(t.from) + '"><button type="button" id="tHere" aria-label="Use my location"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg></button></span></div>' +
       '<div id="tVia">' + viaHtml() + '</div>' +
       '<div class="field col"><div class="lbl">To<span class="req" aria-label="required">*</span></div><input type="text" id="tTo" placeholder="Address or place" value="' + esc(t.to) + '"></div></div>' +
-      '<div id="tParsed"></div>' +
+      '<div id="tParsed"></div>' + (tmpl ? '<h3>Avoid</h3>' : '') +
       '<div class="chips" id="tAvoid">' + ['tolls', 'highways', 'ferries'].map(function (k) {
         return '<button data-av="' + k + '" class="' + (t.avoid[k] ? 'on' : '') + '">Avoid ' + k + '</button>'; }).join('') + '</div>' +
       '<div class="field"><div class="lbl">Round trip<small>Comes back to the start. The way back is its own leg, so you pick its roads too.</small></div>' + sw('tRound', !!t.returnTrip) + '</div>' +
@@ -2090,6 +2150,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
         '<div class="card trip-other-routes"><h3>Other routes</h3><div class="field"><div class="lbl">Check Google\'s other routes too<small>After choosing your routes in Hazards, decide Yes or No for every remaining option. Only approved alternatives are searched, after your primary choices.</small></div>'+sw('tAltCmp',t.altCompare)+'</div><div class="field"><div class="lbl">Compare roads to and from added rest stops<small>Off by default: legs to and from a rest stop you add keep the road you were on, with no other routes to review. Turn on, then Get routes, to review Google\'s other roads there too.</small></div>'+sw('tRestRoutes',!!t.restRoutes)+'</div><div class="field"><div class="lbl">Remember alternative-route answers for this vehicle<small>Off by default. Saved trips only; a new trip always asks again. Forecasts change—review answers after an hour.</small></div>'+sw('tRememberRoutes',Garage.car().rememberRouteChoices===true)+'</div><div class="grid2'+(t.altCompare?'':' hidden')+'" id="tAltBox">'+num('tAltSave','Worth switching if it saves at least ($)',t.altMinSave,0.01,'for the whole trip')+'<span></span></div></div>'+
         '<div id="tRouteInfo"></div>';
     }
+    if (k === ST_TIMING && tmpl) return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+tplTimingHtml();
     if (k === ST_TIMING) {
       // 0.0.454: when you travel, kept off Route so reviewing a vehicle can't change the places
       return '<div class="card" id="tAutoTrip">'+planningCard()+'</div>'+(windows?'<div class="trip-time-mode">'+windows.modeHtml()+'</div>':'')+'<div class="card'+(windows&&windows.enabled()&&!t.returnTrip?' hidden':'')+'" id="tExactTiming"><div class="field col'+(windows&&windows.enabled()?' hidden':'')+'" id="tLeaveBox"><div class="lbl">Leaving<span class="req" aria-label="required">*</span><small>Discounts that only apply on certain days (like Club CITGO\'s Tuesday and Friday bonuses) are counted for the day you\'ll reach each station. Now fills in this minute. Prices can change before you go.</small></div>' +
@@ -2101,8 +2162,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (k === ST_PARAMS) {
       fuel(); // apply a newly selected demo car's fuel and detour defaults before rendering inputs
       var kd = KIND();
-      return '<div class="card"><h3>' + (kd === 'ev' ? 'How charged is it?' : 'How much gas do you have?') + '</h3>'+leaveNoteHtml()+'<div id="tFuel"></div><div id="tEmpty"></div>' +
-        (kd==='ev'?'<label class="nf"><span>Starting battery temperature (°C)</span><input id="tBatteryTemp" type="number" min="-40" max="65" step="1"></label><button type="button" class="btn tonal sm" id="tBatterySoak"></button>':'')+
+      return '<div class="card"><h3>' + (tmpl ? 'Reserve' : kd === 'ev' ? 'How charged is it?' : 'How much gas do you have?') + '</h3>'+leaveNoteHtml()+'<div id="tFuel"'+(tmpl?' class="hidden"':'')+'></div><div id="tEmpty"'+(tmpl?' class="hidden"':'')+'></div>' +
+        (kd==='ev'&&!tmpl?'<label class="nf"><span>Starting battery temperature (°C)</span><input id="tBatteryTemp" type="number" min="-40" max="65" step="1"></label><button type="button" class="btn tonal sm" id="tBatterySoak"></button>':'')+
         '<div class="grid2">' + num('tBuffer', 'Buffer (miles)', t.bufferMi, 5, 'never go below') +
         (kd==='gas'?num('tTankPrice',"Your tank’s gas ($/gal)",t.tankPrice||'',.01,'Blank uses typical prices on the route'):'')+'</div></div>' +
         '<div class="card trip-stop-options"><h3>' + (kd === 'ev' ? 'Charging stops' : 'Fuel stops') + '</h3>' +
@@ -2124,7 +2185,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       '<div class="field"><div class="lbl">Go over the speed limit by default<small>Off: every road starts at its limit. On: +N over the limit, but never above a top speed — roads already at that limit or higher stay at the limit.</small></div>' + sw('tRule', !!(S.speed.rule && S.speed.rule.on)) + '</div>' +
       '<div class="grid2' + (S.speed.rule && S.speed.rule.on ? '' : ' hidden') + '" id="tRuleBox">' + num('tRuleOver', 'Over the limit by (mph)', S.speed.rule&&S.speed.rule.over!=null?S.speed.rule.over:0, 1) + num('tRuleCap', '…but no faster than (mph)', Garage.ruleCap(), 1) + '</div>' +
       '<div class="field"><div class="lbl">Keep me as slow as the trucks<small>Uses the large-truck limit where a state sets one lower than for cars — e.g. 70 on Arkansas Interstates (like I-57) posted 75. From state law as compiled by IIHS; no road database lists truck limits. Not covered: Illinois\' county truck limits.</small></div>' + sw('tTruck', !!S.speed.truck) + '</div>' +
-      '</div>';
+      '</div>' + (!tmpl && window.TripPrefs ? '<button type="button" class="btn tonal tpl-save" id="tSaveTemplate">Save these settings as my template</button>' : '');
     }
     if (k === ST_HAZ) return (route&&route.priceRestReview?'<div class="card" role="status"><h3>Cheaper route selected</h3><p>Updated prices made another route cheaper between your original destinations. Added rest stops were removed. Review hazards, then choose your rest stops again.</p></div>':'')+'<div id="tHz"></div>';
     if (k === ST_ADJ) return '<div id="taResults"></div>';
@@ -2154,6 +2215,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       return;
     }
     if (k === ST_ROUTE) { bindRoute(); return; }
+    if (k === ST_TIMING && tmpl) { bindPlanningCard(); bindTplTiming(); return; }
     if (k === ST_TIMING) { bindTiming(); return; }
     if (k === ST_HAZ) { renderHz();if(windows&&windows.enabled()){if(!windows.ready())setTimeout(function(){windows.review();},0);}else hzPreload();return; }
     if (k === ST_PARAMS) { bindSettings(); return; }
@@ -2222,6 +2284,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
       if (b.dataset.av === 'tolls' && !b.classList.contains('on') && !await tollAvoidAsk()) return;
       b.classList.toggle('on'); collectSafe(); model = null; replay = null; result = null; autoRoute = false; renderInfo();   // changed options: Get routes again by hand
     };
+    if (tmpl) return;   // the template has no route to read or fetch
     renderStops(); renderInfo();
     if (srcOf() === 'link' && t.link && !route) readLink().then(autoRoutes); else autoRoutes();
   }
@@ -2266,6 +2329,11 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     $('tBackAuto').onchange = function () { collectSafe(); $('tBackBox').classList.toggle('hidden', !S.trip.returnTrip || backAuto() || !!(windows&&windows.enabled())); gateTabs(); };
   }
   function bindSettings() {
+    if($('tSaveTemplate'))$('tSaveTemplate').onclick=function(){
+      A.confirmDel({always:true,title:'Save as your trip template?',body:'New trips will start with this trip\u2019s settings and vehicle. Your saved trips keep their own.',no:'Cancel',action:'Save template',goClass:'primary'}).then(function(ok){
+        if(!ok)return;collectSafe();S.tripDefaults=TripPrefs.read(S);A.save();LG.info('trip','Trip settings saved as the template');A.toast('Saved as your trip template.');
+      });
+    };
     if($('tBatteryTemp')){
       syncBatteryStart();
       $('tBatterySoak').onclick=askBatteryStart;
@@ -2445,7 +2513,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if ($('tAvoid')) Array.prototype.forEach.call($('tAvoid').children, function (b) { t.avoid[b.dataset.av] = b.classList.contains('on'); });if(planningPriority(Garage.car())==='time')t.avoid.tolls=!tollPreference().allowPaid;else t.costAvoidTolls=!!t.avoid.tolls;
     if (segOn('tMode', 'm')) t.fillUp = segOn('tMode', 'm') === 'fill';
     if (on('tArriveCharger') != null) t.arrive = on('tArriveCharger') ? 'destination' : 'buffer'; else if (t.arrive === 'full') { t.arrive = 'buffer'; t.fullEnd = true; }
-    if ($('tFullBox')) $('tFullBox').querySelectorAll('[data-arr]').forEach(function (row) { var b = row.querySelector('[data-am].on'), mi = parseFloat((row.querySelector('[data-arr-mi]') || {}).value); Arrivals.set(t, row.dataset.arr, { mode: b ? b.dataset.am : 'keep', extraMi: mi > 0 ? Math.min(500, Math.round(mi * 10) / 10) : Arrivals.DEFAULT_EXTRA_MI }); });
+    if ($('tFullBox')) $('tFullBox').querySelectorAll('[data-arr]').forEach(function (row) { var b = row.querySelector('[data-am].on'), mi = parseFloat((row.querySelector('[data-arr-mi]') || {}).value); var val = { mode: b ? b.dataset.am : 'keep', extraMi: mi > 0 ? Math.min(500, Math.round(mi * 10) / 10) : Arrivals.DEFAULT_EXTRA_MI }; if (tmpl) { var ad = Object.assign({}, t.arrivalDefaults); ad[row.dataset.arr === 'end' ? 'end' : 'leg'] = val; t.arrivalDefaults = ad; } else Arrivals.set(t, row.dataset.arr, val); });
     if($('evDestinations')&&window.EVCharging)EVCharging.collect($('evDestinations'),t,route&&route.stops||[]);
     if (v('tTopMi') != null) t.topUpMi = Math.max(0, Math.round((parseFloat(v('tTopMi')) || 0) * 10) / 10);
     if (on('tRound') != null) t.returnTrip = on('tRound');
@@ -3728,8 +3796,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   // Planner options from the per-destination choices and where you're leaving from (arrivals.js); none while EV destination charging is on.
   function arrivalOpts(m){var none={lastFull:false,fullLegsAt:null,extraAt:null,extraEndGal:0,startMi:0,anyFill:false};if(!m)return none;var o=Arrivals.opts(S.trip,route&&route.stops||[],m.legEnds,m.combGpm);if(evDestCharging())return Object.assign(none,{startMi:o.startMi});return o;}
   function arrivalRowsHtml(kd){
-    var t=S.trip,items=Arrivals.list(route&&route.stops||[]),mid=items.length>1;
-    return items.map(function(it){var m=Arrivals.mode(t,it),name=it.end?(t.returnTrip?'Back at the start':mid?'Final destination':'Your destination')+(it.stop&&!t.returnTrip?' \u00b7 '+stopName(it.stop):''):stopName(it.stop);
+    var t=S.trip,items=tmpl?[{key:'leg',end:false,stop:null},{key:'end',end:true,stop:null}]:Arrivals.list(route&&route.stops||[]),mid=items.length>1;
+    return items.map(function(it){var m=Arrivals.mode(t,it),name=tmpl?(it.end?'Final destination':'Destinations along the way'):it.end?(t.returnTrip?'Back at the start':mid?'Final destination':'Your destination')+(it.stop&&!t.returnTrip?' \u00b7 '+stopName(it.stop):''):stopName(it.stop);
       return '<div class="arr-dest" data-arr="'+esc(it.key)+'"><div class="arr-name">'+esc(name)+'</div><div class="seg2 arrive-seg">'+Arrivals.MODES.map(function(x){return '<button type="button" data-am="'+x+'"'+(m===x?' class="on"':'')+'>'+esc(Arrivals.label(x,kd))+'</button>';}).join('')+'</div>'+
         '<label class="nf arr-extra'+(m==='extra'?'':' hidden')+'" data-arr-extra><span>Extra miles to drive around there</span><input type="number" min="1" max="500" step="1" inputmode="decimal" data-arr-mi value="'+esc(Arrivals.extraMi(t,it))+'"></label></div>';}).join('');
   }
@@ -4371,7 +4439,8 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
   // Cruising speed needs the Routes API's turn-by-turn roads: without a key it's shown grayed out and plans use the limits
   /** Cruising speed needs the roads of the route: Google's answer with a key, or without one the turn-by-turn steps the
    *  Google Maps website sent for it (it sometimes sends only part of them for an alternative). */
-  function speedOff(m) { m = m || model; return KIND()==='gas'&&!S.apiKey&&!(m&&m.pts&&m.pts.length>1); }
+  function speedOff(m) { m = m || model; if (tmpl && !m) return false;   // the template has no route yet: its speed settings stay open
+    return KIND()==='gas'&&!S.apiKey&&!(m&&m.pts&&m.pts.length>1); }
   var SPEED_OFF='<div class="spd-off-note">Speed adjustments are unavailable because this route has no usable road geometry. Refresh the route to retry.</div>';
   // ...and the costs are rougher without a key: say so wherever totals show (Stops, Departure)
   function costEst() { var trafficNote=traffic&&traffic.enabled()&&model&&model.trafficUnavailable?'<div class="spd-off-note est-note">Traffic forecast not used'+(model.trafficUnavailable.reason?': '+esc(model.trafficUnavailable.reason):'')+'. Using route travel-time estimates.</div>':'';return trafficNote+(S.apiKey || KIND()==='ev' ? '' : '<div class="spd-off-note est-note">⚠ Without a Google API key these costs are rough estimates: website routes are approximate' + (speedOff() ? ', many stations don\'t post prices online, and speeds are planned at the limits.' : ' and many stations don\'t post prices online.') + '</div>'); }
@@ -6460,6 +6529,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     if (!on && !inMode) modeSnap = null;
     if (pg) pg.classList.toggle('submode', on);
     var b = $('tBack'), n = $('tNext');
+    if (tmpl) return;   // the template's Cancel / Save template labels (navRender) stay
     if (b && b._sub !== on) { b._sub = on; b.textContent = on ? 'Discard adjustments' : 'Back'; b.classList.toggle('discard', on); }
     if (n && !n.classList.contains('busy') && n._sub !== on) { n._sub = on; n.textContent = on ? 'Save adjustments' : 'Next'; }
     if(n&&!on&&step===ST_COMPARE&&restPending())n.textContent='Set rest departure times';
@@ -6596,6 +6666,7 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     var pg = $('trip'); if (pg) pg.classList.remove('submode', 'tall');
   }
   function closeTrip() {
+    if(tmpl){closeTemplate(false);return;}   // ✕ / Back on the template: nothing saved
     if(trafficRecoveryPending){clearTimeout(trafficRecoveryPending.timer);trafficRecoveryPending=null;}
     if(queueWorking){queueCancel();return;}
     if(autoPlanning)autoPlanning.cancelled=true;if(schedulePlanning)schedulePlanning.cancelled=true;
@@ -7011,4 +7082,5 @@ o.bufferGal=o.arriveGal=x.buffer*m.combGpm;o.maxDetourMin=x.detour;o.objective=p
     },
     tolls: function () { return choiceLists().map(function (l) { return l.map(function (a) { return { via: a.description, tolls: tollsOf(a), tag: tollTag(a) }; }); }); },
     state: function () { var nl = model ? hzLegs() : 0, no = 0; for (var i = 0; i < nl; i++) no += hzAlts(i).length; return { route: route, model: model, result: result, busy: !!priceReplanning || busy || planning > 0 || searchSoon, planning: planning, step: step, legs: nl, options: no,locked:compareLocked(),evRecovery:evRecovery?{state:evRecovery.state,checked:evRecovery.checked,usable:evRecovery.options.length,errors:evRecovery.errors}:null }; } };
+  window.__trip.template = { open: openTemplate, close: closeTemplate, on: function () { return !!tmpl; } };
 })();
