@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.640 — 2026-12-20
+
+- Republish of 0.0.639 (the trip template), which never shipped. Also fixed: the template can't be opened in the middle of setup (its Settings entry waits until setup is done), and "Save these settings as my template" is no longer covered by the scroll arrow.
+
 ## 0.0.639 — 2026-12-20
 
 - Settings → Trip defaults is now a trip template. "Edit trip template" walks the trip planner's own steps without a route: vehicle, route options, reserve, fill mode, minimum fill and its override, restrooms and brands, cheap stations near the ends, arrival choices, planning priority, timing and energy. New trips start from it; saved trips keep their own settings.
