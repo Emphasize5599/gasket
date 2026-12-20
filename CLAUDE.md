@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.642 - near-end fill within topUpMi; head back time honored
+
+Merged trip/end-fill-traffic (Trips), from the user's 0.0.641 trip+log: the end rule only required the last stop to fill, with no distance limit, so the autotrip 'shortest time' plan (1-min detour cap) moved it to mile 691 of 1162. Now 'near' = within topUpMi (default 20) with detours up to the user's limit, falling back with a note. Five replan paths that reset the arrival reserve now keep extra miles. Head back time was only used by the traffic forecast; plans/itinerary now wait for it. .gasket files mark the way back (times still not shared). Tests end-fill-near, end-fill-ui, head-back-ui; __trip.tripData hook.
+
 ## 0.0.641 - multiple trip templates; gmirror mid-glide fix
 
 0.0.640 CI failed gmirror-ui (bubble off its picture). Merged map/gmirror-ci (Maps): gmirror busy() also holds while a finite animation in the map runs (labelanim's 280 ms translate glide), retry 150 ms; gmirror-ui forces the race and names stages. Same failure as 0.0.589/0.0.599. Merged trip/templates (Trips, user asked in that session): several templates, existing one migrates as 'My template' (default); Basic/Advanced show a 'Which template?' popup when more than one; Google Maps shares use the default; Save-as-template picks a template or a new one. Tests trip-templates, trip-templates-ui.

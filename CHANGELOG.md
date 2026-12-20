@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.642 — 2026-12-20
+
+- "Fill up near the end" now stops within your top-up distance of the destination, even when the automatic trip picks the fastest plan after traffic. Replans also keep your "Extra to drive around there" miles.
+- Round trips wait until your Head back time before the way back, in the plan and the itinerary.
+- Shared .gasket trips mark the way back and open as round trips.
+
 ## 0.0.641 — 2026-12-20
 
 - Republish of 0.0.639–0.0.640 (the trip template), which never shipped.
