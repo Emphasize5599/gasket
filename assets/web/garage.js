@@ -307,7 +307,9 @@
     var c = car(), U = units(c), k = kind(c);
     if(editing&&(!editSnap||editSnap.id!==c.id))editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};
     // the car's editor is its own submenu: the tile keeps the picture (its ids live in one place at a time)
-    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '<button class="btn tonal sm" id="gEdit">Edit</button><button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></span></div>' + (editing ? '' : carousel(c));
+    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></span></div>' +
+      // Edit car and Edit car order share a row (Edit car alone with one car)
+      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Edit car order</button>' : '') + '</div>' + (editing ? '' : carousel(c));
     h += '<section class="g-econ g-car-section"><h4>' + U.econ + '</h4>';
     if (hasEpa(c)) {
       var kwh = k === 'ev' && c.epa.kwh, tile = function (v, label, q, w) { return '<div><b>' + fmtPer(v) + A.qBtn(q + (EPA_Q[k] || '') + (kwh && kwh[w] ? ' EPA label: ' + kwh[w] + ' kWh per 100 mi.' : '')) + '</b><span>' + label + '</span></div>'; };
@@ -568,6 +570,18 @@
     return { el: document.getElementById('gTank'), kind: 'box', msg: k === 'ev' ? 'Enter your usable battery size.' : k === 'h2' ? 'Enter your hydrogen tank size.' : 'Enter your tank size.' };
   }
   /** "2020 Corolla Hybrid LE": year, model and (when you gave one) trim. */
+  // Edit car order: Done rewrites S.cars in place (every list of cars reads it); the selected car never changes
+  function openOrder() {
+    if (!window.CarOrder || S.cars.length < 2) return;
+    CarOrder.open({ cars: S.cars.slice(), name: shortName, sub: function (x) { return x.nick && x.year && x.model ? autoName(x) : ''; },
+      onDone: function (ids) {
+        var next = CarOrder.apply(S.cars, ids);
+        if (CarOrder.same(next, S.cars)) return;
+        S.cars.splice.apply(S.cars, [0, S.cars.length].concat(next));
+        LG.info('car', 'Car order changed', { cars: S.cars.length });
+        draw(); changed();
+      } });
+  }
   function shortName(x) {
     if(x.addMode==='custom')return (x.nick||(x.year&&x.model?autoName(x):x.name)||'New car')+' (Custom)';
     if (x.nick) return x.nick + (x.demoMileage ? ' (demo)' : '');
@@ -1132,6 +1146,7 @@
       b.onclick = function (e) { e.stopPropagation(); var x = S.cars.filter(function (y) { return y.id === b.dataset.rmcar; })[0]; if (x) removeCar(x); };
     });
     $('gEdit').onclick = function () { if (!editing) editSnap = { id: c.id, before: JSON.stringify(c), previous: S.carId }; editing = true; draw(); };
+    if ($('gOrder')) $('gOrder').onclick = openOrder;
     if ($('gNewPic')) $('gNewPic').onclick = function () { if (window.CarPics && CarPics.choose) CarPics.choose(c); };
     if($('gDiscard'))$('gDiscard').onclick=function(){discardEdit(c);};
     if ($('gSave')) $('gSave').onclick = function () { saveEdit(c); };

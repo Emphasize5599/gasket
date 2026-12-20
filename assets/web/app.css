@@ -1209,7 +1209,26 @@ details.g-obs[open] { padding-bottom: 12px; }
 /* the car's editor: Discard changes / Save at the bottom, like the per-road speed submenu */
 .sub-page > .sub-nav { margin: 0 -10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .sub-page > .sub-nav .btn { font-size: 15px; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
-.sub-page.car-edit > .sub-body { padding-bottom: 72px; }   /* the last control (Remove) clears the floating scroll button */
+.sub-page.car-edit > .sub-body { padding-bottom: 72px; }
+/* Edit car / Edit car order share a row under the car's heading; the order page: handle, name, up / down */
+.g-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 10px 0 4px; }
+.g-edit-row.solo { grid-template-columns: minmax(0, 1fr); }
+.g-edit-row .btn { width: 100%; margin: 0; min-width: 0; height: auto; min-height: 40px; padding: 6px 8px; white-space: normal; line-height: 1.2; }
+.co-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.co-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px 44px; align-items: center; gap: 6px; padding: 6px 8px 6px 2px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; position: relative; }
+.co-dragging .co-row { transition: transform .15s ease; }
+.co-dragging .co-row.dragging { transition: none; z-index: 2; box-shadow: var(--shadow); }
+.co-grip { width: 40px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; color: var(--ink-2); }
+.co-row.dragging .co-grip { cursor: grabbing; }
+.co-grip svg { width: 22px; height: 22px; fill: currentColor; }
+.co-name { min-width: 0; overflow-wrap: anywhere; }
+.co-name b { display: block; font-weight: 600; }
+.co-name small { display: block; color: var(--ink-2); }
+.co-row .btn.co-mv { width: 44px; height: 44px; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; }
+.co-mv svg { width: 24px; height: 24px; fill: currentColor; }
+.co-mv:disabled { opacity: .35; }
+.co-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }   /* the last control (Remove) clears the floating scroll button */
 .chips.cars { padding-top: 8px; }
 .carchip { display: inline-flex; align-items: stretch; max-width: 100%; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
 .chips .carchip button { border: 0; border-radius: 0; background: none; min-width: 0; }
