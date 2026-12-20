@@ -439,6 +439,35 @@
    * cost overrides for the baseline: priceFn(c), stopCostFn(c)
    */
   function legPolicy(o,d){return (o.legPolicies||[]).find(function(p){return d>=p.from-1e-7&&d<=p.to+1e-7;})||o;}
+  // 0.0.642 (owner: "filling up near the end did not work for this trip"): a destination set to "Fill up near the end"
+  // (o.lastFull, o.fullLegsAt) only asked that the last stop before it fill the tank, wherever that was. An automatic
+  // sweep at shortest time with a 1-minute detour filled up 471 mi early. o.fillNearMi (the trip's "Top-up within", 20 mi)
+  // = the filling stop must be within that many route miles of the destination when some station is; those stations
+  // stay usable up to o.fillNearDetourMin (your own max extra time) whatever detour a sweep tries.
+  function fillDests(o) {
+    var out = (o.fullLegsAt || []).filter(function (d) { return Number.isFinite(d); });
+    if (o.lastFull && o.model) out.push(o.model.totalMi);
+    return out;
+  }
+  function nearFill(o, c) {
+    var mi = o.fillNearMi; if (!(mi > 0) || !c || !Number.isFinite(c.d)) return false;
+    return fillDests(o).some(function (d) { return c.d <= d + 1e-9 && d - c.d <= mi + 1e-9; });
+  }
+  /** Within the detour limit at c's mile, or a station "Fill up near the end" may use (nearFill, up to your own limit). */
+  function detourOk(o, c) {
+    var lim = legPolicy(o, c.d).maxDetourMin, det = c.detourMin || 0;
+    if (lim == null || det <= lim) return true;
+    return nearFill(o, c) && (o.fillNearDetourMin == null || det <= o.fillNearDetourMin);
+  }
+  // nearIn[j]: a fill destination j has a station within o.fillNearMi before it (since the previous boundary)
+  function nearBefore(o, nodes, isStop, isBoundary, isFill) {
+    var mi = o.fillNearMi;
+    return nodes.map(function (n, j) {
+      if (!(mi > 0) || !isFill(n, j)) return false;
+      for (var k = j - 1; k >= 0; k--) { var x = nodes[k]; if (n.d - x.d > mi + 1e-9) break; if (isStop(x)) return true; if (k === 0 || isBoundary(x)) break; }
+      return false;
+    });
+  }
   // Destination AC charging: nameplate/onboard limit, losses, and a clearly generic near-full tail.
   // Not an assertion that AC has the same 80% slowdown as DC fast charging.
   function destinationCharge(e,arrival,cap){
@@ -519,6 +548,13 @@
   // "keep what I have" (nothing). o.startMi: the plan leaves from that mile (a destination you're leaving from, with
   // o.startGal in the tank); nothing before it is planned.
   function optimize(o, priceFn, stopCostFn) {
+    if (o.fillNearMi > 0) {   // no plan fills up that close: the old rule (any last stop fills the tank), and say so
+      var r0 = optimize0(o, priceFn, stopCostFn); if (r0.ok) return r0;
+      var far = optimize0(Object.assign({}, o, { fillNearMi: 0 }), priceFn, stopCostFn); if (!far.ok) return r0; far.fillNearSkipped = true; return far;
+    }
+    return optimize0(o, priceFn, stopCostFn);
+  }
+  function optimize0(o, priceFn, stopCostFn) {
     if (!legNodesOf(o).length) return optimize1(o, priceFn, stopCostFn);
     var r = optimize1(o, priceFn, stopCostFn); if (r.ok) return r;
     var x = optimize1(Object.assign({}, o, { fullLegsAt: null, extraAt: null }), priceFn, stopCostFn); if (x.ok) x.fullLegsSkipped = true; return x;
@@ -553,6 +589,7 @@
     var rank={origin:0,stop:0,leg:1,charge:2};
     var nodes = [{ kind: 'origin', d: origin }].concat(cands.map(function (c) { return { kind: 'stop', d: c.d, c: c }; })).concat(events.map(function(e){return {kind:'charge',d:e.d,event:e};})).concat(legNodesOf(o,events).map(function(x){return {kind:'leg',d:x.d,fill:x.fill,extra:x.extra};})).sort(function(a,b){return a.d-b.d||rank[a.kind]-rank[b.kind];}).concat([{ kind: 'dest', d: model.totalMi }]);
     var stopIn = stopsBefore(nodes, function (n) { return n.kind === 'stop'; }, function (n) { return n.kind === 'leg' || n.kind === 'charge'; });
+    var nearIn = nearBefore(o, nodes, function (n) { return n.kind === 'stop'; }, function (n) { return n.kind === 'leg' || n.kind === 'charge'; }, function (n) { return o.lastFull && n.kind === 'dest' || n.kind === 'leg' && n.fill; });
     var N = nodes.length, INF = 1e18;
     var lv = function (g) { return Math.round(g / STEP); };
     var start = Math.min(LV, Math.floor(o.startGal / STEP + 1e-9));
@@ -619,6 +656,7 @@
         if(j>i+1&&(nodes[j-1].kind==='charge'||nodes[j-1].kind==='leg'))break; // a destination with charging or a fill-up is mandatory; never teleport past it
         var legFill = nodes[j].kind === 'leg' && nodes[j].fill, fillJ = nodes[i].kind === 'stop' && (o.lastFull && nodes[j].kind === 'dest' || legFill);
         if ((o.lastFull && nodes[j].kind === 'dest' || legFill) && stopIn[j] && nodes[i].kind !== 'stop') continue;   // must stop to fill
+        if (nearIn[j] && nodes[j].d - nodes[i].d > o.fillNearMi + 1e-9) continue;   // ... near the end (fillNearMi)
         var burnG = routeGal[j] - routeGal[i] + detGal(nodes[i]) / 2 + detGal(nodes[j]) / 2;
         var burn = Math.ceil(burnG / STEP - 1e-9);
         if (routeGal[j] - routeGal[i] > o.capGal) break;              // beyond a full tank: stop looking
@@ -681,6 +719,7 @@
     var step=o.step||0.1,m=o.model,lv=Math.max(1,Math.round(o.capGal/step)),fl=o.fillCap?Math.max(1,Math.min(lv,Math.round(o.fillCap/step))):lv,w=lv+1,size=4*w,inf=1e18;
     var cs=o.cands.slice().sort(function(a,b){return a.d-b.d;}),nodes=[{d:o.startMi>0?o.startMi:0}].concat(cs.map(function(c){return {d:c.d,c:c};}).concat(legNodesOf(o).map(function(x){return {d:x.d,leg:true,fill:x.fill,extra:x.extra};})).sort(function(a,b){return a.d-b.d||(a.leg?1:0)-(b.leg?1:0);}),[{d:m.totalMi}]),n=nodes.length;
     var stopIn=stopsBefore(nodes,function(x){return !!x.c;},function(x){return !!x.leg;});
+    var nearIn=nearBefore(o,nodes,function(x){return !!x.c;},function(x){return !!x.leg;},function(x,j){return o.lastFull&&j===nodes.length-1||!!(x.leg&&x.fill);});
     var dp=nodes.map(function(){return new Float64Array(size).fill(inf);}),par=nodes.map(function(){return new Int32Array(size).fill(-1);}),from=[];
     var rg=nodes.map(function(x){return m.galTo(x.d);}),reserveAt=reserveChecker(o),det=function(i){return nodes[i].c?(nodes[i].c.detourMi||0)*m.cityGpm/2:0;};
     var period=function(i){return nodes[i].c&&(nodes[i].c.rewardMonth||(nodes[i].c.citgo||{}).period);};
@@ -724,7 +763,7 @@
       if(!active)continue;reach=Math.max(reach,nodes[i].d);
       for(var j=i+1;j<n;j++){
         if(j>i+1&&nodes[j-1].leg)break;
-        var dest=j===n-1,fillAt=o.lastFull&&dest||!!(nodes[j].leg&&nodes[j].fill);if(fillAt&&stopIn[j]&&!c)continue;
+        var dest=j===n-1,fillAt=o.lastFull&&dest||!!(nodes[j].leg&&nodes[j].fill);if(fillAt&&stopIn[j]&&!c)continue;if(nearIn[j]&&nodes[j].d-nodes[i].d>o.fillNearMi+1e-9)continue;
         if(rg[j]-rg[i]>o.capGal)break;
         var burn=Math.ceil((rg[j]-rg[i]+det(i)+det(j))/step-1e-9),reserve=(dest?o.arriveGal:i===0&&o.firstDip?0:legPolicy(o,nodes[j].d).bufferGal)+(nodes[j].leg?nodes[j].extra||0:0);
         var min=Math.ceil(reserveAt(nodes[i].d,nodes[j].d,reserve,det(j),rg[j])/step-1e-9);
@@ -777,7 +816,7 @@
     var usable=Math.max(.001,o.capGal-Math.max(o.bufferGal||0,o.arriveGal||0)),
       span=Math.max(1,Math.min(20,usable/Math.max(.001,o.model.combGpm)/12)),bins=new Map(),keep=new Set();
     all.forEach(function(c){
-      var policy=legPolicy(o,c.d);if(c.d<0||c.d>o.model.totalMi||policy.maxDetourMin!=null&&(c.detourMin||0)>policy.maxDetourMin)return;
+      if(c.d<0||c.d>o.model.totalMi||!detourOk(o,c))return;
       var key=(c.leg||0)+'|'+Math.floor(c.d/span),b=bins.get(key);if(!b){b={};bins.set(key,b);}
       function choose(name,score){if(!b[name]||score<b[name].score)b[name]={c:c,score:score};}
       choose('first',c.d);choose('last',-c.d);
@@ -812,7 +851,7 @@
       if (!((c.price > 0 || c.price === 0 && c.freeCharging === true) && c.d >= 0 && c.d <= o.model.totalMi)) return false;
       if (o.startMi > 0 && c.d <= o.startMi + 1e-6) return false;   // already behind you
       var policy=legPolicy(o,c.d);
-      if (policy.maxDetourMin != null && (c.detourMin || 0) > policy.maxDetourMin) { tooFar++; farList.push(c); return false; }
+      if (!detourOk(o, c)) { tooFar++; farList.push(c); return false; }
       return true;
     });
     if (!o.refPrice) {
@@ -851,9 +890,12 @@
     // "Only stop when it's worth filling" leaves no plan with these stations: plan without it and say so (tripui notes)
     if (!best.ok && oo.minFill) { oo.minFill = null; oo.firstDip = false; best = choose(); if (!best.ok) { oo.firstDip = true; best = choose(); } if (best.ok) best.minFillSkipped = true; }
     if (!best.ok) return { ok: false, reachMi: best.reachMi, noStopGal: noStopGal, refPrice: o.refPrice, tooFar: tooFar };
+    // the stop that fills up for a destination ended up farther out than fillNearMi (no station that close): say so
+    if (oo.fillNearMi > 0 && !best.fillNearSkipped) best.fillNearSkipped = fillDests(best.fullLegsSkipped ? Object.assign({}, oo, { fullLegsAt: null }) : oo).some(function (d) {
+      var s = best.stops.filter(function (x) { return x.c.d <= d + 1e-9; }).pop(); return !!s && d - s.c.d > oo.fillNearMi + 1e-9; });
     var bestEval = evaluate(oo, best);
     if (o.lite) return { ok: true, lite: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, refPrice: o.refPrice, noStopGal: noStopGal,
-      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped, rulesYielded: rulesYielded };
+      firstDip: !!oo.firstDip, arriveMi: best.arriveGal / o.model.combGpm, fullLegsSkipped: !!best.fullLegsSkipped, fillNearSkipped: !!best.fillNearSkipped, minFillSkipped: !!best.minFillSkipped, rulesYielded: rulesYielded };
     // baseline: what you'd do without the app -- fewest stops, closest to the road, fill up each time
     var easy = optimize(Object.assign({}, oo, { fillUp: true, refPrice: oo.refPrice * 1e-4 }),
       function (c) { return c.price * 1e-4; },
@@ -871,7 +913,7 @@
     });
     best.stops.forEach(function (s, k) { s.why = best.rewards||(best.destinationCharges||[]).length?null:whyNotCheaper(oo, best.stops, k, cands, farList); });
     return { ok: true, tooFar: tooFar, cands: cands, stops: best.stops,destinationCharges:best.destinationCharges||[], arriveGal: best.arriveGal, totals: bestEval, easy: easy.ok ? { stops: easy.stops,destinationCharges:easy.destinationCharges||[], totals: easyEval } : null,
-      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped, minFillSkipped: !!best.minFillSkipped, rulesYielded: rulesYielded,
+      minStops: minStops, refPrice: o.refPrice, noStopGal: noStopGal, firstDip: !!oo.firstDip, fullLegsSkipped: !!best.fullLegsSkipped, fillNearSkipped: !!best.fillNearSkipped, minFillSkipped: !!best.minFillSkipped, rulesYielded: rulesYielded,
       arriveMi: best.arriveGal / o.model.combGpm, savings: easyEval ? easyEval.net - bestEval.net : null };
   }
 
@@ -1321,7 +1363,7 @@
 
   var api = { minFillMax: minFillMax, withSpeeds: withSpeeds, reachable: reachable, speedRates: speedRates, extraBetween: extraBetween, fuelCheck: fuelCheck, projectLegs: projectLegs, coveredBefore: coveredBefore, legModels: legModels, joinRoutes: joinRoutes, exportLegs: exportLegs, fullAddress: fullAddress, parseData: parseData, shortLabel: shortLabel, extractUrl: extractUrl, isShortLink: isShortLink, parseMapsUrl: parseMapsUrl, decodePolyline: decodePolyline,
     encodePolyline: encodePolyline, buildRoute: buildRoute, project: project, chunks: chunks, samplePoints: samplePoints,
-    optimize: optimize, preferFree: preferFree, previewCandidates:previewCandidates, plan: plan, topUps: topUps, account: account, legSummaries:legSummaries, mirror: mirror, reverseModel: reverseModel, exportUrl: exportUrl, hav: hav, bufferSweep: bufferSweep, marks: marks, idealStart: idealStart };
+    optimize: optimize, preferFree: preferFree, previewCandidates:previewCandidates, nearFill: nearFill, detourOk: detourOk, plan: plan, topUps: topUps, account: account, legSummaries:legSummaries, mirror: mirror, reverseModel: reverseModel, exportUrl: exportUrl, hav: hav, bufferSweep: bufferSweep, marks: marks, idealStart: idealStart };
   /** Absolute stop-aware clock, with destination departure constraints kept out of driving time. */
   function travelClock(m,d,depart,stops,waits,options,charges){
     var before=function(at,inclusive){return ((stops||[]).filter(function(s){return s.c.d<at||inclusive&&s.c.d===at;}).reduce(function(n,s){return n+stopDelay(options||{},s);},0)+(charges||[]).filter(function(s){return s.d<at||inclusive&&s.d===at;}).reduce(function(n,s){return n+s.minutes;},0))*60000;},extra=0;
