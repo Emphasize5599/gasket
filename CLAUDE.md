@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.651 - qify keeps focus
+
+0.0.650 CI failed trip-templates-ui again ([33,33,33]). Cause (Trips, trip/template-ci-650 6854d12): app.js qify wraps labelled inputs in .in-q one frame after new content, and moving the element drops focus; Playwright fill focuses and then types, so a qify frame between the two lost the typing. qify now restores focus (and selection) to a moved focused input. The test holds frames until #tBuffer has focus, so it fails on eeb4b22 and passes with the fix. Why it surfaced in 0.0.649 is unproven (likely frame timing changed when the EPA list task stopped showing in the status bar).
+
 ## 0.0.650 - republish of 0.0.649
 
 0.0.649 CI failed tire-date-layout (Tire Rack replies redraw the tire page and replace #tzDot; also flaky on 0.0.648; test now re-queries) and trip-templates-ui at 320 px (Road trip template saved bufferMi 33 instead of 90 in a 1.8 s run; not reproduced in 30+ local runs; the assertion now prints buffers, template names, held flag and last log lines). Merged garage/ci649 (12acb10), tests only. The fe2842f run flaked top-cover-labels-ui (waitForFunction 30 s, line 21) instead; untouched. Companion 0.1.20 published (image, then store pack 44a9fd3 on gasket.sanzone.net). gh CLI now installed and signed in on this PC (gh run view --log-failed).

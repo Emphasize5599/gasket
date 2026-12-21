@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.651 — 2026-12-21
+
+- Republish of 0.0.649 (home companion sign-in prompt, EPA vehicle list offline).
+- Typing into a box right as it appears is no longer lost when Gasket adds its (?) help button.
+
 ## 0.0.650 — 2026-12-21
 
 - Republish of 0.0.649 (home companion sign-in prompt, EPA vehicle list offline). Two browser tests waited on the wrong thing; no app change. Gasket Companion 0.1.20 is out.
