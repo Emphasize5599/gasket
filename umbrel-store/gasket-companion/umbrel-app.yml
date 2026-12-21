@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-companion
 category: Finance
 name: Gasket Companion
-version: "0.1.19"
+version: "0.1.20"
 tagline: Signed-in Maps fuel prices for Gasket
 icon: https://gasket.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,6 +18,10 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8421
 gallery: []
 releaseNotes: >-
+  The app now tells Gasket when it is no longer signed in to Google (no
+  sign-in, an expired sign-in, Maps showing Sign in, or a search landing on
+  the sign-in page), so your phone asks you to sign in again here before a
+  scan starts instead of getting no prices.
   When a search is stopped by a Google check while its tab still shows the
   map, the tab is reloaded so the check is on screen in the sign-in browser.
   Midgrade, premium and diesel searches can now run many areas at once on
