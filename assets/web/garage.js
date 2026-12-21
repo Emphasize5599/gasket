@@ -581,6 +581,22 @@
     return { el: document.getElementById('gTank'), kind: 'box', msg: k === 'ev' ? 'Enter your usable battery size.' : k === 'h2' ? 'Enter your hydrogen tank size.' : 'Enter your tank size.' };
   }
   /** "2020 Corolla Hybrid LE": year, model and (when you gave one) trim. */
+  // 0.0.654: the Edit car / Reorder cars / + Add car row keeps one line at 320 px whatever the phone's font (0.0.653's
+  // fixed sizes fit Windows' fonts only; CI's DejaVu Sans and many phones' fonts are wider). Each button stays as wide as
+  // its words; the side padding (8 -> 6 px) and then the words (14 px down to 11.5 px) get smaller only when the three don't fit with 8 px to spare. Past that
+  // (a large text size) the row wraps, still right-aligned. Fitted again when the row's width or a button's size changes
+  // (shown after being hidden, rotation, the phone's text size); the fit always starts at 14 px, so it settles.
+  var editRowObs = typeof ResizeObserver === 'function' ? new ResizeObserver(function (es) { var rows = []; es.forEach(function (e) { if (!e.target.isConnected) { editRowObs.unobserve(e.target); return; } var r = e.target.closest('.g-edit-row'); if (r && rows.indexOf(r) < 0) rows.push(r); }); rows.forEach(function (r) { fitEditRow(r, true); }); }) : null;
+  function fitEditRow(row, measured) {
+    if (!row) return;
+    if (!measured && editRowObs) { editRowObs.observe(row); row.querySelectorAll('.btn').forEach(function (b) { editRowObs.observe(b); }); }
+    var w = row.clientWidth; if (!w) return;
+    var bs = [].slice.call(row.querySelectorAll('.btn')), gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    var need = function () { return bs.reduce(function (a, b) { return a + b.offsetWidth; }, 0) + gap * (bs.length - 1); };
+    // first the side padding (8 -> 6 px), then the words, half a pixel at a time
+    var steps = [[14, 8]]; for (var f = 14; f >= 11.5; f -= 0.5) steps.push([f, 6]);
+    for (var i = 0; i < steps.length; i++) { row.style.setProperty('--g-row-fs', steps[i][0] + 'px'); row.style.setProperty('--g-row-pad', steps[i][1] + 'px'); if (need() <= w - 8) break; }
+  }
   // Edit car order: Done rewrites S.cars in place (every list of cars reads it); the selected car never changes
   function openOrder() {
     if (!window.CarOrder || S.cars.length < 2) return;
@@ -1194,6 +1210,7 @@
     phevBind(c); phevCheck(c);
     $('gEdit').onclick = function () { if (!editing) editSnap = { id: c.id, before: JSON.stringify(c), previous: S.carId }; editing = true; draw(); };
     if ($('gOrder')) $('gOrder').onclick = openOrder;
+    fitEditRow(host.querySelector('.g-edit-row'));
     if ($('gNewPic')) $('gNewPic').onclick = function () { if (window.CarPics && CarPics.choose) CarPics.choose(c); };
     if($('gDiscard'))$('gDiscard').onclick=function(){discardEdit(c);};
     if ($('gSave')) $('gSave').onclick = function () { saveEdit(c); };

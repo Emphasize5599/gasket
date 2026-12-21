@@ -3,7 +3,7 @@
 // and Compare's vehicle list use. Reordering never changes the selected car.
 // Waits on state (the page's data-order, S.cars), never on the rows' slide animation.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
-const ui=require('./onboarding-ui');
+const ui=require('./onboarding-ui'),rowCheck=require('./edit-row-check');
 const ids=p=>p.evaluate(()=>__app.S.cars.map(c=>c.id));
 const pageOrder=p=>p.evaluate(()=>(document.querySelector('.car-order')||{dataset:{}}).dataset.order);
 const dots=p=>p.evaluate(()=>[...document.querySelectorAll('#tGarage .gc-dot')].map(b=>b.dataset.car));
@@ -21,11 +21,19 @@ async function drag(p,from,to,touch){
  await p.evaluate(()=>{const S=__app.S;S.cars.push({id:'prius21',name:'2021 Toyota Prius',year:2021,make:'Toyota',model:'Prius',trim:'LE',nick:'Blue car',epa:{city:54,hwy:50,comb:52,fuel:'Regular Gasoline'},type:'hybrid',power:'hybrid',grade:'regular',tank:11.3,obs:{},entries:[],info:{}});S.carId='venza12';__app.save();});
  await ui.openTrip(p);await p.waitForSelector('#tGarage #gOrder');
  assert.deepEqual(await ids(p),['corolla20','venza12','prius21']);
- // Edit car, Reorder cars and + Add car share one row, right-aligned, each as wide as its words (0.0.653), inside the screen
- const row=await p.evaluate(()=>{const row=document.querySelector('#tGarage .g-edit-row'),bs=[...row.querySelectorAll('.btn')],rr=row.getBoundingClientRect(),pad=parseFloat(getComputedStyle(row).paddingRight)||0;
-  const fit=bs.map(b=>{const g=document.createRange();g.selectNodeContents(b);const cs=getComputedStyle(b),w=g.getBoundingClientRect().width+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+parseFloat(cs.borderLeftWidth)+parseFloat(cs.borderRightWidth);return Math.abs(b.getBoundingClientRect().width-w)<2&&b.scrollWidth<=b.clientWidth;});
-  const r=bs.map(b=>b.getBoundingClientRect());return {text:bs.map(b=>b.textContent),same:r.every(x=>Math.abs(x.top-r[0].top)<1),fit:fit.every(Boolean),right:Math.abs(r[r.length-1].right-(rr.right-pad))<1,roomLeft:innerWidth<400||r[0].left-rr.left>20,inside:r[r.length-1].right<=innerWidth,noScroll:document.documentElement.scrollWidth<=innerWidth};});
- assert.deepEqual(row,{text:['Edit car','Reorder cars','+ Add car'],same:true,fit:true,right:true,roomLeft:true,inside:true,noScroll:true},JSON.stringify(row));
+ // Edit car, Reorder cars and + Add car: one line, right-aligned, each button as wide as its words (0.0.653), with
+ // room to spare in the page's own font (0.0.654: CI's wider fonts wrapped 0.0.653's row at 320 px)
+ let row=await rowCheck.settled(p);
+ assert.deepEqual({text:row.text,lines:row.lines,fit:row.fit,lineRight:row.lineRight,inside:row.inside,noScroll:row.noScroll},{text:['Edit car','Reorder cars','+ Add car'],lines:1,fit:true,lineRight:true,inside:true,noScroll:true},JSON.stringify(row));
+ assert(row.spare>=8,'8 px to spare: '+JSON.stringify(row));if(width>=448)assert.equal(row.fs,14,'no shrinking when there\'s room');
+ // a much wider font (Verdana, wider than DejaVu Sans): still one line, the words smaller only as needed
+ const wide=await p.addStyleTag({content:'#tGarage .g-edit-row .btn{font-family:Verdana,"DejaVu Sans",sans-serif!important}'});
+ row=await rowCheck.settled(p);assert.deepEqual([row.lines,row.fit,row.lineRight,row.inside],[1,true,true,true],'wide font: '+JSON.stringify(row));assert(row.fs>=11.5&&row.spare>=8,'wide font: '+JSON.stringify(row));
+ // a large text size that can't fit even at 11.5 px: wraps, every line still right-aligned, nothing off screen
+ const big=await p.addStyleTag({content:'#tGarage .g-edit-row .btn{letter-spacing:9px}'});
+ row=await rowCheck.settled(p);assert.deepEqual([row.lines>1,row.fs,row.fit,row.lineRight,row.inside,row.noScroll],[true,11.5,true,true,true,true],'large text: '+JSON.stringify(row));
+ await big.evaluate(e=>e.remove());await wide.evaluate(e=>e.remove());
+ row=await rowCheck.settled(p);assert.equal(row.lines,1,'back to one line: '+JSON.stringify(row));
  // Cancel restores (after moving with the arrows and dragging)
  await p.click('#gOrder');await p.waitForSelector('.car-order .co-row');
  assert.deepEqual(await p.locator('.co-row .co-name b').allTextContents(),['2020 Corolla Hybrid LE','2012 Venza XLE','Blue car']);
