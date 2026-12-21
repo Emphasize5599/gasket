@@ -47,6 +47,7 @@
     evPriceAgeHours: 24,         // preference, not a guarantee: some networks change rates in real time
     evAllowUnknownPrices: false, // unknown tariffs require explicit opt-in; never silently assume free
     evGuestApps: false,          // explicit opt-in: anonymous guest identities stay native
+    homeKwhPrice: 0.18,          // $/kWh at home: the electric miles of a plug-in hybrid you charge at home (EIA 2025 U.S. residential average ≈ 17–18¢)
     h2Price: 36,                 // $/kg you expect for hydrogen
     walmartPlus: true,
     samsMode: 'member',          // 'member' = Google's Sam's price is already member price; 'minus10' = take 10¢ more

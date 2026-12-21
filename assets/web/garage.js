@@ -316,6 +316,8 @@
       h += '<div class="epa-tiles">' + tile(c.epa.city, 'City', EPA_Q.city, 'city') + tile(c.epa.hwy, 'Highway', EPA_Q.hwy, 'hwy') +
         tile(c.epa.comb || harm(c.epa.city, c.epa.hwy), 'Combined', EPA_Q.comb, 'comb') + rangeTile(c) + '</div>';
     } else h += '<p class="lead small keep">No EPA rating. Enter your observed mileage below.</p>';
+    if (c.phev) h += '<p class="lead small keep phev-line" id="gPhevLine">' + esc(phevMsg(c.phev)) + '</p>';
+    else if (PHEV.offerable(c)) h += phevOffer('tile');
     h += '</section><details class="g-obs g-info g-car-section" id="gInfo"' + (infoOpen ? ' open' : '') + '><summary>About this car<button type="button" class="btn tonal sm sum-edit" id="gInfoEdit">Edit</button></summary>' + infoView(c);
     if(c.demoMileage)h += '<p class="lead small keep demo-data-note" style="color:var(--warn)">Demo setup values are illustrative; verify them before travel.'+(hasEpa(c)?' EPA mileage is sourced from the EPA.':' Mileage is illustrative, not EPA data.')+'</p>';
     if(c.demoFeatures)h+='<p class="lead small keep">Demo coverage: '+esc(c.demoFeatures)+'</p>';
@@ -711,7 +713,7 @@
     var o = document.querySelector('#gPaints [data-orig]');
     if (o) o.onclick = function () { if (c.paint) c.paint.code = ''; LG.info('car', 'Picture: as photographed'); save(); draw(); };
   }
-  var EV_MODE_NOTE={ev:'EVs with an established charging curve and the EPA\u2019s road-load test: trips and charging times are the most accurate.',
+  var EV_MODE_NOTE={phev:'Plug-in hybrids the EPA lists: Gasket fills in the electric range, kWh per 100 mi and the gas mileage once the battery is used up. You can set the usable battery and range for an older battery.',ev:'EVs with an established charging curve and the EPA\u2019s road-load test: trips and charging times are the most accurate.',
     evEff:'EVs with the EPA\u2019s road-load test but no established charging curve: trip energy is accurate, charging times are estimates.',
     evNone:'EVs with neither: trip energy and charging times are estimates.',
     custom:'Every EPA vehicle is listed. An EV here uses its EPA efficiency; charging times come from the curve you enter and are estimates.'};
@@ -721,7 +723,7 @@
     var auto = c.typeAuto ? ' (from the EPA: ' + SP.TYPES[c.typeAuto].label.toLowerCase() + ')' : '';
     var h = '<div class="g-edit">';
     var custom=c.entryMode==='custom',adding=editSnap&&editSnap.isNew&&editSnap.id===c.id;
-    if(adding)h+='<label class="nf wide"><span>Vehicle type</span><select id="gAddMode">'+opts({fuel:'Gas / Diesel / E85 / Hydrogen / LNG',ev:'EV: charging and efficiency curves',evEff:'EV: efficiency curve only',evNone:'EV: no curves',custom:'Custom'},c.addMode||'fuel')+'</select></label>'+
+    if(adding)h+='<label class="nf wide"><span>Vehicle type</span><select id="gAddMode">'+opts({fuel:'Gas / Diesel / E85 / Hydrogen / LNG',phev:'Plug-in hybrid',ev:'EV: charging and efficiency curves',evEff:'EV: efficiency curve only',evNone:'EV: no curves',custom:'Custom'},c.addMode||'fuel')+'</select></label>'+
       (EV_MODE_NOTE[c.addMode]?'<p class="lead small">'+EV_MODE_NOTE[c.addMode]+'</p>':'');
     h += '<label class="nf wide"><span>Name<small>what Gasket calls this car · blank = ' + esc(c.year && c.model ? autoName(c) : 'year, make and model') + '</small></span><input type="text" id="gName" maxlength="40" placeholder="' + esc(c.year && c.model ? autoName(c) : 'e.g. My car') + '" value="' + esc(c.nick || (c.year && c.model ? '' : c.name || '')) + '"></label>';
     // one menu: the VIN first (worth the trouble: exact version, open recalls, factory tires; outlined in green until the
@@ -779,9 +781,43 @@
       var eOld=$('gEnergy');if(eOld)energyOpen=eOld.open;   // kept open across redraws (typing a curve value redraws)
       h+='<details class="card ed-details" id="gEnergy"'+(energyOpen?' open':'')+'><summary>Energy & charging estimates</summary><p class="lead small">Your installed pack sets fast-charging times. EPA or your recorded efficiency estimates driving range.</p>'+speedCurveNote(c)+(ep.profile==='tum-m3-lfp'?'<label class="nf chk"><span>Use saved CATL LFP thermal model<small>Applies to temperature effects for the measured 2020 Model 3 SR+.</small></span><input type="checkbox" id="gLegacyThermal" checked></label>':'')+'<label class="nf chk"><span>Heat pump fitted</span><input type="checkbox" id="gHeatPump"'+(ep.heatPump?' checked':'')+'></label><label class="nf chk"><span>Precondition before fast charging (estimated)</span><input type="checkbox" id="gPrecondition"'+(ep.precondition?' checked':'')+'></label>'+curveHtml(c)+'</details>';
     }
+    h += phevSection(c);
     var dOld = $('gDetails'); if (dOld) detOpen = dOld.open;   // its toggle event comes a task later: a redraw before it would close it
     h +=tkExtra + '<details class="card g-obs ed-details" id="gDetails"' + (detOpen ? ' open' : '') + '><summary><span>Details<small>engine, transmission, drive, fuel, features</small></span></summary>' + infoPanel(c) + '</details>' + (S.cars.length > 1 || !(editSnap && editSnap.isNew) ? '<button class="btn tonal danger" id="gRemove">Remove this car</button>' : '') + '</div>';
     return h;
+  }
+  // ---------- plug-in hybrids (phev.js): car.phev is what trips use; the EPA's numbers plus your battery / range ----------
+  function phevMsg(p){return 'Plug-in hybrid: '+(p.evRangeMi?p.evRangeMi+' mi on the battery':'electric range unknown')+(p.kwhPer100mi?', '+p.kwhPer100mi+' kWh per 100 mi':'')+(p.usableKwh?', '+p.usableKwh+' kWh usable':'')+(p.csMpg?', '+p.csMpg+' mpg on gas once it\u2019s used up':'')+'.';}
+  function phevOffer(where){return '<div class="phev-offer" data-phev-offer="'+where+'"><p class="lead small keep"><b>The EPA lists this car as a plug-in hybrid.</b> Set it up as one so trips can use its electric miles? Nothing changes until you do.</p><div class="phev-btns"><button type="button" class="btn primary sm" data-phev="yes">Set up as plug-in hybrid</button><button type="button" class="btn tonal sm" data-phev="no">Not now</button></div></div>';}
+  var PHEV_Q={range:'How far it goes on electricity alone from a full charge. Older batteries hold less: enter what yours gets now. Blank = the EPA\u2019s number.',
+    usable:'The part of the battery the car actually uses (smaller than the battery\u2019s full size). The EPA doesn\u2019t publish it: it\u2019s on spec sheets and owner forums. For an older battery, enter what it holds now. Blank = unknown; trips then use the electric range.',
+    kwh:'Electricity per 100 miles on the battery, from the EPA. It counts charging losses, so it\u2019s what you pay for at home.',
+    cs:'Gas mileage once the battery is used up (the EPA\u2019s charge-sustaining test). Trips use it after the electric miles.',
+    blended:'In a blended plug-in hybrid the engine can start even with charge left (hard acceleration, high speed, heat or cold). An all-electric one drives on the battery until it runs low.'};
+  function phevSection(c){
+    var custom=c.addMode==='custom'&&c.power==='phev';
+    if(!c.phev&&!custom)return PHEV.offerable(c)?'<div class="card ed-details phev-card" id="gPhev"><h4>Plug-in hybrid</h4>'+phevOffer('editor')+'</div>':'';
+    if(!c.phev)PHEV.accept(c);
+    var e=c.phevEpa||{},u=c.phevUser||{},t=function(v,unit,label,q){return '<div><b>'+(v==null?'—':v+(unit?' '+unit:''))+A.qBtn(q)+'</b><span>'+label+'</span></div>';},imp=PHEV.impliedKwh(e);
+    var h='<div class="card ed-details phev-card" id="gPhev"><h4>Plug-in hybrid battery</h4>';
+    if(c.phevEpa)h+='<div class="epa-tiles phev-tiles">'+t(e.evRangeMi,'mi','Electric range (EPA)',PHEV_Q.range)+t(e.kwhPer100mi,'','kWh per 100 mi',PHEV_Q.kwh)+t(e.csMpg,'mpg','On gas, battery used up',PHEV_Q.cs)+t(e.charge240h,'h','Full charge at 240 V','From the EPA: hours to charge an empty battery on a 240 V (Level 2) charger.')+'</div>'+
+      (e.blended!=null?'<p class="lead small keep">'+(e.blended?'Blended: the engine can start before the battery runs out.':'All-electric until the battery runs low.')+A.qBtn(PHEV_Q.blended)+'</p>':'');
+    else h+='<p class="lead small keep">No EPA record for this car: enter its electric range and usable battery.</p>';
+    h+='<div class="grid2"><label class="nf"><span>Electric range<small>miles. '+PHEV_Q.range+'</small></span><input type="number" inputmode="decimal" id="gPhevRange" min="1" max="500" step="1" placeholder="'+(e.evRangeMi||'')+'" value="'+(u.evRangeMi||'')+'"></label>'+
+      '<label class="nf"><span>Usable battery<small>kWh. '+PHEV_Q.usable+'</small></span><input type="number" inputmode="decimal" id="gPhevUsable" min="0.5" max="200" step="0.1" placeholder="'+(imp?'about '+imp:'kWh')+'" value="'+(u.usableKwh||'')+'"></label></div>'+
+      '<p class="lead small keep">Your numbers stay when the VIN or EPA lookup is run again.'+(imp?' The EPA\u2019s numbers work out to about '+imp+' kWh from the wall for the full electric range.':'')+'</p></div>';
+    return h;
+  }
+  function phevBind(c){
+    document.querySelectorAll('[data-phev]').forEach(function(b){b.onclick=function(){if(b.dataset.phev==='yes'){PHEV.accept(c);LG.info('car','Set up as a plug-in hybrid',{id:c.epaId});}else{PHEV.decline(c);LG.info('car','Plug-in hybrid setup declined',{id:c.epaId});}draw();changed();};});
+    [['gPhevRange','evRangeMi'],['gPhevUsable','usableKwh']].forEach(function(f){var el=$(f[0]);if(el)el.onchange=function(){PHEV.setUser(c,f[1],this.value);draw();changed();};});
+  }
+  // a saved car the EPA matched as a plug-in hybrid before Gasket kept its plug-in numbers: read its EPA record once
+  var phevAsked={};
+  function phevCheck(c){
+    if(!c||c.power!=='phev'||!c.epaId||c.phevEpa||c.addMode==='custom'||phevAsked[c.id+'|'+c.epaId])return;
+    var id=c.epaId;phevAsked[c.id+'|'+id]=true;
+    epaGet(encodeURIComponent(id)).then(function(body){if(String(c.epaId)!==String(id)||S.cars.indexOf(c)<0)return;var v=JSON.parse(body);if(PHEV.applyRecord(c,v,{setUp:false})==='none')return;LG.info('car','Saved car is an EPA plug-in hybrid',{id:id,offer:PHEV.offerable(c)});draw();save();}).catch(function(e){LG.debug('car','Plug-in hybrid check failed',{message:e.message});});
   }
   // ---------- the DC charging curve (chargecurve.js): what the planner charges by, editable ----------
   function curveSvg(points){
@@ -1145,6 +1181,7 @@
     host.querySelectorAll('[data-rmcar]').forEach(function (b) {
       b.onclick = function (e) { e.stopPropagation(); var x = S.cars.filter(function (y) { return y.id === b.dataset.rmcar; })[0]; if (x) removeCar(x); };
     });
+    phevBind(c); phevCheck(c);
     $('gEdit').onclick = function () { if (!editing) editSnap = { id: c.id, before: JSON.stringify(c), previous: S.carId }; editing = true; draw(); };
     if ($('gOrder')) $('gOrder').onclick = openOrder;
     if ($('gNewPic')) $('gNewPic').onclick = function () { if (window.CarPics && CarPics.choose) CarPics.choose(c); };
@@ -1172,7 +1209,7 @@
           c.addMode=mode;c.entryMode='epa';draw();changed();return;
         }
         Object.keys(c).forEach(function(key){delete c[key];});
-        Object.assign(c,initial,{addMode:mode,entryMode:'epa',power:evAdd(mode)?'ev':'gas'});
+        Object.assign(c,initial,{addMode:mode,entryMode:'epa',power:evAdd(mode)?'ev':mode==='phev'?'phev':'gas'});
         draw();changed();
       };
       if($('gBuildCustom'))$('gBuildCustom').onclick=function(){openCustom(c);};
@@ -1220,6 +1257,7 @@
     if ($('gGrade')) $('gGrade').onchange = function () { c.grade = this.value; changed(); };
     if ($('gPower')) $('gPower').onchange = function () {
       var was = kind(c),oldPower=c.power;c.power = this.value;
+      if (c.power === 'phev' && !c.phev) PHEV.accept(c); else if (c.power !== 'phev') delete c.phev;
       if(c.power==='diesel')c.grade='diesel';else if(c.grade==='diesel')c.grade='regular';
       if(oldPower!==c.power&&c.epa&&/diesel/i.test(c.epa.fuel||'')!==(c.power==='diesel')){c.epa=null;delete c.epaId;delete c.epaBase;}
       if (kind(c) !== was) {    // different units: the old tank size and mileage don't mean anything now
@@ -1437,12 +1475,12 @@
   var fuelModelsMem={};
   /** Gas-type menus: drop makes whose every EPA model that year is a battery EV (Tesla, Rivian…). Only makes with EV
    *  rows are checked (their model lists, a few at a time); a failed lookup keeps the make. */
-  async function fuelMakes(c,y,list){if(c.addMode!=='fuel'||!window.RoadLoad)return list;
+  async function fuelMakes(c,y,list){if((c.addMode!=='fuel'&&c.addMode!=='phev')||!window.RoadLoad)return list;
     var cand=list.filter(function(o){return RoadLoad.any({year:+y,make:o.value},function(){return true;});}),drop={},i=0;
     async function one(){while(i<cand.length){var mk=cand[i++].value,k=y+'|'+mk;try{var ms=fuelModelsMem[k]||(fuelModelsMem[k]=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk))));
       if(ms.length&&ms.every(function(o){return isBev({year:+y,make:mk,model:o.value});}))drop[mk]=1;}catch(e){delete fuelModelsMem[k];}}}
     await Promise.all([one(),one(),one(),one(),one(),one()]);return list.filter(function(o){return !drop[o.value];});}
-  function evMenu(c,level,list,values){var m=c.addMode;if(m==='fuel'){if(level!==2)return list;return list.filter(function(o){return !isBev({year:+values[0],make:values[1],model:o.value});});}if(!evAdd(m))return list;return list.filter(function(o){if(level>2)return true;var q={year:+(level?values[0]:o.value)};if(level>=1)q.make=level===1?o.value:values[1];if(level>=2)q.model=level===2?o.value:values[2];
+  function evMenu(c,level,list,values){var m=c.addMode;if(m==='fuel'||m==='phev'){if(level!==2)return list;return list.filter(function(o){return !isBev({year:+values[0],make:values[1],model:o.value});});}if(!evAdd(m))return list;return list.filter(function(o){if(level>2)return true;var q={year:+(level?values[0]:o.value)};if(level>=1)q.make=level===1?o.value:values[1];if(level>=2)q.model=level===2?o.value:values[2];
     if(m==='ev')return ChargeCurve.packs(q,true).length>0;
     return !!window.RoadLoad&&RoadLoad.any(q,function(r){return evCategory({year:r.year,make:r.make,model:r.model})===m;});});}
   async function epaYears(c) {
@@ -1523,6 +1561,7 @@
     var atv = String(v.atvType || ''), fuel = String(v.fuelType1 || v.fuelType || '');
     var ev = /^EV$/i.test(atv) || /^electricity$/i.test(fuel), fc = /FCV/i.test(atv) || /hydrogen/i.test(fuel);
     if(c.addMode==='fuel'&&ev)return {error:'This is an EV: choose one of the EV vehicle types, or Custom.'};
+    if(c.addMode==='phev'&&!PHEV.isPhev(v))return {error:'This version isn\u2019t a plug-in hybrid: pick its plug-in version, or choose Gas / Diesel / E85 / Hydrogen / LNG.'};
     if(evAdd(c.addMode)){var cat=ev?evCategory({year:v.year,make:v.make,model:v.model}):null;
       if(!ev)return {error:'This vehicle isn\u2019t an EV: choose Gas / Diesel / E85 / Hydrogen / LNG, or Custom.'};
       if(c.addMode==='ev'&&cat!=='ev')return {error:'This vehicle has no established charging curve. Add it under EV: '+(cat==='evEff'?'efficiency curve only':'no curves')+'.'};}
@@ -1530,6 +1569,7 @@
     if (!(city > 0 && hwy > 0)) return { error: 'The EPA has no mileage numbers for that one.' };
     var wasKind = kind(c), wasCar = [c.year, String(c.make || '').toLowerCase(), baseOf(c).toLowerCase()].join('|');
     var identityChanged=wasCar!==[+v.year,String(v.make||'').toLowerCase(),baseOf({model:v.model,epaBase:v.baseModel}).toLowerCase()].join('|');
+    var phevState=PHEV.applyRecord(c,v,{setUp:c.addMode==='phev',newIdentity:identityChanged&&!!c.epaId});
     if(identityChanged&&c.epaId){delete c.dcPack;delete c.dcCurve;delete c.dcPackName;delete c.dcResearchPack;manualPackDrafts.delete(c);}
     if(identityChanged&&!matching&&c.epaId){detachVin(c);c.trim='';delete c.noTrim;delete c.catalog;delete c.vpicModel;c.recalls=null;delete c.recallCheck;delete trimOther[c.id];}
     c.power = ev ? 'ev' : fc ? 'h2' : /plug-in/i.test(atv) ? 'phev' : /hybrid/i.test(atv) || /HEV/.test(String(v.eng_dscr || '')) ? 'hybrid' : /diesel/i.test(fuel) ? 'diesel' : 'gas';
@@ -1574,7 +1614,9 @@
     if (ev) msg = 'Set from the EPA. ' + (c.tank ? 'Battery set to ' + c.tank + ' kWh so the EPA range works out — the usable pack is smaller, but the EPA\'s kWh include charging losses, so this matches what you\'ll pay for at a charger.' : 'Enter the usable battery size.') + ' Set the charge port and DC speed above.';
     else if (fc) msg = 'Set from the EPA (mi per kg of hydrogen). ' + (t ? 'Tank: ' + t.gal + ' kg (' + t.src + ').' : 'Enter the hydrogen tank size (kg).');
     else msg = t ? 'Set from the EPA; tank size from ' + t.src + '.' : 'Set from the EPA. The EPA doesn\'t publish tank sizes, so Gasket asks Brave Search; you can always type it from your owner\'s manual.';
-    LG.info('car', 'EPA lookup', { id: c.epaId, name: c.name, epa: c.epa, power: c.power, type: c.type, tank: c.tank });
+    if (phevState === 'set') msg += ' ' + phevMsg(c.phev);
+    else if (PHEV.offerable(c)) msg += ' The EPA lists this as a plug-in hybrid: set it up as one below to plan electric miles.';
+    LG.info('car', 'EPA lookup', { id: c.epaId, name: c.name, epa: c.epa, power: c.power, type: c.type, tank: c.tank, phev: phevState });
     return { msg: msg };
   }
 
@@ -1653,6 +1695,7 @@
       var R = (JSON.parse(r.body).Results || [])[0] || {};
       var d = fromVpic(R);
       if (!d.year || !d.make || !d.model) { needVinFields(c,['gVin'],'NHTSA returned incomplete identity');vMsg('NHTSA couldn\'t decode that VIN' + (R.ErrorText ? ': ' + esc(R.ErrorText) : '.'), true); return; }
+      if(c.addMode==='phev'&&(d.power==='ev'||d.power==='h2')){vMsg('This VIN is '+(d.power==='ev'?'a battery EV':'a fuel-cell car')+', not a plug-in hybrid: choose its vehicle type above.',true);return;}
       if(c.addMode==='fuel'&&d.power==='ev'){vMsg('This is an EV: choose one of the EV vehicle types, or Custom.',true);return;}
       c.vin = vin; c.vinDecodeRev=130;c.year = d.year; c.make = d.make; c.model = d.model; c.vpicModel = d.model;
       if (d.body) { c.info = c.info || {}; c.info.body = d.body; }   // the doodle's body style
