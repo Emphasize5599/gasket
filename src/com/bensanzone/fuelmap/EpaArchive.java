@@ -41,6 +41,12 @@ final class EpaArchive {
         if (a.equals("ffv")) return "ffv";
         return "gas";
     }
+    /** The EPA files the Lamborghini Revuelto and Temerario under "Hybrid", with a 240 V charging time: they plug in. */
+    static String kind(String atv, String fuel, String charge240) {
+        String k = kind(atv, fuel);
+        if (!"hybrid".equals(k)) return k;
+        try { return Double.parseDouble(charge240 == null ? "" : charge240.trim()) > 0 ? "phev" : k; } catch (NumberFormatException e) { return k; }
+    }
     /** The app's vehicle types (Add car): menus list only what the type can be. No type = everything. */
     static boolean fits(String type, String kind) {
         if (type == null || type.isEmpty()) return true;
@@ -66,7 +72,7 @@ final class EpaArchive {
             if (h.startsWith("﻿")) h = h.substring(1);
             header = split(h).toArray(new String[0]);
             int cYear = col("year"), cMake = col("make"), cModel = col("model"), cId = col("id"), cTrany = col("trany"), cCyl = col("cylinders"),
-                cDispl = col("displ"), cT = col("tCharger"), cS = col("sCharger"), cAtv = col("atvType"), cEng = col("eng_dscr"), cTd = col("trans_dscr"), cFuel = col("fuelType");
+                cDispl = col("displ"), cT = col("tCharger"), cS = col("sCharger"), cAtv = col("atvType"), cEng = col("eng_dscr"), cTd = col("trans_dscr"), cFuel = col("fuelType"), cCharge = col("charge240");
             if (cYear < 0 || cMake < 0 || cModel < 0 || cId < 0) throw new IOException("Not the EPA vehicle list");
             String line; int n = 0;
             Map<String, String> intern = new HashMap<>();
@@ -80,7 +86,7 @@ final class EpaArchive {
                 x.make = keep(intern, f.get(cMake).trim()); x.model = keep(intern, f.get(cModel).trim()); x.id = f.get(cId).trim(); x.line = n;
                 x.option = option(at(f, cTrany), at(f, cCyl), at(f, cDispl), at(f, cT), at(f, cS));
                 if ("FFV".equalsIgnoreCase(at(f, cAtv).trim())) x.option = sep(new StringBuilder(x.option)).append("FFV").toString();
-                x.detail = join(at(f, cEng), at(f, cTd), at(f, cFuel)); x.kind = kind(at(f, cAtv), at(f, cFuel));
+                x.detail = join(at(f, cEng), at(f, cTd), at(f, cFuel)); x.kind = kind(at(f, cAtv), at(f, cFuel), at(f, cCharge));
                 if (x.make.isEmpty() || x.model.isEmpty() || x.id.isEmpty()) continue;
                 rows.add(x); byId.put(x.id, x);
             }

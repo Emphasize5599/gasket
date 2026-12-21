@@ -229,7 +229,7 @@
   // EPA id, engine / transmission label], so a rebuilt editor shows them and refills its menus.
   var epaPicks=new WeakMap();
   function notePicks(c){var v=['eYear','eMake','eModel','eOpt'].map(function(id){var el=$(id);return el?el.value:'';});if(!v[0]){epaPicks.delete(c);return;}var o=$('eOpt');v.push(o&&o.selectedOptions[0]&&o.value?o.selectedOptions[0].text:'');epaPicks.set(c,v);}
-  function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);if(typeof epaPicks!=='undefined')epaPicks.delete(c);}   // another type / VIN / identity: the kept picks go too
+  function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);if(typeof epaPicks!=='undefined')epaPicks.delete(c);if(epaBusy.delete(c))drawEpaBusy(c);}   // another type / VIN / identity: the kept picks go too
   function editorOk(c){return !!c&&Number.isFinite(Number(c.tank))&&Number(c.tank)>0&&identityOk(c)&&trimOk(c)&&(!c.addMode||kind(c)!=='ev'||!!ChargeCurve.selected(c));}
   /** Trim is required (it can change the tank size), except for a custom car known only by its name. */
   function trimNeeded(c){return !!c&&!(c.entryMode==='custom'&&!(c.year&&c.make&&c.model));}
@@ -313,9 +313,9 @@
     var c = car(), U = units(c), k = kind(c);
     if(editing&&(!editSnap||editSnap.id!==c.id))editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};
     // the car's editor is its own submenu: the tile keeps the picture (its ids live in one place at a time)
-    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3></div>' +
-      // one row, right-aligned, each button as wide as its words: Edit car, Reorder cars (2+ cars) and + Add car
-      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Reorder cars</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div>' + (editing ? '' : carousel(c));
+    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3>' +
+      // in the heading's row, at its right (owner), each button as wide as its words: Edit car, Reorder cars (2+ cars) and + Add car
+      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Reorder cars</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div></div>' + (editing ? '' : carousel(c));
     h += '<section class="g-econ g-car-section"><h4>' + U.econ + '</h4>';
     if (hasEpa(c)) {
       var kwh = k === 'ev' && c.epa.kwh, tile = function (v, label, q, w) { return '<div><b>' + fmtPer(v) + A.qBtn(q + (EPA_Q[k] || '') + (kwh && kwh[w] ? ' EPA label: ' + kwh[w] + ' kWh per 100 mi.' : '')) + '</b><span>' + label + '</span></div>'; };
@@ -386,7 +386,7 @@
     setTimeout(function () { if (trimKey(trimCar(car())) === k) drawIdle(); }, 0);   // the bar in the trim box (this starts during a redraw)
     LG.info('car', 'Asking Brave Search for the trims', k);
     var ask = function () { return BraveLookup.read({url:trimUrl(c),kind:'trims',year:c.year,make:c.make,model:TrimMath.modelName(c.model)},{call:call,label:'trim',valid:function(r){return !!(r&&!r.blocked&&!r.error&&TrimMath.parse(r.text,c).length);},current:function(){return !window.__erasing&&car()&&car().id===c.id&&(trimKey(car())===k||$('eModel')&&$('eModel').value===c.model&&$('eYear').value===String(c.year)&&$('eMake').value===c.make);}}); };
-    var r = await Promise.all([braveSerial(ask), Promise.resolve().then(function(){return window.CarPics && CarPics.trims ? CarPics.trims(c) : [];}).catch(function(){return [];})]);
+    var r = await Promise.all([braveSerial(ask,{label:'trim'}), Promise.resolve().then(function(){return window.CarPics && CarPics.trims ? CarPics.trims(c) : [];}).catch(function(){return [];})]);
     var brave = r[0] && r[0].text ? TrimMath.parse(r[0].text, c) : [], list = TrimMath.merge(r[1], brave);
     var v = { list: list, t: Date.now(), failed: !list.length };
     trimMem[k] = v; try { A.KV.put('trims', TRIM_V + k, v); } catch (e) { }
@@ -471,8 +471,27 @@
   }
   var tankBusy = {}, TANK_SRC = 'from Brave Search\'s AI answer · check your owner\'s manual';
   // the hidden Brave Search page reads one question at a time (the tank size here, the spare in Tires)
-  var braveChain = Promise.resolve();
-  function braveSerial(fn) { var p = braveChain.then(fn, fn); braveChain = p.catch(function () { }); return p; }
+  // {label, low}: low = nobody is waiting on it (the spare), so the tank and the trims go first; a low one also waits a
+  // moment for them (picking a trim asks about both). Waiting questions are listed in the status bar.
+  var braveQ = [], braveOn = false, braveTimer = 0, braveN = 0, BRAVE_GRACE = 250;
+  function braveSerial(fn, o) {
+    return new Promise(function (ok, no) {
+      var j = { fn: fn, ok: ok, no: no, low: !!(o && o.low), label: o && o.label, at: Date.now(), id: 'brave-next-' + (++braveN) };
+      braveQ.push(j); braveNext(); braveRows();
+    });
+  }
+  // Only behind a question that's running: one just waiting its moment would flash by (and move the page under a finger).
+  function braveRows() { if (braveOn && window.Tasks) braveQ.forEach(function (j) { if (j.label && !j.row) { j.row = true; Tasks.upsert(j.id, { text: 'Brave AI \u00b7 ' + j.label, state: 'pending', quiet: true }); } }); }
+  function braveNext() {
+    clearTimeout(braveTimer); if (braveOn || !braveQ.length) return;
+    var i = braveQ.findIndex(function (j) { return !j.low; });
+    if (i < 0) { var wait = braveQ[0].at + BRAVE_GRACE - Date.now(); if (wait > 0) { braveTimer = setTimeout(braveNext, wait); return; } i = 0; }
+    var j = braveQ.splice(i, 1)[0]; braveOn = true; if (j.row) Tasks.remove(j.id); braveRows();
+    var next = function () { braveOn = false; braveNext(); };
+    Promise.resolve().then(j.fn).then(function (r) { j.ok(r); next(); }, function (e) { j.no(e); next(); });
+  }
+  /** A car being edited whose required trim isn't chosen yet: questions that name the trim wait for it. */
+  function trimPending(c) { return !!(editing && editSnap && c && editSnap.id === c.id && !trimOk(c)); }
   /** The car as a search names it: the model's own name (the EPA's "base model" drops words that matter, like Hybrid in
    *  "Corolla Hybrid" -> "Corolla"), with Hybrid / Plug-in added when the name doesn't say so. */
   function tankKey(c) {
@@ -503,7 +522,7 @@
     tankBusy[c.id] = true; draw();
     LG.info('car', 'Asking Brave Search for the tank size' + (shown ? ' (shown to you)' : ''), key);
     var url=tankUrl(c),ask = function () {return BraveLookup.read({url:url,year:c.year},{call:call,shown:shown,label:'tank capacity',valid:function(r){return !!(r&&!r.blocked&&!r.error&&r.gal>=4&&r.gal<=45);},current:function(){return !window.__erasing&&car()&&car().id===c.id&&tankKey(c)===key;}});};
-    var r = await braveSerial(ask);
+    var r = await braveSerial(ask, { label: 'tank capacity' });
     tankBusy[c.id] = false;
     if (tankKey(c) !== key) { LG.info('car', 'Tank answer was for another trim: asking again'); if (!(+c.tank > 0)) tankFind(c, shown); return; }
     if (r && r.gal >= 4 && r.gal <= 45 && c.tankSrc !== 'you entered it' && r.gal < tankMin(c)) {
@@ -542,7 +561,7 @@
     LG.info('car', 'Asking Brave Search for the fastest DC charging rate' + (shown ? ' (shown to you)' : ''), key);
     var read = function (r) { return r && !r.blocked && !r.error && r.text ? EvSpecs.parseDcKw(r.text) : null; };
     var ask = function () { return BraveLookup.read({ url: dcUrl(c), kind: 'dckw' }, { call: call, shown: shown, label: 'DC charging rate', valid: function (r) { return !!read(r); }, current: function () { return !window.__erasing && car() && car().id === c.id && tankKey(c) === key; } }); };
-    var r = await braveSerial(ask), f = read(r);
+    var r = await braveSerial(ask, { label: 'DC charging rate' }), f = read(r);
     dcBusy[c.id] = false;
     if (tankKey(c) !== key) { LG.info('car', 'DC charging answer was for another trim: asking again'); if (!(+c.dcKw > 0)) dcFind(c, shown); return; }
     if (f && c.dcKwSrc !== 'you entered it') {
@@ -587,21 +606,26 @@
     return { el: document.getElementById('gTank'), kind: 'box', msg: k === 'ev' ? 'Enter your usable battery size.' : k === 'h2' ? 'Enter your hydrogen tank size.' : 'Enter your tank size.' };
   }
   /** "2020 Corolla Hybrid LE": year, model and (when you gave one) trim. */
-  // 0.0.654: the Edit car / Reorder cars / + Add car row keeps one line at 320 px whatever the phone's font (0.0.653's
-  // fixed sizes fit Windows' fonts only; CI's DejaVu Sans and many phones' fonts are wider). Each button stays as wide as
-  // its words; the side padding (8 -> 6 px) and then the words (14 px down to 11.5 px) get smaller only when the three don't fit with 8 px to spare. Past that
-  // (a large text size) the row wraps, still right-aligned. Fitted again when the row's width or a button's size changes
-  // (shown after being hidden, rotation, the phone's text size); the fit always starts at 14 px, so it settles.
-  var editRowObs = typeof ResizeObserver === 'function' ? new ResizeObserver(function (es) { var rows = []; es.forEach(function (e) { if (!e.target.isConnected) { editRowObs.unobserve(e.target); return; } var r = e.target.closest('.g-edit-row'); if (r && rows.indexOf(r) < 0) rows.push(r); }); rows.forEach(function (r) { fitEditRow(r, true); }); }) : null;
+  // The Edit car / Reorder cars / + Add car buttons, at the right of the "Your car" heading's row (owner), each as wide
+  // as its words. They get smaller (side padding 8 -> 6 px, then the words 14 -> 11.5 px, half a pixel at a time) only
+  // when heading and buttons don't fit with 8 px to spare; past that they go on their own line under the heading,
+  // right-aligned at the size that line allows (.below). Measured with the phone's own font, and again when the row's
+  // width, the heading or a button changes size (rotation, text size); the fit always starts from the top, so it settles.
+  var editRowObs = typeof ResizeObserver === 'function' ? new ResizeObserver(function (es) { var rows = []; es.forEach(function (e) { if (!e.target.isConnected) { editRowObs.unobserve(e.target); return; } var t = e.target.closest('.g-top'), r = t && t.querySelector('.g-edit-row'); if (r && rows.indexOf(r) < 0) rows.push(r); }); rows.forEach(function (r) { fitEditRow(r, true); }); }) : null;
   function fitEditRow(row, measured) {
-    if (!row) return;
-    if (!measured && editRowObs) { editRowObs.observe(row); row.querySelectorAll('.btn').forEach(function (b) { editRowObs.observe(b); }); }
-    var w = row.clientWidth; if (!w) return;
+    var top = row && row.closest('.g-top'), head = top && top.querySelector('h3'); if (!head) return;
+    if (!measured && editRowObs) [top, head].concat([].slice.call(row.querySelectorAll('.btn'))).forEach(function (el) { editRowObs.observe(el); });
+    var w = top.clientWidth; if (!w) return;
     var bs = [].slice.call(row.querySelectorAll('.btn')), gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-    var need = function () { return bs.reduce(function (a, b) { return a + b.offsetWidth; }, 0) + gap * (bs.length - 1); };
-    // first the side padding (8 -> 6 px), then the words, half a pixel at a time
     var steps = [[14, 8]]; for (var f = 14; f >= 11.5; f -= 0.5) steps.push([f, 6]);
-    for (var i = 0; i < steps.length; i++) { row.style.setProperty('--g-row-fs', steps[i][0] + 'px'); row.style.setProperty('--g-row-pad', steps[i][1] + 'px'); if (need() <= w - 8) break; }
+    var fits = function (room) {
+      return steps.some(function (st) {
+        row.style.setProperty('--g-row-fs', st[0] + 'px'); row.style.setProperty('--g-row-pad', st[1] + 'px');
+        return bs.reduce(function (n, x) { return n + x.offsetWidth; }, 0) + gap * (bs.length - 1) <= room;
+      });
+    };
+    top.classList.remove('below');
+    if (!fits(w - head.offsetWidth - 8)) { top.classList.add('below'); fits(w - 8); }
   }
   // Edit car order: Done rewrites S.cars in place (every list of cars reads it); the selected car never changes
   function openOrder() {
@@ -686,7 +710,7 @@
       if (window.CarPics && CarPics.clearGenerated) CarPics.clearGenerated(c);
       draw();
     };
-    if (window.CarPics) { CarPics.ensure(c); var n = S.cars.length, i = S.cars.indexOf(c); if (n > 1) { CarPics.ensure(S.cars[(i + 1) % n]); CarPics.ensure(S.cars[(i - 1 + n) % n]); } }
+    if (window.CarPics) { CarPics.ensure(c); if (CarPics.looking(c)) { var gs = $('gcSub'); if (gs) { gs.innerHTML = subHtml(c); bindSub(); } } var n = S.cars.length, i = S.cars.indexOf(c); if (n > 1) { CarPics.ensure(S.cars[(i + 1) % n]); CarPics.ensure(S.cars[(i - 1 + n) % n]); } }
   }
   function syncRotation(c){var row=$('gcPhotoRow');if(!row)return;var CP=window.CarPics,available=CP&&CP.angles&&CP.angles(c).length>1;row.classList.toggle('can-rotate',!!available);['Left','Right'].forEach(function(side){var b=$('gcRotate'+side);if(!b)return;b.classList.toggle('hidden',!available);b.disabled=!!(CP&&CP.pending(c));b.onclick=async function(){b.disabled=true;try{await CP.rotate(c,side==='Left'?-1:1);}finally{syncRotation(c);}};});}
   // a picture came in: put it in place (no redraw)
@@ -701,6 +725,7 @@
   });
   /** The line under the picture: the doodle's color, or who took the photo (a Commons photo links to its page and license). */
   function subHtml(c) {
+    if (window.CarPics && CarPics.looking(c) && !CarPics.src(c)) return 'Looking for a photo\u2026';
     var cr = window.CarPics ? CarPics.credit(c) : { text: '' };
     var col = c.paint && c.paint.name && (c.picMode === 'doodle' || (window.CarPics && CarPics.which(c, CarPics.hasKey()) === 'fuel' && c.paint.code)) ? esc(c.paint.name) + ' · ' : '';
     return col + (cr.url ? '<a href="#" data-url="' + esc(cr.url) + '">' + esc(cr.text) + '</a>' : esc(cr.text));
@@ -765,7 +790,7 @@
     var yFold = hasEpa(c) && !epaOpen && epaStay !== c.id, yForced = yFold && !trimOk(c);
     if(!custom)h += '<details class="epa ymm" id="tEpa"' + (yFold && !yForced ? '' : ' open') + (yForced ? ' data-forced' : '') + '><summary>' + ymmTitle + (hasEpa(c) && c.year ? '' : '<small>no VIN? pick your car here</small>') + '</summary>' +
       '<div id="vinLookupLoading" role="status"></div><div class="epa-grid">'+[['eYear','Year'],['eMake','Make'],['eModel','Model'],['eOpt','Engine / transmission']].map(function(x,i){var pk=!(c.epaId&&hasEpa(c))&&epaPicks.get(c),value=c.epaId&&hasEpa(c)?[c.year,c.make,c.model,c.epaId][i]:pk?pk[i]||'':'',label=i===3?(pk?pk[4]:c.epaOption)||'Saved EPA selection':i===2?vehicleLabel(pk?{year:pk[0],make:pk[1],model:value}:c,value):value;return '<label class="nf"><span>'+x[1]+'<span class="req" aria-label="required">*</span></span><select id="'+x[0]+'" aria-label="'+x[1]+'" required'+(x[0]==='eYear'&&value?' data-saved-epa="1"':'')+(x[0]==='eYear'||value?'':' disabled')+'><option value="">'+x[1]+'</option>'+(value?'<option selected value="'+esc(value)+'">'+esc(label)+'</option>':'')+'</select></label>';}).join('')+'</div>' +
-      '<div class="epa-msg" id="eMsg"></div>' + trimHtml(c) + '</details>';
+      '<div id="epaLoading" role="status">' + epaBusyHtml(c) + '</div><div class="epa-msg" id="eMsg"></div>' + trimHtml(c) + '</details>';
     if(custom)h += '<button type="button" class="btn tonal sm" id="gCatalog">Browse vehicles (NHTSA)</button>';
     if(custom)h+='<button type="button" class="btn tonal sm" id="gBuildCustom">Build completely custom vehicle</button>';
     if (custom) h += '<details class="epa ymm" id="gCustom" open><summary>'+ymmTitle+'<small>Changing identity clears the previous EPA match and VIN association.</small></summary>' +
@@ -921,7 +946,7 @@
       p.trans ? transPlain({ trans: p.trans, transN: p.n }).toLowerCase() : '',
       p.drive ? (p.drive === '2wd' ? 'two-wheel drive' : (DRIVE_PLAIN[p.drive] || '').toLowerCase()) : ''].filter(Boolean).join(' · ');
   }
-  function variantList(c) { return c.variants && c.variants.key === variantKey(c) && c.variants.list ? c.variants.list : []; }
+  function variantList(c) { return c.variants && c.variants.key === variantKey(c) && c.variants.list ? c.variants.list.filter(function (v) { return v.id === String(c.epaId) || PHEV.knownId(v.id) === (c.power === 'phev'); }) : []; }   // a gas car's versions leave out the plug-in one of the same name, and the other way round
   /** Which details differ between this model's versions (nothing when the VIN says which one it is). */
   function varies(c) {
     var l = variantList(c), out = {};
@@ -1443,19 +1468,49 @@
   // the Add car type a car's menus are for: the saved EPA list lists only those (EpaArchive.fits)
   function menuType(c){var m=c&&c.addMode;return m==='phev'?'phev':m==='fuel'?'fuel':evAdd(m)?'ev':'';}
   function typedPath(path,t){return t&&/^menu\//.test(path)?path+(path.indexOf('?')<0?'?':'&')+'gasketType='+t:path;}
+  // What the identity tile says while an EPA request runs. Kept per car, so an editor rebuilt meanwhile still shows it.
+  var epaBusy=new WeakMap();
+  function epaBusyHtml(c){var b=epaBusy.get(c);return b?A.ldBar(esc(b.text)):'';}
+  function drawEpaBusy(c){var el=$('epaLoading');if(el&&car()===c)el.innerHTML=epaBusyHtml(c);}
+  async function epaStep(c,text,fn){var b={text:text};epaBusy.set(c,b);drawEpaBusy(c);try{return await fn();}finally{if(epaBusy.get(c)===b){epaBusy.delete(c);drawEpaBusy(c);}}}
+  // The first read parses 50,000 vehicles: always in the status bar (0.0.649's typed menus read it without a word).
+  async function listGet(path){
+    var end=!epaListReady&&window.Tasks?Tasks.begin('epa-archive',{text:'Reading the EPA\u2019s saved vehicle list',priority:27}):null;
+    try{var a=await call('epaArchive',path);if(a&&!a.error)epaListReady=true;return a;}finally{if(end)end();}
+  }
+  function siteIsDown(){return !!(epaSource&&Date.now()-epaOut<600000);}
+  function siteDown(why,path,r){
+    epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r&&r.status||null,error:r&&r.error||why});
+    var st=window.EpaList&&EpaList.ready()?EpaList.status():null;
+    if(st){if(!epaSource||epaSource.archived!==st.archived)LG.info('car','Using the saved EPA vehicle list',{why:why,archived:st.archived||null});epaSource={why:why,archived:st.archived};}
+  }
+  // Menus read from the list never ask the site, so the first record used to find out that it was down only after you
+  // picked. Ask once in the background while you're still choosing.
+  var epaUp=0,epaProbing=false;
+  function probeSite(){
+    if(epaProbing||siteIsDown()||Date.now()-epaUp<600000)return;epaProbing=true;
+    call('fetchJson',EPA+'menu/year').then(function(r){if(r&&!r.error)epaUp=Date.now();else if(!siteIsDown()&&!/^4(00|04)$/.test(String(r&&r.status)))siteDown(epaWhy(r),'menu/year',r);},function(){}).then(function(){epaProbing=false;});
+  }
+  var EPA_WAIT=1200,epaTyped={};   // ms the site gets before the saved list answers instead
   async function epaGet(path, c) {
     var r=null,why='',t=menuType(c),L=window.EpaList,have=!!(L&&L.ready());
     // garage/epa-offline: with the list on the phone a typed menu comes from it, online or not: fueleconomy.gov's menus
     // can't tell a plug-in hybrid (or a battery EV) from a gas car, so they would list every vehicle
-    if(have&&t&&/^menu\//.test(path)){if(epaSource&&Date.now()-epaOut<600000)L.offerUpdate();   // the site is known to be down: maybe a newer saved copy
-      var a0=await call('epaArchive',typedPath(path,t));if(a0&&!a0.error&&a0.body!=null){epaListReady=true;return a0.body;}}
-    if(!(epaSource&&Date.now()-epaOut<600000)){r=await call('fetchJson', EPA + path);if(!r.error){epaSource=null;return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400){epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r.status||null,error:r.error});}else throw new Error(why);}
+    if(have&&t&&/^menu\//.test(path)){if(siteIsDown())L.offerUpdate();else probeSite();   // the site is known to be down: maybe a newer saved copy
+      var a0=await listGet(typedPath(path,t));if(a0&&!a0.error&&a0.body!=null){epaTyped[typedPath(path,t)]=true;return a0.body;}}
+    var ahead=null;   // with the list on the phone it reads alongside the site: whichever is usable, the site first
+    if(have&&!siteIsDown()){
+      ahead=listGet(typedPath(path,t));ahead.catch(function(){});
+      var site=call('fetchJson',EPA+path);r=await Promise.race([site,new Promise(function(ok){setTimeout(function(){ok(null);},EPA_WAIT);})]);
+      if(!r){var got=await ahead.catch(function(){return null;});
+        if(got&&!got.error&&got.body!=null){siteDown('fueleconomy.gov is slow to answer',path,null);site.then(function(late){if(late&&!late.error){epaUp=Date.now();epaSource=null;}},function(){});return got.body;}
+        r=await site;}
+    }
+    if(r||!siteIsDown()){r=r||await call('fetchJson', EPA + path);if(!r.error){epaSource=null;epaUp=Date.now();return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400)siteDown(why,path,r);else throw new Error(why);}
     else why=epaSource&&epaSource.why||'fueleconomy.gov isn\u2019t answering';
     // the site is down: no list = ask to download it (never on its own); a list = maybe a newer saved copy (once a day, not on mobile data)
     if(L&&L.supported()){if(!have)have=await L.offerDownload('down');else L.offerUpdate();}
-    // reading 50,000 vehicles the first time: show it in the status bar
-    var end=have&&!epaListReady&&window.Tasks?Tasks.begin('epa-archive',{text:'Reading the EPA\u2019s saved vehicle list',estimateMs:8000}):null;
-    var a;try{a=await call('epaArchive', typedPath(path,t));}finally{if(end)end();}
+    var a=ahead?await ahead.catch(function(e){return {error:String(e&&e.message||e)};}):have?await listGet(typedPath(path,t)):await call('epaArchive', typedPath(path,t));
     if(a&&a.code==='not_downloaded')a.error='the EPA vehicle list isn\u2019t downloaded (Settings \u2192 Data downloads)';
     if(a&&!a.error)epaListReady=true;
     if(a&&!a.error&&a.body!=null){if(!epaSource||epaSource.archived!==a.archived)LG.info('car','Using the saved EPA vehicle list',{why:why,archived:a.archived||null});epaSource={why:why,archived:a.archived};return a.body;}
@@ -1510,21 +1565,25 @@
   var fuelModelsMem={};
   /** Gas-type menus: drop makes whose every EPA model that year is a battery EV (Tesla, Rivian…). Only makes with EV
    *  rows are checked (their model lists, a few at a time); a failed lookup keeps the make. */
-  async function fuelMakes(c,y,list){if((c.addMode!=='fuel'&&c.addMode!=='phev')||!window.RoadLoad)return list;
-    var cand=list.filter(function(o){return RoadLoad.any({year:+y,make:o.value},function(){return true;});}),drop={},i=0;
-    async function one(){while(i<cand.length){var mk=cand[i++].value,k=y+'|'+mk;try{var ms=fuelModelsMem[k]||(fuelModelsMem[k]=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c)));
-      if(ms.length&&ms.every(function(o){return isBev({year:+y,make:mk,model:o.value});}))drop[mk]=1;}catch(e){delete fuelModelsMem[k];}}}
+  async function fuelMakes(c,y,list){var t=c.addMode;if((t!=='fuel'&&t!=='phev')||!window.RoadLoad)return list;
+    if(epaTyped[typedPath('menu/make?year='+encodeURIComponent(y),t)])return list;   // the saved list already left them out
+    var gone=function(q){return isBev(q)||t==='fuel'&&PHEV.known(q.year,q.make,q.model)==='all';};
+    var cand=list.filter(function(o){return RoadLoad.any({year:+y,make:o.value},function(){return true;})||t==='fuel'&&PHEV.makeKnown(y,o.value);}),drop={},i=0;
+    async function one(){while(i<cand.length){var mk=cand[i++].value,k=t+'|'+y+'|'+mk;try{var ms=fuelModelsMem[k]||(fuelModelsMem[k]=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c)));
+      if(ms.length&&ms.every(function(o){return gone({year:+y,make:mk,model:o.value});}))drop[mk]=1;}catch(e){delete fuelModelsMem[k];}}}
     await Promise.all([one(),one(),one(),one(),one(),one()]);return list.filter(function(o){return !drop[o.value];});}
-  function evMenu(c,level,list,values){var m=c.addMode;if(m==='fuel'||m==='phev'){if(level!==2)return list;return list.filter(function(o){return !isBev({year:+values[0],make:values[1],model:o.value});});}if(!evAdd(m))return list;return list.filter(function(o){if(level>2)return true;var q={year:+(level?values[0]:o.value)};if(level>=1)q.make=level===1?o.value:values[1];if(level>=2)q.model=level===2?o.value:values[2];
+  function evMenu(c,level,list,values){var m=c.addMode;if(m==='fuel'||m==='phev'){
+      // Gas: no plug-in hybrids wherever the menu came from (fueleconomy.gov's own menus don't tell them apart; PHEV.known does)
+      if(level===3&&m==='fuel')return list.filter(function(o){return !PHEV.knownId(o.value);});
+      if(level!==2)return list;return list.filter(function(o){return !isBev({year:+values[0],make:values[1],model:o.value})&&!(m==='fuel'&&PHEV.known(values[0],values[1],o.value)==='all');});}if(!evAdd(m))return list;return list.filter(function(o){if(level>2)return true;var q={year:+(level?values[0]:o.value)};if(level>=1)q.make=level===1?o.value:values[1];if(level>=2)q.model=level===2?o.value:values[2];
     if(m==='ev')return ChargeCurve.packs(q,true).length>0;
     return !!window.RoadLoad&&RoadLoad.any(q,function(r){return evCategory({year:r.year,make:r.make,model:r.model})===m;});});}
   async function epaYears(c) {
     var field=$('eYear');if(!field||field.dataset.loading==='1'&&!matching)return;
     field.dataset.loading='1';
     try {
-      var had = $('eMsg') && $('eMsg').textContent;
-      if (!had) eMsg('Loading…');
-      var years=items(await epaGet('menu/year',c));
+      var had = $('eMsg') && $('eMsg').textContent, have = !!(window.EpaList && EpaList.ready());
+      var years=items(await epaStep(c,have&&!epaListReady?'Reading the EPA\u2019s saved vehicle list\u2026':'Loading the years\u2026',function(){return epaGet('menu/year',c);}));
       if($('eYear')!==field||car()!==c)return;
       years=evMenu(c,0,years,[]);
       if(!field.value||matching)fill(field, years, 'Year'); if (!had) eMsg(epaNote());
@@ -1539,21 +1598,21 @@
         epaInvalidate(c);
         clearVinField(c,'eYear');
         var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!y) return;
-        try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y),c));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
+        var ep=epaEpoch.get(c);try{var makes=await epaStep(c,'Loading the makes\u2026',async function(){return fuelMakes(c,y,evMenu(c,1,items(await epaGet('menu/make?year='+encodeURIComponent(y),c)),[y]));});if(epaEpoch.get(c)===ep&&car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(epaEpoch.get(c)===ep&&car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
       };
       $('eMake').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eMake');
         var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!mk) return;
-        try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
+        var ep=epaEpoch.get(c);try{var models=evMenu(c,2,items(await epaStep(c,'Loading the models\u2026',function(){return epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c);})),[y,mk]);if(epaEpoch.get(c)===ep&&car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(epaEpoch.get(c)===ep&&car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
       };
       $('eModel').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eModel');
         var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!md) return;
-        var opts;
-        try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md),c));}catch(e){if(car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
-        if(car()!==c||!$('eModel')||$('eYear').value!==y||$('eMake').value!==mk||$('eModel').value!==md)return;
+        var opts,ep=epaEpoch.get(c);
+        try{opts=evMenu(c,3,items(await epaStep(c,'Loading the versions\u2026',function(){return epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md),c);})),[y,mk,md]);}catch(e){if(epaEpoch.get(c)===ep&&car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
+        if(epaEpoch.get(c)!==ep||car()!==c||!$('eModel')||$('eYear').value!==y||$('eMake').value!==mk||$('eModel').value!==md)return;
         fill($('eOpt'), opts, 'Engine / transmission');
         // Trims depend on model, not the EPA engine selection; start promptly.
         trimFind({id:c.id,year:+y,make:mk,model:md});
@@ -1565,9 +1624,11 @@
         var selection=['eYear','eMake','eModel','eOpt'].map(function(k){return $(k).value;});
         var opt = $('eOpt').selectedOptions[0] ? $('eOpt').selectedOptions[0].text : '';
         epaPending.add(c);editorGate(c);
-        eMsg('Loading…');
+        eMsg('');
+        // from the pick to the record: the status bar and the tile say so
+        var what='Looking up the '+[selection[0],selection[1],vehicleLabel({year:selection[0],make:selection[1],model:selection[2]},selection[2])].join(' ')+' (EPA)',end=window.Tasks?Tasks.begin('epa-record',{text:what,priority:26}):null;
         try{
-        var v = JSON.parse(await epaGet(encodeURIComponent(id)));
+        var v = JSON.parse(await epaStep(c,what+'\u2026',function(){return epaGet(encodeURIComponent(id));}));
         // a newer pick (or another type / identity change) owns the car now: that's expected, nothing to say
         if(epaEpoch.get(c)!==epoch)return;
         // no longer editing this car: the record has nowhere to go; say so (0.0.655: these drops used to be silent)
@@ -1581,7 +1642,7 @@
         epaPicks.delete(c);clearVinField(c,'eOpt');['gEngine','gTrans','gDrive'].forEach(function(key){if(missingVinDetails(c).indexOf(key)<0)clearVinField(c,key);});
         epaPending.delete(c);editing = true; epaOpen = true; draw(); epaOpen = false; changed();
         eMsg([r.msg,epaNote()].filter(Boolean).join(' '));
-        }catch(e){if(epaEpoch.get(c)===epoch){needVinFields(c,['eOpt'],'EPA record request failed');if(e.epaDown)epaDownMsg(c,e);else eMsg('EPA lookup failed. Choose again to retry.',true);LG.warn('car','EPA record request failed',{message:e.message});}}finally{if(epaEpoch.get(c)===epoch)epaPending.delete(c);editorGate(c);}
+        }catch(e){if(epaEpoch.get(c)===epoch){needVinFields(c,['eOpt'],'EPA record request failed');if(e.epaDown)epaDownMsg(c,e);else eMsg('EPA lookup failed. Choose again to retry.',true);LG.warn('car','EPA record request failed',{message:e.message});}}finally{if(end)end();if(epaEpoch.get(c)===epoch)epaPending.delete(c);editorGate(c);}
       };
   }
   /** Expand saved selections into editable menus without replaying selection changes.
@@ -2250,5 +2311,5 @@
     editVehicle:function(done){externalEditDone=done;var c=car();editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};editing=true;draw();},
     addVehicle:function(done){externalEditDone=done;addCar();},
     trimBusy: function () { return Object.keys(trimMem).some(function (k) { return trimMem[k].busy; }); },   // tests wait for the trim lookup's redraws
-    need: need, ok: ok, braveSerial: braveSerial, carKey: tankKey, ruleOff: ruleOff, ruleCap:ruleCap, speedFn: speedFn, guardRange: guardRange, tripSpeed: tripSpeed, mpgFn: mpgFn, render: render, car: car, carModel: carModel, evEnergy: evEnergy, grade: grade, tank: tank, redraw: draw, drawSpeed: drawSpeed, speedModel: speedModel, TANKS: TANKS };
+    need: need, ok: ok, braveSerial: braveSerial, trimPending: trimPending, carKey: tankKey, ruleOff: ruleOff, ruleCap:ruleCap, speedFn: speedFn, guardRange: guardRange, tripSpeed: tripSpeed, mpgFn: mpgFn, render: render, car: car, carModel: carModel, evEnergy: evEnergy, grade: grade, tank: tank, redraw: draw, drawSpeed: drawSpeed, speedModel: speedModel, TANKS: TANKS };
 })();

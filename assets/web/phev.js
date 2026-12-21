@@ -14,7 +14,21 @@
   'use strict';
   var FIELDS = ['evRangeMi', 'kwhPer100mi', 'usableKwh', 'blended', 'csMpg', 'charge240h'];
   function num(x) { if (x == null || x === '') return null; var n = +x; return Number.isFinite(n) && n > 0 ? n : null; }
-  function isPhev(v) { return !!v && /plug-?in/i.test(String(v.atvType || '')); }
+  // (the EPA files the Lamborghini Revuelto and Temerario under "Hybrid", with a 240 V charging time: they plug in)
+  function isPhev(v) { return !!v && (/plug-?in/i.test(String(v.atvType || '')) || /^hybrid$/i.test(String(v.atvType || '')) && +v.charge240 > 0); }
+  /* The EPA list's plug-in hybrids (phevlist-data.js): fueleconomy.gov's own menus don't say which vehicles plug in.
+   * known(year, make, model): 'all' = every version of that model year plugs in, 'some' = only some do, '' = none known.
+   * knownId(id): that EPA version plugs in. Vehicles newer than the list aren't known. */
+  var byModel = null, byId = null;
+  function index() {
+    if (byModel) return; byModel = {}; byId = {};
+    var rows = root.PHEV_ROWS || {};
+    Object.keys(rows).forEach(function (k) { rows[k].forEach(function (r) { byModel[Math.abs(r[0]) + '|' + k.toLowerCase()] = r[0] < 0 ? 'some' : 'all'; r.slice(1).forEach(function (id) { byId[id] = true; }); }); });
+  }
+  function known(year, make, model) { index(); return byModel[[+year, make, model].join('|').toLowerCase()] || ''; }
+  function knownId(id) { index(); return !!byId[String(id)]; }
+  /** Makes with a known plug-in hybrid that year (a make can have nothing else: Karma, Polestar 1). */
+  function makeKnown(year, make) { index(); var a = +year + '|' + String(make).toLowerCase() + '|'; return Object.keys(byModel).some(function (k) { return k.indexOf(a) === 0; }); }
   // a fueleconomy.gov vehicle record (web service or the archived CSV: every value may be a string) -> the EPA's fields
   function fromEpa(v) {
     if (!isPhev(v)) return null;
@@ -67,6 +81,6 @@
   }
   // rough battery energy the EPA numbers imply (wall energy for the electric range: a hint, never stored as usableKwh)
   function impliedKwh(epa) { return epa && epa.evRangeMi && epa.kwhPer100mi ? Math.round(epa.evRangeMi * epa.kwhPer100mi / 10) / 10 : null; }
-  root.PHEV = { FIELDS: FIELDS, isPhev: isPhev, fromEpa: fromEpa, effective: effective, cleanUser: cleanUser, applyRecord: applyRecord,
+  root.PHEV = { FIELDS: FIELDS, isPhev: isPhev, known: known, knownId: knownId, makeKnown: makeKnown, fromEpa: fromEpa, effective: effective, cleanUser: cleanUser, applyRecord: applyRecord,
     offerable: offerable, accept: accept, decline: decline, setUser: setUser, impliedKwh: impliedKwh };
 })(typeof window !== 'undefined' ? window : globalThis);

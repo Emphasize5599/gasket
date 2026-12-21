@@ -31,6 +31,7 @@
   async function fetchRecalls(c) {
     var key = recallKey(c); if (!key || busy[c.id] || !call) return;
     busy[c.id] = true;
+    var end = window.Tasks ? Tasks.begin('car-recalls', { text: 'Checking recalls (NHTSA)', priority: -5, quiet: true }) : function () {};
     try {
       var list = [], tried = nhtsaModels(c);
       for (var i = 0; i < tried.length && !list.length; i++) {
@@ -52,7 +53,7 @@
       c.recalls = c.recalls && c.recalls.key === key ? Object.assign({}, c.recalls, { errT: Date.now() }) : { t: Date.now(), errT: Date.now(), key: key, list: null, error: true };
       save();
     }
-    busy[c.id] = false;
+    busy[c.id] = false; end();
     if (car() === c) { if (host && host.isConnected) draw(); else syncDot(); }
   }
   function onRecord(c) { c = c || car(); return c.recalls && c.recalls.list && c.recalls.key === recallKey(c) ? c.recalls.list : null; }

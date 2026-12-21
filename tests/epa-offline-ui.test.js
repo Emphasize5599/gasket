@@ -21,10 +21,10 @@ const dialog=async(p,title)=>{await p.waitForSelector('#cfm.on #cfmT');const t=a
  assert.match(await p.textContent('#epaListSettings'),/Internet Archive[\s\S]*2\.2 MB download/,'names the source and size');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await p.click('#sDone');
- // Garage: one row for Edit car, Reorder cars and + Add car
+ // Garage: in the tile's heading row, Edit car, Reorder cars and + Add car
  await ui.openTrip(p);await p.waitForSelector('#tGarage #gOrder');await require('./edit-row-check').settled(p);
  const row=await p.evaluate(()=>{const r=id=>document.querySelector(id).getBoundingClientRect(),a=r('#gEdit'),o=r('#gOrder'),c=r('#tGarage .g-edit-row [data-car="+"]');return {same:Math.abs(a.top-o.top)<1&&Math.abs(a.top-c.top)<1,inside:c.right<=innerWidth,order:a.left<o.left&&o.left<c.left,header:!!document.querySelector('#tGarage .g-top [data-car="+"]')};});
- assert.deepEqual(row,{same:true,inside:true,order:true,header:false},'one row at '+width+': '+JSON.stringify(await require('./edit-row-check')(p)));
+ assert.deepEqual(row,{same:true,inside:true,order:true,header:true},'one row at '+width+': '+JSON.stringify(await require('./edit-row-check')(p)));
  // Add car: the site is down and the list isn't on the phone -> asked once (however many menus are loading)
  await p.click('#tGarage [data-car="+"]');
  const body=await dialog(p,'Download the EPA vehicle list?');
