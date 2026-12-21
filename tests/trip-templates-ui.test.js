@@ -45,7 +45,7 @@ const answer = async (p, yes) => { await p.click(yes ? '#tplAskYes' : '#tplAskNo
         await UI.saveTemplate(p);
         assert.deepEqual(await names(p), ['My template', 'Road trip']);
         assert.equal(await p.locator('#tplCard [data-tpl-edit] .tpl-def').count(), 1);
-        assert.deepEqual(await p.evaluate(() => { const S = __app.S; return [S.tripDefaults.trip.bufferMi, TripPrefs.prefsOf(S, S.tripTemplates[1].id).trip.bufferMi, S.trip.bufferMi]; }), [33, 90, 33], 'your default stays');
+        assert.deepEqual(await p.evaluate(() => { const S = __app.S; return [S.tripDefaults.trip.bufferMi, TripPrefs.prefsOf(S, S.tripTemplates[1].id).trip.bufferMi, S.trip.bufferMi]; }), [33, 90, 33], 'your default stays (defaults, Road trip, S.trip): ' + JSON.stringify(await p.evaluate(() => { const S = __app.S; return { got: [S.tripDefaults.trip.bufferMi, (TripPrefs.prefsOf(S, (S.tripTemplates[1] || {}).id).trip || {}).bufferMi, S.trip.bufferMi], templates: S.tripTemplates.map(t => t.name), held: !!window.__tripPrefsHeld, log: (window.FLog && FLog.entries ? FLog.entries().slice(-6).map(e => e.m || '') : []) }; })));
         assert.ok(!await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), 'no sideways scroll');
       });
       await stage(at, 'pick a template for a trip', async () => {

@@ -17,7 +17,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  // Every date field and the following catalog input remain separate with enlarged text.
  await p.evaluate(()=>{document.querySelectorAll('.sub-body *').forEach(e=>{const n=parseFloat(getComputedStyle(e).fontSize);if(n)e.style.fontSize=n*1.3+'px';});});
  const gap=await p.evaluate(()=>document.querySelector('.tz-pick').getBoundingClientRect().top-document.querySelector('#tzDot').closest('label').getBoundingClientRect().bottom);assert(gap>=-1,'date field must not overlap Brand');
- await p.locator('#tzDot').scrollIntoViewIfNeeded();if(process.env.UI_SHOTS)await p.screenshot({path:path.join(process.env.UI_SHOTS,'tire-dates-'+width+'.png')});
+ // Tire Rack lookup replies redraw the details page in the background (a slow runner gets them late): scroll whatever
+ // #tzDot is now instead of holding a locator to one that may have been replaced
+ await p.evaluate(()=>document.getElementById('tzDot').scrollIntoView({block:'nearest'}));if(process.env.UI_SHOTS)await p.screenshot({path:path.join(process.env.UI_SHOTS,'tire-dates-'+width+'.png')});
  await p.click('#tzDone');assert.equal(await p.evaluate(()=>Garage.car().tires.spare.dot),'1522');
  await p.evaluate(()=>{const t=Garage.car().tires;t.corners.dually=true;t.towMode=true;t.trailers=[{id:'tag-test',hooked:true,axles:2,per:4,size:'235/80R17'}];Garage.redraw();});
  assert.equal(await p.locator('#gTires [data-tag="spare"] text').textContent(),'15','spare follows every road tire, including trailer tires');
