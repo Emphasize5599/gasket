@@ -19,8 +19,11 @@ const DAY = 86400000;
         await p.evaluate(fs.readFileSync('tests/trip_mocks.js', 'utf8'));
         await p.evaluate(DAY => {
           const A = __app, S = A.S; S.hereTraffic = false; S.googleTraffic = false; S.limitLookup = false; S.walmartPlus = false; Garage.speedFn = () => null;
-          // Garage's contract (garage session): a 40-mile plug-in, 13.2 kWh usable, 40 mpg as a hybrid, 2.5 h on 240 V
-          Object.assign(Garage.car(), { power: 'phev', phev: { evRangeMi: 40, kwhPer100mi: 33, usableKwh: 13.2, blended: false, csMpg: 40, charge240h: 2.5 } }); S.homeKwhPrice = .15;
+          // set up the way Garage does (phev.js): the EPA's numbers in phevEpa, car.phev = effective(EPA, your overrides).
+          // No battery size typed, so usableKwh is null: trips use 40 mi × 33 kWh/100 mi = 13.2 kWh.
+          const epa = { evRangeMi: 40, kwhPer100mi: 33, usableKwh: null, blended: false, csMpg: 40, charge240h: 2.5 }, c = Garage.car();
+          Object.assign(c, { power: 'phev', phevEpa: epa }); delete c.phevUser; c.phev = PHEV.effective(epa, null); S.homeKwhPrice = .15;
+          if (c.phev.usableKwh !== null) throw Error('fixture: usableKwh should be null');
           RouteWx.forRoute = async () => ({ hazards: [], stats: { points: 2, weather: 2, errors: 0 }, temperatures: [] });
           const points = [{ lat: 34, lng: -92 }, { lat: 35.4, lng: -92 }], mi = Trip.hav(...points);
           const raw = reverse => ({ description: reverse ? 'Return' : 'Outward', distanceMeters: mi * 1609.344, duration: Math.round(mi / 60 * 3600) + 's', polyline: { encodedPolyline: Trip.encodePolyline(reverse ? points.slice().reverse() : points) }, legs: [{ duration: Math.round(mi / 60 * 3600) + 's', distanceMeters: mi * 1609.344, steps: [] }] });
