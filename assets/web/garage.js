@@ -223,7 +223,13 @@
   // ---------- page ----------
   var host = null, speedHost = null, onChange = function () {}, editing = false, call = null, epaOpen = false,editSnap=null;
   var epaPending=new WeakSet(),epaEpoch=new WeakMap();
-  function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);}
+  // 0.0.655 (owner, 2025 RAV4 PHEV): the editor can be rebuilt while a pick is loading (another page opened over it and
+  // closed): it used to come back from the car's saved identity (none yet for a new car), with blank menus, and the
+  // record that then arrived was dropped without a word. The picks not yet applied are kept here: [year, make, model,
+  // EPA id, engine / transmission label], so a rebuilt editor shows them and refills its menus.
+  var epaPicks=new WeakMap();
+  function notePicks(c){var v=['eYear','eMake','eModel','eOpt'].map(function(id){var el=$(id);return el?el.value:'';});if(!v[0]){epaPicks.delete(c);return;}var o=$('eOpt');v.push(o&&o.selectedOptions[0]&&o.value?o.selectedOptions[0].text:'');epaPicks.set(c,v);}
+  function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);if(typeof epaPicks!=='undefined')epaPicks.delete(c);}   // another type / VIN / identity: the kept picks go too
   function editorOk(c){return !!c&&Number.isFinite(Number(c.tank))&&Number(c.tank)>0&&identityOk(c)&&trimOk(c)&&(!c.addMode||kind(c)!=='ev'||!!ChargeCurve.selected(c));}
   /** Trim is required (it can change the tank size), except for a custom car known only by its name. */
   function trimNeeded(c){return !!c&&!(c.entryMode==='custom'&&!(c.year&&c.make&&c.model));}
@@ -307,7 +313,7 @@
     var c = car(), U = units(c), k = kind(c);
     if(editing&&(!editSnap||editSnap.id!==c.id))editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};
     // the car's editor is its own submenu: the tile keeps the picture (its ids live in one place at a time)
-    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '</span></div>' +
+    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3></div>' +
       // one row, right-aligned, each button as wide as its words: Edit car, Reorder cars (2+ cars) and + Add car
       '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Reorder cars</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div>' + (editing ? '' : carousel(c));
     h += '<section class="g-econ g-car-section"><h4>' + U.econ + '</h4>';
@@ -624,12 +630,6 @@
   var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>';
   var PAINTS = [['White', '#f4f4f2'], ['Black', '#1b1c1f'], ['Silver', '#c9ccd0'], ['Gray', '#6d7178'], ['Red', '#a3161c'], ['Blue', '#1d3f8f'], ['Green', '#2f5d3a'],
     ['Brown', '#5a3d2b'], ['Beige', '#cdbb98'], ['Gold', '#b8953f'], ['Orange', '#d4631c'], ['Yellow', '#e3b81f']];
-  var REFRESH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
-  /** A photo from a public source (NHTSA, Wikimedia Commons, or one picked from them): another can be picked. */
-  function publicPhoto(c) {
-    var CP = window.CarPics; if (!CP || !c || !c.id || c.picMode === 'doodle' || CP.hasGenerated(c) || !CP.src(c)) return false;
-    var w = CP.which(c, CP.hasKey()); return w === 'nhtsa' || w === 'wiki' || w === 'chosen';
-  }
   /** Nothing to look a picture up by yet (a new car): say so, rather than a stand-in drawing it might think it must change. */
   function noIdentity(c) { return !(c.year && c.make && c.model) && c.picMode !== 'doodle' && !(window.CarPics && CarPics.src(c)); }
   var PIC_TIP = 'A VIN or year / make / model lookup will get a picture for you. Feel free to change it if you want something different.';
@@ -646,7 +646,7 @@
     if (inEditor) return '<div class="gc gc-solo" id="gCars"><div class="gc-stage" id="gcStage"><div class="gc-slide carchip on"><div class="gc-photo-row" id="gcPhotoRow"><button type="button" class="btn tonal gc-rotate hidden" id="gcRotateLeft" aria-label="Rotate vehicle left" title="Previous available Fuel API view">'+ARROW+'</button><div class="gc-pic" id="gcPic">' + picHtml(c) + '</div><button type="button" class="btn tonal gc-rotate next hidden" id="gcRotateRight" aria-label="Rotate vehicle right" title="Next available Fuel API view">'+ARROW+'</button></div>' +
       '<b class="gc-name">' + esc(shortName(c)) + '</b><small class="gc-sub" id="gcSub">' + sub + '</small></div></div></div>' + imgActions(c);
     function imgActions(c) { return '<div class="gc-image-actions"><span><button type="button" class="gc-recreate" id="gcRecreate">Recreate with ChatGPT</button>'+A.qBtn('Mainly used for recreating watermarked images and removing image backgrounds.')+'</span>' +
-      '<button type="button" class="gc-recreate" id="gcUseGenerated">Pick a photo...</button>' +
+      '<button type="button" class="gc-recreate" id="gcUseGenerated">Search online / browse files</button>' +
       '<button type="button" class="gc-recreate gc-original" id="gcOriginal"' + (window.CarPics && CarPics.hasOverride(c) ? '' : ' disabled') + '>Revert to original</button></div>'; }
     var h = '<div class="gc" id="gCars"><button type="button" class="gc-nav prev" id="gcPrev" aria-label="Previous car"' + (many ? '' : ' disabled') + '>' + ARROW + '</button>' +
       '<div class="gc-stage" id="gcStage" tabindex="0" aria-roledescription="carousel" aria-label="Your cars: swipe or use the arrow keys">' +
@@ -698,8 +698,6 @@
     if (originalButton && window.CarPics) originalButton.disabled = !CarPics.hasOverride(c);
     var s = document.getElementById('gcSub'); if (s) { s.innerHTML = subHtml(c); bindSub(); }
     var pp = document.getElementById('gPaints'); if (pp && editing) { pp.outerHTML = paintHtml(c); bindPaints(c); }
-    // a public photo came (or went): the tile's New photo button follows
-    var np = document.getElementById('gNewPic'); if (!editing && !!np !== publicPhoto(c)) draw();
   });
   /** The line under the picture: the doodle's color, or who took the photo (a Commons photo links to its page and license). */
   function subHtml(c) {
@@ -766,7 +764,7 @@
     var yOld = $('tEpa'); if (yOld && yOld.isConnected && !yOld.hasAttribute('data-forced')) epaStay = yOld.open ? c.id : (epaStay === c.id ? null : epaStay);
     var yFold = hasEpa(c) && !epaOpen && epaStay !== c.id, yForced = yFold && !trimOk(c);
     if(!custom)h += '<details class="epa ymm" id="tEpa"' + (yFold && !yForced ? '' : ' open') + (yForced ? ' data-forced' : '') + '><summary>' + ymmTitle + (hasEpa(c) && c.year ? '' : '<small>no VIN? pick your car here</small>') + '</summary>' +
-      '<div id="vinLookupLoading" role="status"></div><div class="epa-grid">'+[['eYear','Year'],['eMake','Make'],['eModel','Model'],['eOpt','Engine / transmission']].map(function(x,i){var value=c.epaId&&hasEpa(c)?[c.year,c.make,c.model,c.epaId][i]:'',label=i===3?c.epaOption||'Saved EPA selection':i===2?vehicleLabel(c,value):value;return '<label class="nf"><span>'+x[1]+'<span class="req" aria-label="required">*</span></span><select id="'+x[0]+'" aria-label="'+x[1]+'" required'+(x[0]==='eYear'&&value?' data-saved-epa="1"':'')+(x[0]==='eYear'||value?'':' disabled')+'><option value="">'+x[1]+'</option>'+(value?'<option selected value="'+esc(value)+'">'+esc(label)+'</option>':'')+'</select></label>';}).join('')+'</div>' +
+      '<div id="vinLookupLoading" role="status"></div><div class="epa-grid">'+[['eYear','Year'],['eMake','Make'],['eModel','Model'],['eOpt','Engine / transmission']].map(function(x,i){var pk=!(c.epaId&&hasEpa(c))&&epaPicks.get(c),value=c.epaId&&hasEpa(c)?[c.year,c.make,c.model,c.epaId][i]:pk?pk[i]||'':'',label=i===3?(pk?pk[4]:c.epaOption)||'Saved EPA selection':i===2?vehicleLabel(pk?{year:pk[0],make:pk[1],model:value}:c,value):value;return '<label class="nf"><span>'+x[1]+'<span class="req" aria-label="required">*</span></span><select id="'+x[0]+'" aria-label="'+x[1]+'" required'+(x[0]==='eYear'&&value?' data-saved-epa="1"':'')+(x[0]==='eYear'||value?'':' disabled')+'><option value="">'+x[1]+'</option>'+(value?'<option selected value="'+esc(value)+'">'+esc(label)+'</option>':'')+'</select></label>';}).join('')+'</div>' +
       '<div class="epa-msg" id="eMsg"></div>' + trimHtml(c) + '</details>';
     if(custom)h += '<button type="button" class="btn tonal sm" id="gCatalog">Browse vehicles (NHTSA)</button>';
     if(custom)h+='<button type="button" class="btn tonal sm" id="gBuildCustom">Build completely custom vehicle</button>';
@@ -1211,7 +1209,6 @@
     $('gEdit').onclick = function () { if (!editing) editSnap = { id: c.id, before: JSON.stringify(c), previous: S.carId }; editing = true; draw(); };
     if ($('gOrder')) $('gOrder').onclick = openOrder;
     fitEditRow(host.querySelector('.g-edit-row'));
-    if ($('gNewPic')) $('gNewPic').onclick = function () { if (window.CarPics && CarPics.choose) CarPics.choose(c); };
     if($('gDiscard'))$('gDiscard').onclick=function(){discardEdit(c);};
     if ($('gSave')) $('gSave').onclick = function () { saveEdit(c); };
     if (editing && ed) {
@@ -1272,9 +1269,9 @@
       ['gLegacyThermal','gHeatPump','gPrecondition'].forEach(function(id){var el=$(id);if(!el)return;el.onchange=function(){var p=c.propulsion=c.propulsion||{};if(id==='gLegacyThermal'){delete p.profile;changed();draw();return;}else p[id==='gHeatPump'?'heatPump':'precondition']=this.checked;changed();};});
       if ($('gPlug')) $('gPlug').onchange = function () { c.plug = this.value; changed(); draw(); };
       if ($('gAdapter')) $('gAdapter').onchange = function () { c.adapter = this.checked; changed(); };
-      if($('tEpa'))$('tEpa').addEventListener('toggle', function () { if (!this.isConnected || !$('eYear')) return; if (this.open && !matching && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year) epaPreset(c); else epaYears(c); } });
+      if($('tEpa'))$('tEpa').addEventListener('toggle', function () { if (!this.isConnected || !$('eYear')) return; if (this.open && !matching && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year || epaPicks.has(c)) epaPreset(c); else epaYears(c); } });
       // (a VIN match fills them itself; a redraw that kept the filled pickers has nothing to fill)
-      setTimeout(function () { if ($('tEpa') && $('tEpa').open && !matching && $('eYear') && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year) epaPreset(c); else epaYears(c); } }, 0);
+      setTimeout(function () { if ($('tEpa') && $('tEpa').open && !matching && $('eYear') && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year || epaPicks.has(c)) epaPreset(c); else epaYears(c); } }, 0);
       if ($('gRemove')) $('gRemove').onclick = function () { removeCar(c); };
     }
     // about this car
@@ -1541,19 +1538,19 @@
       $('eYear').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eYear');
-        var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!y) return;
+        var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!y) return;
         try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y),c));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
       };
       $('eMake').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eMake');
-        var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!mk) return;
+        var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!mk) return;
         try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
       };
       $('eModel').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eModel');
-        var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!md) return;
+        var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!md) return;
         var opts;
         try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md),c));}catch(e){if(car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
         if(car()!==c||!$('eModel')||$('eYear').value!==y||$('eMake').value!==mk||$('eModel').value!==md)return;
@@ -1563,7 +1560,7 @@
         if (opts.length === 1) { $('eOpt').value = opts[0].value; await $('eOpt').onchange(); }
       };
       $('eOpt').onchange = async function () {
-        var id = $('eOpt').value;editorGate(c); if (!id) return;
+        var id = $('eOpt').value;notePicks(c);editorGate(c); if (!id) return;
         var epoch=(epaEpoch.get(c)||0)+1;epaEpoch.set(c,epoch);
         var selection=['eYear','eMake','eModel','eOpt'].map(function(k){return $(k).value;});
         var opt = $('eOpt').selectedOptions[0] ? $('eOpt').selectedOptions[0].text : '';
@@ -1571,10 +1568,17 @@
         eMsg('Loading…');
         try{
         var v = JSON.parse(await epaGet(encodeURIComponent(id)));
-        if(epaEpoch.get(c)!==epoch||car()!==c||!editing||selection.some(function(value,i){var el=$(['eYear','eMake','eModel','eOpt'][i]);return !el||el.value!==value;}))return;
+        // a newer pick (or another type / identity change) owns the car now: that's expected, nothing to say
+        if(epaEpoch.get(c)!==epoch)return;
+        // no longer editing this car: the record has nowhere to go; say so (0.0.655: these drops used to be silent)
+        if(!editing||!editSnap||editSnap.id!==c.id||S.cars.indexOf(c)<0){LG.warn('car','EPA record dropped',{id:id,why:!editing?'editor closed':'another car is being edited',car:c.id,selected:S.carId});return;}
+        // the menus were rebuilt meanwhile (they show the kept picks, or nothing): still this pick, so it applies
+        var now=['eYear','eMake','eModel','eOpt'].map(function(k){var el=$(k);return el?el.value:'';});
+        if(now.some(function(x,i){return x!==selection[i];}))LG.info('car','EPA record applied after the editor redrew',{id:id,menus:now.some(Boolean)?'changed':'blank'});
+        if(car()!==c)LG.warn('car','EPA record for the car being edited, another car selected',{car:c.id,selected:S.carId});
         var r = applyEpa(c, v, id, opt);
         if (r.error) { eMsg(r.error, true); return; }
-        clearVinField(c,'eOpt');['gEngine','gTrans','gDrive'].forEach(function(key){if(missingVinDetails(c).indexOf(key)<0)clearVinField(c,key);});
+        epaPicks.delete(c);clearVinField(c,'eOpt');['gEngine','gTrans','gDrive'].forEach(function(key){if(missingVinDetails(c).indexOf(key)<0)clearVinField(c,key);});
         epaPending.delete(c);editing = true; epaOpen = true; draw(); epaOpen = false; changed();
         eMsg([r.msg,epaNote()].filter(Boolean).join(' '));
         }catch(e){if(epaEpoch.get(c)===epoch){needVinFields(c,['eOpt'],'EPA record request failed');if(e.epaDown)epaDownMsg(c,e);else eMsg('EPA lookup failed. Choose again to retry.',true);LG.warn('car','EPA record request failed',{message:e.message});}}finally{if(epaEpoch.get(c)===epoch)epaPending.delete(c);editorGate(c);}

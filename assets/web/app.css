@@ -1196,9 +1196,6 @@ details.g-obs[open] { padding-bottom: 12px; }
 .g-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .g-top h3 { margin-bottom: 0; }
 .g-top .btn { width: auto; margin: 8px 0 0; }
-.g-top-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-width: 0; }
-.g-newpic { display: inline-flex; align-items: center; gap: 6px; }
-.g-newpic svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 .gc-tip { margin: 8px 0; text-align: left; }
 .gc-solo .gc-stage { margin: 0 auto; }
 .gc-photo-row {width:100%;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:6px;}
