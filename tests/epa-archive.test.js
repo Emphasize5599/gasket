@@ -6,7 +6,11 @@ assert(main.includes('public void epaArchive(final int reqId, final String path)
 assert(main.includes('"https://web.archive.org/web/" + ts + "id_/" + EPA_ZIP'),'downloads the saved zip, original bytes (id_)');
 assert(/EPA_ZIP = "https:\/\/www\.fueleconomy\.gov\/feg\/epadata\/vehicles\.csv\.zip"/.test(main),'only the EPA list, built natively (the page never picks the URL)');
 assert(main.includes('"web.archive.org".equals(host)'),'refuses a redirect off the archive');
-assert(garage.includes("call('epaArchive', path)")&&garage.includes("call('fetchJson', EPA + path)"),'the site first, then the saved list');
+assert(garage.includes("call('epaArchive', typedPath(path,t))")&&garage.includes("call('fetchJson', EPA + path)"),'the site first, then the saved list (asked for the Add car type)');
+// garage/epa-offline: never downloaded on its own; menus filtered by type (gasketType); download / delete / newest copy / metered
+assert(main.includes('if (!csv.isFile()) throw new Exception("not_downloaded");'),'no silent download');
+for(const m of ['public String epaListStatus()','public boolean epaListDelete()','public void epaListDownload(final int reqId, final String ts)','public void epaListNewest(final int reqId)','public boolean networkMetered()'])assert(main.includes(m),m);
+assert(src.includes('static boolean fits(String type, String kind)')&&src.includes('a.get("gasketType")'),'menus by type');
 assert(!/import android\./.test(src),'EpaArchive is plain Java');
 if(spawnSync('javac',['-version']).error){if(process.env.GASKET_NATIVE_TESTS==='1')throw Error('JDK required');console.log('EPA archive wiring ok; the Java part needs a JDK (enforced in CI)');process.exit(0);}
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gasket-epa-')),pkg=path.join(dir,'com/bensanzone/fuelmap');fs.mkdirSync(pkg,{recursive:true});
@@ -50,4 +54,18 @@ public class EpaTest {
  }
 }`);
 for(const [cmd,args] of [['javac',['com/bensanzone/fuelmap/EpaArchive.java','com/bensanzone/fuelmap/EpaTest.java']],['java',['-cp',dir,'com.bensanzone.fuelmap.EpaTest',dir]]]){const r=spawnSync(cmd,args,{cwd:dir,encoding:'utf8',timeout:60000});if(r.status!==0)throw Error(cmd+' failed:\n'+r.stdout+r.stderr);}
-console.log('EPA archive: menus, option texts, records and safe replacement');
+// garage/epa-offline: the Add car types on real rows: plug-in hybrids only, Gas without plug-ins or battery EVs, EVs only
+const rows=JSON.parse(fs.readFileSync('tests/epa-rows.json','utf8')),cols=Object.keys(rows[0]),q=v=>/[",]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+fs.writeFileSync(path.join(dir,'rows.csv'),[cols.join(',')].concat(rows.map(r=>cols.map(c=>q(String(r[c]))).join(','))).join('\r\n')+'\r\n');
+fs.writeFileSync(path.join(pkg,'EpaTypes.java'),'package com.bensanzone.fuelmap;\npublic class EpaTypes { public static void main(String[] x) throws Exception { EpaArchive a=new EpaArchive(new java.io.File(x[0])); for(int i=1;i<x.length;i++) System.out.println(a.answer(x[i])); } }');
+const asks=['menu/year?gasketType=phev','menu/make?year=2023&gasketType=phev','menu/model?year=2021&make=Toyota&gasketType=phev','menu/model?year=2023&make=Jeep&gasketType=phev','menu/options?year=2023&make=Jeep&model=Wrangler%204dr%204WD&gasketType=phev',
+ 'menu/model?year=2021&make=Toyota&gasketType=fuel','menu/make?year=2023&gasketType=fuel','menu/model?year=2018&make=Chevrolet&gasketType=fuel','menu/make?year=2023&gasketType=ev','menu/model?year=2021&make=Toyota','42814'];
+let r=spawnSync('javac',['com/bensanzone/fuelmap/EpaArchive.java','com/bensanzone/fuelmap/EpaTypes.java'],{cwd:dir,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr);
+r=spawnSync('java',['-cp',dir,'com.bensanzone.fuelmap.EpaTypes',path.join(dir,'rows.csv')].concat(asks),{cwd:dir,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr);
+const ans=r.stdout.trim().split(/\r?\n/),vals=i=>JSON.parse(ans[i]).menuItem.map(m=>m.text);
+assert.deepEqual(vals(0),['2023','2021','2018'],'plug-in years');assert.deepEqual(vals(1),['Jeep'],'2023: no Toyota plug-in (the bZ4X is a battery EV)');
+assert.deepEqual(vals(2),['Prius Prime','RAV4 Prime 4WD'],'2021 Toyota plug-ins only');assert.deepEqual(vals(3),['Wrangler 4dr 4xe'],'the 4xe, not the gas / mild hybrid Wrangler');assert.deepEqual(vals(4),[],'no plug-in version of the gas Wrangler');
+assert.deepEqual(vals(5),['Mirai XLE','Prius','RAV4 AWD'],'Gas type: no plug-ins (fuel cell and hybrid stay)');assert.deepEqual(vals(6),['Jeep'],'Gas type: no battery EV');assert.deepEqual(vals(7),['Malibu'],'no Volt');
+assert.deepEqual(vals(8),['Toyota'],'EV type: the bZ4X');assert.deepEqual(vals(9),['Mirai XLE','Prius','Prius Prime','RAV4 AWD','RAV4 Prime 4WD'],'no type: everything');
+assert.equal(JSON.parse(ans[10]).rangeA,'25','records unchanged');
+console.log('EPA archive: menus, option texts, records, safe replacement, and menus by Add car type on real rows');

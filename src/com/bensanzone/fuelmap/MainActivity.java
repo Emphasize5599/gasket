@@ -1645,40 +1645,84 @@ public class MainActivity extends Activity {
     private File epaDir() { File d = new File(getFilesDir(), "epa"); if (!d.isDirectory()) d.mkdirs(); return d; }
     private String epaArchiveStamp() { try (InputStream in = new java.io.FileInputStream(new File(epaDir(), "snapshot.txt"))) { return readAll(in).trim(); } catch (Exception e) { return ""; } }
 
+    // garage/epa-offline: the list is downloaded only when you say so (Settings → Data downloads, or the popup when the
+    // EPA's site is down); a request without it answers not_downloaded.
     private EpaArchive loadEpaArchive() throws Exception {
         synchronized (EPA_LOCK) {
             if (epaArchiveList != null) return epaArchiveList;
             File csv = new File(epaDir(), EpaArchive.ENTRY);
-            if (!csv.isFile()) {
-                String ts = epaSnapshot();
-                HttpURLConnection c = (HttpURLConnection) new URL("https://web.archive.org/web/" + ts + "id_/" + EPA_ZIP).openConnection();
-                c.setConnectTimeout(15000); c.setReadTimeout(60000); c.setRequestProperty("User-Agent", userAgent());
-                try {
-                    int st = c.getResponseCode();
-                    if (st != 200) throw new Exception("the Internet Archive answered HTTP " + st);
-                    String host = c.getURL().getHost();
-                    if (!"web.archive.org".equals(host)) throw new Exception("the Internet Archive sent Gasket elsewhere");
-                    try (InputStream in = c.getInputStream()) { EpaArchive.unzipCsv(in, csv); }
-                } finally { c.disconnect(); }
-                try (java.io.FileOutputStream o = new java.io.FileOutputStream(new File(epaDir(), "snapshot.txt"))) { o.write(ts.getBytes("UTF-8")); }
-            }
+            if (!csv.isFile()) throw new Exception("not_downloaded");
             epaArchiveList = new EpaArchive(csv);
             return epaArchiveList;
         }
     }
 
+    /** Downloads the list as the Internet Archive saved it at ts (14 digits; "" = the newest good copy) and replaces the old one. */
+    private JSONObject downloadEpaList(String want) throws Exception {
+        synchronized (EPA_LOCK) {
+            String ts = want != null && want.matches("\\d{14}") ? want : epaSnapshot();
+            File csv = new File(epaDir(), EpaArchive.ENTRY);
+            long zipBytes;
+            HttpURLConnection c = (HttpURLConnection) new URL("https://web.archive.org/web/" + ts + "id_/" + EPA_ZIP).openConnection();
+            c.setConnectTimeout(15000); c.setReadTimeout(60000); c.setRequestProperty("User-Agent", userAgent());
+            try {
+                int st = c.getResponseCode();
+                if (st != 200) throw new Exception("the Internet Archive answered HTTP " + st);
+                String host = c.getURL().getHost();
+                if (!"web.archive.org".equals(host)) throw new Exception("the Internet Archive sent Gasket elsewhere");
+                zipBytes = c.getContentLength();
+                try (InputStream in = c.getInputStream()) { EpaArchive.unzipCsv(in, csv); }
+            } finally { c.disconnect(); }
+            epaArchiveList = new EpaArchive(csv);
+            writeSmall(new File(epaDir(), "snapshot.txt"), ts);
+            JSONObject meta = new JSONObject();
+            meta.put("zipBytes", zipBytes); meta.put("vehicles", epaArchiveList.size()); meta.put("at", System.currentTimeMillis());
+            writeSmall(new File(epaDir(), "meta.json"), meta.toString());
+            return epaListStatus();
+        }
+    }
+    private void writeSmall(File f, String text) throws Exception { try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(text.getBytes("UTF-8")); } }
+
+    /** {downloaded, archived (14-digit snapshot), bytes on the phone, zipBytes, vehicles, at (download time)}. */
+    private JSONObject epaListStatus() {
+        JSONObject o = new JSONObject();
+        try {
+            File csv = new File(epaDir(), EpaArchive.ENTRY);
+            o.put("downloaded", csv.isFile());
+            if (csv.isFile()) {
+                o.put("archived", epaArchiveStamp()); o.put("bytes", csv.length());
+                try (InputStream in = new java.io.FileInputStream(new File(epaDir(), "meta.json"))) {
+                    JSONObject m = new JSONObject(readAll(in));
+                    o.put("zipBytes", m.optLong("zipBytes", -1)); o.put("vehicles", m.optInt("vehicles", 0)); o.put("at", m.optLong("at", 0));
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception ignored) { }
+        return o;
+    }
+
+    private boolean deleteEpaList() {
+        synchronized (EPA_LOCK) {
+            epaArchiveList = null;
+            boolean ok = true;
+            for (String n : new String[] { EpaArchive.ENTRY, EpaArchive.ENTRY + ".part", "snapshot.txt", "meta.json" }) { File f = new File(epaDir(), n); if (f.exists() && !f.delete()) ok = false; }
+            return ok;
+        }
+    }
+
     /** The newest good saved copy the Internet Archive reports, else the one checked when this was written. */
-    private String epaSnapshot() {
+    private String epaSnapshot() { String ts = epaNewest(); return ts.isEmpty() ? EPA_KNOWN_SNAPSHOT : ts; }
+    /** The Internet Archive's newest good copy of vehicles.csv.zip (14 digits), or "" when it can't say. */
+    private String epaNewest() {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL("https://archive.org/wayback/available?url=" + java.net.URLEncoder.encode("www.fueleconomy.gov/feg/epadata/vehicles.csv.zip", "UTF-8")).openConnection();
             c.setConnectTimeout(10000); c.setReadTimeout(20000); c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("User-Agent", userAgent());
-            if (c.getResponseCode() != 200) return EPA_KNOWN_SNAPSHOT;
+            if (c.getResponseCode() != 200) return "";
             JSONObject s = new JSONObject(readAll(c.getInputStream())).optJSONObject("archived_snapshots");
             JSONObject x = s == null ? null : s.optJSONObject("closest");
             String ts = x == null ? "" : x.optString("timestamp", "");
-            return x != null && x.optBoolean("available") && "200".equals(x.optString("status")) && ts.matches("\\d{14}") ? ts : EPA_KNOWN_SNAPSHOT;
-        } catch (Exception e) { return EPA_KNOWN_SNAPSHOT; } finally { if (c != null) c.disconnect(); }
+            return x != null && x.optBoolean("available") && "200".equals(x.optString("status")) && ts.matches("\\d{14}") ? ts : "";
+        } catch (Exception e) { return ""; } finally { if (c != null) c.disconnect(); }
     }
 
     /** gmapSnap's answer, on any thread (assets/web/gsnap.js GSnap.done). */
@@ -2795,6 +2839,39 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** garage/epa-offline: the saved EPA list (Settings → Data downloads). */
+        @JavascriptInterface
+        public String epaListStatus() { return MainActivity.this.epaListStatus().toString(); }
+        @JavascriptInterface
+        public boolean epaListDelete() { return deleteEpaList(); }
+        @JavascriptInterface
+        public void epaListDownload(final int reqId, final String ts) {
+            new Thread(new Runnable() {
+                public void run() {
+                    JSONObject o;
+                    try { o = downloadEpaList(ts); }
+                    catch (Exception e) { o = new JSONObject(); try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { } }
+                    reply(reqId, o);
+                }
+            }).start();
+        }
+        /** The Internet Archive's newest saved copy of the list: {timestamp} or {error}. */
+        @JavascriptInterface
+        public void epaListNewest(final int reqId) {
+            new Thread(new Runnable() {
+                public void run() {
+                    JSONObject o = new JSONObject();
+                    try { String ts = epaNewest(); if (ts.isEmpty()) o.put("error", "the Internet Archive didn't answer"); else o.put("timestamp", ts); } catch (Exception ignored) { }
+                    reply(reqId, o);
+                }
+            }).start();
+        }
+        /** Mobile data and other metered connections: no automatic downloads or checks there. */
+        @JavascriptInterface
+        public boolean networkMetered() {
+            try { android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class); return cm == null || cm.isActiveNetworkMetered(); } catch (Exception e) { return true; }
+        }
+
         /** 0.0.612: an EPA request answered from the EPA's own list as the Internet Archive saved it (fueleconomy.gov down). */
         @JavascriptInterface
         public void epaArchive(final int reqId, final String path) {
@@ -2808,7 +2885,7 @@ public class MainActivity extends Activity {
                         if (body == null) throw new Exception("not in the saved EPA list");
                         o.put("body", body);
                         o.put("archived", epaArchiveStamp());
-                    } catch (Exception e) { try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { } }
+                    } catch (Exception e) { try { String m = String.valueOf(e.getMessage()); o.put("error", m); if ("not_downloaded".equals(m)) o.put("code", "not_downloaded"); } catch (Exception ignored) { } }
                     reply(reqId, o);
                 }
             }).start();
