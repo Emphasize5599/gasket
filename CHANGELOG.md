@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.653 — 2026-12-21
+
+- Garage: car pictures skip photos of parts (engines, hybrid systems, batteries), and PHEV, Prime and Plug-in Hybrid count as the same name, so a 2025 RAV4 PHEV gets a picture of the car.
+- The trim menu shows as soon as year, make and model are picked, instead of waiting for the engine (a 2025 RAV4 PHEV showed no trims).
+- Brave Search's tank answer and its buttons sit right under the tank box, above Commercial truck.
+- Edit car order is now Reorder cars. The Garage buttons fit their text and line up on the right.
+- Plug-in hybrid trips: when the battery costs more per mile than gas at your home electricity rate, the plan says so ("$0.60 more than gas only"), with the cost per mile both ways and the rate below which electricity pays. It also says the electricity cost includes the charge you leave with.
+
 ## 0.0.652 — 2026-12-21
 
 - Republish of 0.0.651 (home companion sign-in prompt, EPA vehicle list offline, typing kept when a help button appears). A map test now waits for the bottom sheet to settle; no app change.

@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.653 - PHEV photo, trim, savings note
+
+Merged garage/phev-fixes (4c5a7f7): Commons picks skip part titles and engine/powertrain categories, PHEV/Prime/PHV/Plug-in Hybrid as synonyms with a search under the other name, cars with a Commons picture re-look-up once; trims keyed by year/make/model and shown after model (cause: EPA record renamed the car to "... PHEV Hybrid" after trims were saved under the old name); tank answer under the tank box; Reorder cars, buttons fit their text, right-aligned (10 px side padding at 320). Tests carpics, trim-before-engine-ui (new), tank-answer-ui, car-order-ui, epa-offline-ui. Merged trip/phev-savings (a3931b7): the owner trip (RAV4 Prime, 724 mi, $0.18/kWh) used 15.12 kWh ($2.72) over 30 mi (0.50 kWh/mi after speed and heater derating) vs $2.12 gas displaced, so -$0.60; break-even about $0.14/kWh. Negative savings show as "more than gas only" with per-mile costs, break-even, Hold note (left out when a Hold tip applies), starting-charge note; share text no longer shows $0.00. PhevTrip.cost returns displaced gas, per-mile costs and break-even.
+
 ## 0.0.652 - republish of 0.0.651
 
 0.0.651 CI failed top-cover-labels-ui (line 21, waiting for 3 .mbub bubbles; also on fe2842f, passed on 5375df9 and eeb4b22: flaky, not a regression). Maps (map/top-cover-ci 4235d4e, test only, cause inferred, never reproduced locally): stations were placed against the sheet top measured once on the empty first load, and the sheet height changes once stations are listed (648 to 631 px), so a station could land on the wrong side. The test now waits for the sheet to settle 500 ms, places, reloads, re-places against the listed sheet, reloads; stage-named waits print bubble and station positions on failure.
