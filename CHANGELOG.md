@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.656 — 2026-12-21
+
+- Garage: Edit car, Reorder cars and + Add car sit at the top right of the Your car tile, in the heading's row. On very narrow screens they go on one line under it.
+- Add/edit car: lookups show in the status bar and the car's tile as soon as you pick a version. When fueleconomy.gov is slow or down, the saved EPA list answers after about a second. Brave Search is asked for the tank size before the spare tire.
+- Gas vehicle menus no longer list plug-in hybrids, including in the version list and while menus load. Without the saved EPA list, a built-in list of plug-in hybrids is used.
+
 ## 0.0.655 — 2026-12-21
 
 - Add/edit car: picking the engine now starts the EPA lookup and everything after it (tank size, spare, tires, recalls, photo) the first time, even while fueleconomy.gov is down. Before, the first pick could be lost if the editor redrew while the saved EPA list was being read.
