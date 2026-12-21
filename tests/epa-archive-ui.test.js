@@ -22,7 +22,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   await p.selectOption('#eModel','Prius');await p.waitForFunction(()=>Garage.car().epaId==='41915');
   assert.equal(await p.evaluate(()=>Garage.car().year),2020);
   assert.equal(await p.evaluate(()=>window.__site),1,'after one failed request the next ones go straight to the saved list');
-  assert(await p.evaluate(()=>window.__archive.includes('menu/year')&&window.__archive.includes('41915')),'menus and the record came from the saved list');
+  assert(await p.evaluate(()=>window.__archive.some(x=>/^menu\/year(\?gasketType=fuel)?$/.test(x))&&window.__archive.includes('41915')),'menus and the record came from the saved list');
   // site and saved list both fail: the message says why and offers NHTSA's list
   await p.click('#gDiscard');await p.click('#cfmYes');
   await p.evaluate(()=>{window.__mocks.epaArchive=()=>({error:'the Internet Archive answered HTTP 503'});});

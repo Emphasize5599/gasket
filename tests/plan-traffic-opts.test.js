@@ -31,8 +31,8 @@ assert.match(trip, /function placeRouteEndpoints\(map,marks,roads,avoid\)/);
 
 // EPA saved list: a status-bar task while it is fetched, ended even when it fails
 const garage = fs.readFileSync('assets/web/garage.js', 'utf8');
-assert.match(garage, /Tasks\.begin\('epa-archive',\{text:'Getting the EPA\\u2019s saved vehicle list/);
-assert.match(garage, /try\{a=await call\('epaArchive', path\);\}finally\{if\(end\)end\(\);\}/);
+assert.match(garage, /Tasks\.begin\('epa-archive',\{text:'Reading the EPA\\u2019s saved vehicle list/);
+assert.match(garage, /try\{a=await call\('epaArchive', typedPath\(path,t\)\);\}finally\{if\(end\)end\(\);\}/);
 
 // Companion check: Open has the external-link icon, then Done has a check mark
 const app = fs.readFileSync('assets/web/app.js', 'utf8');

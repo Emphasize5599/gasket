@@ -29,7 +29,29 @@ import java.util.zip.ZipInputStream;
 final class EpaArchive {
     static final String ENTRY = "vehicles.csv";
 
-    private static final class Row { int year; String make, model, id, option, detail; int line; }
+    private static final class Row { int year; String make, model, id, option, detail, kind; int line; }
+
+    /** What drives the car, from the EPA's atvType / fuelType: phev, ev, h2, hybrid, ffv or gas (gas, diesel, CNG...). */
+    static String kind(String atv, String fuel) {
+        String a = atv == null ? "" : atv.trim().toLowerCase(), f = fuel == null ? "" : fuel.trim().toLowerCase();
+        if (a.startsWith("plug-in")) return "phev";
+        if (a.equals("ev") || f.equals("electricity")) return "ev";
+        if (a.equals("fcv") || f.contains("hydrogen")) return "h2";
+        if (a.equals("hybrid")) return "hybrid";
+        if (a.equals("ffv")) return "ffv";
+        return "gas";
+    }
+    /** The app's vehicle types (Add car): menus list only what the type can be. No type = everything. */
+    static boolean fits(String type, String kind) {
+        if (type == null || type.isEmpty()) return true;
+        switch (type) {
+            case "phev": return "phev".equals(kind);
+            case "fuel": return !"ev".equals(kind) && !"phev".equals(kind);
+            case "ev": return "ev".equals(kind);
+            case "h2": case "hybrid": case "ffv": return type.equals(kind);
+            default: return true;
+        }
+    }
 
     private final File csv;
     private final String[] header;
@@ -58,7 +80,7 @@ final class EpaArchive {
                 x.make = keep(intern, f.get(cMake).trim()); x.model = keep(intern, f.get(cModel).trim()); x.id = f.get(cId).trim(); x.line = n;
                 x.option = option(at(f, cTrany), at(f, cCyl), at(f, cDispl), at(f, cT), at(f, cS));
                 if ("FFV".equalsIgnoreCase(at(f, cAtv).trim())) x.option = sep(new StringBuilder(x.option)).append("FFV").toString();
-                x.detail = join(at(f, cEng), at(f, cTd), at(f, cFuel));
+                x.detail = join(at(f, cEng), at(f, cTd), at(f, cFuel)); x.kind = kind(at(f, cAtv), at(f, cFuel));
                 if (x.make.isEmpty() || x.model.isEmpty() || x.id.isEmpty()) continue;
                 rows.add(x); byId.put(x.id, x);
             }
@@ -87,29 +109,30 @@ final class EpaArchive {
         int i = p.indexOf('?');
         if (i >= 0) { q = p.substring(i + 1); p = p.substring(0, i); }
         Map<String, String> a = query(q);
+        String type = a.get("gasketType");
         if ("menu/year".equals(p)) {
             TreeSet<Integer> ys = new TreeSet<>(Collections.reverseOrder());
-            for (Row x : rows) ys.add(x.year);
+            for (Row x : rows) if (fits(type, x.kind)) ys.add(x.year);
             List<String> l = new ArrayList<>(); for (Integer y : ys) l.add(String.valueOf(y));
             return menu(l, null);
         }
         if ("menu/make".equals(p)) {
             int y = year(a);
             TreeSet<String> s = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-            for (Row x : rows) if (x.year == y) s.add(x.make);
+            for (Row x : rows) if (x.year == y && fits(type, x.kind)) s.add(x.make);
             return menu(new ArrayList<>(s), null);
         }
         if ("menu/model".equals(p)) {
             int y = year(a); String mk = a.get("make");
             TreeSet<String> s = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-            for (Row x : rows) if (x.year == y && x.make.equalsIgnoreCase(mk)) s.add(x.model);
+            for (Row x : rows) if (x.year == y && x.make.equalsIgnoreCase(mk) && fits(type, x.kind)) s.add(x.model);
             return menu(new ArrayList<>(s), null);
         }
         if ("menu/options".equals(p)) {
             int y = year(a); String mk = a.get("make"), md = a.get("model");
             List<String> text = new ArrayList<>(), ids = new ArrayList<>();
             List<Row> found = new ArrayList<>();
-            for (Row x : rows) if (x.year == y && x.make.equalsIgnoreCase(mk) && x.model.equalsIgnoreCase(md)) found.add(x);
+            for (Row x : rows) if (x.year == y && x.make.equalsIgnoreCase(mk) && x.model.equalsIgnoreCase(md) && fits(type, x.kind)) found.add(x);
             // the same text twice (say an FFV and a plain engine, or a California model): add what tells them apart
             for (Row x : found) { int same = 0; for (Row o : found) if (o.option.equals(x.option)) same++; text.add(same > 1 && !x.detail.isEmpty() ? x.option + " (" + x.detail + ")" : x.option); ids.add(x.id); }
             boolean[] dup = new boolean[text.size()];

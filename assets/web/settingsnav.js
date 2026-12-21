@@ -1,6 +1,6 @@
 /* Keep live settings controls in the DOM: submenu navigation never discards a draft. */
 (function(root){'use strict';
- var groups=[['downloads','Data downloads','Chargers, campgrounds and AI model'],['map','Map & stations','Display, discovery and refresh'],['rest','Rest stops','Sources and source-specific filters'],['trip','Trip defaults','Routes, speed limits and energy prices'],['savings','Savings','Memberships and rewards'],['ai','Local AI','AI model settings and processor'],['connections','Connections & usage','Optional keys and API budgets'],['data','Your data','Backups, exports and deletion'],['help','Help & troubleshooting','Setup guide, logs and app information']];
+ var groups=[['downloads','Data downloads','Chargers, campgrounds, AI model and EPA vehicle list'],['map','Map & stations','Display, discovery and refresh'],['rest','Rest stops','Sources and source-specific filters'],['trip','Trip defaults','Routes, speed limits and energy prices'],['savings','Savings','Memberships and rewards'],['ai','Local AI','AI model settings and processor'],['connections','Connections & usage','Optional keys and API budgets'],['data','Your data','Backups, exports and deletion'],['help','Help & troubleshooting','Setup guide, logs and app information']];
  var current='',page=null;
  /** Settings → Trip defaults: your trip templates (the trip steps in template mode), New template and Reset. */
  // Setup's "Trip defaults" shortcut (onboarding.js configure) removes the walkthrough page while Settings is open and sets
@@ -67,6 +67,7 @@
    modelDownload.append(state,state.nextElementSibling,model.querySelector('.gemma-controls'));
   }
   var campground=section('div','Recreation.gov campgrounds',views.downloads);move('ridbSettings',campground);
+  if(Object.values(views).some(function(v){return v.querySelector('#epaListSettings');})){var epaList=section('div','EPA vehicle list',views.downloads);move('epaListSettings',epaList);}
   if(ev){
    var chargers=section('div','DOE charger inventory',views.downloads);
    move('evDownload',chargers,'.download-actions');

@@ -307,9 +307,9 @@
     var c = car(), U = units(c), k = kind(c);
     if(editing&&(!editSnap||editSnap.id!==c.id))editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};
     // the car's editor is its own submenu: the tile keeps the picture (its ids live in one place at a time)
-    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></span></div>' +
-      // Edit car and Edit car order share a row (Edit car alone with one car)
-      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Edit car order</button>' : '') + '</div>' + (editing ? '' : carousel(c));
+    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '</span></div>' +
+      // one row: Edit car, Edit car order (2+ cars) and + Add car
+      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Edit car order</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div>' + (editing ? '' : carousel(c));
     h += '<section class="g-econ g-car-section"><h4>' + U.econ + '</h4>';
     if (hasEpa(c)) {
       var kwh = k === 'ev' && c.epa.kwh, tile = function (v, label, q, w) { return '<div><b>' + fmtPer(v) + A.qBtn(q + (EPA_Q[k] || '') + (kwh && kwh[w] ? ' EPA label: ' + kwh[w] + ' kWh per 100 mi.' : '')) + '</b><span>' + label + '</span></div>'; };
@@ -911,10 +911,10 @@
     variantBusy[key] = true;
     try {
       var base = baseOf(c), list = [];
-      var models = items(await epaGet('menu/model?year=' + encodeURIComponent(c.year) + '&make=' + encodeURIComponent(c.make))).map(function (x) { return String(x.value); })
+      var models = items(await epaGet('menu/model?year=' + encodeURIComponent(c.year) + '&make=' + encodeURIComponent(c.make),null)).map(function (x) { return String(x.value); })
         .filter(function (m) { return m.replace(DRV_SUFFIX, '').trim() === base; });
       for (var j = 0; j < models.length; j++) {
-        items(await epaGet('menu/options?year=' + encodeURIComponent(c.year) + '&make=' + encodeURIComponent(c.make) + '&model=' + encodeURIComponent(models[j])))
+        items(await epaGet('menu/options?year=' + encodeURIComponent(c.year) + '&make=' + encodeURIComponent(c.make) + '&model=' + encodeURIComponent(models[j]),null))
           .forEach(function (x) { list.push({ id: String(x.value), text: x.text, model: models[j], p: parseOpt(x.text, models[j]) }); });
       }
       c.variants = { key: key, t: Date.now(), list: list };
@@ -1211,6 +1211,7 @@
         Object.keys(c).forEach(function(key){delete c[key];});
         Object.assign(c,initial,{addMode:mode,entryMode:'epa',power:evAdd(mode)?'ev':mode==='phev'?'phev':'gas'});
         draw();changed();
+        if(mode==='phev'&&window.EpaList&&EpaList.supported()&&!EpaList.ready())EpaList.offerDownload('phev').then(function(got){if(!got||car()!==c||c.addMode!=='phev'||!$('eYear'))return;$('eYear').value='';delete $('eYear').dataset.epaMenu;draw();});
       };
       if($('gBuildCustom'))$('gBuildCustom').onclick=function(){openCustom(c);};
       document.querySelectorAll('[data-entry]').forEach(function(b){b.onclick=function(){c.entryMode=b.dataset.entry;draw();save();};});
@@ -1415,13 +1416,23 @@
     return st===503?'fueleconomy.gov is down for maintenance':st>=500?'fueleconomy.gov isn\u2019t answering (HTTP '+st+')':st===429?'fueleconomy.gov is limiting requests':st?'fueleconomy.gov answered HTTP '+st:'Couldn\u2019t reach fueleconomy.gov'+(r&&r.error&&!/^offline$/i.test(r.error)?' ('+r.error+')':'');}
   function archivedOn(ts){var m=/^(\d{4})(\d{2})(\d{2})/.exec(String(ts||''));if(!m)return '';try{return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12)).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});}catch(e){return m[1]+'-'+m[2]+'-'+m[3];}}
   function epaNote(){if(!epaSource)return '';var d=archivedOn(epaSource.archived);return epaSource.why+'. Using the EPA\u2019s vehicle list'+(d?' as saved on '+d:'')+' (Internet Archive).';}
-  async function epaGet(path) {
-    var r=null,why='';
+  // the Add car type a car's menus are for: the saved EPA list lists only those (EpaArchive.fits)
+  function menuType(c){var m=c&&c.addMode;return m==='phev'?'phev':m==='fuel'?'fuel':evAdd(m)?'ev':'';}
+  function typedPath(path,t){return t&&/^menu\//.test(path)?path+(path.indexOf('?')<0?'?':'&')+'gasketType='+t:path;}
+  async function epaGet(path, c) {
+    var r=null,why='',t=menuType(c),L=window.EpaList,have=!!(L&&L.ready());
+    // garage/epa-offline: with the list on the phone a typed menu comes from it, online or not: fueleconomy.gov's menus
+    // can't tell a plug-in hybrid (or a battery EV) from a gas car, so they would list every vehicle
+    if(have&&t&&/^menu\//.test(path)){if(epaSource&&Date.now()-epaOut<600000)L.offerUpdate();   // the site is known to be down: maybe a newer saved copy
+      var a0=await call('epaArchive',typedPath(path,t));if(a0&&!a0.error&&a0.body!=null){epaListReady=true;return a0.body;}}
     if(!(epaSource&&Date.now()-epaOut<600000)){r=await call('fetchJson', EPA + path);if(!r.error){epaSource=null;return r.body;}why=epaWhy(r);if(r.status!==404&&r.status!==400){epaOut=Date.now();LG.warn('car','fueleconomy.gov request failed',{path:path,status:r.status||null,error:r.error});}else throw new Error(why);}
     else why=epaSource&&epaSource.why||'fueleconomy.gov isn\u2019t answering';
-    // 0.0.615: the first use downloads the saved list (about 2 MB) and reads 50,000 vehicles: show it in the status bar.
-    var end=!epaListReady&&window.Tasks?Tasks.begin('epa-archive',{text:'Getting the EPA\u2019s saved vehicle list (Internet Archive)',estimateMs:15000}):null;
-    var a;try{a=await call('epaArchive', path);}finally{if(end)end();}
+    // the site is down: no list = ask to download it (never on its own); a list = maybe a newer saved copy (once a day, not on mobile data)
+    if(L&&L.supported()){if(!have)have=await L.offerDownload('down');else L.offerUpdate();}
+    // reading 50,000 vehicles the first time: show it in the status bar
+    var end=have&&!epaListReady&&window.Tasks?Tasks.begin('epa-archive',{text:'Reading the EPA\u2019s saved vehicle list',estimateMs:8000}):null;
+    var a;try{a=await call('epaArchive', typedPath(path,t));}finally{if(end)end();}
+    if(a&&a.code==='not_downloaded')a.error='the EPA vehicle list isn\u2019t downloaded (Settings \u2192 Data downloads)';
     if(a&&!a.error)epaListReady=true;
     if(a&&!a.error&&a.body!=null){if(!epaSource||epaSource.archived!==a.archived)LG.info('car','Using the saved EPA vehicle list',{why:why,archived:a.archived||null});epaSource={why:why,archived:a.archived};return a.body;}
     epaSource=null;   // the saved list isn't working either: try the site again next time
@@ -1477,7 +1488,7 @@
    *  rows are checked (their model lists, a few at a time); a failed lookup keeps the make. */
   async function fuelMakes(c,y,list){if((c.addMode!=='fuel'&&c.addMode!=='phev')||!window.RoadLoad)return list;
     var cand=list.filter(function(o){return RoadLoad.any({year:+y,make:o.value},function(){return true;});}),drop={},i=0;
-    async function one(){while(i<cand.length){var mk=cand[i++].value,k=y+'|'+mk;try{var ms=fuelModelsMem[k]||(fuelModelsMem[k]=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk))));
+    async function one(){while(i<cand.length){var mk=cand[i++].value,k=y+'|'+mk;try{var ms=fuelModelsMem[k]||(fuelModelsMem[k]=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c)));
       if(ms.length&&ms.every(function(o){return isBev({year:+y,make:mk,model:o.value});}))drop[mk]=1;}catch(e){delete fuelModelsMem[k];}}}
     await Promise.all([one(),one(),one(),one(),one(),one()]);return list.filter(function(o){return !drop[o.value];});}
   function evMenu(c,level,list,values){var m=c.addMode;if(m==='fuel'||m==='phev'){if(level!==2)return list;return list.filter(function(o){return !isBev({year:+values[0],make:values[1],model:o.value});});}if(!evAdd(m))return list;return list.filter(function(o){if(level>2)return true;var q={year:+(level?values[0]:o.value)};if(level>=1)q.make=level===1?o.value:values[1];if(level>=2)q.model=level===2?o.value:values[2];
@@ -1489,7 +1500,7 @@
     try {
       var had = $('eMsg') && $('eMsg').textContent;
       if (!had) eMsg('Loading…');
-      var years=items(await epaGet('menu/year'));
+      var years=items(await epaGet('menu/year',c));
       if($('eYear')!==field||car()!==c)return;
       years=evMenu(c,0,years,[]);
       if(!field.value||matching)fill(field, years, 'Year'); if (!had) eMsg(epaNote());
@@ -1504,20 +1515,20 @@
         epaInvalidate(c);
         clearVinField(c,'eYear');
         var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!y) return;
-        try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y)));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
+        try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y),c));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
       };
       $('eMake').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eMake');
         var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!mk) return;
-        try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
+        try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
       };
       $('eModel').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eModel');
         var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!md) return;
         var opts;
-        try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md)));}catch(e){if(car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
+        try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md),c));}catch(e){if(car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
         if(car()!==c||!$('eModel')||$('eYear').value!==y||$('eMake').value!==mk||$('eModel').value!==md)return;
         fill($('eOpt'), opts, 'Engine / transmission');
         // Trims depend on model, not the EPA engine selection; start promptly.
@@ -1548,7 +1559,7 @@
     var ids=['eYear','eMake','eModel','eOpt'],els=ids.map($),grid=els[0]&&els[0].closest('.epa-grid');if(!grid||grid.dataset.epaHydrating==='1'||matching)return;
     bindEpa(c);grid.dataset.epaHydrating='1';var values=els.map(function(el){return el&&el.value||'';}),y=encodeURIComponent(values[0]),mk=encodeURIComponent(values[1]),md=encodeURIComponent(values[2]),failed=false;
     var paths=['menu/year',y&&'menu/make?year='+y,y&&mk&&'menu/model?year='+y+'&make='+mk,y&&mk&&md&&'menu/options?year='+y+'&make='+mk+'&model='+md],labels=['Year','Make','Model','Engine / transmission'];
-    try{await Promise.all(paths.map(async function(path,i){var el=els[i];if(!path||!el||el.dataset.epaMenu==='1')return;try{var list=evMenu(c,i,items(await epaGet(path)),values);if(i===1)list=await fuelMakes(c,values[0],list);if(car()!==c||$(ids[i])!==el||values.slice(0,i+1).some(function(v,j){return !$(ids[j])||$(ids[j]).value!==v;}))return;
+    try{await Promise.all(paths.map(async function(path,i){var el=els[i];if(!path||!el||el.dataset.epaMenu==='1')return;try{var list=evMenu(c,i,items(await epaGet(path,c)),values);if(i===1)list=await fuelMakes(c,values[0],list);if(car()!==c||$(ids[i])!==el||values.slice(0,i+1).some(function(v,j){return !$(ids[j])||$(ids[j]).value!==v;}))return;
       var selected=values[i],label=el.selectedOptions[0]&&el.selectedOptions[0].text;if(selected&&!list.some(function(o){return String(o.value)===selected;}))list.push({value:selected,text:label||selected});fill(el,list,labels[i]);el.value=selected;el.dataset.epaMenu=list.length?'1':'0';
     }catch(e){failed=true;if(car()===c&&$(ids[i])===el)eMsg('Could not load '+labels[i].toLowerCase()+' choices. Tap the field to retry; your saved selection is kept.',true);}}));}
     finally{grid.dataset.epaHydrating='0';if($(ids[0])===els[0])els[0].dataset.savedEpa=failed?'1':'0';editorGate(c);}
