@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.652 - republish of 0.0.651
+
+0.0.651 CI failed top-cover-labels-ui (line 21, waiting for 3 .mbub bubbles; also on fe2842f, passed on 5375df9 and eeb4b22: flaky, not a regression). Maps (map/top-cover-ci 4235d4e, test only, cause inferred, never reproduced locally): stations were placed against the sheet top measured once on the empty first load, and the sheet height changes once stations are listed (648 to 631 px), so a station could land on the wrong side. The test now waits for the sheet to settle 500 ms, places, reloads, re-places against the listed sheet, reloads; stage-named waits print bubble and station positions on failure.
+
 ## 0.0.651 - qify keeps focus
 
 0.0.650 CI failed trip-templates-ui again ([33,33,33]). Cause (Trips, trip/template-ci-650 6854d12): app.js qify wraps labelled inputs in .in-q one frame after new content, and moving the element drops focus; Playwright fill focuses and then types, so a qify frame between the two lost the typing. qify now restores focus (and selection) to a moved focused input. The test holds frames until #tBuffer has focus, so it fails on eeb4b22 and passes with the fix. Why it surfaced in 0.0.649 is unproven (likely frame timing changed when the EPA list task stopped showing in the status bar).

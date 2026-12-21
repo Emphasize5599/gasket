@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.652 — 2026-12-21
+
+- Republish of 0.0.651 (home companion sign-in prompt, EPA vehicle list offline, typing kept when a help button appears). A map test now waits for the bottom sheet to settle; no app change.
+
 ## 0.0.651 — 2026-12-21
 
 - Republish of 0.0.649 (home companion sign-in prompt, EPA vehicle list offline).
