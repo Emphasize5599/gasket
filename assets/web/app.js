@@ -2085,7 +2085,11 @@
       if(ctl&&ctl.closest('.key-secret')){var secret=ctl.closest('.key-secret');secret.classList.add('in-q','has-key-help');secret.insertAdjacentHTML('beforeend',qBtn(sm.innerHTML));sm.remove();return;}
       if (ctl && !ctl.closest('.in-q')) {
         var wrap = document.createElement('span'); wrap.className = 'in-q' + (ctl.tagName === 'TEXTAREA' ? ' ta' : '');
+        // moving a focused box drops its focus, and with it what you're typing (this runs a frame after the box appears;
+        // 0.0.650 CI: a fill that landed in between saved the old value): focus goes back, with its selection
+        var typing = ctl === document.activeElement;
         ctl.parentNode.insertBefore(wrap, ctl); wrap.appendChild(ctl);
+        if (typing) ctl.focus({ preventScroll: true });
         wrap.insertAdjacentHTML('beforeend', qBtn(sm.innerHTML));
         sm.remove(); return;
       }
