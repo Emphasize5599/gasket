@@ -1,4 +1,4 @@
-// Garage → Edit car order (garage/car-order): drag a car by its handle (mouse and touch) or use the arrows; Cancel
+// Garage → Reorder cars (garage/car-order; was Edit car order): drag a car by its handle (mouse and touch) or use the arrows; Cancel
 // leaves the order alone, Done saves it. The order outlasts a reload and is the order the car picker (the carousel dots)
 // and Compare's vehicle list use. Reordering never changes the selected car.
 // Waits on state (the page's data-order, S.cars), never on the rows' slide animation.
@@ -21,9 +21,11 @@ async function drag(p,from,to,touch){
  await p.evaluate(()=>{const S=__app.S;S.cars.push({id:'prius21',name:'2021 Toyota Prius',year:2021,make:'Toyota',model:'Prius',trim:'LE',nick:'Blue car',epa:{city:54,hwy:50,comb:52,fuel:'Regular Gasoline'},type:'hybrid',power:'hybrid',grade:'regular',tank:11.3,obs:{},entries:[],info:{}});S.carId='venza12';__app.save();});
  await ui.openTrip(p);await p.waitForSelector('#tGarage #gOrder');
  assert.deepEqual(await ids(p),['corolla20','venza12','prius21']);
- // Edit car and Edit car order share one row at equal widths, inside the screen
- const row=await p.evaluate(()=>{const e=document.getElementById('gEdit').getBoundingClientRect(),o=document.getElementById('gOrder').getBoundingClientRect();return {text:[document.getElementById('gEdit').textContent,document.getElementById('gOrder').textContent],same:Math.abs(e.top-o.top)<1,eq:Math.abs(e.width-o.width)<1.5,inside:o.right<=innerWidth,noScroll:document.documentElement.scrollWidth<=innerWidth};});
- assert.deepEqual(row,{text:['Edit car','Edit car order'],same:true,eq:true,inside:true,noScroll:true},JSON.stringify(row));
+ // Edit car, Reorder cars and + Add car share one row, right-aligned, each as wide as its words (0.0.653), inside the screen
+ const row=await p.evaluate(()=>{const row=document.querySelector('#tGarage .g-edit-row'),bs=[...row.querySelectorAll('.btn')],rr=row.getBoundingClientRect(),pad=parseFloat(getComputedStyle(row).paddingRight)||0;
+  const fit=bs.map(b=>{const g=document.createRange();g.selectNodeContents(b);const cs=getComputedStyle(b),w=g.getBoundingClientRect().width+parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight)+parseFloat(cs.borderLeftWidth)+parseFloat(cs.borderRightWidth);return Math.abs(b.getBoundingClientRect().width-w)<2&&b.scrollWidth<=b.clientWidth;});
+  const r=bs.map(b=>b.getBoundingClientRect());return {text:bs.map(b=>b.textContent),same:r.every(x=>Math.abs(x.top-r[0].top)<1),fit:fit.every(Boolean),right:Math.abs(r[r.length-1].right-(rr.right-pad))<1,roomLeft:innerWidth<400||r[0].left-rr.left>20,inside:r[r.length-1].right<=innerWidth,noScroll:document.documentElement.scrollWidth<=innerWidth};});
+ assert.deepEqual(row,{text:['Edit car','Reorder cars','+ Add car'],same:true,fit:true,right:true,roomLeft:true,inside:true,noScroll:true},JSON.stringify(row));
  // Cancel restores (after moving with the arrows and dragging)
  await p.click('#gOrder');await p.waitForSelector('.car-order .co-row');
  assert.deepEqual(await p.locator('.co-row .co-name b').allTextContents(),['2020 Corolla Hybrid LE','2012 Venza XLE','Blue car']);
@@ -58,4 +60,4 @@ async function drag(p,from,to,touch){
  assert.deepEqual(await dots(p),['venza12','prius21','corolla20'],'the car picker uses the order');
  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#tGarage .gc-dot')].map(b=>b.getAttribute('aria-label'))),['2012 Venza XLE','Blue car','2020 Corolla Hybrid LE']);
  assert.deepEqual(errors,[]);await ctx.close();
-}console.log('320/448px Edit car + Edit car order share a row; arrows, mouse and touch drag; Cancel / Back keep the order; Done saves it, keeps the selected car, outlasts a reload and orders the car picker');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+}console.log('320/448px Edit car + Reorder cars share a right-aligned row, buttons as wide as their words; arrows, mouse and touch drag; Cancel / Back keep the order; Done saves it, keeps the selected car, outlasts a reload and orders the car picker');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

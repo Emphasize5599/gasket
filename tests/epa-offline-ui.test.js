@@ -2,7 +2,7 @@
 // vehicle list (Internet Archive), then fills the menus from it with only the vehicles the Add car type can be
 // (plug-in hybrids only under Plug-in hybrid; no plug-in hybrids or battery EVs under Gas). Settings → Data downloads
 // shows the list (date, size) with Update / Delete. A newer saved copy is offered at most once a day, never on mobile
-// data. Edit car, Edit car order and + Add car share one row. Real EPA rows (tests/epa-rows.json). Waits on state.
+// data. Edit car, Reorder cars and + Add car share one row. Real EPA rows (tests/epa-rows.json). Waits on state.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
 const ui=require('./onboarding-ui'),epa=require('./epa-rows');
 const opts=(p,id)=>p.evaluate(id=>[...document.getElementById(id).options].map(o=>o.value).filter(Boolean),id);
@@ -21,7 +21,7 @@ const dialog=async(p,title)=>{await p.waitForSelector('#cfm.on #cfmT');const t=a
  assert.match(await p.textContent('#epaListSettings'),/Internet Archive[\s\S]*2\.2 MB download/,'names the source and size');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await p.click('#sDone');
- // Garage: one row for Edit car, Edit car order and + Add car
+ // Garage: one row for Edit car, Reorder cars and + Add car
  await ui.openTrip(p);await p.waitForSelector('#tGarage #gOrder');
  const row=await p.evaluate(()=>{const r=id=>document.querySelector(id).getBoundingClientRect(),a=r('#gEdit'),o=r('#gOrder'),c=r('#tGarage .g-edit-row [data-car="+"]');return {same:Math.abs(a.top-o.top)<1&&Math.abs(a.top-c.top)<1,inside:c.right<=innerWidth,order:a.left<o.left&&o.left<c.left,header:!!document.querySelector('#tGarage .g-top [data-car="+"]')};});
  assert.deepEqual(row,{same:true,inside:true,order:true,header:false},'one row at '+width);
@@ -81,4 +81,4 @@ const dialog=async(p,title)=>{await p.waitForSelector('#cfm.on #cfmT');const t=a
  await p.evaluate(()=>{__epaList.newest='20261220000000';});await p.click('#epaListDownload');
  await p.waitForFunction(()=>/Dec 20, 2026/.test(document.getElementById('epaListStatus').textContent));assert.equal(await p.evaluate(()=>__epaList.downloads.at(-1)),'20261220000000');
  assert.deepEqual(errors,[]);await p.close();
-}console.log('320/448px site 503: asks before downloading the EPA list; Gas and Plug-in hybrid menus list only their vehicles (real EPA rows); record from the list; newer copy offered once a day, not on mobile data; Data downloads status / Update / Delete; Edit car, Edit car order, + Add car on one row');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+}console.log('320/448px site 503: asks before downloading the EPA list; Gas and Plug-in hybrid menus list only their vehicles (real EPA rows); record from the list; newer copy offered once a day, not on mobile data; Data downloads status / Update / Delete; Edit car, Reorder cars, + Add car on one row');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

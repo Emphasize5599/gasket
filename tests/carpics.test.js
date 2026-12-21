@@ -28,6 +28,18 @@ assert.equal(C.wikiPick([pg('2003 Subaru Outback wagon front.jpg', 1)], { year: 
 assert.equal(C.wikiPick([pg('2016 Toyota Prius Two.jpg', 1)], { year: 2005, make: 'Toyota', model: 'Prius' }), null, 'another generation: none');
 assert.equal(C.wikiPick([pg('Ford Ranger dashboard.jpg', 1), pg('Ford Ranger engine.jpg', 2)], { year: 1994, make: 'Ford', model: 'Ranger' }), null);
 assert.equal(C.wikiPick([pg('Toyota Town Ace.jpg', 1)], { year: 2008, make: 'Chrysler', model: 'Town and Country' }), null, 'every word of the model');
+// 0.0.653: the owner's 2025 RAV4 PHEV got a photo of its hanging engine ("hybrid system"); Toyota renamed Prime to PHEV for 2025
+// (live Commons titles, 2026-12-21)
+const rav4=[pg('2026 Toyota RAV4 PHEV hybrid system.jpg',1),pg('2026 Toyota RAV4 PHEV engine.jpg',2),pg('2026 Toyota RAV4 PHEV GR Sport Prototype.jpg',3),
+  pg('TOYOTA RAV4 PHEV RAV4 PRIME (XA50) China.jpg',4),pg('2024 Toyota RAV4 Prime XSE Premium in Silver Sky with Midnight Black roof, rear left.jpg',31),
+  pg('2024 Toyota RAV4 Prime XSE Premium in Silver Sky with Midnight Black roof, front left.jpg',32)];
+assert.equal(C.wikiPick(rav4,{year:2025,make:'Toyota',model:'RAV4 PHEV AWD'}).title,'2024 Toyota RAV4 Prime XSE Premium in Silver Sky with Midnight Black roof, front left.jpg','a 2025 PHEV finds the same car named Prime, never the drivetrain');
+assert.equal(C.wikiPick(rav4.slice(0,3),{year:2025,make:'Toyota',model:'RAV4 PHEV AWD'}),null,'engine / system / prototype pictures are not the car');
+assert.equal(C.wikiPick([pg('2024 Toyota RAV4 PHEV front.jpg',1)],{year:2024,make:'Toyota',model:'RAV4 Prime 4WD'}).title,'2024 Toyota RAV4 PHEV front.jpg','Prime finds PHEV too');
+assert.equal(C.wikiPick([pg('2024 Toyota RAV4 front.jpg',1)],{year:2024,make:'Toyota',model:'RAV4 Prime 4WD'}),null,'a plug-in still needs its plug-in name');
+const parts=pg('2025 Toyota RAV4 PHEV detail.jpg',1);parts.imageinfo[0].extmetadata.Categories={value:'Toyota A25A engine|Hybrid powertrains'};
+assert.equal(C.wikiPick([parts],{year:2025,make:'Toyota',model:'RAV4 PHEV AWD'}),null,'categories about parts: not a whole car');
+assert.ok(C.wikiPick([pg('2025 Toyota RAV4 PHEV at the Tokyo Motor Show.jpg',1)],{year:2025,make:'Toyota',model:'RAV4 PHEV AWD'}),'a motor show is not a motor');
 // photo vs doodle
 const car = { year: 2005, make: 'Toyota', model: 'Prius', pic: { nhtsa: { url: 'n' }, wiki: { url: 'w' } } };
 assert.equal(C.which(car), 'nhtsa'); assert.equal(C.which(Object.assign({}, car, { pic: { nhtsa: { fail: 1 }, wiki: { url: 'w' } } })), 'wiki');

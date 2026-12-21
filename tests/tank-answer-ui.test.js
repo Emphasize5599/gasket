@@ -12,6 +12,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  assert.equal(await p.inputValue('#gTank'),'20');
  let box=await p.innerText('.tk-guess');assert.match(box,/Brave Search says: 20 gal/);assert.doesNotMatch(box,/fuel tank capacity of 20 gallons/,'just the figure and the buttons, no quote');
  assert.equal(await p.locator('#gTankYes').count(),1);assert.equal(await p.locator('#gTankSee').count(),1);
+ // 0.0.653 (owner): the answer and its two buttons sit under the tank box, above the Commercial truck switch
+ const pos=await p.evaluate(()=>{const g=document.querySelector('.tk-guess'),t=document.getElementById('gTank'),ct=document.getElementById('gCommercialTruck').closest('label');
+  return {afterTank:!!(t.compareDocumentPosition(g)&Node.DOCUMENT_POSITION_FOLLOWING),beforeTruck:!!(g.compareDocumentPosition(ct)&Node.DOCUMENT_POSITION_FOLLOWING),above:g.getBoundingClientRect().bottom<=ct.getBoundingClientRect().top+1,below:g.getBoundingClientRect().top>=t.getBoundingClientRect().bottom};});
+ assert.deepEqual(pos,{afterTank:true,beforeTruck:true,above:true,below:true},'tank answer between the tank box and Commercial truck at '+width);
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await p.click('#gTankYes');await p.waitForSelector('.tk-guess',{state:'detached'});assert.match(await p.evaluate(()=>Garage.car().tankSrc),/you confirmed/);
  await p.click('#gSave');
@@ -26,4 +30,4 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.waitForFunction(()=>+Garage.car().tank===20,null,{timeout:10000});
  assert(await p.evaluate(()=>FLog.entries().some(e=>/too small for this car: 4 gal \(cleared\)/.test(e.m))),'logged');
  assert.equal(errors.length,0,errors.join('\n'));await p.close();
-}console.log('Tank answer from Brave: quoted with That\'s right / See Brave\'s answer; too-small figures shown, not filled in; old ones cleared');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+}console.log('Tank answer from Brave: under the tank box, above Commercial truck; quoted with That\'s right / See Brave\'s answer; too-small figures shown, not filled in; old ones cleared');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

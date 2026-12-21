@@ -85,23 +85,32 @@
     ((res&&res.results)||[]).forEach(function(v){if(!v.vehiclePicture)return;var text=norm([v.trim,v.vehicleModel].join(' '));if(dual&&!/\bdrw\b|dually|dual rear/.test(text))return;var score=trim&&(' '+text+' ').includes(' '+trim+' ')?5:0;if(!best||score>best.score)best={score:score,v:v};});
     return best?{url:best.v.vehiclePicture,body:[best.v.trim,best.v.vehicleModel].filter(Boolean).join(' ')}:null;
   }
-  var SKIP = /\b(interior|inside|dash(board)?|cockpit|engine|rear|back|tail(gate|lights?)?|badge|emblem|logo|wheels?|rims?|seats?|trunk|boot|steering|gauges?|instruments?|keys?|drawing|diagram|blueprint|toy|toys|scale|lego|crash|wreck|wrecked|damaged|burnt|burned|police|taxi|ambulance|race|racing|rally|modified|tuned|lifted|concept|prototype|museum|interieur|innenraum|heck)\b|\.svg$/i;
+  var SKIP = /\b(interior|inside|dash(board)?|cockpit|engine|rear|back|tail(gate|lights?)?|badge|emblem|logo|wheels?|rims?|seats?|trunk|boot|steering|gauges?|instruments?|keys?|systems?|powertrains?|drive ?trains?|drivetrains?|chassis|cut ?away|batter(?:y|ies)|transmissions?|gearbox|axles?|suspension|motors?\b(?! show)|under ?hood|bonnet|charg(?:e|ing) port|drawing|diagram|blueprint|toy|toys|scale|lego|crash|wreck|wrecked|damaged|burnt|burned|police|taxi|ambulance|race|racing|rally|modified|tuned|lifted|concept|prototype|museum|interieur|innenraum|heck)\b|\.svg$/i;
+  // 0.0.653 (owner): a 2025 RAV4 PHEV got "2026 Toyota RAV4 PHEV hybrid system.jpg", a hanging engine. A photo whose
+  // description or categories are about parts isn't a whole car either.
+  var PART_CAT = /\b(engines?|powertrains?|drive ?trains?|hybrid systems?|automobile parts|car parts|vehicle parts|engine bays?|batter(?:y|ies)|electric motors?|transmissions?|chassis)\b/;
+  // Plug-in names: Toyota called the RAV4 plug-in "Prime" until 2024 and "PHEV" from 2025 (as Europe always did); Japan
+  // says PHV. One name for the search and the matching, so a 2025 RAV4 PHEV finds the same-looking 2024 RAV4 Prime.
+  var PLUG = /\b(?:phev|phv|prime|plug in hybrid)\b/g;
+  function plugIn(m) { return /\b(?:phev|prime|plug in hybrid)\b/.test(norm(m)); }
+  function plugNorm(t) { return t.replace(PLUG, 'phev'); }
   /**
    * The Commons photo for a car: the file name has to name the make and every word of the model; the year (or one close
    * to it) and "front" count in its favor; interiors, rear views, parts, toys, wrecks and the like are skipped, and so
    * are photos labeled with another era. -> { title, url, page, artist, license } or null.
    */
   function wikiRank(pages, car, allowUncertain) {
-    var make = norm(car.make), words = norm(photoModel(car)).split(' ').filter(Boolean), y = +car.year, ranked=[],dual=(car.info||{}).drw==='yes'||car.tires&&car.tires.corners&&car.tires.corners.dually;
+    var plug = plugIn(photoModel(car)), pn = function (x) { return plug ? plugNorm(x) : x; }, make = norm(car.make), words = pn(norm(photoModel(car))).split(' ').filter(Boolean), y = +car.year, ranked=[],dual=(car.info||{}).drw==='yes'||car.tires&&car.tires.corners&&car.tires.corners.dually;
     (pages || []).forEach(function (p) {
       var ii = p.imageinfo && p.imageinfo[0]; if (!ii) return;
       var t = norm(String(p.title || '').replace(/^File:/i, '').replace(/\.(jpe?g|png|webp|tiff?)$/i, ''));
       var md=ii.extmetadata||{},caption=norm(t+' '+String(md.ImageDescription&&md.ImageDescription.value||'').replace(/<[^>]+>/g,' ')+' '+String(md.Categories&&md.Categories.value||''));
       var viewTitle=String(p.title||'').replace(/dual rear wheels?/ig,'dually').replace(/single rear wheels?/ig,'srw');
       if (!/\.(jpe?g|png|webp)$/i.test(p.title || '') || SKIP.test(viewTitle)) return;
+      if (PART_CAT.test(norm(String(md.ImageDescription&&md.ImageDescription.value||'').replace(/<[^>]+>/g,' ')+' '+String(md.Categories&&md.Categories.value||'')))) return;
       if (dual && /\bsrw\b|single rear wheel/.test(caption)) return;
       if (dual && !allowUncertain && !/\bdrw\b|dually|dual rear/.test(caption)) return;
-      if (t.indexOf(make) < 0 || words.some(function (w) { return (' ' + t + ' ').indexOf(' ' + w + ' ') < 0; })) return;
+      var tp = pn(t); if (t.indexOf(make) < 0 || words.some(function (w) { return (' ' + tp + ' ').indexOf(' ' + w + ' ') < 0; })) return;
       var model=norm(photoModel(car));
       // These are separate models, not trim words. A Prius c or Corolla Cross must not stand in for its namesake.
       if(model==='prius'&&/\bprius (?:c|v|plus|prime|phv|plug in)\b/.test(t))return;
@@ -130,7 +139,7 @@
   function sig(c, fuel) { return (fuel ? [preferFuel(c)?'f4':'f3'] : []).concat([c.year, norm(c.make), norm(baseModel(c.model))]).concat(fuel ? [norm(c.trim)] : []).join('|'); }
   function photoConfig(c){return [norm(c.trim),norm(c.info&&c.info.body),((c.info||{}).drw==='yes'||c.tires&&c.tires.corners&&c.tires.corners.dually)?'drw':''].join('|');}
   function nhtsaSig(c) { return 'n6|'+sig(c)+'|'+norm(c.vpicModel)+'|'+photoConfig(c); }
-  function wikiSig(c){return 'w5|'+sig(c)+'|'+photoConfig(c)+'|'+!!c.photoAnyYear;}
+  function wikiSig(c){return 'w6|'+sig(c)+'|'+photoConfig(c)+'|'+!!c.photoAnyYear;}
   /**
    * Which picture to show: 'fuel' when you've picked one of the trim's factory colors (and there's a key), else 'nhtsa',
    * else 'wiki', else 'fuel' in its first color (a key, no other photo), else null (the doodle). Doodle mode always draws.
@@ -230,8 +239,11 @@
     var q=[c.make,photoModel(c)].join(' ');if(photoConfig(c).endsWith('drw'))q+=' dually';
     var base='https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=Artist|LicenseShortName|ImageDescription|Categories&iiurlwidth=960';
     var pages=function(res){return Object.keys(res.query&&res.query.pages||{}).map(function(k){return res.query.pages[k];});};
+    // a plug-in also by its other name (PHEV <-> Prime): the photos of the same-looking years may carry the other one
+    var alt=plugIn(photoModel(c))?[c.make,photoModel(c).replace(/\b(?:PHEV|Prime|Plug-?in Hybrid)\b/i,function(w){return /prime/i.test(w)?'PHEV':'Prime';})].join(' '):'';
+    var search=function(x){return json(base+'&generator=search&gsrnamespace=6&gsrlimit=30&gsrsearch='+encodeURIComponent(x)).then(pages).catch(function(){return [];});};
     return Promise.all([
-      json(base+'&generator=search&gsrnamespace=6&gsrlimit=30&gsrsearch='+encodeURIComponent(q)).then(pages).catch(function(){return [];}),
+      Promise.all([search(q)].concat(alt?[search(alt)]:[])).then(function(g){return g[0].concat((g[1]||[]).map(function(p){p.index=(p.index||0)+30;return p;}));}),
       // Article lead pictures are selected by editors to represent the model. They still pass our year/configuration checks.
       json('https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=0&gsrlimit=5&gsrsearch='+encodeURIComponent(q)+'&prop=pageimages&piprop=name&pilicense=free').then(function(res){
         var names=pages(res).filter(function(p){var title=norm(String(p.title||'').replace(/\s*\([^)]*\)/g,''));return title===norm(c.make+' '+photoModel(c))&&p.pageimage;}).map(function(p){return 'File:'+p.pageimage;});
