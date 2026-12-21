@@ -9,16 +9,30 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
   const url=pathToFileURL(path.resolve('assets/web/index.html')).href+'#restored';
   const seed=g=>({s:JSON.stringify({setupDone:true,brands:{exxon:true}}),c:JSON.stringify({lastFetch:{lat:34.745,lng:-92.29,ts:Date.now()-100000},g,o:{}})});
   await p.addInitScript(v=>{if(!sessionStorage.getItem('standinRestored'))sessionStorage.setItem('standinRestored',v);},JSON.stringify(seed([])));
-  await p.goto(url);await p.waitForSelector('#btnLocate.live');
+  // 0.0.652: the stations are placed against the sheet as it is WITH them listed (0.0.649-0.0.651 CI timed out waiting
+  // for 3 bubbles, 2 of 5 runs, not reproduced locally): the sheet's height follows its content (empty list vs three
+  // rows, fonts), and the first version measured it once, on the empty first load. Now: wait for the sheet to hold still,
+  // seed, reload, measure the listed sheet, seed again from that, reload; each wait names its stage.
+  const settled=async(stage)=>{await p.waitForSelector('#btnLocate.live',{timeout:30000});
+   await p.waitForFunction(()=>{const t=Math.round(document.getElementById('listSheet').getBoundingClientRect().top),w=window.__shWatch;
+    if(!w||w.t!==t){window.__shWatch={t,at:Date.now()};return false;}return Date.now()-w.at>=500;},null,{timeout:20000,polling:100})
+    .catch(e=>{throw Error('['+stage+'] the sheet never held still: '+e.message);});};
   // stations at screen spots: under the price chips, under the sheet (cheapest), mid map, and lower mid map
-  const g=await p.evaluate(()=>{
-   const m=__app.map,now=new Date().toISOString(),sh=document.getElementById('listSheet').getBoundingClientRect().top;
+  const place=()=>p.evaluate(()=>{
+   const m=__app.map,now=new Date().toISOString(),sh=document.getElementById('listSheet').getBoundingClientRect().top-m.getContainer().getBoundingClientRect().top;
    const mk=(i,x,y,price)=>{const q=m.containerPointToLatLng([x,y]);return {id:'ChIJTopCover0'+i,brand:'exxon',name:'Exxon',address:i+' Main St',lat:q.lat,lng:q.lng,google:true,prices:{regular:{price,updated:now}}};};
    return [mk(1,140,30,2.59),mk(2,180,sh+50,2.19),mk(3,120,300,2.99),mk(4,240,sh-120,3.09)];
   });
-  await p.evaluate(v=>sessionStorage.setItem('standinRestored',v),JSON.stringify(seed(g)));
-  await p.reload();await p.waitForSelector('#btnLocate.live');
-  await p.waitForFunction(()=>document.querySelectorAll('.leaflet-tooltip.mbub').length===3);
+  const reseed=async(g,stage)=>{await p.evaluate(v=>sessionStorage.setItem('standinRestored',v),JSON.stringify(seed(g)));await p.reload();await settled(stage);};
+  await p.goto(url);await settled('first load');
+  await reseed(await place(),'stations listed');
+  await reseed(await place(),'stations placed');
+  await p.waitForFunction(()=>document.querySelectorAll('.leaflet-tooltip.mbub').length===3,null,{timeout:20000}).catch(async e=>{
+   const d=await p.evaluate(()=>{const m=__app.map,sh=document.getElementById('listSheet').getBoundingClientRect().top;
+    return {bubbles:[...document.querySelectorAll('.leaflet-tooltip.mbub')].map(b=>b.dataset.id),sheetTop:Math.round(sh),
+     stations:(__app.stations?__app.stations():[]).map(s=>{const q=m.latLngToContainerPoint([s.lat,s.lng]);return s.id.slice(-1)+'@'+Math.round(q.x)+','+Math.round(q.y);}),
+     status:document.getElementById('status').textContent};});
+   throw Error('[bubbles] expected 3 (station 2 under the sheet): '+JSON.stringify(d)+' '+e.message);});
   await p.waitForTimeout(400);
   const look=()=>p.evaluate(()=>{
    const st=document.getElementById('status').getBoundingClientRect(),bar=document.querySelector('.top .bar').getBoundingClientRect();
