@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.647 — 2026-12-20
+
+- **Plug-in hybrids.** Add car has a Plug-in hybrid type, filled in from the EPA: electric range, kWh per 100 mi, blended or not, hybrid mpg and 240 V charge time. You can override electric range and usable battery for a worn battery, and a saved car the EPA lists as a plug-in hybrid gets a "Set up as plug-in hybrid" offer instead of being changed for you.
+- Settings → Savings → Home charging: your home electricity rate ($/kWh).
+- Trips for a plug-in hybrid: fuel stops are planned on the gas tank alone, and the battery only lowers the cost. Gasket follows the car's own battery-first behavior and never asks you to switch modes. Parameters asks how charged the battery is when you leave (Full by default) and has a "Can plug in here" switch for each destination and rest stop. Electric range is reduced for highway speed, weather and blended models. The plan splits the cost into gas and electricity, with "saved vs gas only".
+- A Hold mode tip appears when saving the battery for city driving at the end of a leg would save money. It is only a tip, never part of the plan.
+
 ## 0.0.646 — 2026-12-20
 
 - Timing now offers Daytime rests and Overnight + daytime rests. Gasket plans breaks inside your time windows (45 minutes after every 4 hours of driving by default), shows when you'd reach each one on Stops, and looks for rest stops only when you ask.
