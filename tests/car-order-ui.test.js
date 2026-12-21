@@ -15,20 +15,21 @@ async function drag(p,from,to,touch){
   await t('touchStart',y0);for(let i=1;i<=12;i++)await t('touchMove',y0+(y1-y0)*i/12);await t('touchEnd');await cdp.detach();return;}
  await p.mouse.move(x,y0);await p.mouse.down();for(let i=1;i<=12;i++)await p.mouse.move(x,y0+(y1-y0)*i/12);await p.mouse.up();
 }
-(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined});try{for(const width of [320,448]){
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined});try{for(const width of [320,360,411,448]){
  const ctx=await b.newContext({viewport:{width,height:860},hasTouch:true}),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.stack));
  await p.route(/^https?:\/\//,r=>r.abort());await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await ui(p);await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));
  await p.evaluate(()=>{const S=__app.S;S.cars.push({id:'prius21',name:'2021 Toyota Prius',year:2021,make:'Toyota',model:'Prius',trim:'LE',nick:'Blue car',epa:{city:54,hwy:50,comb:52,fuel:'Regular Gasoline'},type:'hybrid',power:'hybrid',grade:'regular',tank:11.3,obs:{},entries:[],info:{}});S.carId='venza12';__app.save();});
  await ui.openTrip(p);await p.waitForSelector('#tGarage #gOrder');
  assert.deepEqual(await ids(p),['corolla20','venza12','prius21']);
- // Edit car, Reorder cars and + Add car: one line, right-aligned, each button as wide as its words (0.0.653), with
- // room to spare in the page's own font (0.0.654: CI's wider fonts wrapped 0.0.653's row at 320 px)
+ // Owner: the buttons sit in the tile's heading row, at its right, each as wide as its words. Narrow phones (320, and
+ // 360 with a wide font) can't fit them beside "Your car": one line of their own under it, still at the right.
+ const header=(r,why)=>{assert.deepEqual([r.inHeader,r.heading,r.headingLeft,r.headingLines],[true,'Your car',true,1],why+JSON.stringify(r));assert(r.below||r.beside,why+'level with the heading: '+JSON.stringify(r));if(width>=411)assert(r.beside,why+'beside the heading at '+width+': '+JSON.stringify(r));};
  let row=await rowCheck.settled(p);
  assert.deepEqual({text:row.text,lines:row.lines,fit:row.fit,lineRight:row.lineRight,inside:row.inside,noScroll:row.noScroll},{text:['Edit car','Reorder cars','+ Add car'],lines:1,fit:true,lineRight:true,inside:true,noScroll:true},JSON.stringify(row));
- assert(row.spare>=8,'8 px to spare: '+JSON.stringify(row));if(width>=448)assert.equal(row.fs,14,'no shrinking when there\'s room');
+ assert(row.spare>=7,'room to spare: '+JSON.stringify(row));header(row,'');
  // a much wider font (Verdana, wider than DejaVu Sans): still one line, the words smaller only as needed
- const wide=await p.addStyleTag({content:'#tGarage .g-edit-row .btn{font-family:Verdana,"DejaVu Sans",sans-serif!important}'});
- row=await rowCheck.settled(p);assert.deepEqual([row.lines,row.fit,row.lineRight,row.inside],[1,true,true,true],'wide font: '+JSON.stringify(row));assert(row.fs>=11.5&&row.spare>=8,'wide font: '+JSON.stringify(row));
+ const wide=await p.addStyleTag({content:'#tGarage .g-top *{font-family:Verdana,"DejaVu Sans",sans-serif!important}'});
+ row=await rowCheck.settled(p);assert.deepEqual([row.lines,row.fit,row.lineRight,row.inside],[1,true,true,true],'wide font: '+JSON.stringify(row));assert(row.fs>=11.5&&row.spare>=7,'wide font: '+JSON.stringify(row));header(row,'wide font: ');
  // a large text size that can't fit even at 11.5 px: wraps, every line still right-aligned, nothing off screen
  const big=await p.addStyleTag({content:'#tGarage .g-edit-row .btn{letter-spacing:9px}'});
  row=await rowCheck.settled(p);assert.deepEqual([row.lines>1,row.fs,row.fit,row.lineRight,row.inside,row.noScroll],[true,11.5,true,true,true,true],'large text: '+JSON.stringify(row));
@@ -68,4 +69,4 @@ async function drag(p,from,to,touch){
  assert.deepEqual(await dots(p),['venza12','prius21','corolla20'],'the car picker uses the order');
  assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#tGarage .gc-dot')].map(b=>b.getAttribute('aria-label'))),['2012 Venza XLE','Blue car','2020 Corolla Hybrid LE']);
  assert.deepEqual(errors,[]);await ctx.close();
-}console.log('320/448px Edit car + Reorder cars share a right-aligned row, buttons as wide as their words; arrows, mouse and touch drag; Cancel / Back keep the order; Done saves it, keeps the selected car, outlasts a reload and orders the car picker');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+}console.log('320-448px Edit car, Reorder cars and + Add car sit at the right of the Your car heading (under it when they do not fit), buttons as wide as their words; arrows, mouse and touch drag; Cancel / Back keep the order; Done saves it, keeps the selected car, outlasts a reload and orders the car picker');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

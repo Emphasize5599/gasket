@@ -46,4 +46,9 @@ const fresh={id:'c3',addMode:'fuel'};assert.equal(P.applyRecord(fresh,volt,{setU
 const cus={id:'c4',addMode:'custom',power:'phev'};assert.equal(P.accept(cus),true);P.setUser(cus,'evRangeMi','30');
 assert.deepEqual(cus.phev,{evRangeMi:30,kwhPer100mi:null,usableKwh:null,blended:null,csMpg:null,charge240h:null});
 assert.equal(P.impliedKwh(P.fromEpa(prime)),6.3);
+// which EPA vehicles plug in, for menus that don't say (phevlist-data.js, built from the EPA's list)
+{const vm=require('node:vm');const box={};box.globalThis=box;vm.createContext(box);['phevlist-data.js','phev.js'].forEach(f=>vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../assets/web',f),'utf8'),box));const K=box.PHEV;
+ assert.equal(K.known(2025,'Toyota','RAV4 PHEV AWD'),'all');assert.equal(K.known('2025','Toyota','RAV4 Hybrid AWD'),'');assert.equal(K.known(2024,'Mazda','CX-90 4WD'),'some','gas and plug-in versions under one name');
+ assert(K.knownId(49160)&&K.knownId('49030')&&!K.knownId('46607'));assert(K.makeKnown(2021,'Karma')&&!K.makeKnown(2021,'Subaru2'));
+ assert(K.isPhev({atvType:'Hybrid',charge240:'0.5'})&&!K.isPhev({atvType:'Hybrid',charge240:'0.0'}),'the Lamborghini Revuelto plugs in; an ordinary hybrid does not');}
 console.log('phev: Prius Prime, RAV4 Prime, Wrangler 4xe, Volt mapped; overrides kept through a refresh; offered, never converted silently');

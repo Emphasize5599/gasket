@@ -68,4 +68,11 @@ assert.deepEqual(vals(2),['Prius Prime','RAV4 Prime 4WD'],'2021 Toyota plug-ins 
 assert.deepEqual(vals(5),['Mirai XLE','Prius','RAV4 AWD'],'Gas type: no plug-ins (fuel cell and hybrid stay)');assert.deepEqual(vals(6),['Jeep'],'Gas type: no battery EV');assert.deepEqual(vals(7),['Malibu'],'no Volt');
 assert.deepEqual(vals(8),['Toyota'],'EV type: the bZ4X');assert.deepEqual(vals(9),['Mirai XLE','Prius','Prius Prime','RAV4 AWD','RAV4 Prime 4WD'],'no type: everything');
 assert.equal(JSON.parse(ans[10]).rangeA,'25','records unchanged');
+// the Lamborghini Revuelto: filed under "Hybrid", but it plugs in (charge240); the CX-90 4WD has gas and plug-in versions
+const more=JSON.parse(fs.readFileSync('tests/epa-rows-phev.json','utf8'));
+fs.writeFileSync(path.join(dir,'more.csv'),[cols.join(',')].concat(more.map(r=>cols.map(c=>q(String(r[c]))).join(','))).join('\r\n')+'\r\n');
+r=spawnSync('java',['-cp',dir,'com.bensanzone.fuelmap.EpaTypes',path.join(dir,'more.csv'),'menu/make?year=2024&gasketType=fuel','menu/make?year=2024&gasketType=phev','menu/options?year=2024&make=Mazda&model=CX-90%204WD&gasketType=fuel','menu/model?year=2025&make=Toyota&gasketType=fuel'],{cwd:dir,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr);
+const out=r.stdout.trim().split(/\r?\n/).map(x=>JSON.parse(x).menuItem);
+assert(!out[0].some(m=>m.text==='Lamborghini')&&out[0].some(m=>m.text==='Mazda'),'Gas type: no Revuelto');assert(out[1].some(m=>m.text==='Lamborghini')&&out[1].some(m=>m.text==='Mazda'),'it is a plug-in hybrid');
+assert.deepEqual(out[2].map(m=>m.value).sort(),['46607','46608'],'Gas type: only the gas CX-90s');assert(!out[3].some(m=>/PHEV/.test(m.text)),'Gas type: no RAV4 PHEV');
 console.log('EPA archive: menus, option texts, records, safe replacement, and menus by Add car type on real rows');

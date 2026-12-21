@@ -1528,6 +1528,7 @@
     pg.querySelector('.sub-back').onclick = function(){close();};
     qify(pg); scrollHint(pg.querySelector('.sub-body'));
     if (onOpen) stop = onOpen(pg.querySelector('.sub-body')) || null;
+    if (window.Tasks) Tasks.draw();   // small lookups leave the status bar before this page is first shown (tasks.js visible)
     return close;
   }
 

@@ -713,6 +713,7 @@
   var trQueue = Promise.resolve();
   var TR_RETRY = ['timeout', 'network', 'http', 'empty', 'unreadable', 'error'], TR_TRIES = [2000, 6000];
   function tireRead(args) {
+    var end = typeof root !== 'undefined' && root.Tasks ? root.Tasks.begin('tire-rack', { text: 'Looking up tires (Tire Rack)', priority: -5, quiet: true }) : function () {};
     // All cars and trailer sizes share one native Tire Rack WebView; never navigate it over an unfinished request.
     var job = trQueue.then(function () {
       var started = Date.now();
@@ -731,7 +732,7 @@
       };
       return attempt(0);
     });
-    trQueue = job.catch(function () {});
+    trQueue = job.catch(function () {}); trQueue.then(end);
     return job.catch(function (e) { return { error: String(e && e.message || e), code: 'bridge' }; });
   }
   function failure(r) { return r.blocked ? 'blocked' : r.code || (r.unknown ? 'unknown' : 'error'); }
@@ -885,12 +886,13 @@
     var t = tires(c), sp = spare(t), key = spareKey(c);
     if (!call || !key || !c.year || spareBusy[c.id]) return;
     if (shown ? !N.siteShow : (!N.siteRead || sp.location)) { if (shown && N.openUrl) N.openUrl(spareUrl(c)); return; }
+    if (!shown && G().trimPending && G().trimPending(c)) return;   // the question names the trim: asked once it's chosen, not twice
     var L = sp.lookup;if(L&&L.text&&L.locationV!==2){L.location=spareLocation(L.text);L.locationV=2;save();} if (!shown && L && L.key === key && L.locationV===2 && (L.guess || recent(L, RETRY_H))) return;
     var prev = sp.lookup;
     spareBusy[c.id] = true; sp.lookup = { key: key, t: Date.now() };
     LG.info('car', 'Asking Brave Search about the spare tire' + (shown ? ' (shown to you)' : ''), key);
     var ask = function () { return BraveLookup.read({url:spareUrl(c),kind:'spare'},{call:call,shown:shown,label:'spare tire',current:function(){return !window.__erasing&&G().car()===c&&spareKey(c)===key;}}); };
-    (G().braveSerial ? G().braveSerial(ask) : ask()).then(function (r) {
+    (G().braveSerial ? G().braveSerial(ask, { low: true, label: 'spare tire' }) : ask()).then(function (r) {
       spareBusy[c.id] = false;
       if (shown && !(r && r.text)) { sp.lookup = prev; save(); redraw(c); return; }   // closed before an answer: keep what it said before
       return readSpare(r && r.text, c.power).then(function (pick) {

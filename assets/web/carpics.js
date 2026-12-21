@@ -203,14 +203,17 @@
   function lookFuel(c) {
     var sg = sig(c, true), b = 'f|' + c.id;
     if (!hasKey() || (!due(P(c).fuel, sg)&&(P(c).fuel.views||P(c).fuel.fail)) || busy[b]) return Promise.resolve();
-    busy[b] = 1;
+    busy[b] = 1; var end = task();
     return fuelImage(c).then(function (image) {
         var m=image.m,cols=image.cols,views=image.views;mem['urls|' + m.v.id] = views;
         P(c).fuel = { sig: sg, vid: String(m.v.id), year:image.year,model:fuelModel(c),trim: m.v.trim || '', exact: m.exact, colors: cols.map(function (x) { return { code: x.code, name: x.name, simple: x.simple, rgb: x.rgb }; }),views:views.map(function(x){return {code:x.code,angle:x.angle};}), t: Date.now() };
         LG.info('car', 'Fuel API image catalog match',{requestedYear:c.year,photoYear:image.year,model:fuelModel(c),trim:m.v.trim||'base',exactTrim:m.exact,colors:cols.length});
     }).catch(function (e) { P(c).fuel = { sig: sg, fail: Date.now(), err: String(e && e.message || e) }; LG.warn('car', 'No Fuel API pictures', P(c).fuel.err); })
-      .then(function () { delete busy[b]; A.save(); told(c); });
+      .then(function () { end(); delete busy[b]; A.save(); told(c); });
   }
+  /** The status bar's row while any car's photo is being looked up; looking(c) = this car's is. */
+  function task() { return root.Tasks ? root.Tasks.begin('car-photo', { text: 'Looking for a photo of your car', priority: -6, quiet: true }) : function () {}; }
+  function looking(c) { return !!(c && (busy['n|' + c.id] || busy['w|' + c.id] || busy['f|' + c.id])); }
   function due(x, sg) { return !x || x.sig !== sg || (x.fail && Date.now() - x.fail > RETRY_H * 3600e3); }
   function json(url) { return call('fetchJson', url).then(function (r) { if (r.error) throw new Error(r.error); return JSON.parse(r.body); }); }
   function nhtsaYear(c,year) {
@@ -228,11 +231,11 @@
   function lookNhtsa(c) {
     var sg = nhtsaSig(c), b = 'n|' + c.id;
     if (!due(P(c).nhtsa, sg) || busy[b]) return Promise.resolve();
-    busy[b] = 1;
+    busy[b] = 1; var end = task();
     return nhtsaPhoto(c)
       .then(function (x) { if (!x) throw new Error('no photo'); P(c).nhtsa = { sig: sg, url: x.url, body: x.body, model:x.model, year:x.year, sameLook:!!x.sameLook, t: Date.now() }; LG.info('car', 'Picture from NHTSA', {model:x.model,photoYear:x.year,sameLook:!!x.sameLook}); })
       .catch(function (e) { P(c).nhtsa = { sig: sg, fail: Date.now(), err: String(e && e.message || e) }; LG.info('car', 'No NHTSA photo', P(c).nhtsa.err); })
-      .then(function () { delete busy[b]; A.save(); told(c); });
+      .then(function () { end(); delete busy[b]; A.save(); told(c); });
   }
   function photoPages(c) {
     var sg=wikiSig(c);if(mem['photos|'+sg])return Promise.resolve(mem['photos|'+sg]);
@@ -255,12 +258,12 @@
   function lookWiki(c) {
     var sg=wikiSig(c),b='w|'+c.id;
     if(!due(P(c).wiki,sg)||busy[b])return Promise.resolve();
-    busy[b]=1;
+    busy[b]=1;var end=task();
     return photoPages(c).then(function(pages){
       var x=wikiPick(pages,c);if(!x)throw new Error('no sufficiently close year/configuration match');
       P(c).wiki=Object.assign({sig:sg,t:Date.now()},x);LG.info('car','Picture from Wikimedia Commons: '+x.title);
     }).catch(function(e){P(c).wiki={sig:sg,fail:Date.now(),err:String(e&&e.message||e)};LG.info('car','No matching Commons photo',P(c).wiki.err);})
-      .then(function(){delete busy[b];A.save();told(c);});
+      .then(function(){end();delete busy[b];A.save();told(c);});
   }
   function imgKey(c) {
     var w = which(c, hasKey()); if (!w) return null;
@@ -450,6 +453,6 @@
     keep('chatgptSetup', '');
   }
   root.CarPics = { angles:angles,rotate:rotate,trims: trims, loadColors: loadColors, keyChanged: keyChanged, hasKey: hasKey, busyColors: function (c) { return !!(c && busy['f|' + c.id]); },
-    colors: function (c) { var f = c && c.pic && c.pic.fuel; return hasKey() && f && !f.fail ? f.colors || [] : []; }, ensure: ensure, src: src, pending: pending, drawing: drawing, credit: credit, which: which, bodyOf: bodyOf,
+    colors: function (c) { var f = c && c.pic && c.pic.fuel; return hasKey() && f && !f.fail ? f.colors || [] : []; }, ensure: ensure, looking: looking, src: src, pending: pending, drawing: drawing, credit: credit, which: which, bodyOf: bodyOf,
     hasGenerated: hasGenerated, hasOverride:hasOverride, choose:choose, importGenerated: importGenerated, clearGenerated: clearGenerated, recreate: recreate, recreationPrompt: recreationPrompt, resetChatGPTSetup: resetChatGPTSetup };
 })(typeof window !== 'undefined' ? window : globalThis);

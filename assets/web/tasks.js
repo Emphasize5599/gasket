@@ -43,12 +43,12 @@
   function span(ms){var sec=Math.ceil(ms/1000);return sec<90?sec+' s':Math.round(sec/60)+' min';}
   function upsert(id, value) {
     var fresh=!tasks.has(id);if (fresh) tasks.set(id, { id: id, started: Date.now() });
-    var t=tasks.get(id),same=!fresh&&value&&Object.keys(value).every(function(k){return /^(frac|text|estimateMs|detail)$/.test(k)||t[k]===value[k];});Object.assign(t, value); if(t.state!=='pending'){completion = null; clearTimeout(completionTimer);} queue(same);
+    var t=tasks.get(id),same=!fresh&&value&&Object.keys(value).every(function(k){return /^(frac|text|estimateMs|detail)$/.test(k)||t[k]===value[k];});Object.assign(t, value); if(t.state!=='pending'&&!t.quiet){completion = null; clearTimeout(completionTimer);} queue(same);   // quiet: a small lookup never replaces "search finished · Open"
     if(root.VisualDiagnostics)VisualDiagnostics.redraw('task_status_update');
   }
   function remove(id, done) {
     var task=tasks.get(id);if(task&&task.state!=='pending'&&!task.cancelling&&Date.now()-task.started>100){var key=etaKey(task),r=rates(),elapsed=Date.now()-task.started;r[key]=r[key]?r[key]*.7+elapsed*.3:elapsed;try{if(root.__app)root.__app.KV.put('traffic','task-durations',r);}catch(e){}}tasks.delete(id);
-    if (done && done.text && !Array.from(tasks.values()).some(function(t){return t.state!=='pending';})) { completion = done; clearTimeout(completionTimer); completionTimer = setTimeout(function(){completion=null;queue();}, 10000); }
+    if (done && done.text && !Array.from(tasks.values()).some(function(t){return t.state!=='pending'&&!t.quiet;})) { completion = done; clearTimeout(completionTimer); completionTimer = setTimeout(function(){completion=null;queue();}, 10000); }
     queue();
   }
   function sorted() { return Array.from(tasks.values()).sort(function(a,b){return (a.state==='pending')-(b.state==='pending')||(b.priority||0)-(a.priority||0)||(a.order||0)-(b.order||0)||a.started-b.started;}); }
@@ -59,7 +59,9 @@
     upsert(id,Object.assign({},value,{state:'running',readers:count}));
     var ended=false;return function(){if(ended)return;ended=true;var current=tasks.get(id);if(!current)return;if(current.readers>1)upsert(id,{readers:current.readers-1});else remove(id);};
   }
-  function visible() {return sorted().filter(function(t){var parent=tasks.get(t.parent);return !(t.mirrorOf&&tasks.has(t.mirrorOf))&&!(parent&&t.state!=='pending'&&(t.parentLabels||[t.text]).some(function(label){return label&&String(parent.text||'').indexOf(label)>=0;}));});}
+  // Small lookups (quiet) stay off the bar while a page other than the car's editor is open: the bar coming and going would
+  // move that page under your finger (dragging a trailer's axle).
+  function visible() {var page=!!doc&&!!doc.querySelector('.sub-page:not(.car-edit)');return sorted().filter(function(t){if(t.quiet&&page)return false;var parent=tasks.get(t.parent);return !(t.mirrorOf&&tasks.has(t.mirrorOf))&&!(parent&&t.state!=='pending'&&(t.parentLabels||[t.text]).some(function(label){return label&&String(parent.text||'').indexOf(label)>=0;}));});}
   function cancel(id) {
     var t = tasks.get(id); if (!t || !t.cancel || t.cancelling) return;
     t.cancelling = true; t.text = 'Cancelling…'; queue(); t.cancel();
@@ -110,7 +112,7 @@
     var hint=doc.getElementById('taskNotice');if(!hint){hint=doc.createElement('div');hint.id='taskNotice';hint.className='task-notice hidden';hint.setAttribute('role','status');hint.setAttribute('aria-live','polite');hint.innerHTML='<span></span><button type="button" aria-label="Dismiss screen flicker tip">✕</button>';hub.insertBefore(hint,doc.getElementById('taskList'));hint.querySelector('button').onclick=function(){dismissNotice(hint.dataset.noticeId);};}
     hint.classList.toggle('hidden',!notice);if(notice){hint.dataset.noticeId=notice.id;var noticeText=hint.querySelector('span');if(noticeText.textContent!==notice.text)noticeText.textContent=notice.text;}
     var marker=doc.getElementById('visualMarkerRow');if(!marker){marker=doc.createElement('div');marker.id='visualMarkerRow';marker.className='hidden';marker.innerHTML='<button type="button" class="btn tonal sm" id="visualMarker">Mark visual glitch</button>';hub.insertBefore(marker,doc.getElementById('taskList'));marker.querySelector('button').onclick=function(){if(root.VisualDiagnostics)VisualDiagnostics.mark();};}marker.classList.toggle('hidden',!(root.VisualDiagnostics&&VisualDiagnostics.wantMarker()));
-    var primary=all.find(function(t){return t.state!=='pending';})||(!completion?all[0]:null), bar=doc.getElementById('jobBar'), more=doc.getElementById('taskMore'), list=doc.getElementById('taskList');
+    var primary=all.find(function(t){return t.state!=='pending'&&!(completion&&t.quiet);})||(!completion?all[0]:null), bar=doc.getElementById('jobBar'), more=doc.getElementById('taskMore'), list=doc.getElementById('taskList');
     multiple=all.length+(!primary&&completion?1:0)>1;
     var nextId=primary?primary.id:completion?'completion':'';if(nextId!==primaryId){messageExpanded=false;primaryId=nextId;}
     // One dock stays visible on every screen, even when a tile also offers inline progress.
