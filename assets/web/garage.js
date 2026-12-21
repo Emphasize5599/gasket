@@ -308,8 +308,8 @@
     if(editing&&(!editSnap||editSnap.id!==c.id))editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};
     // the car's editor is its own submenu: the tile keeps the picture (its ids live in one place at a time)
     var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '</span></div>' +
-      // one row: Edit car, Edit car order (2+ cars) and + Add car
-      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Edit car order</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div>' + (editing ? '' : carousel(c));
+      // one row, right-aligned, each button as wide as its words: Edit car, Reorder cars (2+ cars) and + Add car
+      '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Reorder cars</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div>' + (editing ? '' : carousel(c));
     h += '<section class="g-econ g-car-section"><h4>' + U.econ + '</h4>';
     if (hasEpa(c)) {
       var kwh = k === 'ev' && c.epa.kwh, tile = function (v, label, q, w) { return '<div><b>' + fmtPer(v) + A.qBtn(q + (EPA_Q[k] || '') + (kwh && kwh[w] ? ' EPA label: ' + kwh[w] + ' kWh per 100 mi.' : '')) + '</b><span>' + label + '</span></div>'; };
@@ -347,7 +347,16 @@
   // A known capacity can still be entered without a search.
   // ---------- trims: a list to pick from (Brave Search's answer, plus Fuel API's when its key is set) ----------
   var trimMem = {}, trimOther = {}, TRIM_DAYS = 30, TRIM_V = 'v5|';   // v5: drop lists that caught Brave's "End: GASKET DONE." marker
-  function trimKey(c) { return c && c.year && c.make && c.model ? tankKey(Object.assign({}, c, { trim: '' })) : ''; }
+  // 0.0.653 (owner, 2025 RAV4 PHEV): the trims were asked as soon as the model was picked, then the EPA record made the car
+  // a "…PHEV Hybrid" (tankKey's Hybrid) and the answer was filed under the other name: no menu until No trim went on and
+  // off. A model's trims don't depend on its engine, so the key is just year / make / model.
+  function trimKey(c) { return c && c.year && c.make && c.model ? [c.year, c.make, TrimMath.modelName(c.model)].join(' ').replace(/\s+/g, ' ').trim() : ''; }
+  /** A new car before its engine / transmission is picked has no model yet: its trims come from the picked menus. */
+  function trimCar(c) {
+    if (!c || c.model || c.entryMode === 'custom' || !editing || car() !== c) return c;
+    var y = $('eYear'), mk = $('eMake'), md = $('eModel');
+    return y && mk && md && y.value && mk.value && md.value ? Object.assign({}, c, { year: +y.value, make: mk.value, model: md.value }) : c;
+  }
   function trimUrl(c) {
     var w = trimKey(c).split(' '), q = function () { return 'What are all the trim levels of the ' + w.join(' ') + '? Answer with "Trims:" then each trim name, separated by commas.'; };
     while (w.length > 3 && (q().split(/\s+/).length > 50 || q().length > 400)) w.pop();   // Brave's query limits (see tires.js braveFit)
@@ -368,7 +377,7 @@
     var st = trimState(c); if (st) return;
     trimMem[k] = { busy: true, list: [], t: Date.now() };
     c=Object.assign({},c); // queued work must keep the identity it was keyed for
-    setTimeout(function () { if (trimKey(car()) === k) drawIdle(); }, 0);   // the bar in the trim box (this starts during a redraw)
+    setTimeout(function () { if (trimKey(trimCar(car())) === k) drawIdle(); }, 0);   // the bar in the trim box (this starts during a redraw)
     LG.info('car', 'Asking Brave Search for the trims', k);
     var ask = function () { return BraveLookup.read({url:trimUrl(c),kind:'trims',year:c.year,make:c.make,model:TrimMath.modelName(c.model)},{call:call,label:'trim',valid:function(r){return !!(r&&!r.blocked&&!r.error&&TrimMath.parse(r.text,c).length);},current:function(){return !window.__erasing&&car()&&car().id===c.id&&(trimKey(car())===k||$('eModel')&&$('eModel').value===c.model&&$('eYear').value===String(c.year)&&$('eMake').value===c.make);}}); };
     var r = await Promise.all([braveSerial(ask), Promise.resolve().then(function(){return window.CarPics && CarPics.trims ? CarPics.trims(c) : [];}).catch(function(){return [];})]);
@@ -376,7 +385,7 @@
     var v = { list: list, t: Date.now(), failed: !list.length };
     trimMem[k] = v; try { A.KV.put('trims', TRIM_V + k, v); } catch (e) { }
     LG.info('car', list.length ? 'Trims: ' + list.length + ' (' + (r[1].length ? 'Fuel API' + (brave.length ? ' + ' : '') : '') + (brave.length ? 'Brave Search' : '') + ')' : 'No trim list', list.length ? list.join(', ') : (r[0] && (r[0].error || (r[0].blocked ? 'a check on Brave Search\'s page' : ''))) || 'no reply before the reader deadline');
-    if (trimKey(car()) === k) drawIdle();
+    if (trimKey(trimCar(car())) === k) drawIdle();
   }
   /** A lookup's redraw: not while you're typing in the editor (it would replace the box); once you leave it. */
   function drawIdle() {
@@ -438,7 +447,7 @@
   }
   function trimHtml(c) {
     if (vinTrim(c)) return '<label class="nf wide"><span>Trim<small>' + (c.trimBy && OEM[c.trimBy] ? 'from your VIN (' + OEM[c.trimBy].label + ' parts catalog)' : 'from your VIN') + '</small></span><input type="text" id="gTrim" value="' + esc(vehicleLabel(c, c.trim)) + '" readonly disabled aria-readonly="true"></label>';
-    var st = trimState(c), list = trimList(c), have = TrimMath.find(list, vehicleLabel(c,c.trim)), other = trimOther[c.id] || (!!c.trim && !have);
+    var tc = trimCar(c), st = trimState(tc), list = trimList(tc), have = TrimMath.find(list, vehicleLabel(c,c.trim)), other = trimOther[c.id] || (!!c.trim && !have);
     var none = '<label class="nf chk wide no-trim"><input type="checkbox" id="gNoTrim"' + (c.noTrim ? ' checked' : '') + '><span>This car has no trim<small>some models come in only one version</small></span></label>';
     if (c.noTrim) return none;
     var hint = st && st.busy ? 'looking up this model\'s trims…' : list.length ? 'pick yours: it can change the tank size' : 'can change the tank size';
@@ -463,8 +472,8 @@
   function tankKey(c) {
     if (!(c && c.year && c.make && c.model)) return '';
     var m = TrimMath.modelName(c.model);
-    if ((c.power === 'hybrid' || c.type === 'hybrid') && !/hybrid/i.test(m)) m += ' Hybrid';
-    else if (c.power === 'phev' && !/hybrid|plug-?in|prime|phev|energi/i.test(m)) m += ' Plug-in Hybrid';
+    if (c.power === 'phev' || /plug-?in|prime|phev|energi/i.test(m)) { if (c.power === 'phev' && !/hybrid|plug-?in|prime|phev|energi/i.test(m)) m += ' Plug-in Hybrid'; }
+    else if ((c.power === 'hybrid' || c.type === 'hybrid') && !/hybrid/i.test(m)) m += ' Hybrid';
     return [c.year, c.make, m, c.trim || ''].join(' ').replace(/\s+/g, ' ').trim();
   }
   function tankUrl(c) { return BraveLookup.url(tankKey(c) + ' fuel tank capacity in gallons?'); }
@@ -774,6 +783,7 @@
       '<label class="nf chk"><span>I carry an adapter<small>' + ((c.plug || 'CCS') === 'NACS' ? 'NACS → CCS: CCS fast chargers too' : (c.plug || 'CCS') === 'CCS' ? 'CCS → NACS: Tesla Superchargers open to other cars too' : 'no common adapter') + '</small></span><input type="checkbox" id="gAdapter"' + (c.adapter ? ' checked' : '') + '></label></div>';
     else h += '<label class="nf"><span>Vehicle type<small>shapes the cruising-speed curve' + esc(auto) + '</small></span><select id="gType"' + (k === 'h2' ? ' disabled' : '') + '>' + Object.keys(SP.TYPES).map(function (t) {
       return '<option value="' + t + '"' + ((c.type || 'car') === t ? ' selected' : '') + '>' + SP.TYPES[t].label + '</option>'; }).join('') + '</select></label></div>';
+    h += tkExtra;   // 0.0.653 (owner): Brave's tank answer and its buttons right under the tank box, above Commercial truck
     h += '<label class="nf chk"><span>Commercial truck<small>Include weigh facilities in rest-stop searches. Truck route restrictions are not checked.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>';
     // engine, transmission, drive, fuel and features: changed here (the Garage page's About this car only shows them)
     if(k==='ev'){
@@ -783,7 +793,7 @@
     }
     h += phevSection(c);
     var dOld = $('gDetails'); if (dOld) detOpen = dOld.open;   // its toggle event comes a task later: a redraw before it would close it
-    h +=tkExtra + '<details class="card g-obs ed-details" id="gDetails"' + (detOpen ? ' open' : '') + '><summary><span>Details<small>engine, transmission, drive, fuel, features</small></span></summary>' + infoPanel(c) + '</details>' + (S.cars.length > 1 || !(editSnap && editSnap.isNew) ? '<button class="btn tonal danger" id="gRemove">Remove this car</button>' : '') + '</div>';
+    h += '<details class="card g-obs ed-details" id="gDetails"' + (detOpen ? ' open' : '') + '><summary><span>Details<small>engine, transmission, drive, fuel, features</small></span></summary>' + infoPanel(c) + '</details>' + (S.cars.length > 1 || !(editSnap && editSnap.isNew) ? '<button class="btn tonal danger" id="gRemove">Remove this car</button>' : '') + '</div>';
     return h;
   }
   // ---------- plug-in hybrids (phev.js): car.phev is what trips use; the EPA's numbers plus your battery / range ----------
@@ -1226,8 +1236,8 @@
         if (this.value === '__other') { trimOther[c.id] = true; draw(); if ($('gTrim')) $('gTrim').focus(); return; }
         delete trimOther[c.id]; setTrim(c, this.value);
       };
-      if (!c.noTrim && trimKey(c) && !trimState(c)) trimFind(c);
-      if($('gTrimRetry'))$('gTrimRetry').onclick=function(){var key=trimKey(c);delete trimMem[key];A.KV.put('trims',TRIM_V+key,null);trimFind(c);};
+      if (!c.noTrim && trimKey(trimCar(c)) && !trimState(trimCar(c))) trimFind(trimCar(c));
+      if($('gTrimRetry'))$('gTrimRetry').onclick=function(){var key=trimKey(trimCar(c));delete trimMem[key];A.KV.put('trims',TRIM_V+key,null);trimFind(trimCar(c));};
       $('gTank').onchange = function () { var v = parseFloat(this.value); c.tank = v > 0 ? r2(v) : ''; c.tankSrc = v > 0 ? 'you entered it' : ''; changed(); draw(); };
       if ($('gTankFind')) $('gTankFind').onclick = function () { if (c.tankSrc === 'you entered it') c.tankSrc = ''; tankFind(c, false); };
       if ($('gTankShow')) $('gTankShow').onclick = function (e) { e.preventDefault(); tankFind(c, true); };
