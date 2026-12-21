@@ -85,6 +85,23 @@ const DAY = 86400000;
         assert.equal(await p.locator('#tPhevCost [data-phev-hold]').count(), 0, 'all highway: no Hold tip');
         assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       });
+      // phev-savings (owner, RAV4 Prime: "saved vs. gas only" −$0.60): a rate where the battery costs more than the gas
+      // it saves says so, per mile and with the break-even rate, instead of a bare negative saving
+      await stage(at, 'electricity dearer than gas', async () => {
+        let c = await costs();
+        assert.match(c.text, /Electricity counts the 13\.2 kWh you leave with, charged at home before the trip\./);
+        assert.equal(await p.locator('#tPhevDear').count(), 0, 'cheap electricity: nothing to explain');
+        await p.evaluate(() => { __app.S.homeKwhPrice = .6; }); c = await costs();
+        assert.match(c.text, /more than gas only/); assert.doesNotMatch(c.text, /saved vs\. gas only/); assert.doesNotMatch(c.b.join(' '), /\u2212/, 'no minus sign');
+        const [gas, elec, more] = c.b.map(x => +x.replace(/[^0-9.]/g, ''));
+        assert.equal(c.trip, '$' + (gas + elec).toFixed(2), 'trip cost = gas + electricity');
+        const m = c.text.match(/At your home rate \(\$0\.60\/kWh\) the battery costs more per mile than gas on this trip: ([\d.]+)\u00a2 a mile on electricity, ([\d.]+)\u00a2 on gas\. Electricity pays below \$(0\.\d\d)\/kWh\. Hold mode the whole way would cost \$([\d.]+) less and keep the charge\./);
+        assert.ok(m, c.text); assert.ok(+m[1] > +m[2] && +m[3] < .6, JSON.stringify(m.slice(1)));
+        assert.equal(m[4], more.toFixed(2), 'Hold the whole way saves what the battery lost');
+        assert.ok(Math.abs(elec - 26.4 * .6) < .011, 'every kWh at your rate, the starting charge too');
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await p.evaluate(() => { __app.S.homeKwhPrice = .15; });
+      });
       await stage(at, 'unplugged at the lake house', async () => {
         await p.evaluate(() => __trip.step(__trip.steps.PARAMS)); await p.waitForSelector('#tPhev [data-plug]');
         await p.locator('#tPhev [data-plug]').uncheck(); assert.deepEqual(await p.evaluate(() => __app.S.trip.phevPlugs), {});

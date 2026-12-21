@@ -2784,7 +2784,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (r.top) L.push('Top-up: ' + r.top.c.station.name + ' — ' + priceText(r.top.c.price) + ' — ' + r.top.buyGal.toFixed(1) + ' ' + UN());
       if (r.acc) L.push('Trip cost ' + money2(r.acc.legs[0].cost) + ' · at the pump ' + money2(r.acc.legs[0].spend) + (p.savings > 0.005 ? ' · saves ' + money2(p.savings) + ' vs. easiest stops' : ''));
       var phs = r.acc ? phevCost(r, r.acc.legs[0]) : null;
-      if (phs) L.push('Plug-in hybrid: gas ' + money2(phs.c.gas) + ' + electricity ' + money2(phs.c.electricity) + ' · ' + Math.round(phs.sp.evMi) + ' mi on the battery · saves ' + money2(Math.max(0, phs.c.saved)) + ' vs. gas only');
+      if (phs) L.push('Plug-in hybrid: gas ' + money2(phs.c.gas) + ' + electricity ' + money2(phs.c.electricity) + ' · ' + Math.round(phs.sp.evMi) + ' mi on the battery · ' + (phs.c.saved < -.005 ? 'costs ' + money2(-phs.c.saved) + ' more than gas only at ' + money2(phs.c.kwhPrice) + '/kWh (electricity pays below ' + money2(phs.c.breakEven) + '/kWh)' : 'saves ' + money2(Math.max(0, phs.c.saved)) + ' vs. gas only'));
       if (r.acc && r.acc.legs[1]) L.push('Round trip estimate ' + money2(r.acc.legs[0].cost + r.acc.legs[1].cost));
       var ex = exports();
       if(!ex.one.tooMany)L.push('', 'Open in Google Maps: ' + ex.one.url);
@@ -3310,12 +3310,17 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return PhevTrip.split(c,{segs:m.segs,stops:stops,start:PhevTrip.startShare(S.trip),car:Garage.car(),temp:function(mi){return PhevTrip.tempAt(wx,mi,T.travelClock(m,mi,depart,ps,waits,r.opts));}});}
   function phevCost(r,out){var sp=phevSplit(r);if(!sp)return null;var price=out&&out.burnGal>0?out.cost/out.burnGal:+r.startPrice||0;return {sp:sp,price:price,c:PhevTrip.cost(sp,price,+S.homeKwhPrice),tips:PhevTrip.holdTips(sp,price,+S.homeKwhPrice)};}
   function phevHtml(x){if(!x)return '';var sp=x.sp,c=x.c,st=route&&route.stops||[];
-    var q='Gas: the gallons left after the battery runs out, at '+priceText(x.price)+'/gal. Electricity: the battery\u2019s kWh at '+priceText(c.kwhPrice)+'/kWh (your home rate in Settings). Saved: against driving the whole way as a hybrid. Range shrinks at highway speed, in cold or hot weather and on blended plug-ins.';
+    var q='Gas: the gallons left after the battery runs out, at '+priceText(x.price)+'/gal. Electricity: the battery\u2019s kWh at '+priceText(c.kwhPrice)+'/kWh (your home rate in Settings), the charge you leave with too. Saved: against driving the whole way as a hybrid. Range shrinks at highway speed, in cold or hot weather and on blended plug-ins.';
     var refills=sp.refills.map(function(f){return '<li>'+esc(f.label||('mile '+Math.round(f.mi)))+': +'+f.kwh.toFixed(1)+' kWh'+(f.share>=.999?' (full)':' ('+Math.round(f.share*100)+'% of a charge)')+(f.assumed?' · stay length unknown, counted as overnight':'')+'</li>';}).join('');
     var tips=x.tips.map(function(t){var p=st[t.leg+1],where=p?stopLine(p):'your destination';return '<div class="note phev-hold" data-phev-hold>Tip: Hold mode on the highway would save about '+money(t.save)+' in the city near '+esc(where)+' ('+Math.round(t.miles)+' mi on the battery there instead).</div>';}).join('');
-    return '<div class="card trip-phev-cost" id="tPhevCost"><h3>Plug-in hybrid '+A.qBtn(q)+'</h3><div class="kpis"><div><b>'+money(c.gas)+'</b><span>gas</span></div><div><b>'+money(c.electricity)+'</b><span>electricity</span></div><div><b class="'+(c.saved>.005?'good':'')+'">'+money(c.saved)+'</b><span>saved vs. gas only</span></div></div>'+
-      '<p class="phev-miles" id="tPhevMiles">'+Math.round(sp.evMi)+' mi on the battery ('+sp.kwh.toFixed(1)+' kWh), '+Math.round(sp.gasMi)+' mi on gas. Fuel stops are planned as if the battery were empty.</p>'+
-      (refills?'<ul class="phev-refills">'+refills+'</ul>':'')+tips+'</div>';}
+    // phev-savings: the battery can cost more than the gas it saves (home rate, highway speed, a cold cabin): say so and
+    // why, never a bare negative saving
+    var dear=c.saved<-.005,rate=function(v){return '$'+v.toFixed(2);},cents=function(v){return (v*100).toFixed(1)+'\u00a2';};
+    var why=dear&&c.elecPerMi!=null?'<div class="note phev-dear" id="tPhevDear">At your home rate ('+rate(c.kwhPrice)+'/kWh) the battery costs more per mile than gas on this trip: '+cents(c.elecPerMi)+' a mile on electricity, '+cents(c.gasPerMi)+' on gas. Electricity pays below '+rate(c.breakEven)+'/kWh.'+(x.tips.length?'':' Hold mode the whole way would cost '+money(-c.saved)+' less and keep the charge.')+'</div>':'';
+    var start=sp.startKwh>.05?' Electricity counts the '+sp.startKwh.toFixed(1)+' kWh you leave with, charged at home before the trip.':'';
+    return '<div class="card trip-phev-cost" id="tPhevCost"><h3>Plug-in hybrid '+A.qBtn(q)+'</h3><div class="kpis"><div><b>'+money(c.gas)+'</b><span>gas</span></div><div><b>'+money(c.electricity)+'</b><span>electricity</span></div><div><b class="'+(c.saved>.005?'good':dear?'dear':'')+'">'+money(Math.abs(c.saved))+'</b><span>'+(dear?'more than gas only':'saved vs. gas only')+'</span></div></div>'+
+      '<p class="phev-miles" id="tPhevMiles">'+Math.round(sp.evMi)+' mi on the battery ('+sp.kwh.toFixed(1)+' kWh), '+Math.round(sp.gasMi)+' mi on gas. Fuel stops are planned as if the battery were empty.'+start+'</p>'+
+      why+(refills?'<ul class="phev-refills">'+refills+'</ul>':'')+tips+'</div>';}
   function carModel() { var m=Garage.carModel();var pc=phevCfg();if(pc)m=PhevTrip.gasModel(m,pc);if(S.trafficEnergy){var e=engineFacts(Garage.car());if(e)m=Object.assign({},m,{engine:e});}return m; }
 
   // ---------- every route option Google Maps shows ----------

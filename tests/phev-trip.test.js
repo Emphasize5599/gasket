@@ -53,6 +53,18 @@ sp = P.split(C, { segs: [seg(0, 100, 55, 40)], stops: [], start: 1 });
 let cost = P.cost(sp, 3.2, .15);
 near(cost.gas, 4.8, 1e-9); near(cost.electricity, 1.98, 1e-9); near(cost.gasOnly, 8, 1e-9); near(cost.saved, 8 - 4.8 - 1.98, 1e-9); near(cost.total, 6.78, 1e-9);
 cost = P.cost(sp, 3.2, null); near(cost.electricity, 13.2 * .18, 1e-9, 'no rate at all: Garage\u2019s default 0.18');
+// phev-savings (owner, RAV4 Prime trip: "saved vs. gas only" −$0.60): what the battery miles replaced, per mile, and
+// the rate where electricity pays; the charge you leave with is billed at the home rate and said so
+near(sp.startKwh, 13.2, 1e-9, 'the charge you leave with'); near(P.split(C, { segs: [seg(0, 100, 55, 40)], stops: [], start: .5 }).startKwh, 6.6, 1e-9);
+cost = P.cost(sp, 3.2, .15);
+near(cost.displaced, 3.2, 1e-9, '40 battery miles at 40 mpg: a gallon'); near(cost.elecPerMi, 1.98 / 40, 1e-9); near(cost.gasPerMi, 3.2 / 40, 1e-9); near(cost.breakEven, 3.2 / 13.2, 1e-9);
+cost = P.cost(sp, 3.2, .3); near(cost.saved, 3.2 - 3.96, 1e-9, 'a dear rate: the battery costs more than the gas it saves'); assert.ok(cost.elecPerMi > cost.gasPerMi && cost.breakEven < .3);
+assert.equal(P.cost(P.split(C, { segs: [seg(0, 100, 55, 40)], stops: [], start: 0 }), 3.2, .15).breakEven, null, 'no battery miles: no break-even');
+// the owner's car: EPA 42 mi × 36 kWh/100 mi = 15.12 kWh, 38 mpg; a December highway day at $2.48/gal and $0.18/kWh
+const rav = P.cfg({ phev: { evRangeMi: 42, kwhPer100mi: 36, usableKwh: null, blended: false, csMpg: 38, charge240h: null } });
+const ravSp = P.split(rav, { segs: [seg(0, 362, 72, 35), seg(362, 724, 72, 35)], stops: [], start: 1, temp: () => -2 }), rc = P.cost(ravSp, 2.48, .18);
+near(ravSp.kwh, 15.12, 1e-9, 'the whole charge is spent'); assert.ok(ravSp.evMi > 25 && ravSp.evMi < 36, 'about 30 battery miles: ' + ravSp.evMi);
+near(rc.electricity, 2.72, .01, 'the owner\u2019s $2.72'); assert.ok(rc.saved < 0 && rc.breakEven > .12 && rc.breakEven < .16, JSON.stringify(rc));
 // Garage stores usableKwh only when you type it: the battery comes from the EPA's range × kWh/100 mi
 c = P.cfg({ phev: { evRangeMi: 42, kwhPer100mi: 35, usableKwh: null, blended: false, csMpg: 52, charge240h: 4.5 }, phevEpa: { usableKwh: 99 }, phevUser: { usableKwh: 99 } });
 near(c.usableKwh, 14.7, 1e-9, 'derived, and only car.phev is read'); near(c.evRangeMi, 42, 1e-9); assert.equal(c.charge240h, 4.5);
@@ -85,6 +97,8 @@ plan.stops.map((s) => s.c.d).concat([miles]).forEach((d) => { assert.ok((d - at)
 const src = fs.readFileSync('assets/web/tripui.js', 'utf8'), mbo = src.slice(src.indexOf('function makeBaseOpts('), src.indexOf('async function waitRestLimits'));
 assert.ok(mbo.length > 500 && !/phev|PHEV|PhevTrip/i.test(mbo), 'the fuel plan never sees the battery');
 assert.match(src, /function carModel\(\) \{ var m=Garage\.carModel\(\);var pc=phevCfg\(\);if\(pc\)m=PhevTrip\.gasModel\(m,pc\);/);
+assert.match(src, /'more than gas only'/, 'no bare negative saving on the card'); assert.match(src, /Electricity pays below /); assert.match(src, /kWh you leave with, charged at home before the trip/);
+assert.match(src, /'costs ' \+ money2\(-phs\.c\.saved\) \+ ' more than gas only at '/, 'the share text says so too (it showed saves $0.00)');
 assert.match(src, /phevCardHtml\(t\)/); assert.match(src, /'hereTraffic','homeKwhPrice'\]\.map/, 'a rate change refreshes the plan'); assert.match(src, /costEst\(\) \+ phevHtml\(ph\)/);
 assert.match(fs.readFileSync('assets/web/tripprefs.js', 'utf8'), /'phevStart', 'phevStartPct', 'phevPlugs'/, 'saved per trip and in templates');
 assert.match(fs.readFileSync('assets/web/index.html', 'utf8'), /auxload\.js"><\/script><script src="phevtrip\.js">/);
