@@ -1523,6 +1523,7 @@
 
   // ---------- settings ----------
   function sw(key, on) { return '<label class="switch"><input type="checkbox" data-k="' + key + '"' + (on ? ' checked' : '') + '><span></span></label>'; }
+  function homeRate(){var r=+S.homeKwhPrice;return Number.isFinite(r)&&r>=0&&r<=2?r:P.DEFAULTS.homeKwhPrice;}
   function discountKey(){return JSON.stringify([S.citgoTier,S.citgoUsed,S.citgoHistory,S.walmartPlus,S.samsMode,S.cashbackPct,P.todayKey()]);}
   function openSettings(onboarding) {
     $('settings').dataset.discountKey=discountKey();
@@ -1564,6 +1565,8 @@
       '<div class="field"><div class="lbl">Sam\'s Club price<small>Google normally shows Sam\'s member price, which Walmart+ gets you.</small></div><select id="samsMode">' +
       opt('member', 'Use as member price', S.samsMode) + opt('minus10', 'Take 10¢ off too', S.samsMode) + '</select></div>' +
       '<div class="field"><div class="lbl">Card cash back %<small>Optional; shown as its own line in the breakdown.</small></div><input type="number" id="cashbackPct" min="0" max="10" step="0.5" value="' + (S.cashbackPct || 0) + '"></div></div>';
+    h += '<div class="card"><h3>Home charging</h3>' +
+      '<div class="field"><div class="lbl">Home electricity rate ($/kWh)<small>What you pay per kWh at home: your electric bill\u2019s total ÷ its kWh (delivery and taxes included). Trips use it for a plug-in hybrid\u2019s electric miles. Default ' + P.DEFAULTS.homeKwhPrice.toFixed(2) + ', about the U.S. average (EIA).</small></div><input type="number" id="homeKwhPrice" inputmode="decimal" min="0" max="2" step="0.01" value="' + homeRate().toFixed(2) + '"></div></div>';
 
     h += '<div class="card"><h3>Official price sources</h3>' +
       '<div class="field"><div class="lbl">Walmart (walmart.com)<small>Walmart\'s own store pages. Updated daily by Walmart.</small></div>' + sw('walmartDirect', S.walmartDirect !== false) + '</div>' +
@@ -1760,6 +1763,7 @@
     S.citgoTier = $('citgoTier').value;
     S.samsMode = $('samsMode').value;
     S.cashbackPct = Math.min(10, Math.max(0, parseFloat($('cashbackPct').value) || 0));
+    if ($('homeKwhPrice')) { var hk = parseFloat($('homeKwhPrice').value); S.homeKwhPrice = Number.isFinite(hk) && hk >= 0 && hk <= 2 ? Math.round(hk * 1000) / 1000 : P.DEFAULTS.homeKwhPrice; }
     S.radiusMi = Math.min(25, Math.max(2, parseFloat($('radiusMi').value) || 8));
     S.staleHours = Math.max(1, parseFloat($('staleHours').value) || 24);
     if ($('priceRefreshMode')) S.priceRefreshMode = $('priceRefreshMode').value;
