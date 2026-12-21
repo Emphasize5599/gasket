@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.648 - republish of 0.0.647
+
+0.0.647 CI failed companion-server (tests (1)): Garage added homeKwhPrice to assets/web/pricing.js DEFAULTS but not to the companion reader copy umbrel-store/gasket-companion/readers/pricing.js. Copied it across (the other three reader copies matched). Locally that test fails anyway on start.sh exec bit (line 94), which masked it; after the copy it gets past the copy check. Companion package not republished (reader copies have now drifted from 0.1.19 since 0.0.636 and 0.0.647). Sessions changing pricing.js, keylessgas.js, gasweb_worker.js or gasbatch_worker.js must update the umbrel-store readers copy.
+
 ## 0.0.647 - plug-in hybrids
 
 Merged trip/phev (f649592), which contains garage/phev (48be311). Garage: phev.js (global PHEV), car.phev = { evRangeMi, kwhPer100mi, usableKwh, blended, csMpg, charge240h } from EPA rangeA, combE, phevBlended, comb08, charge240 (0/blank -> null; usableKwh only when typed, the EPA has none); EPA figures in car.phevEpa, overrides in car.phevUser (kept through same-car refresh, dropped on identity change); offer card, no silent conversion; S.homeKwhPrice default 0.18. Trips: phevtrip.js (global PhevTrip): gas-only stop spacing at csMpg, battery first then hybrid, starting charge Full/Part/Empty, per-stop Can plug in here (full refill if stay >= charge240h, else proportional; unknown stay = full), derating (speed curve estimated, not car data; weather via the EV heater/AC model; blended x0.85), usableKwh fallback evRangeMi*kwhPer100mi/100, cost split card plus summary line, Hold tip (>= $0.20 saving, up to 30 city miles), homeKwhPrice in compareSettingsKey. No route or DC charging, no charge mode (owner). Tests phev, phev-ui, phev-trip, phev-trip-ui (UTC 320, Denver 448); setup-demo and dc-curve-ui updated for the vehicle-type list. TODO 3 removed. Not phone-verified.

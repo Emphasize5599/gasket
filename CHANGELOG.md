@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.648 — 2026-12-21
+
+- Republish of 0.0.647 (plug-in hybrids) with the build check fixed.
+
 ## 0.0.647 — 2026-12-20
 
 - **Plug-in hybrids.** Add car has a Plug-in hybrid type, filled in from the EPA: electric range, kWh per 100 mi, blended or not, hybrid mpg and 240 V charge time. You can override electric range and usable battery for a worn battery, and a saved car the EPA lists as a plug-in hybrid gets a "Set up as plug-in hybrid" offer instead of being changed for you.
