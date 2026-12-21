@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.650 — 2026-12-21
+
+- Republish of 0.0.649 (home companion sign-in prompt, EPA vehicle list offline). Two browser tests waited on the wrong thing; no app change. Gasket Companion 0.1.20 is out.
+
 ## 0.0.649 — 2026-12-21
 
 - If your home companion is signed out of Google, Gasket asks you to sign in again before a scan uses it, like the bot check, with a notification that clears once it's fixed. Needs Gasket Companion 0.1.20.
