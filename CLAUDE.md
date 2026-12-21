@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.654 - Garage row fits any font
+
+0.0.653 CI failed car-order-ui and epa-offline-ui: the button row wrapped at 320 px with CI's DejaVu Sans (0.0.653 had about 4 px to spare with Windows fonts). Merged garage/row-fit (379f0bf): garage.js fitEditRow keeps 14 px text and 8 px padding when the row fits with 8 px to spare, else 6 px padding, then shrinks text by 0.5 px down to 11.5 px, then wraps right-aligned; re-runs on resize and text-size changes. DejaVu at 320: one line at 12.5 px. tests/edit-row-check.js shared measurement; car-order-ui checks page font, forced Verdana and a large-text stand-in.
+
 ## 0.0.653 - PHEV photo, trim, savings note
 
 Merged garage/phev-fixes (4c5a7f7): Commons picks skip part titles and engine/powertrain categories, PHEV/Prime/PHV/Plug-in Hybrid as synonyms with a search under the other name, cars with a Commons picture re-look-up once; trims keyed by year/make/model and shown after model (cause: EPA record renamed the car to "... PHEV Hybrid" after trims were saved under the old name); tank answer under the tank box; Reorder cars, buttons fit their text, right-aligned (10 px side padding at 320). Tests carpics, trim-before-engine-ui (new), tank-answer-ui, car-order-ui, epa-offline-ui. Merged trip/phev-savings (a3931b7): the owner trip (RAV4 Prime, 724 mi, $0.18/kWh) used 15.12 kWh ($2.72) over 30 mi (0.50 kWh/mi after speed and heater derating) vs $2.12 gas displaced, so -$0.60; break-even about $0.14/kWh. Negative savings show as "more than gas only" with per-mile costs, break-even, Hold note (left out when a Hold tip applies), starting-charge note; share text no longer shows $0.00. PhevTrip.cost returns displaced gas, per-mile costs and break-even.

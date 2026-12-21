@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.654 — 2026-12-21
+
+- Republish of 0.0.653 (car photos, trim menu, tank answer, Reorder cars, plug-in hybrid savings explained).
+- Garage: Edit car, Reorder cars and + Add car stay on one row on narrow screens with any font, shrinking the text slightly only when needed.
+
 ## 0.0.653 — 2026-12-21
 
 - Garage: car pictures skip photos of parts (engines, hybrid systems, batteries), and PHEV, Prime and Plug-in Hybrid count as the same name, so a 2025 RAV4 PHEV gets a picture of the car.
