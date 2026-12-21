@@ -20,6 +20,12 @@ const METHODS = new Set(['commands100', 'commands20', 'scroll']);
 const state = {
   browserUp: false,
   signedIn: false,
+  // why the account isn't usable (0.1.20): 'no-session' (no Google sign-in cookie), 'expired' (only expired ones),
+  // 'signed-out' (Maps showed its Sign in button), 'sign-in-page' (a read landed on Google's sign-in page)
+  signInReason: null,
+  // set by reads; cleared when a read shows the account again or the sign-in cookie changes (a new sign-in)
+  mapsSignedOut: null,
+  sid: null,
   emails: [],
   needsCheck: false,
   waiting: 0,
@@ -292,13 +298,47 @@ async function refreshAccount() {
   try {
     const browser = await connectBrowser();
     const cookies = await browser.cookies('https://www.google.com');
-    state.signedIn = cookies.some((c) => c.name === 'SAPISID' || c.name === 'SID');
+    accountFromCookies(cookies, Date.now());
     state.emails = state.signedIn ? readEmails() : [];
     state.browserUp = true;
   } catch (e) {
     state.browserUp = false;
     state.signedIn = false;
   }
+}
+
+// 0.1.20 (owner): the phone asks the owner to sign in again before a scan uses a signed-out companion. Signed in =
+// an unexpired Google sign-in cookie, and no read has since seen Maps signed out. The cookie value stays in memory
+// only, to notice a new sign-in; it is never logged or sent.
+function accountFromCookies(cookies, now) {
+  const auth = (cookies || []).filter((c) => c.name === 'SAPISID' || c.name === 'SID');
+  const live = auth.filter((c) => !(c.expires > 0 && c.expires * 1000 <= now));
+  const sid = live.length ? live.map((c) => c.name + '=' + c.value).sort().join(';') : null;
+  if (sid !== state.sid) { state.sid = sid; state.mapsSignedOut = null; }
+  state.signedIn = !!sid && !state.mapsSignedOut;
+  state.signInReason = state.signedIn ? null : !auth.length ? 'no-session' : !live.length ? 'expired' : state.mapsSignedOut;
+}
+function markSignedOut(why) {
+  state.mapsSignedOut = why;
+  state.signedIn = false;
+  state.signInReason = why;
+}
+function signedOutResult(why) {
+  return { stores: [], cells: [], signedOut: true, code: 'signed_out', error: 'The home companion is signed out of Google', detail: { companionSignIn: why } };
+}
+const SIGNIN_URL = /^https:\/\/accounts\.google\.[^/]+\//;
+function onSignInPage(page) {
+  try { return !!page && !page.isClosed() && SIGNIN_URL.test(page.url()); } catch (e) { return false; }
+}
+// Maps' top bar: a Sign in link when signed out, the account button when signed in. Unknown (page not ready, no
+// `$`) answers null and changes nothing.
+async function mapsAccount(page) {
+  if (!page || typeof page.$ !== 'function') return null;
+  try {
+    if (await page.$('a[aria-label^="Google Account"], button[aria-label^="Google Account"]')) return 'in';
+    if (await page.$('a[href*="accounts.google.com/ServiceLogin"], a[href*="accounts.google.com/v3/signin"], a[href*="accounts.google.com/AccountChooser"]')) return 'out';
+  } catch (e) {}
+  return null;
 }
 
 function readerSource(mode, batch) {
@@ -533,6 +573,7 @@ async function attempt(r, args, navigate, deadline) {
     r.ready = false;
     await page.goto(args.url, { waitUntil: 'domcontentloaded', timeout: Math.max(5000, Math.min(45000, deadline - Date.now())) });
     if (onCheckPage(page)) return checkResult(page);
+    if (onSignInPage(page)) { markSignedOut('sign-in-page'); return signedOutResult('sign-in-page'); }
     r.ready = true;
   } else if (onCheckPage(page)) return checkResult(page);
   const runner = new Function('args', readerSource(args.mode, Array.isArray(args.areas)));
@@ -546,10 +587,17 @@ async function attempt(r, args, navigate, deadline) {
     try { result = JSON.parse(json); } catch (e) { result = unreadable(); }
     if (!(result && typeof result === 'object')) result = unreadable();
     if (!result.blocked && onCheckPage(page)) return checkResult(page);
+    if (!result.blocked && onSignInPage(page)) { markSignedOut('sign-in-page'); return signedOutResult('sign-in-page'); }
+    if (!result.blocked) {
+      const account = await mapsAccount(page);
+      if (account === 'out') { markSignedOut('signed-out'); return signedOutResult('signed-out'); }
+      if (account === 'in' && state.mapsSignedOut) { state.mapsSignedOut = null; state.signedIn = !!state.sid; state.signInReason = state.signedIn ? null : state.signInReason; }
+    }
     return result;
   } catch (e) {
     // the read navigated to /sorry/ ("Execution context was destroyed"): that's the check, not a reader failure
     if (onCheckPage(page)) return checkResult(page);
+    if (onSignInPage(page)) { markSignedOut('sign-in-page'); return signedOutResult('sign-in-page'); }
     throw e;
   } finally { clearTimeout(timer); }
 }
@@ -574,6 +622,11 @@ async function readOn(r, args) {
       result = await attempt(r, runArgs, true, deadline);
     }
     if (!result.detail || typeof result.detail !== 'object') result.detail = {};
+    if (result.signedOut) {
+      r.commandReady = false; r.ready = false;
+      await r.page.goto('about:blank').catch(() => {});
+      return result;
+    }
     notePages(result);
     result.detail.companionCommandReused = reuse;
     result.detail.companionTab = r.key;
@@ -817,7 +870,7 @@ function runDiagnoseQueued(args) {
 
 function publicStatus() {
   return {
-    signedIn: state.signedIn, emails: state.emails, needsCheck: state.needsCheck, browser: state.browserUp, waiting: state.waiting,
+    signedIn: state.signedIn, signInReason: state.signedIn ? null : state.signInReason, emails: state.emails, needsCheck: state.needsCheck, browser: state.browserUp, waiting: state.waiting,
     maxTabs: MAX_TABS, activeReads: slots.active, openTabs: openTabCount(), blankTabs: spare.length,
     tabsOpened: tabStats.opened, tabsReused: tabStats.reused, taskResets: tabStats.resets, cacheClears: tabStats.cacheClears || 0,
     net: netWatch.summary(Date.now())
@@ -863,6 +916,9 @@ function createServer(token) {
           await stopChrome();
           fs.rmSync(PROFILE, { recursive: true, force: true });
           state.signedIn = false;
+          state.signInReason = 'no-session';
+          state.mapsSignedOut = null;
+          state.sid = null;
           state.emails = [];
           state.needsCheck = false;
           state.checkPage = null;
@@ -874,7 +930,11 @@ function createServer(token) {
       }
       if (route === 'v1-status' || route === 'read') {
         if (!bearer(req, token)) { sendJson(res, 401, { error: 'Home companion refused the token', code: 'auth' }, true); return; }
-        if (route === 'v1-status') { sendJson(res, 200, publicStatus(), true); return; }
+        // read the sign-in cookies fresh (not the 15 s poll): the phone asks right after the owner taps Done
+        if (route === 'v1-status') {
+          await Promise.race([refreshAccount(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+          sendJson(res, 200, publicStatus(), true); return;
+        }
         const text = await readBody(req, 512 * 1024);
         let payload;
         try { payload = JSON.parse(text); } catch (e) { sendJson(res, 400, { error: 'Unreadable request', code: 'reader' }, true); return; }
@@ -906,6 +966,6 @@ async function main() {
 }
 
 module.exports = { allowedGasUrl, cleanArgs, gasKey, matchRoute, tokenEquals, browserRest, readerSource, createServer, diagInteresting, diagSummary, redact, maxTabs, chromeArgs, createNetWatch,
-  _test: { state, runRead, readers, slots, MAX_TABS, spare, tabStats, resetTabs, TASK_QUIET_MS, netWatch, pump } };
+  _test: { state, runRead, readers, slots, MAX_TABS, spare, tabStats, resetTabs, TASK_QUIET_MS, netWatch, pump, accountFromCookies, publicStatus } };
 
 if (require.main === module) main();

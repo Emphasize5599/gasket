@@ -124,7 +124,7 @@ async function withFetch(fetchImpl, fn) {
       P: require('../assets/web/pricing.js'),
       S: { keylessWorkers: 8, companionUrl: settings.companionUrl, companionToken: settings.companionToken, staleHours: 24 },
       siteOn: () => false,
-      showSiteCheck: (key, label, home) => checks.push({ key, home }),
+      showSiteCheck: (key, label, home, why) => checks.push({ key, home, why }),
       N: { cancelSiteRead() {}, releaseGasReaders() {}, memoryInfo: () => '{}' },
       KV: { get: () => null, put: () => true }
     },
@@ -232,6 +232,50 @@ async function withFetch(fetchImpl, fn) {
   assert.equal(reads, 1, 'after Done the area is read once');
   assert.equal(statusAsks, 1, 'Done is trusted, not asked again');
   checks.length = 0;
+
+  // 0.0.649 (owner): a companion signed out of Google asks the owner to sign in before the scan reads anything, like a
+  // check; Done asks the companion again (still signed out = asked again); signed in again = the area is read.
+  let signedIn = false; statusAsks = 0; reads = 0;
+  global.fetch = async (url) => {
+    if (/\/v1\/status$/.test(String(url))) { statusAsks += 1; return { ok: true, status: 200, json: async () => ({ needsCheck: false, signedIn, signInReason: signedIn ? null : 'expired', browser: true }) }; }
+    if (!/\/v1\/read$/.test(String(url))) return { ok: true, status: 200 };
+    reads += 1; return { status: 200, json: async () => ({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }) };
+  };
+  const waitSignin = window.KeylessGas.discover([K.area(38, -90, 8)], null, 'diesel', true);
+  for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(checks.length, 1, 'a signed-out companion asks for a sign-in before reading');
+  assert.deepEqual([checks[0].home, checks[0].why], [true, 'signin']);
+  assert.equal(reads, 0, 'nothing is sent to a signed-out companion');
+  assert.equal(window.KeylessGas.onVerified(checks[0].key), true, 'Done without signing in');
+  for (let i = 0; i < 50 && checks.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(checks.length, 2, 'still signed out: asked again');
+  assert.equal(checks[1].why, 'signin'); assert.equal(reads, 0); assert.equal(statusAsks, 2, 'Done asks the companion again');
+  signedIn = true;
+  assert.equal(window.KeylessGas.onVerified(checks[1].key), true);
+  const afterSignin = await waitSignin;
+  assert.equal(afterSignin.cancelled, false);
+  assert.equal(reads, 1, 'signed in again: the area is read once');
+  checks.length = 0;
+
+  // signed out found during a read (Maps showed Sign in): the read doesn't count, sign in, then it's read again
+  let outOnce = true; reads = 0;
+  global.fetch = async (url) => {
+    if (/\/v1\/status$/.test(String(url))) return { ok: true, status: 200, json: async () => ({ needsCheck: false, signedIn: true, browser: true }) };
+    if (!/\/v1\/read$/.test(String(url))) return { ok: true, status: 200 };
+    reads += 1;
+    if (outOnce) return { status: 200, json: async () => ({ stores: [{ id: 'wrong', name: 'x' }], signedOut: true, code: 'signed_out', error: 'The home companion is signed out of Google' }) };
+    return { status: 200, json: async () => ({ stores: [], detail: { exhausted: true, stopReason: 'end', scrolls: 1 } }) };
+  };
+  const midRead = window.KeylessGas.discover([K.area(39, -90, 8)], null, 'premium', true);
+  for (let i = 0; i < 50 && !checks.length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(checks.length, 1); assert.equal(checks[0].why, 'signin');
+  outOnce = false;
+  window.KeylessGas.onVerified(checks[0].key);
+  const midDone = await midRead;
+  assert.equal(reads, 2, 'the signed-out read is read again after Done');
+  assert.ok(!(midDone.stations || []).some((s) => s.id === 'wrong'), 'nothing from the signed-out read is kept');
+  checks.length = 0;
+
 
   global.fetch = async () => { throw new TypeError('Failed to fetch'); };
   let phoneReads = 0;
