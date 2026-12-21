@@ -9,7 +9,7 @@
  }
  root.TripNotify={send:send,clear:clear,pendingSite:function(){return pendingSite;}};
  root.addEventListener('sitecheckneeded',function(e){var d=e.detail||{},now=Date.now();pendingSite=d.key;opened=false;if(now-(lastChecks[d.key]||0)<60000)return;lastChecks[d.key]=now;posted=d.key;
-  send('check',{title:'Website check needed',text:(d.label||'A station website')+' needs you to confirm you are human. The scan is paused; progress is kept.',site:d.key}).catch(function(){});
+  send('check',{title:d.title||'Website check needed',text:d.text||(d.label||'A station website')+' needs you to confirm you are human. The scan is paused; progress is kept.',site:d.key}).catch(function(){});
  });
  // Open hides the banner while the user does the check in the app's own view: the notification stays until it's done.
  root.addEventListener('sitecheckopened',function(){opened=true;});

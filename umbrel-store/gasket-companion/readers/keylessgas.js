@@ -310,16 +310,16 @@
   }
   function call(name){return root.__trip.call.apply(null,[name].concat([].slice.call(arguments,1)));}
   function pausedText(control){return control.pause?'Paused · '+(/^gasweb/.test(control.pause.key)?'Google Maps detected unusual traffic':control.pause.key==='walmart'?'Walmart needs a check':'Murphy needs a check')+' · Open the check to continue':null;}
-  function pauseScan(control,key,home){
+  function pauseScan(control,key,home,why){
     if(control.pause||control.cancelled)return;
     control.epoch=(control.epoch||0)+1;
-    var resolve,promise=new Promise(function(r){resolve=r;});control.pause={key:key,home:!!home,promise:promise,resolve:resolve};
+    var resolve,promise=new Promise(function(r){resolve=r;});control.pause={key:key,home:!!home,why:why||'check',promise:promise,resolve:resolve};
     // Wake native reads, not area cancellation handlers: each area keeps its place and retries after Done.
     (control.readWake||[]).slice().forEach(function(f){f({paused:true});});
     var A=root.__app,N=A.N;
     if(N&&N.cancelSiteRead)(control.lanes||[]).concat(['walmart','murphy']).forEach(function(k){N.cancelSiteRead(k);});
-    if(root.FLog)root.FLog.info('keyless','Scan paused for visible website check',{site:key});
-    if(control.report)control.report();A.showSiteCheck(key,/^gasweb/.test(key)?'Google Maps':key==='walmart'?'Walmart':'Murphy USA',!!home);
+    if(root.FLog)root.FLog.info('keyless',why==='signin'?'Scan paused: home companion signed out of Google':'Scan paused for visible website check',{site:key});
+    if(control.report)control.report();A.showSiteCheck(key,/^gasweb/.test(key)?'Google Maps':key==='walmart'?'Walmart':'Murphy USA',!!home,why);
   }
   var RETRY_LANES=8,RETRIES=2,CALM_MS=45000;
   // Regular discovery on one command page: 24 areas a read, 12 at a time (live test 2026-12: 6.5 searches/s held for a
@@ -335,7 +335,8 @@
     var c=busy,p=c&&c.pause;if(!p||p.key!==key)return false;
     c.calmUntil=Date.now()+CALM_MS;
     // the companion says needsCheck until its next good read: trust the user's Done instead of asking it again
-    if(p.home)c.homeReady=Promise.resolve('ok');
+    // a sign-in is asked again instead (0.0.649): the companion reads its sign-in fresh, and still signed out = ask again
+    if(p.home)c.homeReady=p.why==='signin'?null:Promise.resolve('ok');
     c.pause=null;p.resolve();if(c.report)c.report();
     if(root.FLog)root.FLog.info('keyless','Scan resumes unfinished areas after check closed',{site:key});return true;
   }
@@ -346,7 +347,9 @@
     if(!control.homeReady)control.homeReady=Promise.resolve().then(function(){return root.Companion.probe(root.__app.S);}).then(function(p){
       var st=p&&p.status||{},LG=root.FLog;
       if(LG)LG.info('companion','Home companion ready check',{step:p&&p.step,needsCheck:!!st.needsCheck,signedIn:st.signedIn!==false,openTabs:st.openTabs,maxTabs:st.maxTabs,activeReads:st.activeReads});
-      return !p||!p.ok?'down':st.needsCheck?'check':'ok';
+      // 0.0.649 (owner): a companion signed out of Google is asked to sign in again before the scan uses it, like a check.
+      // Only a companion that says so (signedIn false with its browser up): older ones always reported signedIn.
+      return !p||!p.ok?'down':st.needsCheck?'check':st.signedIn===false&&st.browser!==false?'signin':'ok';
     },function(){return 'down';});
     return control.homeReady;}
   async function scanRead(control,key,args){
@@ -360,6 +363,7 @@
       if(home&&root.Companion.probe){var ready=await companionReady(control);
         if(control.cancelled)return {cancelled:true};
         if(ready==='check'){control.homeReady=null;pauseScan(control,key,true);continue;}
+        if(ready==='signin'){control.homeReady=null;pauseScan(control,key,true,'signin');continue;}
         if(ready==='down'&&!needsAccount(args))home=false;}
       if(!control.readWake)control.readWake=[];control.readWake.push(wake);
       if(home&&typeof AbortController==='function'){abort=new AbortController();kill=function(){abort.abort();};control.readWake.push(kill);}
@@ -372,6 +376,8 @@
       // A check on the home companion pauses the scan too (0.0.586): the banner sends the owner to the companion's page,
       // where its browser shows Google's check, and Done resumes. Before, the scan just stopped as "restricted".
       if(r&&r.blocked&&typeof root.__app.showSiteCheck==='function'){pauseScan(control,r.blockedSite||key,home);continue;}
+      // the companion found Google signed out during a read: nothing it read counts; sign in, then the area is read again
+      if(home&&r&&r.signedOut&&typeof root.__app.showSiteCheck==='function'){control.homeReady=null;pauseScan(control,key,true,'signin');continue;}
       if(!home)limitedSeen(r);
       return r;
     }

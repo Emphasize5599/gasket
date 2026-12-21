@@ -449,10 +449,20 @@
   var CHECK_ICONS={open:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3zM19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2z"/></svg>',done:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'};
   function checkButton(step,icon){var b=$('wmCheckGo');b.dataset.step=step;b.innerHTML=(icon?CHECK_ICONS[step]:'')+'<span>'+(step==='open'?'Open':'Done')+'</span>';b.classList.toggle('ico',!!icon);}
   function companionCheck(key,home){return home&&/^gasweb/.test(String(key||''))&&window.Companion&&Companion.configured(S)?Companion.pageUrl(S):null;}
-  function showSiteCheck(key,label,home){
-    window.dispatchEvent(new CustomEvent('sitecheckneeded',{detail:{key:key,label:label}}));
+  // 0.0.649 (owner): why 'signin' = the home companion is signed out of Google. Same banner, notification, Open (the
+  // companion page, where its sign-in browser is) and Done (asks the companion again); the scan waits until then.
+  function showSiteCheck(key,label,home,why){
+    var signin=why==='signin'&&!!companionCheck(key,home);
+    window.dispatchEvent(new CustomEvent('sitecheckneeded',{detail:signin?{key:key,label:'Home companion',title:'Home companion signed out',text:'Your home companion is signed out of Google. Open its page and sign in again; the scan is paused and progress is kept.'}:{key:key,label:label}}));
     var evPaused=window.EVPrices&&EVPrices.isPaused(),paused=(window.KeylessGas&&KeylessGas.isPaused&&KeylessGas.isPaused())||evPaused;checkKey=key;
     checkHome=companionCheck(key,home);checkButton('open',!!checkHome);
+    if(signin){
+      if(window.FLog)FLog.info('companion','Home companion signed out of Google',{paused:!!paused});
+      $('wmCheckTitle').textContent='Your home companion is signed out of Google';
+      $('wmCheck').querySelector('span').textContent=(paused?'Scan paused. ':'')+'Open shows the companion page: tap Open the sign-in browser there and sign in to Google again, then come back and tap Done'+(paused?' to continue the scan. \u00d7 cancels the scan and keeps completed results.':'.');
+      $('wmCheckX').setAttribute('aria-label',paused?'Cancel scan':'Dismiss');$('wmCheck').classList.remove('hidden');
+      return;
+    }
     if(checkHome){
       if(window.FLog)FLog.info('companion','Google check on the home companion',{paused:!!paused});
       $('wmCheckTitle').textContent='Google wants a check on your home companion';

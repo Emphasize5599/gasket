@@ -22,6 +22,8 @@ The phone calls `https://that-address/v1/read`. Umbrel only lets the phone throu
 
 Open the sign-in browser in the companion and sign in to Google yourself. The session stays in the app's data, the same way a browser keeps you signed in. An Umbrel backup of this app includes that session. Treat the backup like a signed-in browser.
 
+If the companion's Google sign-in ends (signed out, the session expired, or Maps shows Sign in), Gasket asks you to sign in again before a scan uses it, the same way it asks for Google's check: a banner and a notification, a scan paused with its progress kept. Open shows the companion page: open the sign-in browser there and sign in, then tap Done. Gasket asks the companion again; still signed out, it asks again. × cancels the scan.
+
 Sign out in the companion deletes that browser profile and starts a fresh window. New token replaces the token. Update the phone after you rotate it.
 
 The companion reads as fast as the phone would. It keeps one warm Maps tab for each of the phone's readers (Settings → Website workers), so a search reuses a page that is already open instead of loading a new one. Regular prices are read many areas per page, at the same searches-per-second cap as on the phone. Each tab uses about 400 MB. The companion opens at most as many tabs as fit in three quarters of the memory free when it starts, from 2 to 50; set `GASKET_MAX_TABS` in the app's environment to choose the number yourself. When a search is finished (no reads for a minute), every tab is cleared to a blank page and stays open, and the next search reuses those tabs, opening new ones only if it needs more than are open.
