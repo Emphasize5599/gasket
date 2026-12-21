@@ -3,7 +3,7 @@
 // heater model) and blended cars; only destination / overnight charging (full after charge240h, else in proportion);
 // gas + electricity + saved vs. gas only; a Hold-mode tip that never touches the plan.
 const assert = require('assert/strict'), fs = require('fs');
-const P = require('../assets/web/phev.js'), T = require('../assets/web/trip.js'), AUX = require('../assets/web/auxload.js');
+const P = require('../assets/web/phevtrip.js'), T = require('../assets/web/trip.js'), AUX = require('../assets/web/auxload.js');
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= (e || 1e-6), (m || '') + ' ' + a + ' vs ' + b);
 
 // ---- the Garage contract, with fallbacks
@@ -52,7 +52,10 @@ assert.ok(chilly.evMi < 40 * .85 * .93, 'the trip\u2019s weather shortens the ba
 sp = P.split(C, { segs: [seg(0, 100, 55, 40)], stops: [], start: 1 });
 let cost = P.cost(sp, 3.2, .15);
 near(cost.gas, 4.8, 1e-9); near(cost.electricity, 1.98, 1e-9); near(cost.gasOnly, 8, 1e-9); near(cost.saved, 8 - 4.8 - 1.98, 1e-9); near(cost.total, 6.78, 1e-9);
-cost = P.cost(sp, 3.2, null); assert.equal(cost.kwhAssumed, true); near(cost.electricity, 13.2 * P.KWH_PRICE, 1e-9);
+cost = P.cost(sp, 3.2, null); near(cost.electricity, 13.2 * .18, 1e-9, 'no rate at all: Garage\u2019s default 0.18');
+// Garage stores usableKwh only when you type it: the battery comes from the EPA's range × kWh/100 mi
+c = P.cfg({ phev: { evRangeMi: 42, kwhPer100mi: 35, usableKwh: null, blended: false, csMpg: 52, charge240h: 4.5 }, phevEpa: { usableKwh: 99 }, phevUser: { usableKwh: 99 } });
+near(c.usableKwh, 14.7, 1e-9, 'derived, and only car.phev is read'); near(c.evRangeMi, 42, 1e-9); assert.equal(c.charge240h, 4.5);
 
 // ---- Hold tip: highway battery miles, then city miles on gas at the end of the leg
 // a car whose hybrid mode is thirstier in town (30 city / 38 highway): holding the battery for the city pays
@@ -80,9 +83,9 @@ const cap = 10, plan = T.plan({ model: m, cands, startGal: cap, capGal: cap, buf
 assert.ok(plan.ok, 'plans'); let at = 0;
 plan.stops.map((s) => s.c.d).concat([miles]).forEach((d) => { assert.ok((d - at) * m.combGpm <= cap - 20 * m.combGpm + 1e-6, 'every gap fits the gas tank alone: ' + at + '→' + d); at = d; });
 const src = fs.readFileSync('assets/web/tripui.js', 'utf8'), mbo = src.slice(src.indexOf('function makeBaseOpts('), src.indexOf('async function waitRestLimits'));
-assert.ok(mbo.length > 500 && !/phev|PHEV/.test(mbo), 'the fuel plan never sees the battery');
-assert.match(src, /function carModel\(\) \{ var m=Garage\.carModel\(\);var pc=phevCfg\(\);if\(pc\)m=PHEV\.gasModel\(m,pc\);/);
-assert.match(src, /phevCardHtml\(t\)/); assert.match(src, /costEst\(\) \+ phevHtml\(ph\)/);
+assert.ok(mbo.length > 500 && !/phev|PHEV|PhevTrip/i.test(mbo), 'the fuel plan never sees the battery');
+assert.match(src, /function carModel\(\) \{ var m=Garage\.carModel\(\);var pc=phevCfg\(\);if\(pc\)m=PhevTrip\.gasModel\(m,pc\);/);
+assert.match(src, /phevCardHtml\(t\)/); assert.match(src, /'hereTraffic','homeKwhPrice'\]\.map/, 'a rate change refreshes the plan'); assert.match(src, /costEst\(\) \+ phevHtml\(ph\)/);
 assert.match(fs.readFileSync('assets/web/tripprefs.js', 'utf8'), /'phevStart', 'phevStartPct', 'phevPlugs'/, 'saved per trip and in templates');
-assert.match(fs.readFileSync('assets/web/index.html', 'utf8'), /auxload\.js"><\/script><script src="phev\.js">/);
-console.log('phev: ok');
+assert.match(fs.readFileSync('assets/web/index.html', 'utf8'), /auxload\.js"><\/script><script src="phevtrip\.js">/);
+console.log('phev-trip: ok');

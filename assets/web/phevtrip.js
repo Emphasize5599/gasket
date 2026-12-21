@@ -10,7 +10,7 @@
  *  - A Hold-mode tip (never in the plan or the totals) when a leg ends in city-like driving on gas.
  * Garage contract: car.phev = { evRangeMi, kwhPer100mi, usableKwh, blended, csMpg, charge240h }, any field null;
  * S.homeKwhPrice in $/kWh. No car.phev = a gas car, as before. */
-(function initPhev(root) {
+(function initPhevTrip(root) {
   'use strict';
   var AUX = root && root.AuxLoad || (typeof module !== 'undefined' && module.exports ? require('./auxload.js') : null);
   // Fill-ins (labeled, not measured for any one car): when the car doesn't say
@@ -19,12 +19,14 @@
   var BLENDED = 0.85;         // blended cars use some engine power while depleting: less battery-only range
   var CITY_MPH = 40;          // a stretch under this average is city-like
   var HOLD_MIN_SAVE = 0.2;    // smaller tips aren't worth a line
-  var KWH_PRICE = 0.16;       // $/kWh when S.homeKwhPrice is unset (US residential average, 2025)
+  var KWH_PRICE = 0.18;       // $/kWh only if S.homeKwhPrice is missing: Garage's own default
   function num(x) { x = x == null || x === '' ? NaN : +x; return Number.isFinite(x) && x > 0 ? x : null; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function lerp(x, xs, ys) { if (x <= xs[0]) return ys[0]; for (var i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[ys.length - 1]; }
 
-  /** The car's plug-in facts, with fallbacks; null for a car without car.phev or without any battery size. */
+  /** The car's plug-in facts, with fallbacks; null for a car without car.phev or without any battery size.
+   *  Reads car.phev only (Garage's effective values). usableKwh is null unless the owner typed it (the EPA has no
+   *  battery size): it is then evRangeMi × kwhPer100mi / 100. */
   function cfg(car) {
     var p = car && car.phev; if (!p || typeof p !== 'object') return null;
     var range = num(p.evRangeMi), usable = num(p.usableKwh), per = num(p.kwhPer100mi), kpm = per ? per / 100 : range && usable ? usable / range : KWH_PER_MI;
@@ -126,7 +128,7 @@
   /** Cost split. gasPrice: $/gal the plan values gas at; kwhPrice: S.homeKwhPrice. */
   function cost(sp, gasPrice, kwhPrice) {
     var k = kwhPrice > 0 ? kwhPrice : KWH_PRICE, gas = sp.gasGal * gasPrice, elec = sp.kwh * k, only = sp.onlyGal * gasPrice;
-    return { gas: gas, electricity: elec, total: gas + elec, gasOnly: only, saved: only - gas - elec, kwhPrice: k, kwhAssumed: !(kwhPrice > 0) };
+    return { gas: gas, electricity: elec, total: gas + elec, gasOnly: only, saved: only - gas - elec, kwhPrice: k };
   }
   /** The car model the fuel planner uses: city/highway scaled so the combined mpg is csMpg (no csMpg = unchanged). */
   function gasModel(m, c) {
@@ -138,5 +140,5 @@
     refillShare: refillShare, split: split, holdTips: holdTips, cost: cost, gasModel: gasModel,
     KWH_PER_MI: KWH_PER_MI, L2_KW: L2_KW, BLENDED: BLENDED, CITY_MPH: CITY_MPH, KWH_PRICE: KWH_PRICE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (root) root.PHEV = api;
+  if (root) root.PhevTrip = api;
 })(typeof window !== 'undefined' ? window : this);

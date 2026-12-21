@@ -92,6 +92,6 @@ const DAY = 86400000;
       });
       await p.close();
     }
-    console.log('phev-ui: ok');
+    console.log('phev-trip-ui: ok');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
