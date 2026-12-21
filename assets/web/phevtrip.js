@@ -72,7 +72,7 @@
    * Split the drive into battery and gas miles.
    * o: { segs: [{from, to, mph, gpm}] (the route model, gpm at csMpg), stops: [{mi, plug, stayH, label, end}] (each
    *   destination / rest stop, in order), start: battery share 0..1, temp(mi) → °C or null, car }
-   * → { evMi, gasMi, kwh, gasGal, onlyGal (gas if the battery were empty), legs: [{from, to, evMi, gasMi, kwh, gasGal,
+   * → { evMi, gasMi, kwh, gasGal, onlyGal (gas if the battery were empty), startKwh (the charge you leave with), legs: [{from, to, evMi, gasMi, kwh, gasGal,
    *    arriveShare, cityMi, cityGasMi, hwyEvMi, cityGpm, hwyGpm, cityKpm, hwyKpm}], refills: [{mi, label, kwh, share, assumed}] }
    */
   function split(c, o) {
@@ -97,7 +97,7 @@
       }
       from = to;
     });
-    var out = { evMi: 0, gasMi: 0, kwh: 0, gasGal: 0, onlyGal: 0, legs: legs, refills: refills };
+    var out = { evMi: 0, gasMi: 0, kwh: 0, gasGal: 0, onlyGal: 0, startKwh: clamp(+o.start, 0, 1) * c.usableKwh, legs: legs, refills: refills };
     legs.forEach(function (l) { out.evMi += l.evMi; out.gasMi += l.gasMi; out.kwh += l.kwh; out.gasGal += l.gasGal; });
     segs.forEach(function (s) { out.onlyGal += (s.to - s.from) * s.gpm; });
     return out;
@@ -125,10 +125,13 @@
     });
     return out;
   }
-  /** Cost split. gasPrice: $/gal the plan values gas at; kwhPrice: S.homeKwhPrice. */
+  /** Cost split. gasPrice: $/gal the plan values gas at; kwhPrice: S.homeKwhPrice. Every kWh the battery spends is
+   *  billed at the home rate, the charge you leave with too (it was bought at home before the trip). displaced: the gas
+   *  the battery miles saved; per mile on the battery: elecPerMi vs gasPerMi; breakEven: the $/kWh where they match. */
   function cost(sp, gasPrice, kwhPrice) {
-    var k = kwhPrice > 0 ? kwhPrice : KWH_PRICE, gas = sp.gasGal * gasPrice, elec = sp.kwh * k, only = sp.onlyGal * gasPrice;
-    return { gas: gas, electricity: elec, total: gas + elec, gasOnly: only, saved: only - gas - elec, kwhPrice: k };
+    var k = kwhPrice > 0 ? kwhPrice : KWH_PRICE, gas = sp.gasGal * gasPrice, elec = sp.kwh * k, only = sp.onlyGal * gasPrice, displaced = only - gas;
+    return { gas: gas, electricity: elec, total: gas + elec, gasOnly: only, saved: only - gas - elec, kwhPrice: k, displaced: displaced,
+      elecPerMi: sp.evMi > 0 ? elec / sp.evMi : null, gasPerMi: sp.evMi > 0 ? displaced / sp.evMi : null, breakEven: sp.kwh > 0 ? displaced / sp.kwh : null };
   }
   /** The car model the fuel planner uses: city/highway scaled so the combined mpg is csMpg (no csMpg = unchanged). */
   function gasModel(m, c) {

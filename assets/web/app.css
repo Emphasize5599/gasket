@@ -2821,6 +2821,8 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .phev-refills { margin:6px 0 4px; padding-left:20px; font-size:13px; }
 .phev-refills li { margin:4px 0; }
 .phev-hold { margin-top:8px; }
+.phev-dear { margin-top:8px; }
+.kpis b.dear { color: var(--warn); }
 /* plug-in hybrids (phev.js): the offer on a saved car, and the battery card in the editor */
 .phev-offer { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 14px; }
 .phev-offer p { margin: 0 0 8px; }
