@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.649 — 2026-12-21
+
+- If your home companion is signed out of Google, Gasket asks you to sign in again before a scan uses it, like the bot check, with a notification that clears once it's fixed. Needs Gasket Companion 0.1.20.
+- Garage: Edit car, Edit car order and Add car share one row.
+- With the EPA vehicle list on your phone, the Plug-in hybrid menus list only plug-in hybrids, and the Gas menus leave out plug-ins and battery EVs. This works while fueleconomy.gov is down.
+- Settings → Data downloads has the EPA vehicle list, with its date and size, and Download/Update and Delete. Gasket now asks before downloading it when fueleconomy.gov can't be reached. When the site is down and you have the list, it checks the Internet Archive once a day (not on mobile data) and offers a newer copy.
+
 ## 0.0.648 — 2026-12-21
 
 - Republish of 0.0.647 (plug-in hybrids) with the build check fixed.
