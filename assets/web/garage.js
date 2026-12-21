@@ -313,7 +313,7 @@
     var c = car(), U = units(c), k = kind(c);
     if(editing&&(!editSnap||editSnap.id!==c.id))editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};
     // the car's editor is its own submenu: the tile keeps the picture (its ids live in one place at a time)
-    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3><span class="g-top-btns">' + (publicPhoto(c) ? '<button class="btn tonal sm g-newpic" id="gNewPic">' + REFRESH + 'New photo</button>' : '') + '</span></div>' +
+    var h = '<div class="card g-car"><div class="g-top"><h3>Your car</h3></div>' +
       // one row, right-aligned, each button as wide as its words: Edit car, Reorder cars (2+ cars) and + Add car
       '<div class="g-edit-row' + (S.cars.length > 1 ? '' : ' solo') + '"><button type="button" class="btn tonal sm" id="gEdit">Edit car</button>' + (S.cars.length > 1 ? '<button type="button" class="btn tonal sm" id="gOrder">Reorder cars</button>' : '') + '<button type="button" class="btn primary sm g-add" data-car="+">+ Add car</button></div>' + (editing ? '' : carousel(c));
     h += '<section class="g-econ g-car-section"><h4>' + U.econ + '</h4>';
@@ -630,12 +630,6 @@
   var ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>';
   var PAINTS = [['White', '#f4f4f2'], ['Black', '#1b1c1f'], ['Silver', '#c9ccd0'], ['Gray', '#6d7178'], ['Red', '#a3161c'], ['Blue', '#1d3f8f'], ['Green', '#2f5d3a'],
     ['Brown', '#5a3d2b'], ['Beige', '#cdbb98'], ['Gold', '#b8953f'], ['Orange', '#d4631c'], ['Yellow', '#e3b81f']];
-  var REFRESH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
-  /** A photo from a public source (NHTSA, Wikimedia Commons, or one picked from them): another can be picked. */
-  function publicPhoto(c) {
-    var CP = window.CarPics; if (!CP || !c || !c.id || c.picMode === 'doodle' || CP.hasGenerated(c) || !CP.src(c)) return false;
-    var w = CP.which(c, CP.hasKey()); return w === 'nhtsa' || w === 'wiki' || w === 'chosen';
-  }
   /** Nothing to look a picture up by yet (a new car): say so, rather than a stand-in drawing it might think it must change. */
   function noIdentity(c) { return !(c.year && c.make && c.model) && c.picMode !== 'doodle' && !(window.CarPics && CarPics.src(c)); }
   var PIC_TIP = 'A VIN or year / make / model lookup will get a picture for you. Feel free to change it if you want something different.';
@@ -652,7 +646,7 @@
     if (inEditor) return '<div class="gc gc-solo" id="gCars"><div class="gc-stage" id="gcStage"><div class="gc-slide carchip on"><div class="gc-photo-row" id="gcPhotoRow"><button type="button" class="btn tonal gc-rotate hidden" id="gcRotateLeft" aria-label="Rotate vehicle left" title="Previous available Fuel API view">'+ARROW+'</button><div class="gc-pic" id="gcPic">' + picHtml(c) + '</div><button type="button" class="btn tonal gc-rotate next hidden" id="gcRotateRight" aria-label="Rotate vehicle right" title="Next available Fuel API view">'+ARROW+'</button></div>' +
       '<b class="gc-name">' + esc(shortName(c)) + '</b><small class="gc-sub" id="gcSub">' + sub + '</small></div></div></div>' + imgActions(c);
     function imgActions(c) { return '<div class="gc-image-actions"><span><button type="button" class="gc-recreate" id="gcRecreate">Recreate with ChatGPT</button>'+A.qBtn('Mainly used for recreating watermarked images and removing image backgrounds.')+'</span>' +
-      '<button type="button" class="gc-recreate" id="gcUseGenerated">Pick a photo...</button>' +
+      '<button type="button" class="gc-recreate" id="gcUseGenerated">Search online / browse files</button>' +
       '<button type="button" class="gc-recreate gc-original" id="gcOriginal"' + (window.CarPics && CarPics.hasOverride(c) ? '' : ' disabled') + '>Revert to original</button></div>'; }
     var h = '<div class="gc" id="gCars"><button type="button" class="gc-nav prev" id="gcPrev" aria-label="Previous car"' + (many ? '' : ' disabled') + '>' + ARROW + '</button>' +
       '<div class="gc-stage" id="gcStage" tabindex="0" aria-roledescription="carousel" aria-label="Your cars: swipe or use the arrow keys">' +
@@ -704,8 +698,6 @@
     if (originalButton && window.CarPics) originalButton.disabled = !CarPics.hasOverride(c);
     var s = document.getElementById('gcSub'); if (s) { s.innerHTML = subHtml(c); bindSub(); }
     var pp = document.getElementById('gPaints'); if (pp && editing) { pp.outerHTML = paintHtml(c); bindPaints(c); }
-    // a public photo came (or went): the tile's New photo button follows
-    var np = document.getElementById('gNewPic'); if (!editing && !!np !== publicPhoto(c)) draw();
   });
   /** The line under the picture: the doodle's color, or who took the photo (a Commons photo links to its page and license). */
   function subHtml(c) {
@@ -1217,7 +1209,6 @@
     $('gEdit').onclick = function () { if (!editing) editSnap = { id: c.id, before: JSON.stringify(c), previous: S.carId }; editing = true; draw(); };
     if ($('gOrder')) $('gOrder').onclick = openOrder;
     fitEditRow(host.querySelector('.g-edit-row'));
-    if ($('gNewPic')) $('gNewPic').onclick = function () { if (window.CarPics && CarPics.choose) CarPics.choose(c); };
     if($('gDiscard'))$('gDiscard').onclick=function(){discardEdit(c);};
     if ($('gSave')) $('gSave').onclick = function () { saveEdit(c); };
     if (editing && ed) {
