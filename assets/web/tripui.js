@@ -2208,7 +2208,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       (kd==='ev'&&window.EVCharging?EVCharging.html(t,route&&route.stops||[],Garage.car(),ChargerData.referencePrice('ev'),esc):'')+
 
       '<div class="grid2' + (fullEndOn() && arriveNow() !== 'destination' ? '' : ' hidden') + '" id="tTopBox">' + num('tTopMi', 'Top-up within (mi)', t.topUpMi, 0.1, 'for an optional last top-up') + '<span></span></div>' +
-      '</div><div class="card trip-cruise-options"><h3>Cruising speed</h3>' +
+      '</div>' + (kd === 'gas' ? phevCardHtml(t) : '') + '<div class="card trip-cruise-options"><h3>Cruising speed</h3>' +
       '<div class="field"><div class="lbl">Go over the speed limit by default<small>Off: every road starts at its limit. On: +N over the limit, but never above a top speed — roads already at that limit or higher stay at the limit.</small></div>' + sw('tRule', !!(S.speed.rule && S.speed.rule.on)) + '</div>' +
       '<div class="grid2' + (S.speed.rule && S.speed.rule.on ? '' : ' hidden') + '" id="tRuleBox">' + num('tRuleOver', 'Over the limit by (mph)', S.speed.rule&&S.speed.rule.over!=null?S.speed.rule.over:0, 1) + num('tRuleCap', '…but no faster than (mph)', Garage.ruleCap(), 1) + '</div>' +
       '<div class="field"><div class="lbl">Keep me as slow as the trucks<small>Uses the large-truck limit where a state sets one lower than for cars — e.g. 70 on Arkansas Interstates (like I-57) posted 75. From state law as compiled by IIHS; no road database lists truck limits. Not covered: Illinois\' county truck limits.</small></div>' + sw('tTruck', !!S.speed.truck) + '</div>' +
@@ -2411,7 +2411,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (result) result.speedState = null;
       again();
     };
-    $('tRule').onchange = ruleSave; $('tRuleOver').onchange = ruleSave; $('tRuleCap').onchange = ruleSave;
+    $('tRule').onchange = ruleSave; $('tRuleOver').onchange = ruleSave; $('tRuleCap').onchange = ruleSave;bindPhev();
     if (speedOff()) grayOut($('tRule').closest('.card'));
     $('tTruck').onchange = function () { S.speed.truck = this.checked; A.save(); LG.info('speed', 'Truck limits ' + (this.checked ? 'on' : 'off')); again(); };
     if(window.Restrooms&&$('tRrPrefer'))Restrooms.bind($('tRrPrefer').closest('.card'),S.trip,function(){A.save();LG.info('trip','Restroom brand preference',{on:!!S.trip.restroomPrefer,off:Object.keys(S.trip.restroomChains||{})});again();},'tRr');
@@ -2783,6 +2783,8 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       });
       if (r.top) L.push('Top-up: ' + r.top.c.station.name + ' — ' + priceText(r.top.c.price) + ' — ' + r.top.buyGal.toFixed(1) + ' ' + UN());
       if (r.acc) L.push('Trip cost ' + money2(r.acc.legs[0].cost) + ' · at the pump ' + money2(r.acc.legs[0].spend) + (p.savings > 0.005 ? ' · saves ' + money2(p.savings) + ' vs. easiest stops' : ''));
+      var phs = r.acc ? phevCost(r, r.acc.legs[0]) : null;
+      if (phs) L.push('Plug-in hybrid: gas ' + money2(phs.c.gas) + ' + electricity ' + money2(phs.c.electricity) + ' · ' + Math.round(phs.sp.evMi) + ' mi on the battery · saves ' + money2(Math.max(0, phs.c.saved)) + ' vs. gas only');
       if (r.acc && r.acc.legs[1]) L.push('Round trip estimate ' + money2(r.acc.legs[0].cost + r.acc.legs[1].cost));
       var ex = exports();
       if(!ex.one.tooMany)L.push('', 'Open in Google Maps: ' + ex.one.url);
@@ -3279,7 +3281,42 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   // A/C share comes from this season's climate preset (on = half load: a fill-in); start-stop isn't known yet (off).
   function engineFacts(c){if(!window.IdleFuel)return null;var info=c.info||{},kd=Garage.carModel(c).kind;if(kd==='ev'||kd==='h2')return {kind:kd};
     var e=IdleFuel.fromText(info.engine,{kind:kd,hybrid:/hybrid/i.test(String(c.power||c.type||''))&&!/plug/i.test(String(c.power||'')),fuel:c.grade==='diesel'||/diesel/i.test(String(c.epa&&c.epa.fuel||''))?'diesel':'gas'}),pre=window.Climate&&Climate.current?Climate.current(c):null;e.acFrac=pre&&pre.ac==='on'?.5:0;e.defrost=!!(pre&&(pre.frontDef||pre.flow==='defrost'));e.startStop=(info.features||[]).indexOf('Start-stop')>=0;return e;}
-  function carModel() { var m=Garage.carModel();if(S.trafficEnergy){var e=engineFacts(Garage.car());if(e)m=Object.assign({},m,{engine:e});}return m; }
+  // ---------- plug-in hybrids (phev.js, TODO 3, 0.0.647) ----------
+  // The fuel plan is the gas tank alone, as if the battery were empty, at the car's charge-sustaining mpg (owner's
+  // rule: electric miles lower the cost, never stretch the gap between stops). The battery split, cost and Hold tip
+  // are worked out on the finished plan and never feed back into it.
+  function phevCfg(){return window.PHEV&&window.Garage&&Garage.car?PHEV.cfg(Garage.car()):null;}
+  function phevKey(p){var k=String(p&&(p.address||p.label)||'').trim().toLowerCase();return k||(p&&p.lat!=null?(+p.lat).toFixed(4)+','+(+p.lng).toFixed(4):'?');}
+  function phevPlugStops(){var st=route&&route.stops||[];return st.map(function(p,i){return {p:p,i:i};}).filter(function(x){return x.i>0&&x.i<st.length-1;});}
+  function phevCardHtml(t){var c=phevCfg();if(!c)return '';var s=t.phevStart==='part'||t.phevStart==='empty'?t.phevStart:'full',plugs=t.phevPlugs||{},rows=phevPlugStops(),pct=Number.isFinite(+t.phevStartPct)&&t.phevStartPct!==''&&t.phevStartPct!=null?+t.phevStartPct:50;
+    return '<div class="card trip-phev" id="tPhev"><h3>Plug-in hybrid '+A.qBtn('Your car drives on the battery first, then as a hybrid. Gasket plans fuel stops on the gas tank alone, as if the battery were empty, so a cold morning or a battery you forgot to charge never strands you. Battery miles only lower the cost. You can charge only where you stay: no charging stops along the way.')+'</h3>'+
+      '<div class="sub-h">Battery when you leave</div><div class="seg2 seg3" id="tPhevStart">'+[['full','Full'],['part','Part'],['empty','Empty']].map(function(x){return '<button type="button" data-ps="'+x[0]+'" class="'+(s===x[0]?'on':'')+'">'+x[1]+'</button>';}).join('')+'</div>'+
+      '<p class="phev-miles" id="tPhevStartNote">'+(s==='full'?'Charged overnight.':s==='empty'?'Hybrid from the start.':'Set how full it is.')+' About '+Math.round(PHEV.range(c,65,null,Garage.car()))+' mi on the battery at 65 mph in mild weather'+(c.evRangeMi?' (EPA '+Math.round(c.evRangeMi)+' mi)':'')+'.</p>'+
+      '<div class="grid2'+(s==='part'?'':' hidden')+'" id="tPhevPctBox">'+num('tPhevPct','Battery (%)',pct,1,'',0,100)+'<span></span></div>'+
+      '<div class="sub-h">Can plug in here</div>'+
+      (rows.length?rows.map(function(x){var k=phevKey(x.p);return '<div class="field" data-plug-row><div class="lbl">'+esc(stopLine(x.p))+'<small>'+(x.p.rest||x.p.stopRole==='rest'?'Rest stop':'Destination')+' · a full charge takes about '+fmtDur(c.charge240h*3600)+' on 240 V</small></div><label class="switch"><input type="checkbox" data-plug="'+esc(k)+'" aria-label="Can plug in at '+esc(stopLine(x.p))+'"'+(plugs[k]===true?' checked':'')+'><span></span></label></div>';}).join(''):'<p class="lead small" id="tPhevNoStops">Add a destination or an overnight rest to say where you can plug in.</p>')+
+      '</div>';}
+  function bindPhev(){var card=$('tPhev');if(!card)return;
+    card.querySelectorAll('[data-ps]').forEach(function(b){b.onclick=function(){card.querySelectorAll('[data-ps]').forEach(function(x){x.classList.toggle('on',x===b);});S.trip.phevStart=b.dataset.ps;show($('tPhevPctBox'),b.dataset.ps==='part');var n=$('tPhevStartNote');if(n)n.firstChild&&(n.textContent=n.textContent.replace(/^[^.]*\./,b.dataset.ps==='full'?'Charged overnight.':b.dataset.ps==='empty'?'Hybrid from the start.':'Set how full it is.'));A.save();};});
+    var pct=$('tPhevPct');if(pct)pct.addEventListener('input',function(){var v=parseFloat(pct.value);if(Number.isFinite(v)){S.trip.phevStartPct=Math.max(0,Math.min(100,v));A.save();}});
+    card.querySelectorAll('[data-plug]').forEach(function(el){el.onchange=function(){var p=Object.assign({},S.trip.phevPlugs||{});if(el.checked)p[el.dataset.plug]=true;else delete p[el.dataset.plug];S.trip.phevPlugs=p;A.save();};});}
+  /** The finished plan's battery and gas miles (PHEV.split): stays from the plan's waits; weather from Hazards. */
+  function phevSplit(r){var c=phevCfg();if(!c||!r||!r.plan||!r.plan.ok||!r.opts)return null;var m=r.opts.model||model;if(!m||!m.segs)return null;
+    var st=route&&route.stops||[],ends=m.legEnds||[],depart=departAt().getTime(),waits=r.opts.waits||[],plugs=S.trip.phevPlugs||{},stops=[],ps=r.plan.stops||[];
+    st.forEach(function(p,i){if(i===0||i>=st.length-1||ends[i-1]==null)return;var d=ends[i-1],w=waits.filter(function(x){return Math.abs(x.d-d)<.01;}),stay=null;
+      if(w.length){var arrive=T.travelClock(m,d,depart,ps,waits.filter(function(x){return x.d<d-.01;}),r.opts),leave=Math.max.apply(null,w.map(function(x){return x.at;}));if(Number.isFinite(arrive)&&Number.isFinite(leave))stay=Math.max(0,(leave-arrive)/3600000);}
+      stops.push({mi:d,plug:plugs[phevKey(p)]===true,stayH:stay,label:stopLine(p)});});
+    var wx=[];try{wx=propulsionContext(m).weather||[];}catch(e){wx=[];}
+    return PHEV.split(c,{segs:m.segs,stops:stops,start:PHEV.startShare(S.trip),car:Garage.car(),temp:function(mi){return PHEV.tempAt(wx,mi,T.travelClock(m,mi,depart,ps,waits,r.opts));}});}
+  function phevCost(r,out){var sp=phevSplit(r);if(!sp)return null;var price=out&&out.burnGal>0?out.cost/out.burnGal:+r.startPrice||0;return {sp:sp,price:price,c:PHEV.cost(sp,price,+S.homeKwhPrice),tips:PHEV.holdTips(sp,price,+S.homeKwhPrice)};}
+  function phevHtml(x){if(!x)return '';var sp=x.sp,c=x.c,st=route&&route.stops||[];
+    var q='Gas: the gallons left after the battery runs out, at '+priceText(x.price)+'/gal. Electricity: the battery\u2019s kWh at '+priceText(c.kwhPrice)+'/kWh'+(c.kwhAssumed?' (a typical home rate; set yours in Settings)':' (your home rate)')+'. Saved: against driving the whole way as a hybrid. Range shrinks at highway speed, in cold or hot weather and on blended plug-ins.';
+    var refills=sp.refills.map(function(f){return '<li>'+esc(f.label||('mile '+Math.round(f.mi)))+': +'+f.kwh.toFixed(1)+' kWh'+(f.share>=.999?' (full)':' ('+Math.round(f.share*100)+'% of a charge)')+(f.assumed?' · stay length unknown, counted as overnight':'')+'</li>';}).join('');
+    var tips=x.tips.map(function(t){var p=st[t.leg+1],where=p?stopLine(p):'your destination';return '<div class="note phev-hold" data-phev-hold>Tip: Hold mode on the highway would save about '+money(t.save)+' in the city near '+esc(where)+' ('+Math.round(t.miles)+' mi on the battery there instead).</div>';}).join('');
+    return '<div class="card trip-phev-cost" id="tPhevCost"><h3>Plug-in hybrid '+A.qBtn(q)+'</h3><div class="kpis"><div><b>'+money(c.gas)+'</b><span>gas</span></div><div><b>'+money(c.electricity)+'</b><span>electricity</span></div><div><b class="'+(c.saved>.005?'good':'')+'">'+money(c.saved)+'</b><span>saved vs. gas only</span></div></div>'+
+      '<p class="phev-miles" id="tPhevMiles">'+Math.round(sp.evMi)+' mi on the battery ('+sp.kwh.toFixed(1)+' kWh), '+Math.round(sp.gasMi)+' mi on gas. Fuel stops are planned as if the battery were empty.</p>'+
+      (refills?'<ul class="phev-refills">'+refills+'</ul>':'')+tips+'</div>';}
+  function carModel() { var m=Garage.carModel();var pc=phevCfg();if(pc)m=PHEV.gasModel(m,pc);if(S.trafficEnergy){var e=engineFacts(Garage.car());if(e)m=Object.assign({},m,{engine:e});}return m; }
 
   // ---------- every route option Google Maps shows ----------
   // The Routes API often returns fewer alternatives than the Maps app. So: read the options from Google Maps itself
@@ -5545,16 +5582,17 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (!p.ok) return h + '<div class="msg err">No plan works yet — go back to Stops.</div>';
     var itinerary=scheduleHtml(r);if(itinerary)h+='<details class="disclosure-tile trip-itinerary" id="tItinerary"><summary>Trip itinerary</summary>'+itinerary+'</details>';h+=trafficDepartureHtml(r);
     h += '<button class="btn tonal" id="tChooseDirections">Directions by leg or individual stop</button>';
-    var t = p.totals, out = summary||r.acc.legs[0];
+    var t = p.totals, out = summary||r.acc.legs[0], ph = summary ? null : phevCost(r, out);
     var costQ = summary?'Fuel or energy used on this leg, valued at the running average cost in your tank or battery. Purchases at a destination belong to the leg arriving there.':'The ' + out.burnGal.toFixed(1) + ' ' + UN() + ' this drive uses: what\'s already in your ' + (KIND() === 'ev' ? 'battery' : 'tank') + ' at ' + priceText(r.startPrice) + '/' + UN() +
       (KIND()==='gas'&&parseFloat(S.trip.tankPrice)>0 ? ' (what you said it cost)' : KIND() === 'ev' && evRates && evRates.all ? ' (the typical published rate of this route\'s chargers)' : KIND()==='gas' ? ' (typical on this route; set yours in Parameters)' : ' (estimated from available rates)') + ', plus what you buy at what you pay.';
     var saveQ = 'Compared with filling up at the typical price on this route.' +
       (p.easy && p.savings > 0.005 ? ' The easiest plan (fewest stops, closest to the road) would be ' + money(p.easy.totals.net) + ' net vs. ' + money(t.net) + ' for this one' + (t.detourMin - p.easy.totals.detourMin > 0.5 ? ', which adds ' + Math.round(t.detourMin - p.easy.totals.detourMin) + ' min of detours' : '') + '.' : '') +
       (p.minStops != null && t.stops > p.minStops ? ' You only need ' + p.minStops + ' stop' + (p.minStops === 1 ? '' : 's') + '; the extra one pays for itself with cheaper gas.' : '');
-    h += '<div class="kpis four"><div><b>' + money(out.cost) + '</b><span>'+(summary?'leg':'trip')+' cost ' + A.qBtn(costQ) + '</span></div>' +
+    if (ph) costQ = 'Gas after the battery runs out plus the electricity the battery uses (below). The fuel stops are planned as if the battery were empty.';
+    h += '<div class="kpis four"><div><b>' + money(ph ? ph.c.total : out.cost) + '</b><span>'+(summary?'leg':'trip')+' cost ' + A.qBtn(costQ) + '</span></div>' +
       '<div><b>' + money(out.spend) + '</b><span>' + (KIND() === 'ev' ? 'at chargers' : 'at the pump') + '</span></div>' +
       (summary?'<div><b>'+out.burnGal.toFixed(1)+' '+UN()+'</b><span>used</span></div>':'<div><b class="' + (p.savings > 0.005 ? 'good' : '') + '">' + (p.savings != null && p.savings > 0.005 ? money(p.savings) : '—') + '</b><span>saved ' + A.qBtn(saveQ) + '</span></div>') +
-      '<button class="kpi-share" id="tShare" aria-label="Share trip">' + SHARE_ICON + '<span>Share</span></button></div>' + costEst();
+      '<button class="kpi-share" id="tShare" aria-label="Share trip">' + SHARE_ICON + '<span>Share</span></button></div>' + costEst() + phevHtml(ph);
     // only what to watch out for, briefly
     var w = [];
     var fd = !S.trip.departNow && futureDepart();

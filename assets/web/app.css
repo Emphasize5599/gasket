@@ -2815,3 +2815,10 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .day-rests { margin:8px 0 10px; padding-left:22px; }
 .day-rests li { margin:6px 0; }
 .day-rests small { color:var(--ink-2); }
+
+/* 0.0.647 plug-in hybrids (phev.js): Parameters card, cost card */
+.seg2.seg3 > button[data-ps] { flex:1 1 0; }
+.phev-miles { margin:8px 0 4px; font-size:13px; color:var(--ink-2); }
+.phev-refills { margin:6px 0 4px; padding-left:20px; font-size:13px; }
+.phev-refills li { margin:4px 0; }
+.phev-hold { margin-top:8px; }
