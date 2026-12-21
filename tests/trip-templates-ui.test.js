@@ -39,9 +39,15 @@ const answer = async (p, yes) => { await p.click(yes ? '#tplAskYes' : '#tplAskNo
         await p.fill('#tplAskName', 'Road trip'); await answer(p, true);
         await p.waitForFunction(() => __trip.template.on());
         assert.match(await p.innerText('.tpl-banner'), /Trip template: Road trip/);
+        // 0.0.650 CI: the (?) pass (app.js qify, the next frame) moved #tBuffer between fill's focus and its typing, so 90
+        // was lost. That frame now always lands there: frames wait until #tBuffer has focus.
+        await p.evaluate(() => { const raf = requestAnimationFrame.bind(window); let held = [];
+          window.requestAnimationFrame = cb => { held.push(cb); return 0; };
+          document.addEventListener('focusin', function go(e) { if (e.target.id !== 'tBuffer') return; document.removeEventListener('focusin', go, true); window.requestAnimationFrame = raf; const q = held; held = []; setTimeout(() => q.forEach(cb => cb(performance.now())), 0); }, true); });
         await p.click('#tpSteps [data-step][title="Parameters"]'); await p.waitForSelector('#tpSteps .on[title="Parameters"]');
         assert.equal(await p.inputValue('#tBuffer'), '33', 'a copy of your default');
         await p.fill('#tBuffer', '90');
+        assert.equal(await p.evaluate(() => document.activeElement.id + ' ' + __app.S.trip.bufferMi), 'tBuffer 90', 'typing survives the (?) pass');
         await UI.saveTemplate(p);
         assert.deepEqual(await names(p), ['My template', 'Road trip']);
         assert.equal(await p.locator('#tplCard [data-tpl-edit] .tpl-def').count(), 1);
