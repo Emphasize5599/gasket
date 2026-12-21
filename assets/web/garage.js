@@ -223,7 +223,13 @@
   // ---------- page ----------
   var host = null, speedHost = null, onChange = function () {}, editing = false, call = null, epaOpen = false,editSnap=null;
   var epaPending=new WeakSet(),epaEpoch=new WeakMap();
-  function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);}
+  // 0.0.655 (owner, 2025 RAV4 PHEV): the editor can be rebuilt while a pick is loading (another page opened over it and
+  // closed): it used to come back from the car's saved identity (none yet for a new car), with blank menus, and the
+  // record that then arrived was dropped without a word. The picks not yet applied are kept here: [year, make, model,
+  // EPA id, engine / transmission label], so a rebuilt editor shows them and refills its menus.
+  var epaPicks=new WeakMap();
+  function notePicks(c){var v=['eYear','eMake','eModel','eOpt'].map(function(id){var el=$(id);return el?el.value:'';});if(!v[0]){epaPicks.delete(c);return;}var o=$('eOpt');v.push(o&&o.selectedOptions[0]&&o.value?o.selectedOptions[0].text:'');epaPicks.set(c,v);}
+  function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);if(typeof epaPicks!=='undefined')epaPicks.delete(c);}   // another type / VIN / identity: the kept picks go too
   function editorOk(c){return !!c&&Number.isFinite(Number(c.tank))&&Number(c.tank)>0&&identityOk(c)&&trimOk(c)&&(!c.addMode||kind(c)!=='ev'||!!ChargeCurve.selected(c));}
   /** Trim is required (it can change the tank size), except for a custom car known only by its name. */
   function trimNeeded(c){return !!c&&!(c.entryMode==='custom'&&!(c.year&&c.make&&c.model));}
@@ -766,7 +772,7 @@
     var yOld = $('tEpa'); if (yOld && yOld.isConnected && !yOld.hasAttribute('data-forced')) epaStay = yOld.open ? c.id : (epaStay === c.id ? null : epaStay);
     var yFold = hasEpa(c) && !epaOpen && epaStay !== c.id, yForced = yFold && !trimOk(c);
     if(!custom)h += '<details class="epa ymm" id="tEpa"' + (yFold && !yForced ? '' : ' open') + (yForced ? ' data-forced' : '') + '><summary>' + ymmTitle + (hasEpa(c) && c.year ? '' : '<small>no VIN? pick your car here</small>') + '</summary>' +
-      '<div id="vinLookupLoading" role="status"></div><div class="epa-grid">'+[['eYear','Year'],['eMake','Make'],['eModel','Model'],['eOpt','Engine / transmission']].map(function(x,i){var value=c.epaId&&hasEpa(c)?[c.year,c.make,c.model,c.epaId][i]:'',label=i===3?c.epaOption||'Saved EPA selection':i===2?vehicleLabel(c,value):value;return '<label class="nf"><span>'+x[1]+'<span class="req" aria-label="required">*</span></span><select id="'+x[0]+'" aria-label="'+x[1]+'" required'+(x[0]==='eYear'&&value?' data-saved-epa="1"':'')+(x[0]==='eYear'||value?'':' disabled')+'><option value="">'+x[1]+'</option>'+(value?'<option selected value="'+esc(value)+'">'+esc(label)+'</option>':'')+'</select></label>';}).join('')+'</div>' +
+      '<div id="vinLookupLoading" role="status"></div><div class="epa-grid">'+[['eYear','Year'],['eMake','Make'],['eModel','Model'],['eOpt','Engine / transmission']].map(function(x,i){var pk=!(c.epaId&&hasEpa(c))&&epaPicks.get(c),value=c.epaId&&hasEpa(c)?[c.year,c.make,c.model,c.epaId][i]:pk?pk[i]||'':'',label=i===3?(pk?pk[4]:c.epaOption)||'Saved EPA selection':i===2?vehicleLabel(pk?{year:pk[0],make:pk[1],model:value}:c,value):value;return '<label class="nf"><span>'+x[1]+'<span class="req" aria-label="required">*</span></span><select id="'+x[0]+'" aria-label="'+x[1]+'" required'+(x[0]==='eYear'&&value?' data-saved-epa="1"':'')+(x[0]==='eYear'||value?'':' disabled')+'><option value="">'+x[1]+'</option>'+(value?'<option selected value="'+esc(value)+'">'+esc(label)+'</option>':'')+'</select></label>';}).join('')+'</div>' +
       '<div class="epa-msg" id="eMsg"></div>' + trimHtml(c) + '</details>';
     if(custom)h += '<button type="button" class="btn tonal sm" id="gCatalog">Browse vehicles (NHTSA)</button>';
     if(custom)h+='<button type="button" class="btn tonal sm" id="gBuildCustom">Build completely custom vehicle</button>';
@@ -1272,9 +1278,9 @@
       ['gLegacyThermal','gHeatPump','gPrecondition'].forEach(function(id){var el=$(id);if(!el)return;el.onchange=function(){var p=c.propulsion=c.propulsion||{};if(id==='gLegacyThermal'){delete p.profile;changed();draw();return;}else p[id==='gHeatPump'?'heatPump':'precondition']=this.checked;changed();};});
       if ($('gPlug')) $('gPlug').onchange = function () { c.plug = this.value; changed(); draw(); };
       if ($('gAdapter')) $('gAdapter').onchange = function () { c.adapter = this.checked; changed(); };
-      if($('tEpa'))$('tEpa').addEventListener('toggle', function () { if (!this.isConnected || !$('eYear')) return; if (this.open && !matching && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year) epaPreset(c); else epaYears(c); } });
+      if($('tEpa'))$('tEpa').addEventListener('toggle', function () { if (!this.isConnected || !$('eYear')) return; if (this.open && !matching && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year || epaPicks.has(c)) epaPreset(c); else epaYears(c); } });
       // (a VIN match fills them itself; a redraw that kept the filled pickers has nothing to fill)
-      setTimeout(function () { if ($('tEpa') && $('tEpa').open && !matching && $('eYear') && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year) epaPreset(c); else epaYears(c); } }, 0);
+      setTimeout(function () { if ($('tEpa') && $('tEpa').open && !matching && $('eYear') && ($('eYear').options.length < 2||$('eYear').dataset.savedEpa==='1')) { if (hasEpa(c) && c.year || epaPicks.has(c)) epaPreset(c); else epaYears(c); } }, 0);
       if ($('gRemove')) $('gRemove').onclick = function () { removeCar(c); };
     }
     // about this car
@@ -1541,19 +1547,19 @@
       $('eYear').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eYear');
-        var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!y) return;
+        var y = this.value; fill($('eMake'), [], 'Make'); fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!y) return;
         try{var makes=items(await epaGet('menu/make?year='+encodeURIComponent(y),c));makes=evMenu(c,1,makes,[y]);makes=await fuelMakes(c,y,makes);if(car()===c&&$('eYear')&&$('eYear').value===y)fill($('eMake'),makes,'Make');}catch(e){if(car()===c&&$('eMake')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load makes. Choose the year again to retry.',true);needVinFields(c,['eMake'],'EPA make menu failed');}if(matching)throw e;}
       };
       $('eMake').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eMake');
-        var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!mk) return;
+        var y = $('eYear').value, mk = this.value; fill($('eModel'), [], 'Model'); fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!mk) return;
         try{var models=items(await epaGet('menu/model?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk),c));models=evMenu(c,2,models,[y,mk]);if(car()===c&&$('eMake')&&$('eYear').value===y&&$('eMake').value===mk)fill($('eModel'),models,'Model');}catch(e){if(car()===c&&$('eModel')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load models. Choose the make again to retry.',true);needVinFields(c,['eModel'],'EPA model menu failed');}if(matching)throw e;}
       };
       $('eModel').onchange = async function () {
         epaInvalidate(c);
         clearVinField(c,'eModel');
-        var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');editorGate(c); if (!md) return;
+        var y = $('eYear').value, mk = $('eMake').value, md = this.value; fill($('eOpt'), [], 'Engine / transmission');notePicks(c);editorGate(c); if (!md) return;
         var opts;
         try{opts=items(await epaGet('menu/options?year='+encodeURIComponent(y)+'&make='+encodeURIComponent(mk)+'&model='+encodeURIComponent(md),c));}catch(e){if(car()===c&&$('eOpt')){if(e.epaDown)epaDownMsg(c,e);else eMsg('Could not load engine / transmission options. Choose the model again to retry.',true);needVinFields(c,['eOpt'],'EPA options menu failed');}if(matching)throw e;return;}
         if(car()!==c||!$('eModel')||$('eYear').value!==y||$('eMake').value!==mk||$('eModel').value!==md)return;
@@ -1563,7 +1569,7 @@
         if (opts.length === 1) { $('eOpt').value = opts[0].value; await $('eOpt').onchange(); }
       };
       $('eOpt').onchange = async function () {
-        var id = $('eOpt').value;editorGate(c); if (!id) return;
+        var id = $('eOpt').value;notePicks(c);editorGate(c); if (!id) return;
         var epoch=(epaEpoch.get(c)||0)+1;epaEpoch.set(c,epoch);
         var selection=['eYear','eMake','eModel','eOpt'].map(function(k){return $(k).value;});
         var opt = $('eOpt').selectedOptions[0] ? $('eOpt').selectedOptions[0].text : '';
@@ -1571,10 +1577,17 @@
         eMsg('Loading…');
         try{
         var v = JSON.parse(await epaGet(encodeURIComponent(id)));
-        if(epaEpoch.get(c)!==epoch||car()!==c||!editing||selection.some(function(value,i){var el=$(['eYear','eMake','eModel','eOpt'][i]);return !el||el.value!==value;}))return;
+        // a newer pick (or another type / identity change) owns the car now: that's expected, nothing to say
+        if(epaEpoch.get(c)!==epoch)return;
+        // no longer editing this car: the record has nowhere to go; say so (0.0.655: these drops used to be silent)
+        if(!editing||!editSnap||editSnap.id!==c.id||S.cars.indexOf(c)<0){LG.warn('car','EPA record dropped',{id:id,why:!editing?'editor closed':'another car is being edited',car:c.id,selected:S.carId});return;}
+        // the menus were rebuilt meanwhile (they show the kept picks, or nothing): still this pick, so it applies
+        var now=['eYear','eMake','eModel','eOpt'].map(function(k){var el=$(k);return el?el.value:'';});
+        if(now.some(function(x,i){return x!==selection[i];}))LG.info('car','EPA record applied after the editor redrew',{id:id,menus:now.some(Boolean)?'changed':'blank'});
+        if(car()!==c)LG.warn('car','EPA record for the car being edited, another car selected',{car:c.id,selected:S.carId});
         var r = applyEpa(c, v, id, opt);
         if (r.error) { eMsg(r.error, true); return; }
-        clearVinField(c,'eOpt');['gEngine','gTrans','gDrive'].forEach(function(key){if(missingVinDetails(c).indexOf(key)<0)clearVinField(c,key);});
+        epaPicks.delete(c);clearVinField(c,'eOpt');['gEngine','gTrans','gDrive'].forEach(function(key){if(missingVinDetails(c).indexOf(key)<0)clearVinField(c,key);});
         epaPending.delete(c);editing = true; epaOpen = true; draw(); epaOpen = false; changed();
         eMsg([r.msg,epaNote()].filter(Boolean).join(' '));
         }catch(e){if(epaEpoch.get(c)===epoch){needVinFields(c,['eOpt'],'EPA record request failed');if(e.epaDown)epaDownMsg(c,e);else eMsg('EPA lookup failed. Choose again to retry.',true);LG.warn('car','EPA record request failed',{message:e.message});}}finally{if(epaEpoch.get(c)===epoch)epaPending.delete(c);editorGate(c);}
