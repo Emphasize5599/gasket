@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.655 — 2026-12-21
+
+- Add/edit car: picking the engine now starts the EPA lookup and everything after it (tank size, spare, tires, recalls, photo) the first time, even while fueleconomy.gov is down. Before, the first pick could be lost if the editor redrew while the saved EPA list was being read.
+- Garage: the photo button is now Search online / browse files. The Garage's New photo button is gone; the car editor has the same choices.
+
 ## 0.0.654 — 2026-12-21
 
 - Republish of 0.0.653 (car photos, trim menu, tank answer, Reorder cars, plug-in hybrid savings explained).

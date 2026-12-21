@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.655 - first EPA pick kept; photo buttons
+
+Merged garage/epa-first-pick (456a0c6, 70b4824). Owner log (2025 RAV4 PHEV 49160, site 503, saved list): the first engine pick stopped at "Using the saved EPA vehicle list". The editor was rebuilt while the record loaded, a new car has no saved identity so the menus came back blank, and the record failed the "menus still show this pick" check and was dropped silently. garage.js epaPicks keeps unapplied picks per car (notePicks), a rebuilt editor restores them, and a record applies when no newer pick was made (epoch) and the same car is still open ("EPA record applied after the editor redrew"); a truly orphaned one logs warn "EPA record dropped". Test epa-first-pick-ui. New photo (same CarPics.choose as the editor) removed with publicPhoto(), REFRESH icon, .g-top-btns/.g-newpic; Pick a photo renamed Search online / browse files (wraps to 3 lines at 320 inside its row).
+
 ## 0.0.654 - Garage row fits any font
 
 0.0.653 CI failed car-order-ui and epa-offline-ui: the button row wrapped at 320 px with CI's DejaVu Sans (0.0.653 had about 4 px to spare with Windows fonts). Merged garage/row-fit (379f0bf): garage.js fitEditRow keeps 14 px text and 8 px padding when the row fits with 8 px to spare, else 6 px padding, then shrinks text by 0.5 px down to 11.5 px, then wraps right-aligned; re-runs on resize and text-size changes. DejaVu at 320: one line at 12.5 px. tests/edit-row-check.js shared measurement; car-order-ui checks page font, forced Verdana and a large-text stand-in.
