@@ -63,7 +63,23 @@ ET.ElementTree(root).write(work + '/extra.osm', encoding='utf-8')
 open(work + '/ids', 'w').write('\n'.join('r%d' % i for i in sorted(rels)))
 PY
 osmium merge "$WORK/a.osm.pbf" "$WORK/extra.osm" -o "$WORK/m.osm.pbf"
-osmium getid -r -t -i "$WORK/ids" "$WORK/m.osm.pbf" -o "$WORK/f.osm.pbf"
+# 1 = some members weren't found: border relations also list towns and label points, which aren't needed.
+osmium getid -r -t -i "$WORK/ids" "$WORK/m.osm.pbf" -o "$WORK/f.osm.pbf" || { [ $? = 1 ] && [ -s "$WORK/f.osm.pbf" ]; }
+osmium cat "$WORK/f.osm.pbf" -f opl,add_metadata=false -o "$WORK/f.opl"
+python3 - "$WORK" <<'PY'
+import sys
+work = sys.argv[1]
+want = {l.strip() for l in open(work + '/ids')}; seen = set(); ways = set(); need = {}
+for l in open(work + '/f.opl', encoding='utf-8'):
+    f = l.rstrip('\n').split(' ')
+    if f[0][0] == 'w': ways.add(f[0])
+    elif f[0][0] == 'r':
+        seen.add(f[0]); need[f[0]] = {m.split('@')[0] for m in next(x for x in f if x.startswith('M'))[1:].split(',') if m.startswith('w')}
+if want - seen: sys.exit('borders missing: %s' % sorted(want - seen))
+gaps = {r: len(need[r] - ways) for r in want if need[r] - ways}
+if gaps: sys.exit('borders with missing parts: %s' % gaps)
+print('all %d borders have every part' % len(want))
+PY
 # Only the borders themselves keep their tags; editing history isn't needed.
 osmium cat "$WORK/f.osm.pbf" -f pbf,add_metadata=false -o "$OUT" --overwrite
 osmium check-refs "$OUT"
