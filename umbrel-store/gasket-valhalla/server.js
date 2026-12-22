@@ -301,7 +301,9 @@ function createApp(options) {
   function runBuild(job, name, hills) {
     return new Promise((resolve, reject) => {
       const env = Object.assign({}, process.env, { path_extension: name, serve_tiles: 'False', build_tar: 'True', build_elevation: hills ? 'True' : 'False',
-        build_admins: 'False', build_time_zones: 'True', server_threads: String(job.threads), force_rebuild: 'False', use_tiles_ignore_pbf: 'True', tile_urls: '' });
+        build_admins: 'False', build_time_zones: 'True', server_threads: String(job.threads), force_rebuild: 'False', use_tiles_ignore_pbf: 'True', tile_urls: '',
+        // Time limits for the downloads Valhalla's own scripts make (net/), which otherwise can hang forever.
+        CURL_HOME: path.join(__dirname, 'net'), PYTHONPATH: path.join(__dirname, 'net') });
       // Some of Valhalla's scripts download into the current folder and leave temporary files behind.
       const work = path.join(MAPS, name, 'work');
       fs.mkdirSync(work, { recursive: true }); env.TMPDIR = work;

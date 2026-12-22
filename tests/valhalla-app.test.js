@@ -71,7 +71,7 @@ const geo = http.createServer((req, res) => {
 const buildJs = path.join(dir, 'build.js'), serviceJs = path.join(dir, 'service.js'), modeFile = path.join(dir, 'mode'), envFile = path.join(dir, 'env.json'), bordersFile = path.join(dir, 'borders.sqlite'), checkFile = path.join(dir, 'check.json');
 fs.writeFileSync(bordersFile, 'complete borders');
 fs.writeFileSync(buildJs, `const fs=require('fs'),path=require('path'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8'),d=path.join(${JSON.stringify(data)},'maps',process.env.path_extension);
-fs.writeFileSync(${JSON.stringify(envFile)},JSON.stringify({serve:process.env.serve_tiles,hills:process.env.build_elevation,admins:process.env.build_admins,borders:fs.readFileSync(path.join(d,'admins.sqlite'),'utf8'),threads:process.env.server_threads,pbf:fs.readdirSync(d)}));fs.writeFileSync('scratch.zip','x');if(process.env.TMPDIR!==process.cwd())process.exit(3);
+fs.writeFileSync(${JSON.stringify(envFile)},JSON.stringify({serve:process.env.serve_tiles,hills:process.env.build_elevation,admins:process.env.build_admins,curl:process.env.CURL_HOME,py:process.env.PYTHONPATH,borders:fs.readFileSync(path.join(d,'admins.sqlite'),'utf8'),threads:process.env.server_threads,pbf:fs.readdirSync(d)}));fs.writeFileSync('scratch.zip','x');if(process.env.TMPDIR!==process.cwd())process.exit(3);
 console.log('= Build the initial graph. =');
 if(mode==='fail'){console.error('ERROR: valhalla_build_tiles failed; not hashing.');process.exit(1);}
 if(mode==='oom'){console.error('line 12: 77 Killed valhalla_build_tiles');process.exit(137);}
@@ -156,7 +156,8 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   assert.deepEqual(fs.readdirSync(path.join(data, 'maps')), []);
   mode('ok'); assert.equal((await post('start', { area: 'us-arkansas', hills: true })).status, 200);
   await until(() => app.state.ready, 'ready');
-  assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', admins: 'False', borders: 'complete borders', threads: '2', pbf: ['admins.sqlite', 'us-arkansas.osm.pbf', 'work'] });
+  const net = path.join(path.dirname(require.resolve('../umbrel-store/gasket-valhalla/server.js')), 'net'); // time limits for Valhalla's own downloads
+  assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', admins: 'False', borders: 'complete borders', curl: net, py: net, threads: '2', pbf: ['admins.sqlite', 'us-arkansas.osm.pbf', 'work'] });
   const cfg = JSON.parse(fs.readFileSync(app.state.current.config, 'utf8'));
   assert.equal(cfg.httpd.service.listen, `tcp://127.0.0.1:${vport}`, 'Valhalla listens only inside the container'); assert.equal(cfg.httpd.service.loopback, 'ipc:///tmp/loopback');
   const chk = JSON.parse(fs.readFileSync(checkFile, 'utf8'));
