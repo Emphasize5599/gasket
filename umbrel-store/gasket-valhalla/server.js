@@ -20,6 +20,9 @@ const VALHALLA_VERSION = '3.9.3';
 // Valhalla only keeps a state together with its country. Without them it uses slow no-country speeds.
 const BORDERS = 1;
 const OLD_MAP = 'This map was installed by an earlier version that left out country and state borders, so travel times are too long and some routes are worse. Install it again to fix that.';
+// Maps installed before app 0.1.2 don't have the weight and length limits that are only for trucks (truck-limits.lua).
+const TRUCK_LIMITS = 1;
+const OLD_LIMITS = 'This map was installed by an earlier version that missed some roads closed to trucks, so a truck route can still use them. Install it again to fix that.';
 
 // bytes = size on 2026-12-22, shown as "about" until the live size is read.
 // check = places [lat, lon, country, state] a finished map must know; pairs sit on either side of a border.
@@ -132,6 +135,7 @@ function createApp(options) {
     build: ['nice', ['-n', '19', '/valhalla/scripts/docker-entrypoint.sh', 'build_tiles']],
     service: (config, threads) => ['valhalla_service', [config, String(threads)]],
     borders: path.join(__dirname, 'borders.sqlite'),
+    lua: path.join(__dirname, 'graph.lua'), // Valhalla's own, with truck-limits.lua added
     valhalla: { host: '127.0.0.1', port: 8012 },
     checkPort: 8013,
     checkMs: 90000,
@@ -353,6 +357,7 @@ function createApp(options) {
   function finishConfig(dir) {
     const file = path.join(dir, 'valhalla.json'), c = readJson(file);
     if (!c || !fs.existsSync(path.join(dir, 'valhalla_tiles.tar'))) throw new Error('The build finished without a usable map.');
+    if (!c.mjolnir || c.mjolnir.graph_lua_name !== o.lua) throw new Error('The build left out the roads closed to trucks, so the map was not put into use.');
     c.httpd = c.httpd || {}; c.httpd.service = Object.assign({}, c.httpd.service, { listen: `tcp://${o.valhalla.host}:${o.valhalla.port}`, timeout_seconds: Math.ceil(o.timeoutMs / 1000) + 5 });
     c.service_limits = c.service_limits || {};
     c.service_limits.trace = Object.assign({}, c.service_limits.trace, { max_distance: 5000000, max_shape: 200000 });
@@ -420,6 +425,9 @@ function createApp(options) {
       try { fs.linkSync(file, pbf); } catch (e) { fs.symlinkSync(file, pbf); }
       // Complete borders of the US, Canada, Mexico and Greenland, made once and shipped in the image.
       fs.copyFileSync(o.borders, path.join(dir, 'admins.sqlite'));
+      // The build fills in the rest of this file.
+      if (!fs.existsSync(o.lua)) throw new Error('The app is missing a file it needs to build maps. Reinstall Gasket Truck Routes.');
+      writeJson(path.join(dir, 'valhalla.json'), { mjolnir: { graph_lua_name: o.lua } });
       step(job, 'Building the map');
       await runBuild(job, name, job.hills);
       step(job, 'Checking the finished map');
@@ -431,7 +439,7 @@ function createApp(options) {
       fs.writeFileSync(path.join(dir, 'area.poly'), poly);
       const mapBytes = fs.statSync(path.join(dir, 'valhalla_tiles.tar')).size;
       await stopService();
-      s.current = { area: area.id, name: area.name, dir: name, config, borders: BORDERS, elevation: job.hills, mapDate: src.date ? new Date(src.date).toISOString() : null, builtAt: new Date().toISOString(), mapBytes,
+      s.current = { area: area.id, name: area.name, dir: name, config, borders: BORDERS, truckLimits: TRUCK_LIMITS, elevation: job.hills, mapDate: src.date ? new Date(src.date).toISOString() : null, builtAt: new Date().toISOString(), mapBytes,
         measured: { downloadBytes: src.bytes, downloadSeconds: job.downloadSeconds, seconds: Math.round((Date.now() - job.started) / 1000), peakMem: job.peakMem || null, peakDisk: job.peakDisk || null, threads: job.threads } };
       s.rings = parsePoly(poly);
       writeJson(CURRENT, s.current);
@@ -473,7 +481,7 @@ function createApp(options) {
   }
 
   // ---- answers ----
-  const outdated = () => !!s.current && !(s.current.borders >= BORDERS);
+  const outdated = () => (!s.current ? null : !(s.current.borders >= BORDERS) ? OLD_MAP : !(s.current.truckLimits >= TRUCK_LIMITS) ? OLD_LIMITS : null);
   function progress() { return running() ? { step: s.job.step, percent: s.job.percent, area: s.job.name } : null; }
   function publicStatus() {
     const c = s.current, p = progress();
@@ -483,12 +491,12 @@ function createApp(options) {
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }
     else if (s.job && s.job.state === 'failed' && !s.job.stopped) { state = 'failed'; message = `Building the ${s.job.name} map failed: ${s.job.error}`; }
     else { state = 'no_map'; message = 'No map is installed yet. Open Gasket Truck Routes on your Umbrel and pick an area.'; }
-    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, warning: c && outdated() ? OLD_MAP : null };
+    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, warning: outdated() };
   }
   function localStatus() {
     const n = system();
     return Object.assign(publicStatus(), {
-      system: n, current: s.current && { id: s.current.area, needsReinstall: outdated(), name: s.current.name, mapBytes: s.current.mapBytes, builtAt: s.current.builtAt, measured: s.current.measured },
+      system: n, current: s.current && { id: s.current.area, needsReinstall: !!outdated(), name: s.current.name, mapBytes: s.current.mapBytes, builtAt: s.current.builtAt, measured: s.current.measured },
       serviceError: s.current && !s.ready ? s.serviceError : null,
       failed: s.job && s.job.state === 'failed' ? { name: s.job.name, error: s.job.error, stopped: !!s.job.stopped } : null,
       building: running() ? { name: s.job.name, step: s.job.step, percent: s.job.percent, seconds: Math.round((Date.now() - s.job.started) / 1000), threads: s.job.threads } : null,

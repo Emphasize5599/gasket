@@ -11,10 +11,11 @@ on:
       - umbrel-store/gasket-companion/valhalla.js
       - tools/valhalla-smoke.sh
       - tools/valhalla-stall-test.sh
+      - tools/valhalla-truck-bans.*
       - tools/valhalla-borders/borders.osm.pbf
       - tools/valhalla-planner-check.js
       - assets/web/truckroute.js
-      - tests/valhalla-*.test.js
+      - tests/valhalla-*
 
 permissions:
   contents: read
@@ -30,6 +31,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: node tests/valhalla-app.test.js
       - run: node tests/valhalla-companion.test.js
+      - name: Truck-only limits, with Valhalla's own rules
+        run: |
+          sudo apt-get install -y -qq luajit >/dev/null
+          url=$(grep -o 'https://raw[^ ]*graph.lua' umbrel-store/gasket-valhalla/Dockerfile) sum=$(grep -oP 'checksum=sha256:\K[0-9a-f]+' umbrel-store/gasket-valhalla/Dockerfile)
+          curl -fsSL --retry 5 --max-time 60 -o /tmp/valhalla.lua "$url" && echo "$sum  /tmp/valhalla.lua" | sha256sum -c
+          cat /tmp/valhalla.lua umbrel-store/gasket-valhalla/truck-limits.lua > /tmp/graph.lua
+          luajit tests/valhalla-truck-limits.lua /tmp/graph.lua
       - run: node tests/companion-server.test.js
       - run: GASKET_NATIVE_TESTS=1 node tests/companion-tailnet-ip.test.js
 
@@ -51,8 +59,17 @@ jobs:
       - name: Install ${{ matrix.area }} and route a truck
         run: tools/valhalla-smoke.sh gasket-valhalla:test '${{ matrix.area }}' '${{ matrix.hills }}' '${{ matrix.from }}' '${{ matrix.to }}' '${{ matrix.minutes }}' '${{ matrix.states }}'
 
+  bans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
+      - name: Install New Mexico and drive around roads closed to trucks
+        run: tools/valhalla-truck-bans.sh gasket-valhalla:test
+
   publish:
-    needs: [unit, test]
+    needs: [unit, test, bans]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

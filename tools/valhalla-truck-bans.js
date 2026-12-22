@@ -1,0 +1,44 @@
+'use strict';
+// Roads closed to trucks by a truck-only weight limit, on a real New Mexico map. Used by tools/valhalla-truck-bans.sh.
+// usage: node tools/valhalla-truck-bans.js <address of the gateway> [show]   (show = print only, to compare another server)
+const base = process.argv[2], show = process.argv[3] === 'show';
+const RIG = { costing: 'truck', costing_options: { truck: { height: 4.12, width: 2.6, length: 21.34, weight: 36.29, axle_count: 5 } } };
+const LIGHT = { costing: 'truck', costing_options: { truck: { height: 2.2, width: 2.1, length: 6, weight: 2.7, axle_load: 1.5, axle_count: 2 } } };
+const PASEO_LIGHT = { costing: 'truck', costing_options: { truck: { height: 2.2, width: 2.1, length: 6, weight: 4.5, axle_load: 2.5, axle_count: 2 } } };
+const CAR = { costing: 'auto' };
+// Albuquerque, tags read 2026-12-22: Paseo del Norte (NM 423, motorway) maxweight:hgv=5 st; Tramway (NM 556) 3 st.
+const WEST = [35.1836, -106.6760], EAST = [35.1745, -106.5860];
+const SOUTH = [35.0745, -106.5000], NORTH = [35.1935, -106.5000], ON_TRAMWAY = [35.1410, -106.4980], ON_PASEO = [35.1823, -106.6480];
+
+async function post(path, body) {
+  const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'gasket-valhalla-check' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (show) await new Promise((ok) => setTimeout(ok, 1100));
+  return { status: r.status, data };
+}
+async function trip(name, from, to, vehicle, ref) {
+  const r = await post('/route', Object.assign({ locations: [from, to].map(([lat, lon]) => ({ lat, lon })), units: 'miles' }, vehicle));
+  if (r.status !== 200) { console.log(`${name}: no route, ${r.data.error_code} ${r.data.error}`); return { none: true, on: 0 }; }
+  const t = await post('/trace_attributes', Object.assign({ encoded_polyline: r.data.trip.legs[0].shape, shape_match: 'edge_walk', filters: { action: 'include', attributes: ['edge.names', 'edge.length'] } }, vehicle));
+  const miles = (t.data.edges || []).filter((e) => (e.names || []).some((n) => ref.test(n))).reduce((s, e) => s + e.length, 0) * (t.data.units === 'miles' ? 1 : 0.621371);
+  const s = r.data.trip.summary;
+  console.log(`${name}: ${s.length.toFixed(1)} mi, ${Math.round(s.time / 60)} min, ${miles.toFixed(2)} mi on it`);
+  return { on: miles };
+}
+(async () => {
+  const P = /NM 423|Paseo del Norte/, T = /NM 556|Tramway/, bad = [];
+  const want = (ok, what) => { if (!ok) bad.push(what); };
+  want((await trip('Paseo del Norte, car', WEST, EAST, CAR, P)).on > 1, 'a car still uses Paseo del Norte');
+  want((await trip('Paseo del Norte, 4.5 t', WEST, EAST, PASEO_LIGHT, P)).on > 1, 'a vehicle under the limit still uses Paseo del Norte');
+  const a = await trip('Paseo del Norte, 80,000 lb', WEST, EAST, RIG, P);
+  want(!a.none && a.on < 0.1, 'the rig stays off Paseo del Norte');
+  want((await trip('Tramway, car', SOUTH, NORTH, CAR, T)).on > 1, 'a car still uses Tramway');
+  want((await trip('Tramway, 2.7 t', SOUTH, NORTH, LIGHT, T)).on > 1, 'a vehicle under the limit still uses Tramway');
+  const b = await trip('Tramway, 80,000 lb', SOUTH, NORTH, RIG, T);
+  want(!b.none && b.on < 0.2, 'the rig stays off Tramway');
+  want(!(await trip('Delivery on Tramway, 80,000 lb', WEST, ON_TRAMWAY, RIG, T)).none, 'a delivery on Tramway gets a route');
+  want(!(await trip('Pickup on Tramway, 80,000 lb', ON_TRAMWAY, WEST, RIG, T)).none, 'a pickup on Tramway gets a route');
+  await trip('Starting on Paseo del Norte itself, 80,000 lb (no expectation)', ON_PASEO, EAST, RIG, P);
+  if (bad.length && !show) { console.error('FAILED: ' + bad.join('; ')); process.exit(1); }
+  console.log(show ? 'would fail: ' + (bad.join('; ') || 'nothing') : 'truck bans passed');
+})();
