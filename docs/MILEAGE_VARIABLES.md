@@ -90,13 +90,34 @@ too high, so mileage from fill-ups is the better input.
 The low 16,000 lb load cut mpg by 31%; the other 16,000 lb test, at a steady 70 mph, cut it by 51%. Speed, route and
 trailer all differed, so this is a warning against one flat "towing" percentage, not a measured shape effect.
 
+### Heavy-duty pickup in detail (government simulation)
+
+Southwest Research Institute modeled a Ram 2500 (single rear wheels) for NHTSA, checked against dynamometer data [16]. These
+are simulated results, not road tests.
+
+| Input or result | Value |
+|---|---|
+| Drag, truck alone | Cd 0.400, drag area 1.505 m2 |
+| Drag, with trailer | Cd raised to 0.600, a 50% increase the authors **assumed** |
+| Weight empty / with 1,562 lb in the bed / with trailer | 6,876 / 8,438 / 25,000 lb |
+| Steady 65 mph at 8,438 lb: 6.7 diesel / 6.2 gas V8 / 3.5 turbo V6 | 17.9 / 13.9 / 15.5 mpg |
+| City cycle, same weight and order | 12.6 / 10.9 / 13.3 mpg |
+| 10% less drag, 65 mph, no trailer | 3.7% less fuel [17] |
+| 30% less tire rolling resistance | 2.2-4.4% less fuel without a trailer, up to 7% with one |
+| 500 lb less weight | 1-2.6% less fuel |
+
+- A small turbo gas engine loses its advantage under heavy load, because it burns extra fuel to stay cool. So gas and diesel
+  trucks should not share one towing penalty.
+- The trailer's drag is a round assumption. A tall travel trailer could be well above it.
+
 ### Wind and air
 
 | Vehicle | Finding | Grade |
 |---|---|---|
 | Cars | 3 m/s (7 mph) wind changes drag by up to 10%; about 2% more CO2 on average [3] | B |
 | Class 8 | 5 mph headwind or crosswind: about 5-10% more fuel [11] | C |
-| Tractor-trailers | drag rises significantly in a crosswind [12] | C |
+| Tractor-trailers | average US wind is 7 mph; drag averaged over wind directions can be 15% higher than head-on (committee finding) [18] | A |
+| Tractor-trailers | the same report also cites a 30-55% drag increase from typical crosswinds [18]; the two don't agree | B |
 | Cars, about 3,300 ft elevation | air about 10% thinner: 2-3% less fuel [3] | B |
 
 Altitude can also cost fuel when a non-turbo engine is working near its limit: one study found 6.2% more in highway
@@ -124,7 +145,7 @@ A/C is a cost per hour, not per mile, so it matters more in slow traffic.
 | Factor | Finding | Grade |
 |---|---|---|
 | Rough road | car 4%, van up to 3% more fuel at IRI 5 against IRI 2 [3] | B |
-| Rough road, trucks | about 1% per 1 m/km IRI at 60 mph; cars about 2% [14] | C |
+| Rough road, per 1 m/km IRI | cars about 2% more fuel at any speed; heavy trucks 1% at 60 mph, 2% at 35 mph [14] | A |
 | Standing water, 1 mm | 30% more fuel in one car study [3] | B |
 | Underinflation | 0.18 bar (2.6 psi) low: 0.7% city, 1% highway more fuel [3] | B |
 | Congestion | about 26% more fuel on average, up to 40% [3] | B |
@@ -181,12 +202,13 @@ uses them for EVs (EV_MILEAGE_CURVES.md); the same files cover gas and diesel ve
 
 ## Missing evidence
 
-- Controlled dually tests, including the cost of dual rear wheels by themselves.
-- Measured drag areas for travel trailers, fifth wheels, boats and car haulers.
+- Controlled dually tests, including the cost of dual rear wheels by themselves. The NHTSA reports model a Ram 2500 with
+  single rear wheels.
+- Measured drag areas for travel trailers, fifth wheels, boats and car haulers. NHTSA's study assumed its trailer figure.
 - Crosswind effect on pickup-and-trailer combinations.
 - The full ORNL trailer paper [7] and SAE cold-weather paper [13]; only abstracts were read.
-- NHTSA and National Academies truck reports (DOT HS 812 146 and 812 194, NRC 12845, NCHRP 720). Their sites refused
-  automated reading and that was not bypassed; `research/get-blocked-reports.ps1` helps collect them by hand.
+- The NHTSA and National Academies reports [14, 16-18] were downloaded by the owner and searched for the pickup, trailer, wind
+  and road-roughness parts. They were not read in full.
 - The EPA/NHTSA Phase 2 regulatory impact analysis is openly available from EPA and was word-searched, not read in full. It
   has no mention of dual rear wheels: https://nepis.epa.gov/Exe/ZyPDF.cgi/P100P7NS.PDF?Dockey=P100P7NS.PDF
 
@@ -206,7 +228,10 @@ Paywalled papers were read through library access, are paraphrased here and are 
 9. TFLtruck, 2017: https://tfltruck.com/2017/09/heavy-duty-pickup-truck-towing-fuel-economy-trailering/
 10. TFLtruck, 2018, later updated: https://tfltruck.com/2018/06/mpg-challenge-most-efficient-truck-towing-listed-specs/
 11. DOE Heavy Vehicle Systems Optimization report, citing Chu: https://www1.eere.energy.gov/vehiclesandfuels/pdfs/program/2006_hvsop_report.pdf (which of the 2004 and 2006 reports carries it is unconfirmed)
-12. Transport Canada / NRC review: https://tc.canada.ca/en/programs/ecotechnology-vehicles-program/technical-papers/review-aerodynamic-drag-reduction-devices-heavy-trucks-buses
+12. (Background, not cited above) Transport Canada / NRC review: https://tc.canada.ca/en/programs/ecotechnology-vehicles-program/technical-papers/review-aerodynamic-drag-reduction-devices-heavy-trucks-buses
 13. Surcel, FPInnovations, 2022, SAE 2022-01-0528: https://saemobilus.sae.org/content/2022-01-0528
 14. Chatti and Zaabar, NCHRP Report 720, 2012: https://www.doi.org/10.17226/22808
 15. DOE / Argonne, Long-Haul Truck Idling, 2015: https://afdc.energy.gov/files/u/publication/hdv_idling_2015.pdf
+16. Reinhart, SwRI for NHTSA, DOT HS 812 146, 2015 (Report 1): https://www.nhtsa.gov/sites/nhtsa.gov/files/812146-commercialmdhd-truckfuelefficiencytechstudy-v2.pdf
+17. Reinhart, SwRI for NHTSA, DOT HS 812 194, 2016 (Report 2): https://www.nhtsa.gov/sites/nhtsa.gov/files/812194_commercialmdhdtruckfuelefficiency.pdf
+18. National Research Council, 2010, Technologies and Approaches to Reducing the Fuel Consumption of Medium- and Heavy-Duty Vehicles: https://www.nationalacademies.org/publications/12845
