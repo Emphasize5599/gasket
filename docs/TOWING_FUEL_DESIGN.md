@@ -123,3 +123,7 @@ something is unknown, it's named. No "accurate" or "exact".
 ## Not covered
 
 Engine and gearing (T11, dropped), rain and snow drag, road roughness, A/C, cold starts and refrigerated trailers.
+
+## Built
+
+The modules, their numbers, results on real routes and corrections to this design: [LOAD_FUEL.md](LOAD_FUEL.md).
