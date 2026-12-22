@@ -26,6 +26,7 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
           if (signal && signal.aborted) return { ok: false, code: 'cancelled', error: 'Cancelled' };
           if (__v.mode === 'none') return { ok: false, code: 'valhalla_error', error: 'No path could be found for input', data: { error_code: 442, error: 'No path could be found for input' } };
           if (__v.mode === 'outside') return { ok: false, code: 'valhalla_area', error: 'Off the map', data: { outside: [1] } };
+          if (what === 'route' && __v.noWay && (body.exclude_locations || []).length) return { ok: false, code: 'valhalla_error', error: 'No path', data: { error_code: 442, error: 'No path' } };
           if (what === 'route') { const L = body.locations, legs = L.slice(1).map((x, i) => ({ shape: R.encode(line(L[i].lon, x.lon)), summary: {}, maneuvers: [{ begin_shape_index: 0 }] })), m = miles(line(L[0].lon, L[L.length - 1].lon)); return { ok: true, data: { trip: { status: 0, units: 'miles', summary: { length: m, time: m * 60, has_toll: false }, legs } } }; }
           const pts = R.decode(body.encoded_polyline); return { ok: true, data: { units: 'miles', edges: [{ length: miles(pts), use: 'road', names: ['US 70'], speed_limit: 55, toll: false, road_class: 'primary', traversability: 'both', end_node: { intersecting_edges: [] }, begin_shape_index: 0, end_shape_index: pts.length - 1 }], shape: body.encoded_polyline } };
         };
@@ -71,16 +72,46 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
 
       // the route
       await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]'); let t = await text();
+      assert.equal(await p.locator('[data-truck-low], [data-truck-low-leg]').count(), 0, 'no likely bridge, no alert');
       assert.match(t, /300 mi/); assert.match(t, /TOLLS|Tolls/i); assert.match(t, /None/); assert.match(t, /Watch for[\s\S]*Google Maps may reroute[\s\S]*Towing uses more[\s\S]*propane/); assert.match(t, /1\. To Corner Exxon[\s\S]*fuel stop[\s\S]*2\. To Away/);
       assert.ok(!/\bsafe\b|is clear|guarantee/i.test(await p.locator('#truckPage').textContent()));
       await p.waitForSelector('#truckMap.leaflet-container path', { state: 'attached' }); await shot('route');
       await p.locator('.truck-more summary').first().click(); assert.match(await text(), /railroad bridges and doesn’t cover Canada/); await p.locator('[data-truck-leg="0"]').scrollIntoViewIfNeeded(); await shot('leg');
-      await p.click('[data-truck-link="0:0"]'); assert.match(await p.evaluate(() => __opened.pop()), /google\.com\/maps\/dir\/\?api=1/); assert.ok(await p.locator('[data-truck-link="0:0"].done').count());
-      await back(); assert.match(await p.innerText('[data-truck-tile]'), /300 mi[\s\S]*2 Google Maps links/);
+      await p.click('[data-truck-link="0:0"]'); assert.equal(await p.locator('#cfm').count(), 0, 'no question without a likely bridge'); assert.match(await p.evaluate(() => __opened.pop()), /google\.com\/maps\/dir\/\?api=1/); assert.ok(await p.locator('[data-truck-link="0:0"].done').count());
+      await back(); assert.match(await p.innerText('[data-truck-tile]'), /300 mi[\s\S]*2 Google Maps links/); assert.equal(await p.locator('[data-truck-low-tile]').count(), 0);
       const asked = await p.evaluate(() => __v.asked); await open(); await p.waitForSelector('[data-truck-ok]'); assert.equal(await p.evaluate(() => __v.asked), asked, 'kept');
 
       // a slower top speed is another answer
       const h0 = await p.innerText('.truck-sum'); await p.fill('#truckTop', '50'); await p.locator('#truckTop').blur(); await p.waitForSelector('[data-truck-go]'); assert.equal(await p.locator('[data-truck-ok]').count(), 0); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]'); assert.notEqual(await p.innerText('.truck-sum'), h0);
+
+      // a low bridge it probably goes under, on leg 2, and one that is only near: there is no way around
+      await p.evaluate(() => {
+        const open = LowBridges.open, bs = [[35, 200, 380, 'CEDAR CREEK RD', 'COUNTY LINE RD'], [35.0004, 220, 390, 'MILL RD', 'OAK LN']]; let la = 0; window.__open = open;
+        LowBridges.open = () => open({ date: '2025-08-11', maxCm: 460, text: bs.map(b => { const l = Math.round(b[0] * 1e5), s = [(l - la).toString(36), Math.round((-92 + b[1] / 56.6) * 1e5).toString(36), b[2], 20, b[3], b[4]].join('|'); la = l; return s; }).join('~') });
+        __v.noWay = true; __rig = Object.assign({}, __rig, { heightIn: 163 });
+      });
+      await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]');
+      const alarm = async when => {
+        const a = p.locator('[data-truck-low]'); assert.equal(await a.count(), 1, when); assert.equal(await a.getAttribute('role'), 'alert');
+        assert.match(await a.innerText(), /probably goes under a low bridge[\s\S]*Leg 2: COUNTY LINE RD over CEDAR CREEK RD: listed at 12 ft 5 in\. Your rig is 13 ft 7 in\.[\s\S]*Check its height/);
+        const b = await a.boundingBox(), c = await p.locator('.truck-sum').boundingBox(); assert.ok(b.y >= 0 && b.y + b.height <= 900 && b.y + b.height <= c.y, when + ': on screen, above the distance ' + JSON.stringify([b, c]));
+        assert.ok(await a.evaluate(e => { const x = document.createElement('i'); x.style.color = 'var(--danger)'; e.append(x); const ok = getComputedStyle(x).color === getComputedStyle(e).borderTopColor; x.remove(); return ok; }), 'error color');
+        assert.equal(await p.locator('[data-truck-low-leg]').count(), 1); assert.ok(await p.evaluate(() => document.querySelector('[data-truck-low-leg="1:0"]').nextElementSibling.matches('[data-truck-link="1:0"]')), 'right above its link');
+      };
+      await alarm('found'); await shot('low-bridge'); assert.match(await p.locator('.truck-watch li').first().innerText(), /^A listed low bridge is near this route/); assert.ok(!/probably goes under/.test(await p.innerText('.truck-watch')));
+      await p.click('[data-truck-link="0:0"]'); assert.equal(await p.locator('#cfm').count(), 0, 'the other leg isn’t asked about'); assert.equal(await p.evaluate(() => __opened.splice(0).length), 1);
+      const ask = async () => { await p.click('[data-truck-link="1:0"]'); await p.waitForSelector('#cfm.on'); }, gone = () => p.waitForSelector('#cfm', { state: 'detached' }), opened = () => p.evaluate(() => __opened.length);
+      await ask(); assert.match(await p.innerText('#cfm'), /COUNTY LINE RD over CEDAR CREEK RD[\s\S]*12 ft 5 in[\s\S]*13 ft 7 in/); assert.ok(await p.locator('#cfmYes.primary', { hasText: 'Go back' }).count()); await p.waitForTimeout(250); await shot('low-bridge-ask');
+      await p.click('#cfmYes'); await gone(); assert.equal(await opened(), 0, 'Go back opens nothing'); assert.equal(await p.locator('[data-truck-link="1:0"].done').count(), 0);
+      await ask(); await p.evaluate(() => window.__cfmClose()); await gone(); assert.equal(await opened(), 0, 'neither does the phone’s Back'); await ask(); await p.mouse.click(5, 5); await gone(); assert.equal(await opened(), 0, 'nor a tap outside');
+      await p.locator('[data-truck-low-leg]').scrollIntoViewIfNeeded(); await shot('low-bridge-leg');
+      await back(); assert.match(await p.innerText('[data-truck-low-tile]'), /Possible low bridge/); await p.locator('[data-truck-tile]').scrollIntoViewIfNeeded(); await shot('low-bridge-tile');
+      // reopened from what was saved, not from memory
+      await p.evaluate(() => { __v.none = __v.asked; const U = TruckRouteUI.create(__app, { trip: () => __trip.truckTrip(), tolls: () => __trip.truckTolls(), google: () => { throw Error('asked'); }, map: () => null, editRig() { } }); const host = document.createElement('div'); host.id = 'savedHost'; document.body.append(host); U.mount(host); U.open(); });
+      await p.waitForSelector('[data-truck-ok]'); await alarm('saved'); assert.match(await p.innerText('#savedHost [data-truck-low-tile]'), /Possible low bridge/); await ask(); await p.click('#cfmYes'); await gone(); assert.equal(await opened(), 0); assert.equal(await p.evaluate(() => __v.asked - __v.none), 0);
+      await p.evaluate(() => document.querySelector('#savedHost').remove()); await back(); await open(); await alarm('reopened');
+      await ask(); await p.click('#cfmNo'); await gone(); assert.equal(await opened(), 1, 'Open anyway'); await p.click('[data-truck-link="1:0"]'); assert.equal(await p.locator('#cfm').count(), 0, 'asked once'); assert.equal(await p.evaluate(() => __opened.splice(0).length), 2);
+      await p.evaluate(() => { LowBridges.open = __open; __v.noWay = false; });
 
       // no route, outside the map, Google elsewhere: never shown as a route
       for (const [mode, words] of [['none', /Leg 1: No truck route found for this rig/], ['outside', /Leg 1: Part of this trip is outside your truck map/], ['google', /Leg 1: Couldn’t match the truck route in Google Maps/]]) {

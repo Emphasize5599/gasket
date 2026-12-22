@@ -190,6 +190,9 @@ Canada. The rig plus 3 in must fit. Two excluded points go on the lower road, 20
 are sent (nearest to the trip first), and the finished route is always checked against the whole list. When the list names
 another road but the route runs straight through the spot, it goes around if that costs under 10 mi or 5%, else it warns.
 
+When it can only warn, the page has a red alert above the distance and above that leg's link, the Departure tile says so, and
+the link asks before opening Google Maps (Go back / Open anyway).
+
 **Bridge check, live.** 21 Arkansas-area crossings whose place was confirmed in OpenStreetMap, each with a short trip routed
 through it by the public Valhalla server. 20 plain truck routes went under; with the list, 11 went around, 4 had no
 way around (said so) and 5 still went under with a warning, because the list names the lower road differently and going
