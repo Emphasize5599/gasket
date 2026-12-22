@@ -1,0 +1,23 @@
+# Temporary, this branch only: compares two ways to treat deliveries. Removed before merging.
+name: Truck ban comparison
+on:
+  push:
+    branches: [companion/truck-bans]
+    paths: [.github/workflows/tmp-bans.yml, tmpx/**]
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { v: [none, exception, noexception] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker build -q --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla
+          L=umbrel-store/gasket-valhalla/truck-limits.lua
+          docker run --rm --entrypoint cat t /app/graph.lua > /tmp/g.lua
+          case ${{ matrix.v }} in
+            noexception) sed -i 's/(l.exempt or not (highway == "motorway" or highway == "motorway_link"))/l.exempt/' /tmp/g.lua; grep -c 'l.exempt and "~"' /tmp/g.lua;;
+            none) echo 'function truck_limits(kv) return {} end' >> /tmp/g.lua;;
+          esac
+          printf 'FROM t\nCOPY g.lua /app/graph.lua\n' > /tmp/Dockerfile; docker build -q -t t2 /tmp
+          sed 's#^node tools/valhalla-truck-bans.js.*#node tmpx/x.js#' tools/valhalla-truck-bans.sh > /tmp/run.sh; cp /tmp/run.sh tools/run.sh; bash tools/run.sh t2
