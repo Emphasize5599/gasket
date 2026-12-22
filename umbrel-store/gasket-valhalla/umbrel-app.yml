@@ -20,9 +20,10 @@ port: 8422
 gallery: []
 releaseNotes: >-
   Truck routes now stay off more roads closed to trucks: those marked with a
-  weight or length limit for trucks only. Your map has to be installed again for
-  this. Open the app and install your area again; the current map keeps working
-  until the new one is ready.
+  weight or length limit for trucks only, and those open only for deliveries at
+  some hours. Your map has to be installed again for this. Open the app and
+  install your area again; the current map keeps working until the new one is
+  ready.
 dependencies: []
 path: ""
 defaultUsername: ""

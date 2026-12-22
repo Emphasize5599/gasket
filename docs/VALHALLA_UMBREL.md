@@ -83,11 +83,12 @@ Tested on the public server (3.9.3 source read too) with an 80,000 lb truck, typ
 | `no @ (23:00-07:00)` | closed at those hours | the same | Right. Eastgate Parkway, Glen Cove Road |
 | `destination @ (20:00-06:00)` | only trips that end there at those hours | the same | Right. West Jefferson Boulevard |
 | `local @ (07:00-19:00)` | only local trips at those hours | closed to all trucks at those hours | Too strict. Dale Evans Parkway |
-| `delivery @ (19:00-07:00)` | only deliveries at those hours, free otherwise | **open only at those hours** | **Backwards.** Sherbrooke Est, Montreal: avoided at noon, used at 1:00 |
-| `delivery @ (axles>=5 AND 07:00-19:00)` | the same, for 5 axles or more | **open only at those hours**, any number of axles | **Backwards.** Boulevard Monseigneur-Langlois |
+| `delivery @ (19:00-07:00)` | only deliveries at those hours, free otherwise | open only at those hours: backwards (Sherbrooke Est, Montreal) | **Fixed in 0.1.2:** the map stores it as `destination` |
+| `delivery @ (axles>=5 AND 07:00-19:00)` | the same, for 5 axles or more | open only at those hours, for all trucks: backwards (Boulevard Monseigneur-Langlois) | Fixed in 0.1.2, but it counts for any number of axles |
 
 From the source, not tested:
 
+- `delivery @` in `motor_vehicle:conditional` or `access:conditional`, which are for all vehicles, is still read backwards.
 - Days and dates with the hours (`Mo-Fr 05:00-09:00`) are obeyed. Public holidays, sunrise and sunset are not.
 - A condition next to a time is dropped, so `no @ (weight>3.5 AND 20:00-06:00)` closes the road to every truck at those hours.
 - A condition without a time does nothing: `no @ (width >= 102")`, `no @ (axles>2)`, `no @ (length>30')`, `destination @ (weight>12)`.
@@ -114,4 +115,4 @@ From the source, not tested:
 
 ## Testing
 
-`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-truck-bans.sh` installs New Mexico and checks that an 80,000 lb truck stays off Albuquerque's Paseo del Norte and Tramway Boulevard, while a car and a light truck still use them. `tests/valhalla-truck-limits.lua` runs the tag rules through Valhalla's own `graph.lua` (needs LuaJIT). `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
+`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-truck-bans.sh` installs New Mexico and checks that an 80,000 lb truck stays off Albuquerque's Paseo del Norte and Tramway Boulevard, while a car and a light truck still use them. `tools/valhalla-truck-hours.sh` installs a small made-up map and drives it inside and outside the hours of a ban. `tests/valhalla-truck-limits.lua` runs the tag rules through Valhalla's own `graph.lua` (needs LuaJIT). `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.

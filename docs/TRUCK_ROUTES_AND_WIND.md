@@ -80,7 +80,7 @@ major roads; the gap is one kind of tag that Valhalla's map builder doesn't read
   the request has a time. Tested on the public server, Glen Cove Road NY (`no @ (21:00-06:00)`): used for 2.6 mi with no time or at
   noon, 0.4 mi at 23:30. On motorway, trunk and primary roads (same box, 2,872 segments with the tag), roughly:
   - 700 are plain times, such as `no @ (19:00-07:00)`. These need only a `date_time` in the phone's request (what is obeyed and what isn't:
-    VALHALLA_UMBREL.md). `delivery @` bans come out backwards. It should be type 3
+    VALHALLA_UMBREL.md). `delivery @` bans came out backwards; fixed in 0.1.2. It should be type 3
     (one fixed time for the whole trip): Valhalla's source shows that types 1 and 2 also switch off the pickup-and-delivery
     limits on trips under 500 km. A long trip needs a time per leg.
   - 1,060 depend on width, such as `no @ (width >= 102")`, many also on trailer length. Valhalla ignores those. The map builder

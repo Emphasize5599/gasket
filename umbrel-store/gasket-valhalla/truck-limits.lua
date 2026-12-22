@@ -79,6 +79,10 @@ function ways_proc(kv, nokeys)
   local highway = kv["highway"]
   local filter, tags, poly, roads = valhalla_ways_proc(kv, nokeys)
   if filter == 0 then
+    -- "delivery @ (19:00-07:00)" = only deliveries at those hours, free otherwise. Valhalla reads it as open only at those
+    -- hours. It reads "destination" the right way.
+    local hours = tags["hgv:conditional"]
+    if hours then tags["hgv:conditional"] = (hours:gsub("^%s*[Dd]elivery%s*@", "destination @")) end
     for field, l in pairs(limits) do
       -- "~" = a trip may start or end on this road. Ordinary roads always get it, or a delivery there would find no route.
       -- Motorways have no addresses: only when the map says so.
