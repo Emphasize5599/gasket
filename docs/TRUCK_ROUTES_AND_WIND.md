@@ -87,6 +87,30 @@ So Gasket needs separate answers per rig: commercial truck or not, towing or not
    HERE and TomTom (paid). None has been tested.
 5. A wrong match is dangerous both ways: the bridge must be over the road being driven, not the road carried by it.
 
+## Truck routes with Valhalla (tested 2026-12-22)
+
+Decision (owner): run Valhalla on the owner's Umbrel for testing; build truck routes that respect the toll preference and
+rebuild them in Google Maps with stops, within Google's limits, always reaching the next fuel stop.
+
+- **Images:** official, amd64 and arm64: `ghcr.io/valhalla/valhalla-scripted` (3.9.3 checked). Nothing to compile. It downloads
+  `tile_urls` (space-separated, Geofabrik) and builds into `/custom_files`; port 8002. `build_elevation=True` adds hill data.
+- **Map downloads:** Arkansas 0.1 GB, US South 4.2, Midwest 2.6, West 3.5, Northeast 1.8, whole US 12.3, Canada 6.5, North
+  America 19.6 GB. Build memory and disk are reported inconsistently: one lower-48 build took 5 h 16 min with 20 GB of memory and
+  1 h 30 min with 40 GB. Not measured by us.
+- **Low bridge:** Durham NC, 13 ft 6 in truck: the car route passed the "11 foot 8" bridge, the truck route went around it.
+- **Speed limits known, share of route miles, truck routes:** Little Rock-Memphis 95%, Dallas-Oklahoma City 97%, Denver-Goodland 95%,
+  Harrisburg-Newark 98%, Atlanta-Nashville 97%, US-65 Arkansas 98%, rural Nebraska 99%, Toronto-Ottawa 99%, Sacramento-Reno 99%.
+  Motorways 99-100%; the gaps are mostly short city streets (0-55% there). Presence only: whether each limit is correct, or is the
+  truck limit where that differs, was not checked. Read with `trace_attributes` (`edge_walk`, `edge.speed_limit`).
+- **Tolls:** Harrisburg-Pittsburgh 212 mi / 220 min with 172 toll miles, or 223 / 238 with none; Chicago-Cleveland 348 / 335 with
+  328, or 361 / 383 with none. `use_tolls: 0` and `exclude_tolls: true` gave the same routes here; exclude can fail to find any.
+- **Rebuilding in Google Maps:** Little Rock-Denver (980 mi): 4 stops were enough for a second Valhalla car route, but real Google strayed
+  17 miles near Wichita; one more stop there brought all 77 checked points within 314 ft. In Durham, 4 stops avoided the bridge but
+  Google was up to about 1,000 ft off in places. So always compare with Google's own line and repeat.
+- **Google Maps link limits:** 9 waypoints, 3 in a mobile browser.
+- **Public test server** (valhalla1.openstreetmap.de): one request a second, no availability promise, the app must identify itself and must
+  not hard-code the address. For testing only.
+
 ## Engine map for the owner's test truck
 
 EPA hosts a fuel map for the GM 3.0L Duramax (Argonne / SwRI simulation, 2023) [12], plus a Ford 7.3L gas map. In a rough
