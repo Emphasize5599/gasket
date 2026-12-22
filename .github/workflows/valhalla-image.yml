@@ -11,7 +11,7 @@ on:
       - umbrel-store/gasket-companion/valhalla.js
       - tools/valhalla-smoke.sh
       - tools/valhalla-stall-test.sh
-      - tools/valhalla-truck-bans.*
+      - tools/valhalla-truck-*
       - tools/valhalla-borders/borders.osm.pbf
       - tools/valhalla-planner-check.js
       - assets/web/truckroute.js
@@ -68,8 +68,18 @@ jobs:
       - name: Install New Mexico and drive around roads closed to trucks
         run: tools/valhalla-truck-bans.sh gasket-valhalla:test
 
+  hours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool >/dev/null
+      - run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
+      - name: Truck bans by time of day, on a made-up map
+        run: tools/valhalla-truck-hours.sh gasket-valhalla:test
+
   publish:
-    needs: [unit, test, bans]
+    needs: [unit, test, bans, hours]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

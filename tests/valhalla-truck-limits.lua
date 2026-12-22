@@ -58,6 +58,17 @@ check("seasonal, stricter", { ["maxweight:hgv"] = "20 st", ["maxweight:hgv:condi
 -- never low enough to stop a car
 check("closed to all trucks", { ["maxweight:hgv"] = "0", ["maxlength:hgv"] = "4.5" }, both("maxweight", "3~"))
 check("short", { ["maxlength:hgv"] = "4.5" }, both("maxlength", "6~"))
+-- hours when only deliveries may use a road: Valhalla would open the road only at those hours; "destination" is right
+for from, to in pairs({
+  ["delivery @ (19:00-07:00)"] = "destination @ (19:00-07:00)",
+  ["delivery @ (axles>=5 AND 07:00-19:00)"] = "destination @ (axles>=5 AND 07:00-19:00)",
+  [" Delivery@19:00-07:00"] = "destination @19:00-07:00",
+  ["no @ (19:00-07:00)"] = "no @ (19:00-07:00)",
+  ["destination @ (20:00-06:00)"] = "destination @ (20:00-06:00)",
+  ["yes @ delivery"] = "yes @ delivery",
+}) do
+  check("hgv:conditional=" .. from, { ["hgv:conditional"] = from }, { ["hgv:conditional"] = to })
+end
 -- roads without these tags come out exactly as before
 check("nothing", { maxweight = "10 st", maxlength = "12" }, { maxweight = "10", maxlength = "12", maxweight_forward = "none", maxlength_forward = "none" })
 check("Valhalla's own exception", { maxweight = "10 st", ["maxweight:conditional"] = "none @ destination" }, { maxweight = "10~" })
