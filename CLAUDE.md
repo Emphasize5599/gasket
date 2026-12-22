@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.658 - taps lost under the status bar
+
+0.0.657 CI attempt 1 failed editor-tires (+ Add car clicked, no editor); a rerun of the failed jobs passed and published it. Merged garage/lost-add-tap (4aa6276): the status bar appearing or going away moves the page 54 px, so a press and release could land on different elements and the click was lost. Old behavior, made more likely by 0.0.656's short lookup rows. tasks.js now holds bar show/hide/layout moves until the finger lifts (text still updates); garage.js does the same for the editor's loading line and EPA note. That this caused the CI failure is likely, not proven. Not covered: the page moving just before the finger lands. Test steady-tap-ui (fails on da7e330). Not phone-verified.
+
 ## 0.0.657 - trim list full stop
 
 Owner, 2024 Silverado: the last trim ended with a period. Brave puts U+2060 (word joiner) after sentences, so TrimMath.parse's end-of-list and trailing-punctuation checks missed it; with a sentence after the list the last trim was dropped. parse now strips invisible characters first and also ends the list at ". +N sources". TRIM_V v6 drops cached lists. Cases in trims.test.js. Made by the coordinator.

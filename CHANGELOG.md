@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.658 — 2026-12-21
+
+- Taps are no longer lost when the status bar appears or goes away under your finger, on any screen.
+
 ## 0.0.657 — 2026-12-21
 
 - Trim menu: the last trim no longer ends with a full stop, and is no longer missing when Brave Search adds a sentence after its list. Saved trim lists are looked up again once.
