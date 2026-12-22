@@ -61,6 +61,25 @@ No single US or Canada file was found.
 - **OpenStreetMap `hgv`**: 1.7 million objects worldwide. Coverage by state not measured. ODbL licence.
 - **Cities and states** publish their own (for example Washington DC).
 
+**Tested 2026-12-22 (T5).** The public Valhalla server, 80,000 lb rig, car route as the control. OpenStreetMap is good enough for
+major roads; the gap is one kind of tag that Valhalla's map builder doesn't read.
+
+- **Avoided:** Hutchinson, Northern State, Southern State, Taconic, Palisades, Saw Mill, Garden State (north) and Belt
+  parkways; FDR Drive; Storrow Drive; Lake Shore Drive; I-35E St Paul; Rock Creek and Baltimore-Washington parkways; Natchez
+  Trace; CA-110; through trips on Atlanta's I-75/85 and I-20, CA-1 Malibu and CA-2; CA-152 (45 ft).
+- **Not tested:** Merritt, George Washington and Blue Ridge parkways (the car route didn't use them either).
+- **Missed:** I-580 Oakland (9.1 mi driven), CA-85 (12.5 mi), US-64 near Highlands NC, NM-423 Albuquerque. All are in
+  OpenStreetMap as `maxweight:hgv`. Valhalla's graph.lua reads `maxweight`, not `maxweight:hgv` or
+  `maxweightrating:hgv`. Truck weight made no difference on I-580 and CA-85.
+- **Size of the gap:** about 450 motorway, 210 trunk and 3,100 primary segments with a truck limit under 80,000 lb and no
+  `hgv=no` (Overpass, box over the lower 48 that includes some of Canada and Mexico).
+- **Fix:** copy those tags (and `maxlength:hgv`) into the ones Valhalla reads when the map is built. The map must be
+  installed again. Caltrans' official list agrees on I-580 and CA-85, and is a check for California; CA-175 (39 ft) and
+  CA-108 (38 ft kingpin to rear axle) were not found with these tags.
+- Bans by time of day (`hgv:conditional`) aren't handled.
+
+https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list
+
 ## Do pickups with campers follow truck rules?
 
 **Not generally, but "no trailers" rules still apply.**
@@ -226,6 +245,18 @@ sample had only 2 confirmed crossings: one went around, one was warned about. Go
 Google's minutes are for a car and may include traffic. Ours are longer on fast Interstates (65 mph limit) and too short in
 big cities, so the page says city driving takes longer. The 0.8 factor on built-up streets is an estimate.
 Chicago to Cleveland without tolls went under Locust Road over US 20/31 (13 ft 8 in) until the list steered it off.
+
+**Why city times are short (T6, tested 2026-12-22): traffic.** Google's forecast on the same roads, in pieces cut from the truck
+route, for Wednesday 2027-01-13 (car speeds):
+
+| Trip | Truck route without traffic (Valhalla) | Google 3 AM | 2 PM | 5 PM |
+|---|---|---|---|---|
+| Queens to Stony Brook | 70 | 58 | 79 | 114 |
+| Bridgeport to White Plains | 43 | 41 | 49 | 54 |
+| Boston to Cambridge | 14 | 14 | 22 | 29 |
+
+With empty roads ours is as long as Google's or longer. Gasket's forecast reader (googletraffic.js) can read these roads; the
+truck page doesn't use it yet. Plan: add Google's delay (forecast minus its own quiet time) to the truck's time, not replace it.
 
 **Hills.** Raw grades reached 35%; after cleaning, the steepest was 8.3% (Harrison to Conway). Not used for fuel.
 
