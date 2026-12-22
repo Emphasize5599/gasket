@@ -135,6 +135,37 @@
     return send(url, opts, ms).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
   }
 
+  /** Truck routes from Valhalla on the Umbrel, through the companion. what = 'route' | 'trace_attributes' (body = Valhalla's
+   * own request) | 'status'. Never rejects: {ok:true, status, data} or {ok:false, status, code, error, data}. code is
+   * 'valhalla_error' for Valhalla's own errors (data.error_code), else see docs/VALHALLA_UMBREL.md. */
+  function valhalla(settings, what, body, signal) {
+    function no(code, error, status, data) { return { ok: false, status: status || 0, code: code, error: error, data: data || null }; }
+    if (!/^(route|trace_attributes|status)$/.test(what)) return Promise.resolve(no('bad_request', 'Unknown truck route request'));
+    if (!configured(settings)) return Promise.resolve(no('setup', 'Home companion is not set up'));
+    if (signal && signal.aborted) return Promise.resolve(no('cancelled', 'Cancelled'));
+    var status = what === 'status', ms = status ? 15000 : 75000;
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var stop = function () { if (ctrl) ctrl.abort(); }, timer = setTimeout(stop, ms);
+    if (signal) signal.addEventListener('abort', stop);
+    var opts = { method: status ? 'GET' : 'POST', headers: { 'Authorization': 'Bearer ' + String(settings.companionToken).trim() }, credentials: 'omit', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined };
+    if (!status) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body || {}); }
+    return send(endpoint(settings).replace(/\/v1\/read$/, '/v1/valhalla/' + what), opts, ms).then(function (res) {
+      return res.json().catch(function (e) { if (e && e.name === 'AbortError') throw e; return null; }).then(function (d) {
+        var o = d && typeof d === 'object' ? d : null;
+        if (res.status === 200 && o) return { ok: true, status: 200, data: o };
+        if (o && o.error_code != null) return no('valhalla_error', String(o.error || 'No truck route was found'), res.status, o);
+        if (o && typeof o.code === 'string') return no(o.code, String(o.error || 'Truck routes are not available'), res.status, o);
+        if (!o && (res.status === 404 || res.status < 400)) return no('old_companion', 'Update Gasket Companion on your Umbrel to use truck routes', res.status);
+        return no('network', 'Home companion returned an unreadable answer', res.status);
+      });
+    }).catch(function (e) {
+      if (signal && signal.aborted) return no('cancelled', 'Cancelled');
+      if (e && e.name === 'AbortError') return no('timeout', 'The truck route took too long');
+      if (e && e.code === 'novpn') return no('novpn', NOVPN);
+      return no('network', 'Home companion could not be reached');
+    }).then(function (r) { clearTimeout(timer); if (signal) signal.removeEventListener('abort', stop); return r; });
+  }
+
   /** Why the companion can't be used (0.0.578). A browser hides the cause of a failed request, so
    * two requests tell it apart: a plain request to the address (no token, no preflight) succeeds when
    * the host answers with a certificate the phone trusts; the real /v1/status request then shows
@@ -179,7 +210,7 @@
     return u.href;
   }
 
-  var api = { pageUrl: pageUrl, tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe };
+  var api = { pageUrl: pageUrl, tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe, valhalla: valhalla };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Companion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

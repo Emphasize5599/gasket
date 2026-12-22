@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gasket Truck Routes</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #1c2430; --muted: #5c6b7a; --line: #d5dde6; --card: #fff; --bg: #f4f7fb; --accent: #1d6fbf; --on: #fff; --warn: #8a4b08; --bad: #a32020; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #e7eef6; --muted: #a8b6c4; --line: #31404e; --card: #18222c; --bg: #10171e; --accent: #8ec1f0; --on: #10171e; --warn: #f0b56a; --bad: #ff9a92; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+    main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+    p { margin: .4rem 0; }
+    .muted { color: var(--muted); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin: .9rem 0; }
+    button { font: inherit; background: var(--accent); color: var(--on); border: 0; border-radius: 8px; padding: .55rem .9rem; cursor: pointer; }
+    button.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    button:disabled { opacity: .5; cursor: default; }
+    label { display: flex; gap: .6rem; align-items: baseline; padding: .4rem 0; cursor: pointer; }
+    label small { display: block; color: var(--muted); }
+    progress { width: 100%; height: .8rem; accent-color: var(--accent); }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; } dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Gasket Truck Routes</h1>
+  <p class="muted">Works out routes that fit your truck, for the Gasket phone app.</p>
+
+  <section class="card">
+    <h2>Status</h2>
+    <p id="state" role="status">Checking…</p>
+    <p id="detail" class="muted"></p>
+    <div id="building" hidden>
+      <progress id="bar" max="100"></progress>
+      <p id="step"></p>
+      <p class="muted" id="elapsed"></p>
+      <button type="button" class="quiet" id="stop">Stop</button>
+    </div>
+  </section>
+
+  <section class="card" id="pick">
+    <h2>Map area</h2>
+    <p class="muted">Nothing is downloaded until you tap Install. Start with Arkansas as a quick check. Installing another area replaces the one you have.</p>
+    <div id="areas"></div>
+    <label><input type="checkbox" id="hills"><span>Add hill data<small>Lets routes report how steep roads are. Takes more disk and time.</small></span></label>
+    <div id="warnings"></div>
+    <label id="agree" hidden><input type="checkbox" id="confirm"><span>Try it anyway</span></label>
+    <button type="button" id="install" disabled>Install</button>
+    <p class="bad" id="error" role="alert"></p>
+  </section>
+
+  <section class="card">
+    <h2>This Umbrel</h2>
+    <dl id="system"></dl>
+  </section>
+
+  <p class="muted">Map data © OpenStreetMap contributors, downloaded from Geofabrik. Routing by Valhalla. Gasket reaches this through the Gasket Companion app; your phone's token is checked there.</p>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, last = null, picked = null;
+  var base = location.pathname.replace(/\/[^/]*$/, '') + '/';
+  function gb(n) { return (n >= 1e10 ? Math.round(n / 1e9) : Math.round(n / 1e8) / 10) + ' GB'; }
+  function time(s) { return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (Math.round(s / 360) / 10) + ' h'; }
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+
+  function areas(list) {
+    if ($('areas').childNodes.length) return;
+    list.forEach(function (a) {
+      var l = el('label'), i = el('input'), t = el('span', a.name);
+      i.type = 'radio'; i.name = 'area'; i.value = a.id;
+      i.onchange = function () { picked = a.id; $('confirm').checked = false; choice(); };
+      t.appendChild(el('small', 'Download about ' + gb(a.bytes) + (a.note ? '. ' + a.note : '')));
+      l.appendChild(i); l.appendChild(t); $('areas').appendChild(l);
+    });
+  }
+  function choice() {
+    if (!last) return;
+    var box = $('warnings'), a = last.areas.filter(function (x) { return x.id === picked; })[0], stop = false, ask = false;
+    box.textContent = '';
+    if (a) {
+      var o = $('hills').checked ? a.hills : a.plain;
+      box.appendChild(el('p', 'Estimated disk while building: ' + gb(o.disk) + '. This is an estimate.', 'muted'));
+      o.warnings.forEach(function (w) { box.appendChild(el('p', w.text, w.level === 'info' ? 'muted' : 'warn')); if (w.level === 'stop') stop = true; if (w.level === 'confirm') ask = true; });
+    }
+    $('agree').hidden = !ask || stop;
+    $('install').textContent = a ? 'Install ' + a.name : 'Install';
+    $('install').disabled = !a || !!last.building || stop || (ask && !$('confirm').checked);
+  }
+  function paint(s) {
+    last = s;
+    var c = s.current, m = c && c.measured, state = $('state');
+    state.className = s.state === 'failed' ? 'bad' : '';
+    state.textContent = s.state === 'no_map' && s.failed && s.failed.stopped ? 'Stopped. No map is installed. Anything already downloaded is kept for next time.' : s.state === 'no_map' ? 'No map is installed yet. Pick an area below.' : s.state === 'building' ? 'Installing ' + s.building.name + '.' : s.message;
+    var d = [];
+    if (c) {
+      d.push('Map from ' + (s.mapDate ? s.mapDate.slice(0, 10) : 'an unknown date') + ', ' + gb(c.mapBytes) + (s.elevation ? ', with hill data' : '') + '.');
+      if (m) d.push('Measured here: ' + time(m.seconds) + ' to install' + (m.peakMem ? ', about ' + gb(m.peakMem) + ' of memory' : '') + (m.peakDisk ? ' and ' + gb(m.peakDisk) + ' of disk at most' : '') + '.');
+      if (s.building) d.push('It keeps working while ' + s.building.name + ' is installed.');
+      if (s.failed && !s.failed.stopped) d.push('Installing ' + s.failed.name + ' failed: ' + s.failed.error);
+      if (s.serviceError) d.push('Last problem: ' + s.serviceError);
+    }
+    $('detail').textContent = d.join(' ');
+    var b = s.building; $('building').hidden = !b;
+    if (b) {
+      if (b.percent == null) $('bar').removeAttribute('value'); else $('bar').value = b.percent;
+      $('step').textContent = b.step + (b.percent == null ? '' : ' (' + b.percent + '%)');
+      $('elapsed').textContent = time(b.seconds) + ' so far, using ' + b.threads + ' of ' + s.system.cpus + ' processor cores. You can close this page.';
+    }
+    var y = s.system, dl = $('system'); dl.textContent = '';
+    [['Memory', gb(y.memTotal) + ', ' + gb(y.memAvailable) + ' available'], ['Processor', (y.cpu ? y.cpu + ', ' : '') + y.cpus + ' cores, ' + (y.arch === 'arm64' ? 'ARM 64-bit' : y.arch === 'x64' ? 'Intel/AMD 64-bit' : y.arch)], ['Free disk', gb(y.diskFree) + ' of ' + gb(y.diskTotal)]]
+      .forEach(function (r) { dl.appendChild(el('dt', r[0])); dl.appendChild(el('dd', r[1])); });
+    areas(s.areas); choice();
+  }
+  function refresh() { return fetch(base + 'local/status', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(paint).catch(function () { $('state').textContent = 'The app is not answering. It may be restarting.'; }); }
+  function post(path, body) {
+    $('error').textContent = '';
+    return fetch(base + 'local/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gasket': '1' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json(); }).then(function (r) { if (r.error) $('error').textContent = r.error; }, function () { $('error').textContent = 'That did not go through. Try again.'; }).then(refresh);
+  }
+  $('hills').onchange = function () { $('confirm').checked = false; choice(); };
+  $('confirm').onchange = choice;
+  $('install').onclick = function () { this.disabled = true; post('start', { area: picked, hills: $('hills').checked, confirm: $('confirm').checked }); };
+  $('stop').onclick = function () { if (confirm('Stop installing this area?')) post('stop'); };
+  refresh(); setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>

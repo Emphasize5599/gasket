@@ -121,7 +121,9 @@ public class CompanionHttpTest {
   CompanionHttp.Target t=CompanionHttp.target("POST","http://100.101.102.103:8421/v1/read");ok(t.port==8421&&t.path.equals("/v1/read")&&t.hostHeader.equals("100.101.102.103:8421"),"target");
   ok(CompanionHttp.target("GET","http://[fd7a:115c:a1e0::1]:8421/v1/status").hostHeader.equals("[fd7a:115c:a1e0::1]:8421"),"v6 target");
   bad("POST","http://10.0.0.5:8421/v1/read");bad("POST","http://192.168.1.20:8421/v1/read");bad("POST","http://100.128.0.1:8421/v1/read");bad("POST","https://100.101.102.103:8421/v1/read");
-  bad("POST","http://umbrel.example.ts.net:8421/v1/read");bad("GET","http://100.101.102.103:8421/v1/read");bad("POST","http://100.101.102.103:8421/admin");bad("POST","http://u:p@100.101.102.103:8421/v1/read");bad("POST","http://100.101.102.103:8421/v1/read?x=1");
+  bad("POST","http://umbrel.example.ts.net:8421/v1/read");bad("GET","http://100.101.102.103:8421/v1/read");bad("POST","http://100.101.102.103:8421/admin");
+  ok(CompanionHttp.target("POST","http://100.101.102.103:8421/v1/valhalla/route").path.equals("/v1/valhalla/route"),"truck route");CompanionHttp.target("POST","http://100.101.102.103:8421/v1/valhalla/trace_attributes");CompanionHttp.target("GET","http://100.101.102.103:8421/v1/valhalla/status");
+  bad("GET","http://100.101.102.103:8421/v1/valhalla/route");bad("POST","http://100.101.102.103:8421/v1/valhalla/tile");bad("POST","http://10.0.0.5:8421/v1/valhalla/route");bad("POST","http://u:p@100.101.102.103:8421/v1/read");bad("POST","http://100.101.102.103:8421/v1/read?x=1");
   String[] seen=new String[2];
   String r=serve("HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: 13\\r\\n\\r\\n{\\"stores\\":[]}",seen);
   ok(r.equals("200|{\\"stores\\":[]}"),"length body: "+r);ok(seen[0].startsWith("POST /v1/read HTTP/1.1\\nHost: 100.101.102.103:8421\\nAuthorization: Bearer ${tok}\\n"),"request: "+seen[0]);ok(seen[1].equals("{\\"key\\":\\"gasweb\\"}"),"body sent");

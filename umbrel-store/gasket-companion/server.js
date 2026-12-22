@@ -7,6 +7,7 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const valhalla = require('./valhalla');
 
 const DATA = process.env.GASKET_DATA || '/data';
 const PROFILE = path.join(DATA, 'profile');
@@ -118,6 +119,8 @@ function gasKey(key) {
 function matchRoute(pathname, method) {
   const pathOnly = String(pathname || '/').split('?')[0].replace(/\/+$/, '') || '/';
   if (pathOnly.includes('/browser/')) return 'browser';
+  // truck routes (0.1.21): exact paths, never the page or anything else of Valhalla's
+  if (/^\/v1\/valhalla(\/|$)/.test(pathOnly)) return method === 'OPTIONS' ? 'preflight' : valhalla.action(pathname, method) ? 'valhalla' : null;
   if (method === 'OPTIONS' && (pathOnly.endsWith('/v1/read') || pathOnly.endsWith('/v1/status'))) return 'preflight';
   if (method === 'POST' && pathOnly.endsWith('/v1/read')) return 'read';
   if (method === 'GET' && pathOnly.endsWith('/v1/status')) return 'v1-status';
@@ -928,6 +931,26 @@ function createServer(token) {
         sendJson(res, 200, { ok: true });
         return;
       }
+      if (route === 'valhalla') {
+        if (!bearer(req, token)) { sendJson(res, 401, { error: 'Home companion refused the token', code: 'auth' }, true); return; }
+        const what = valhalla.action(req.url, req.method);
+        let body = null;
+        if (what !== 'status') {
+          if (Number(req.headers['content-length']) > valhalla.MAX_REQUEST) {
+            res.setHeader('Connection', 'close');
+            sendJson(res, 413, { error: 'That route request is too large.', code: 'too_large' }, true); return;
+          }
+          body = Buffer.from(await readBody(req, valhalla.MAX_REQUEST));
+          let parsed = null;
+          try { parsed = JSON.parse(body.toString('utf8')); } catch (e) { /* below */ }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { sendJson(res, 400, { error: 'Unreadable route request.', code: 'bad_request' }, true); return; }
+        }
+        const r = await valhalla.call(what, body, { client: res });
+        if (res.destroyed) return;
+        res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': r.body.length, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+        res.end(r.body); // Valhalla's own JSON, unchanged
+        return;
+      }
       if (route === 'v1-status' || route === 'read') {
         if (!bearer(req, token)) { sendJson(res, 401, { error: 'Home companion refused the token', code: 'auth' }, true); return; }
         // read the sign-in cookies fresh (not the 15 s poll): the phone asks right after the owner taps Done
@@ -948,7 +971,7 @@ function createServer(token) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
     } catch (e) {
-      if (!res.headersSent) sendJson(res, e.status || 500, { error: 'Companion failed', code: 'reader' }, route === 'read' || route === 'v1-status');
+      if (!res.headersSent) sendJson(res, e.status || 500, { error: 'Companion failed', code: 'reader' }, route === 'read' || route === 'v1-status' || route === 'valhalla');
     }
   });
   server.on('upgrade', proxyUpgrade);
