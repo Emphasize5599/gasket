@@ -70,6 +70,30 @@ Status is always 200 with a good token: `{state, message, warning, area: {id, na
 
 On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/companion.js`. It never rejects.
 
+## Truck bans by time of day
+
+OpenStreetMap writes these as `hgv:conditional`. Valhalla stores them in every map and uses them only when the request has a time. Without one, they are all ignored and the road counts as open.
+
+Send `"date_time": {"type": 3, "value": "2026-12-29T23:30"}`, local time. **Not type 1 or 2:** on trips under 500 km they switch off the truck-only limits above (seen with type 1 on Tramway Boulevard; type 2 from the source). Type 3 uses one moment for the whole trip, so a long trip needs a time for each leg.
+
+Tested on the public server (3.9.3 source read too) with an 80,000 lb truck, type 3, at noon and 1:00 or 23:30:
+
+| Tag | Meaning | What Valhalla does | |
+| --- | --- | --- | --- |
+| `no @ (23:00-07:00)` | closed at those hours | the same | Right. Eastgate Parkway, Glen Cove Road |
+| `destination @ (20:00-06:00)` | only trips that end there at those hours | the same | Right. West Jefferson Boulevard |
+| `local @ (07:00-19:00)` | only local trips at those hours | closed to all trucks at those hours | Too strict. Dale Evans Parkway |
+| `delivery @ (19:00-07:00)` | only deliveries at those hours, free otherwise | **open only at those hours** | **Backwards.** Sherbrooke Est, Montreal: avoided at noon, used at 1:00 |
+| `delivery @ (axles>=5 AND 07:00-19:00)` | the same, for 5 axles or more | **open only at those hours**, any number of axles | **Backwards.** Boulevard Monseigneur-Langlois |
+
+From the source, not tested:
+
+- Days and dates with the hours (`Mo-Fr 05:00-09:00`) are obeyed. Public holidays, sunrise and sunset are not.
+- A condition next to a time is dropped, so `no @ (weight>3.5 AND 20:00-06:00)` closes the road to every truck at those hours.
+- A condition without a time does nothing: `no @ (width >= 102")`, `no @ (axles>2)`, `no @ (length>30')`, `destination @ (weight>12)`.
+- `yes @ (19:00-06:00)` on a road with `hgv=no` stays closed at all hours. So does a truck-only limit that is lifted at night (`maxweight:hgv:conditional=yes @ (19:00-06:00)`).
+- A limit that applies only at some hours (`maxweight:hgv:conditional=7.5 @ (22:00-06:00)`) is ignored.
+
 ## How it is put together
 
 - **Image:** `ghcr.io/emphasize5599/gasket-valhalla`, the official `valhalla-scripted` 3.9.3 (amd64 and arm64) pinned by digest, plus Node and `server.js`. Nothing is compiled.
