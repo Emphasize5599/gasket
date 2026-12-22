@@ -1301,7 +1301,7 @@
         data.types[type]=records;
       }else if(portableRestFields[type])data.types[type]=restMarks([portableRestFields[type]]);
       else if(type==='garage')data.types.garage=portableCars(S.cars);
-      else if(type==='preferences')data.types.preferences={ignored:IG.list(),brands:S.brands};
+      else if(type==='preferences')data.types.preferences={ignored:IG.list(),brands:S.brands,layout:S.stationLayout||{}};
       else if(type==='citgo')data.types.citgo=BL.list();
     }
     if(!N.exportPortable)throw Error('The folder picker needs the Android app.');
@@ -1332,6 +1332,7 @@
         if(types.includes('preferences')){
           var current=IG.list(),incoming=data.preferences;
           (Array.isArray(incoming.ignored)?incoming.ignored:[]).forEach(function(row){if(row&&typeof row.id==='string'&&Number.isFinite(row.lat)&&Number.isFinite(row.lng)&&!current.some(function(v){return v.id===row.id;}))current.push(row);});
+          if(window.StationScout)StationScout.merge(S,incoming.layout);
           if(incoming.brands&&typeof incoming.brands==='object')Object.keys(S.brands).forEach(function(k){if(typeof incoming.brands[k]==='boolean')S.brands[k]=incoming.brands[k];});
         }
         if(types.includes('citgo'))mergeData({gasketData:1,blacklist:data.citgo},'bl');
@@ -1351,7 +1352,7 @@
       fields.forEach(function(field){delete record[field];});
       KV.put('restplaces',key,record);
     });
-    if(types.includes('preferences')){S.ignoredStations=[];S.brands=Object.assign({},P.DEFAULTS.brands);}
+    if(types.includes('preferences')){S.ignoredStations=[];S.stationLayout={};S.brands=Object.assign({},P.DEFAULTS.brands);}
     if(types.includes('citgo'))S.blacklist=[];
     save();window.dispatchEvent(new Event('stationsreset'));window.dispatchEvent(new Event('cacheclear'));BL.changed();
     if(window.__eraseNoReload){window.__deleted=types;return;}
