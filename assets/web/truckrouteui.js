@@ -28,7 +28,7 @@
     function tile() {
       var t = C.trip(); if (!t) return '';
       var r = load(sig(t, rigOf(t.car))), going = job && job.key === sig(t, rigOf(t.car));
-      return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? esc(job.text) : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : 'You’re towing <b>' + esc(t.name) + '</b>. The route below is a car route. Get one planned for your rig’s size.') +
+      return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? '<span id="truckTileNow">' + esc(job.text) + '</span>' : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : 'You’re towing <b>' + esc(t.name) + '</b>. The other directions on this page are for a car. Get a route planned for your rig’s size.') +
         '</p><button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : 'Plan a truck route') + '</button></div>';
     }
     function mount(host) { if (!host) return; host.innerHTML = tile(); var b = host.querySelector('[data-truck-open]'); if (b) b.onclick = open; }
@@ -103,10 +103,10 @@
     // ---------- finding it ----------
     function data() { return bridges || (bridges = new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); })); }
     async function run(t, rig, key) {
-      var me = job = { key: key, text: 'Starting…', stop: false, asked: 0, abort: typeof AbortController === 'function' ? new AbortController() : null }, valid = function () { return job === me && !me.stop; };
+      var me = job = { key: key, began: Date.now(), text: 'Starting…', stop: false, asked: 0, abort: typeof AbortController === 'function' ? new AbortController() : null }, valid = function () { return job === me && !me.stop; };
       var end = root.Tasks ? Tasks.begin('truck-route', { text: 'Finding a truck route', priority: 5 }) : function () { }, at = 0;
-      function say(s) { if (!valid()) return; me.text = 'Leg ' + (at + 1) + ' of ' + t.legs.length + ' · ' + s; var e = document.getElementById('truckNow'); if (e) e.textContent = me.text; }
-      paint();
+      function say(s) { if (!valid()) return; me.text = 'Leg ' + (at + 1) + ' of ' + t.legs.length + ' · ' + s; ['truckNow', 'truckTileNow'].forEach(function (id) { var e = document.getElementById(id); if (e) e.textContent = me.text; }); }
+      paint(); if (C.changed) C.changed();
       try {
         var list = await data(), db = list && root.LowBridges ? LowBridges.open(list) : null, heavy = !(rig.weightLb <= 26000);
         var truck = T().companionIo(function (kind, body) { return root.Companion.valhalla(A.S, kind, body, me.abort && me.abort.signal); });
@@ -152,7 +152,7 @@
       function on(q, f) { el.querySelectorAll(q).forEach(function (b) { b.onclick = function () { f(b); }; }); }
       on('[data-truck-rig]', function () { root.__subClose && root.__subClose(true); C.editRig(); });
       on('[data-truck-again]', lookAgain); on('[data-truck-cancel]', cancel);
-      on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); job.began = Date.now(); });
+      on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); });
       on('[data-truck-link]', function (b) { var p = b.dataset.truckLink.split(':'), x = r.legs[p[0]].links[p[1]]; r.opened = r.opened || {}; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
       var s = el.querySelector('#truckTop'); if (s) s.onchange = function () { var v = Math.round(+s.value); if (v >= 45 && v <= 80) { A.S.truckTopMph = v; A.save(); paint(); } else { s.value = top(); A.toast('Enter a top speed from 45 to 80 mph.'); } };
       var m = el.querySelector('#truckMap'); if (m) { var links = []; r.legs.forEach(function (l) { if (l.ok) links = links.concat(l.links); }); shown.map = C.map(m, links) || null; }

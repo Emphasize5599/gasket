@@ -1,6 +1,6 @@
 # Big rigs: crosswind, bridge heights and truck restrictions
 
-Research checked 2026-12-22. Nothing here is built yet. Companion to MILEAGE_VARIABLES.md and ROUTE_ELEVATION.md.
+Research checked 2026-12-22. Built so far: truck routes, low bridges, drive times and the truck route page (see "Truck route page"). Companion to MILEAGE_VARIABLES.md and ROUTE_ELEVATION.md.
 
 **Scope (owner, 2026-12-22):** ordinary big rigs first; pickups and duallies pulling campers can borrow from big-rig data.
 Irregular and oversize loads are out of scope. Trailer height is to be set with a draggable handle in a side view, below
@@ -176,6 +176,52 @@ Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
   server, possibly just from its different speeds. In OpenStreetMap only 2 of the 31 roads have a height in feet.
 - **Speed limits:** same coverage where the route was the same. Of the 120 longest stretches with none, 1 has a maxspeed tag in OpenStreetMap.
 - **Hills:** the same unbelievable grades (up to 32%) on both, so it is the hill data, not our build.
+
+## Truck route page: bridges, times and hills (2026-12-22)
+
+**Where.** Departure step, only with a trailer hooked up in tow mode on a gas or diesel trip. Nothing is asked until the
+driver taps Find truck route. Files: truckrouteui.js, truckroute.js, lowbridges.js, truckdrive.js; tests truck-route,
+low-bridges, truck-drive, truck-route-ui.
+
+**Bridge list.** National Bridge Inventory, copy last edited 2025-08-11: 18,745 bridges over a road listed under 15 ft 1 in,
+made by tools/gen-low-bridges.js. It ships in the app (821 KB, 337 KB compressed) because it's small enough not to need a
+download, and is loaded only when a truck route is searched for. It has no heights for railroad bridges and doesn't cover
+Canada. The rig plus 3 in must fit. Two excluded points go on the lower road, 20 m either side of the crossing; at most 50
+are sent (nearest to the trip first), and the finished route is always checked against the whole list. When the list names
+another road but the route runs straight through the spot, it goes around if that costs under 10 mi or 5%, else it warns.
+
+**Bridge check, live.** 21 Arkansas-area crossings whose place was confirmed in OpenStreetMap, each with a short trip routed
+through it by the public Valhalla server. 20 plain truck routes went under; with the list, 11 went around, 4 had no
+way around (said so) and 5 still went under with a warning, because the list names the lower road differently and going
+around cost too much or wasn't possible. None went under without a word. One trip had no truck route at all. A Pennsylvania
+sample had only 2 confirmed crossings: one went around, one was warned about. Google was a stand-in in this check.
+
+**Whole legs, live** (13 ft 6 in, 80,000 lb, 65 mph top speed; public Valhalla, Google's page, afternoon of 2026-12-22):
+
+| Leg | Miles | Added stops | Our minutes | Google's minutes |
+|---|---|---|---|---|
+| Little Rock to Alma AR | 150 | 1 | 143 | 128 |
+| Alma to McPherson KS | 363 | 1 | 346 | 334 |
+| McPherson to Colby KS | 233 | 0 | 219 | 192 |
+| Colby to Denver | 234 | 1 | 223 | 201 |
+| Dallas to Oklahoma City | 207 | 3 | 198 | 186 |
+| Harrisburg to Newark, no tolls | 161 | 1 | 161 | 161 |
+| Atlanta to Nashville | 254 | 5 | 253 | 281 |
+| Chicago to Cleveland, no tolls | 371 | 2 | 400 | 407 |
+| Chicago to Cleveland, tolls | 345 | 3 | 343 | 319 |
+| Jonesboro to El Dorado AR | 246 | 3 | 253 | 278 |
+| Harrison to Conway AR | 109 | 2 | 126 | 132 |
+| Bridgeport to White Plains | 37 | 1 | 46 | 60 |
+| Queens to Stony Brook | 49 | 6 | 71 | 113 |
+| Boston to Cambridge | 3.6 | 4 | 13 | 28 |
+
+Google's minutes are for a car and may include traffic. Ours are longer on fast Interstates (65 mph limit) and too short in
+big cities, so the page says city driving takes longer. The 0.8 factor on built-up streets is an estimate.
+Chicago to Cleveland without tolls went under Locust Road over US 20/31 (13 ft 8 in) until the list steered it off.
+
+**Hills.** Raw grades reached 35%; after cleaning, the steepest was 8.3% (Harrison to Conway). Not used for fuel.
+
+**Not tested.** The owner's Umbrel, a phone, and Garage's rig sizes together with this page.
 
 ## Engine map for the owner's test truck
 

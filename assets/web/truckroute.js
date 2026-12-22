@@ -624,7 +624,7 @@
       checked.push('Range counts the longer of the two: ' + Math.round(r.miles) + ' mi to the fuel stop, about ' + Math.round(r.rangeLeftMi) + ' mi to spare.');
       var LB = r.bridges;
       if (LB) {
-        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
+        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): ' + (LB.likely.length ? 'apart from ' + (LB.likely.length === 1 ? 'the one' : 'those') + ' to watch for, ' : '') + 'neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
         if (LB.avoided.length) checked.push('Kept off ' + LB.avoided.length + ' listed low bridge' + (LB.avoided.length === 1 ? '' : 's') + ': ' + some(LB.avoided) + '.');
         if (LB.around.length) checked.push('Went around ' + LB.around.length + ' place' + (LB.around.length === 1 ? '' : 's') + ' where it probably would have gone under one: ' + some(LB.around) + '.');
         if (LB.likely.length) cautions.push('This route probably goes under a bridge listed too low for your rig: ' + some(LB.likely) + '. Check its height before you drive.');
@@ -636,16 +636,17 @@
       if (r.links.some(function (l) { return l.ends.length; })) missing.push('The last stretch in or out of a stop differs between the two maps. Look at it before you drive.');
       if (r.links.some(function (l) { return l.endGapFt > 500; })) missing.push('The truck route ends ' + Math.max.apply(null, r.links.map(function (l) { return l.endGapFt; })) + ' ft from the stop. The rest isn’t checked.');
       missing.push(r.speed.unavailable ? 'Speed limits couldn’t be read.' : 'Speed limits are known for ' + Math.floor(r.speed.share * 100) + '% of the miles. They may be the car limit where trucks have a lower one.');
-      missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph, without traffic.' + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
+      missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph, without traffic. City driving usually takes longer.' + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
       if (r.tolls.has) missing.push(r.tolls.cost == null ? 'This route has tolls. The truck price isn’t known.' + (r.tolls.carPriceIgnored ? ' Car prices don’t apply.' : '') : 'Truck tolls: about $' + r.tolls.cost.toFixed(2) + '.');
     } else {
       title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig', 'low-bridge': 'Every truck route found goes under a low bridge',
         'google-unavailable': 'Google Maps didn’t answer', 'router-unavailable': 'The truck router didn’t answer', cancelled: 'Stopped' }[r.status] || 'Couldn’t match the truck route in Google Maps';
+      if (r.code === 'valhalla_area') { title = 'Part of this trip is outside your truck map'; if (r.detail) missing.push(r.detail); missing.push('Pick an area that covers the whole trip in Gasket Truck Routes on your Umbrel.'); }
       if (r.bridges && r.bridges.length) missing.push((r.status === 'low-bridge' ? 'Too low for your rig: ' : 'Google Maps goes under a low bridge: ') + some(r.bridges) + '.');
       if (r.reason === 'over-limit') missing.push('It needs ' + r.needs + ' stops and a link takes ' + r.limit + '.');
       (r.differs || []).slice(0, 5).forEach(function (d) { missing.push('Google goes another way ' + where(d) + '.'); });
       if (r.status === 'toll-limit' && r.detail) missing.push(r.detail);
-      if (r.status === 'router-unavailable' && typeof r.code === 'string' && r.detail) missing.push(r.detail);
+      if (r.status === 'router-unavailable' && typeof r.code === 'string' && r.code !== 'valhalla_area' && r.detail) missing.push(r.detail);
       if (r.status === 'no-toll-free') missing.push('Allow tolls to see the truck route that uses them.');
       if (r.status === 'ends-away') missing.push('The nearest road the router allows for this rig is ' + (r.gapFt / 5280).toFixed(1) + ' mi away.');
       if (r.status === 'out-of-range') missing.push('It takes at least ' + Math.ceil(r.milesNeeded) + ' mi and you have ' + Math.floor(r.rangeMi) + '.');

@@ -5571,7 +5571,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   var scoutBusy=null,scoutLast=null,scoutBase=null,scoutAsked='',scoutFailed=new WeakSet();
   var scoutUI=window.StationScoutUI&&StationScoutUI.create(A,{views:siteViews,data:scoutData,mark:scoutMark,undo:scoutUndo,search:function(){step=ST_STOPS;renderStep();findStops('discover');}});
   // ---------- Truck route: for a towed rig, on the Departure step (truckrouteui.js) ----------
-  var truckUI=window.TruckRouteUI&&TruckRouteUI.create(A,{trip:truckTrip,google:async function(u){var x=A.KV.get('mapsopts',u,2*3600000);if(x&&x.v&&lined(x.v))return x.v;var g=await openInGoogleMaps(u);if(lined(g))A.KV.put('mapsopts',u,g);return g;},map:truckMap,
+  var truckUI=window.TruckRouteUI&&TruckRouteUI.create(A,{trip:truckTrip,google:openInGoogleMaps,map:truckMap,
     editRig:function(){step=ST_GARAGE;renderStep();},tolls:function(){var p=planningPriority(Garage.car());return {priority:p,policy:tollPreference(),avoid:!!(S.trip.avoid&&S.trip.avoid.tolls)};},changed:function(){if(step===ST_DEPART&&truckUI)truckUI.mount($('tTruckHost'));}});
   /** The finished plan as fuel legs: where each starts, the fuel stop it ends at (then others that would do), your own stops between. */
   function truckTrip(){

@@ -18,7 +18,7 @@
   /**
    * pieces: TruckRoute.roads(). o: {topMph, stateAt(d) -> 'AR'}. -> {minutes, topMph, knownMi, estimatedMi, segs}
    * Streets with lights and stops are never driven at the limit from end to end: built-up roads below 50 mph count at
-   * `town` of it (checked against Google's times, docs/TRUCK_ROUTES_AND_WIND.md).
+   * `town` of it (an estimate, still too quick in big cities: docs/TRUCK_ROUTES_AND_WIND.md).
    */
   function time(pieces, o) {
     o = o || {}; if (!pieces || !pieces.length) return null;
