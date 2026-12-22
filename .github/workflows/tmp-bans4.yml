@@ -1,0 +1,21 @@
+# Temporary, this branch only. Removed before merging.
+name: Truck hours on an installed map
+on:
+  push:
+    branches: [companion/truck-bans]
+    paths: [.github/workflows/tmp-bans4.yml]
+jobs:
+  hours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          (sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null) & docker pull -q ghcr.io/emphasize5599/gasket-valhalla:0.1.1 & docker build -q --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla & wait
+          O=ghcr.io/emphasize5599/gasket-valhalla:0.1.1
+          bash tools/valhalla-truck-hours.sh $O /tmp/old; bash tools/valhalla-truck-hours.sh t /tmp/new
+          drive() { mkdir -p /tmp/s; sudo cp $1 /tmp/s/t.tar; jq '.mjolnir.tile_extract="/s/t.tar"|.httpd.service.listen="tcp://127.0.0.1:9001"' /tmp/old/valhalla.json > /tmp/s/c.json; docker run -d --name s --network host -v /tmp/s:/s --entrypoint valhalla_service $O /s/c.json 2 >/dev/null; for i in $(seq 40); do curl -sf 127.0.0.1:9001/status && break; sleep .5; done; echo; node tools/valhalla-truck-hours.js http://127.0.0.1:9001 || true; docker rm -f s >/dev/null; }
+          echo "== 0.1.1 map, unchanged"; drive /tmp/old/valhalla_tiles.tar
+          node tools/valhalla-bans.js list /tmp/new/valhalla_tiles.tar /tmp/old/valhalla_tiles.tar test /tmp/l.json; cat /tmp/l.json; echo
+          cp /tmp/old/valhalla_tiles.tar /tmp/p.tar; node tools/valhalla-bans.js apply /tmp/p.tar /tmp/l.json; node tools/valhalla-bans.js compare /tmp/p.tar /tmp/new/valhalla_tiles.tar || true
+          echo "== the same map, patched"; drive /tmp/p.tar

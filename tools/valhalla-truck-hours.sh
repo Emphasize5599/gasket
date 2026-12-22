@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs a small made-up map with the Gasket Truck Routes image and checks truck bans by time of day.
-# Needs Docker, Node and osmium-tool. usage: tools/valhalla-truck-hours.sh <image>
+# Needs Docker, Node and osmium-tool. usage: tools/valhalla-truck-hours.sh <image> [folder: keep the map there and stop]
 set -euo pipefail
 IMAGE=$1 WEB=gasket-hours DATA=$(mktemp -d)
 trap 'docker rm -f "$WEB" >/dev/null 2>&1 || true; sudo rm -rf "$DATA"' EXIT
@@ -32,4 +32,5 @@ for _ in $(seq 300); do
   sleep 1
 done
 [ "$(jq -r .state <<<"$s")" = ready ] || { echo "not ready after 5 minutes"; docker logs --tail 80 "$WEB"; exit 1; }
+if [ "${2:-}" ]; then mkdir -p "$2"; sudo cp "$DATA"/maps/*/valhalla_tiles.tar "$DATA"/maps/*/valhalla.json "$2/"; sudo chmod -R a+rX "$2"; exit 0; fi
 node tools/valhalla-truck-hours.js http://127.0.0.1:8002
