@@ -2796,6 +2796,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (phs) L.push('Plug-in hybrid: gas ' + money2(phs.c.gas) + ' + electricity ' + money2(phs.c.electricity) + ' · ' + Math.round(phs.sp.evMi) + ' mi on the battery · ' + (phs.c.saved < -.005 ? 'costs ' + money2(-phs.c.saved) + ' more than gas only at ' + money2(phs.c.kwhPrice) + '/kWh (electricity pays below ' + money2(phs.c.breakEven) + '/kWh)' : 'saves ' + money2(Math.max(0, phs.c.saved)) + ' vs. gas only'));
       if (r.acc && r.acc.legs[1]) L.push('Round trip estimate ' + money2(r.acc.legs[0].cost + r.acc.legs[1].cost));
       var ex = exports();
+      if(truckTrip())L.push('', 'Towing: the Google Maps directions here are for a car. They weren’t checked for the rig’s height, low bridges or truck bans.');
       if(!ex.one.tooMany)L.push('', 'Open in Google Maps: ' + ex.one.url);
       else ex.legs.forEach(function(x){L.push('', 'Leg '+(x.leg+1)+(x.parts>1?' · Part '+(x.part+1)+' of '+x.parts:'')+': '+stopLine(x.from)+' → '+stopLine(x.to),x.url);});
     }
@@ -6210,8 +6211,13 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   function openMaps(showStops) {
     var allowed=tollPolicyCheck(rawRoute);if(!allowed.ok){A.toast(allowed.reason);return;}
     var ex = result && result.plan.ok ? exports() : null; if (!ex) return;
-    if (!ex.one.tooMany&&showStops!==true) { N.openUrl(ex.one.url); return; }
-    if (closeLegs()) return;
+    var one=!ex.one.tooMany&&showStops!==true;
+    if (!one&&closeLegs()) return;
+    carDirections(function(){ var now=result&&result.plan.ok?exports():null; if(!now||$('trip').classList.contains('hidden'))return; if(one)N.openUrl(now.one.url);else showLegs(now); });
+  }
+  /** Opens car directions, asking first when a trailer is hooked up (truckrouteui.js car). */
+  function carDirections(go){if(truckUI)truckUI.car(go);else go();}
+  function showLegs(ex) {
     var pg = $('trip'), box = document.createElement('div');
     box.className = 'legs-pop'; box.id = 'tLegs';
     box.innerHTML = '<div class="lp-h">Follow the leg links in order, or expand a part to navigate to its individual stops from your current location. Google Maps chooses the roads between stops; check them against your selected route.</div>' + ex.legs.map(function (x, i) {
@@ -6280,7 +6286,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       };
     });
     el.querySelectorAll('[data-nav]').forEach(function (b) {
-      b.onclick = function () { var s = b.dataset.nav === 'top' ? r.top.c : p.stops[+b.dataset.nav].c; N.navigate(s.lat, s.lng, /^(wm|mu|demo)-/.test(s.station.id) ? '' : s.station.id, s.station.name); };
+      b.onclick = function () { var s = b.dataset.nav === 'top' ? r.top.c : p.stops[+b.dataset.nav].c; carDirections(function () { N.navigate(s.lat, s.lng, /^(wm|mu|demo)-/.test(s.station.id) ? '' : s.station.id, s.station.name); }); };
     });
     el.querySelectorAll('[data-citgo-fill]').forEach(function(b){b.onclick=async function(){
       // Actual redemption is deliberately separate from planning/navigation. Never silently mark
