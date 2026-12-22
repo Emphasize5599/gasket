@@ -41,7 +41,7 @@ function estimate(area, hills) {
     memGood: MEM_BASE + b * MEM_GOOD
   };
 }
-const gb = (n) => (n >= 10 * GB ? Math.round(n / GB) : Math.round(n / GB * 10) / 10) + ' GB';
+const gb = (n) => (n < 0.95 * GB ? Math.round(n / 1e6) + ' MB' : (n >= 10 * GB ? Math.round(n / GB) : Math.round(n / GB * 10) / 10) + ' GB');
 
 /** Why an area may be too much for this machine. level 'stop' = refused, 'confirm' = the owner has to agree. */
 function warnings(area, hills, sys) {
@@ -283,8 +283,11 @@ function createApp(options) {
     return new Promise((resolve, reject) => {
       const env = Object.assign({}, process.env, { path_extension: name, serve_tiles: 'False', build_tar: 'True', build_elevation: hills ? 'True' : 'False',
         build_admins: 'True', build_time_zones: 'True', server_threads: String(job.threads), force_rebuild: 'False', use_tiles_ignore_pbf: 'True', tile_urls: '' });
+      // Some of Valhalla's scripts download into the current folder and leave temporary files behind.
+      const work = path.join(MAPS, name, 'work');
+      fs.mkdirSync(work, { recursive: true }); env.TMPDIR = work;
       // Its own process group, so Stop reaches every tool the scripts start.
-      const child = spawn(o.build[0], o.build[1], { env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(o.build[0], o.build[1], { cwd: work, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
       // If memory runs out, the system ends the build before anything else on the Umbrel.
       try { fs.writeFileSync(`/proc/${child.pid}/oom_score_adj`, '900'); } catch (e) { /* not Linux */ }
       let tail = '', why = null, low = 0;
@@ -355,7 +358,7 @@ function createApp(options) {
       step(job, 'Starting Valhalla');
       const config = finishConfig(dir);
       // Only the packed map is needed to answer. Grades are already stored in it.
-      for (const f of [area.id + '.osm.pbf', 'valhalla_tiles', 'elevation_data']) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+      for (const f of [area.id + '.osm.pbf', 'valhalla_tiles', 'elevation_data', 'work']) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
       fs.writeFileSync(path.join(dir, 'area.poly'), poly);
       const mapBytes = fs.statSync(path.join(dir, 'valhalla_tiles.tar')).size;
       await stopService();

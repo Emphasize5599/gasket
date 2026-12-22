@@ -69,7 +69,7 @@ const geo = http.createServer((req, res) => {
 });
 const buildJs = path.join(dir, 'build.js'), serviceJs = path.join(dir, 'service.js'), modeFile = path.join(dir, 'mode'), envFile = path.join(dir, 'env.json');
 fs.writeFileSync(buildJs, `const fs=require('fs'),path=require('path'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8'),d=path.join(${JSON.stringify(data)},'maps',process.env.path_extension);
-fs.writeFileSync(${JSON.stringify(envFile)},JSON.stringify({serve:process.env.serve_tiles,hills:process.env.build_elevation,threads:process.env.server_threads,pbf:fs.readdirSync(d)}));
+fs.writeFileSync(${JSON.stringify(envFile)},JSON.stringify({serve:process.env.serve_tiles,hills:process.env.build_elevation,threads:process.env.server_threads,pbf:fs.readdirSync(d)}));fs.writeFileSync('scratch.zip','x');if(process.env.TMPDIR!==process.cwd())process.exit(3);
 console.log('= Build the initial graph. =');
 if(mode==='fail'){console.error('ERROR: valhalla_build_tiles failed; not hashing.');process.exit(1);}
 if(mode==='oom'){console.error('line 12: 77 Killed valhalla_build_tiles');process.exit(137);}
@@ -142,7 +142,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   // a good build
   mode('ok'); assert.equal((await post('start', { area: 'us-arkansas', hills: true })).status, 200);
   await until(() => app.state.ready, 'ready');
-  assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', threads: '2', pbf: ['us-arkansas.osm.pbf'] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', threads: '2', pbf: ['us-arkansas.osm.pbf', 'work'] });
   const cfg = JSON.parse(fs.readFileSync(app.state.current.config, 'utf8'));
   assert.equal(cfg.httpd.service.listen, `tcp://127.0.0.1:${vport}`, 'Valhalla listens only inside the container'); assert.equal(cfg.httpd.service.loopback, 'x');
   assert.deepEqual(cfg.service_limits.trace, { max_distance: 5000000, max_shape: 200000, max_alternates: 3 });

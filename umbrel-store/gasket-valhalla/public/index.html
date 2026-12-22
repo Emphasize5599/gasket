@@ -66,7 +66,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); }, last = null, picked = null;
   var base = location.pathname.replace(/\/[^/]*$/, '') + '/';
-  function gb(n) { return (n >= 1e10 ? Math.round(n / 1e9) : Math.round(n / 1e8) / 10) + ' GB'; }
+  function gb(n) { if (n < 9.5e8) return Math.round(n / 1e6) + ' MB'; return (n >= 1e10 ? Math.round(n / 1e9) : Math.round(n / 1e8) / 10) + ' GB'; }
   function time(s) { return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (Math.round(s / 360) / 10) + ' h'; }
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
 
