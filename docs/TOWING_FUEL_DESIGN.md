@@ -88,7 +88,8 @@ for the car (default on). With it off, or for EV and hydrogen, results must be i
 **rig.js** (Garage). `Rig.fuel(car, trailers)` ->
 `{towing, hwyMpg, hwyMph, cityMpg, mpgWeightLb, weightLb, emptyLb, shape, heightIn, widthIn, vehicleClass, missing: []}`.
 Null means unknown, as in `Rig.of`. `shape`: `van`, `camper`, `fifthwheel`, `cargo` (enclosed), `open` (utility, car hauler),
-`boat`, `flatbed`, `tank`. `vehicleClass`: `car`, `pickup`, `dually`, `motorhome`, `straight`, `semi`.
+`boat`, `flatbed`, `tank`. `vehicleClass`: `car`, `pickup`, `dually`, `motorhome`, `straight`, `semi`. Built: what each field means, where it's
+stored and what is assumed is in TOWING_MILEAGE.md. `Rig.needsTruckRoute(car)` says who gets truck routes.
 
 **loadfuel.js** (Maps; pure, no network, no page).
 - `LoadFuel.profile({fuel, cityMpg, hwyMpg, hwyMph, rig, roadLoad})` -> profile or `{missing: []}`
