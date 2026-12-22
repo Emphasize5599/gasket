@@ -12,7 +12,8 @@ if [ -z "$SRC" ]; then
   SRC=$WORK/na.osm.pbf
   curl -fL --connect-timeout 30 --speed-limit 50000 --speed-time 60 --retry 10 --retry-all-errors -C - -A gasket-valhalla -o "$SRC" https://download.geofabrik.de/north-america-latest.osm.pbf
 fi
-osmium tags-filter "$SRC" r/ISO3166-1=US,CA,MX,GL,BM,PM r/ISO3166-2=US-*,CA-*,MX-*,GL-* -o "$WORK/a.osm.pbf"
+# One expression per country: a list with * in it matches nothing.
+osmium tags-filter "$SRC" r/ISO3166-1=US,CA,MX,GL,BM,PM 'r/ISO3166-2=US-*' 'r/ISO3166-2=CA-*' 'r/ISO3166-2=MX-*' 'r/ISO3166-2=GL-*' -o "$WORK/a.osm.pbf"
 osmium tags-filter -R "$WORK/a.osm.pbf" r/boundary=administrative -f opl -o "$WORK/rel.opl"
 osmium cat "$WORK/a.osm.pbf" -t way -f opl -o "$WORK/way.opl"
 python3 - "$WORK" <<'PY'
@@ -27,6 +28,11 @@ for l in open(work + '/rel.opl', encoding='utf-8'):
     if t.get('admin_level') not in ('2', '4'): continue
     i = int(f[0][1:]); tags[i] = t
     rels[i] = [int(m[1:].split('@')[0]) for m in next(x for x in f if x.startswith('M'))[1:].split(',') if m.startswith('w')]
+count = {}
+for i, t in tags.items():
+    if t['admin_level'] == '4' and 'ISO3166-2' in t: count[t['ISO3166-2'][:2]] = count.get(t['ISO3166-2'][:2], 0) + 1
+print('states', count)
+if count.get('US', 0) < 51 or count.get('CA') != 13 or count.get('MX') != 32: sys.exit('states are missing')
 have = {int(l.split(' ', 1)[0][1:]) for l in open(work + '/way.opl', encoding='utf-8')}
 def get(path):
     for n in range(5):
