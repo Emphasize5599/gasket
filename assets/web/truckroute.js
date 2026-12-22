@@ -535,7 +535,9 @@
       var ts = parts.map(function (p) { return p.time; }); out.time = ts.every(Boolean) ? { minutes: out.minutes, topMph: ts[0].topMph, estimatedMi: ts.reduce(function (n, t) { return n + t.estimatedMi; }, 0), knownMi: ts.reduce(function (n, t) { return n + t.knownMi; }, 0) } : null;
       if (B) {
         var unsure = new Map(), likely = new Map(); parts.forEach(function (p) { [p.low, p.googleLow].forEach(function (x) { (x && x.unsure || []).forEach(function (h) { (h.likely ? likely : unsure).set(h.bridge.id, h.bridge); }); }); });
-        likely.forEach(function (b, k) { unsure.delete(k); }); var around = new Map(); parts.forEach(function (p) { p.around.forEach(function (b) { if (!met.has(b.id)) around.set(b.id, b); }); });
+        likely.forEach(function (b, k) { unsure.delete(k); });
+        // which link each one is on, so the page can ask at that link
+        parts.forEach(function (p, i) { var m = new Map(); [p.low, p.googleLow].forEach(function (x) { (x && x.unsure || []).forEach(function (h) { if (h.likely) m.set(h.bridge.id, h.bridge); }); }); out.links[i].likely = Array.from(m.values()); }); var around = new Map(); parts.forEach(function (p) { p.around.forEach(function (b) { if (!met.has(b.id)) around.set(b.id, b); }); });
         out.bridges = { date: B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(met.values()), unsure: Array.from(unsure.values()), likely: Array.from(likely.values()), around: Array.from(around.values()), crowded: S.crowded, partial: needCm > B.maxCm };
       }
       return out;
@@ -624,7 +626,7 @@
       checked.push('Range counts the longer of the two: ' + Math.round(r.miles) + ' mi to the fuel stop, about ' + Math.round(r.rangeLeftMi) + ' mi to spare.');
       var LB = r.bridges;
       if (LB) {
-        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): ' + (LB.likely.length ? 'apart from ' + (LB.likely.length === 1 ? 'the one' : 'those') + ' to watch for, ' : '') + 'neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
+        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): ' + (LB.likely.length ? 'apart from ' + 'the low bridge warning, ' : '') + 'neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
         if (LB.avoided.length) checked.push('Kept off ' + LB.avoided.length + ' listed low bridge' + (LB.avoided.length === 1 ? '' : 's') + ': ' + some(LB.avoided) + '.');
         if (LB.around.length) checked.push('Went around ' + LB.around.length + ' place' + (LB.around.length === 1 ? '' : 's') + ' where it probably would have gone under one: ' + some(LB.around) + '.');
         if (LB.likely.length) cautions.push('This route probably goes under a bridge listed too low for your rig: ' + some(LB.likely) + '. Check its height before you drive.');

@@ -8,7 +8,8 @@ const mocks = async p => {
   await p.evaluate(fs.readFileSync('tests/trip_mocks.js', 'utf8'));
   await p.evaluate(png => {
     const A = __app; window.__opened = []; A.N.openUrl = u => __opened.push(u); window.__searches = 0;
-    ['searchNearby', 'searchText', 'computeRoute', 'routeSearch', 'siteRead'].forEach(k => { const f = A.N[k]; if (f) A.N[k] = function () { __searches++; return f.apply(this, arguments); }; });
+    // station and route lookups only: the spare-tire question to Brave is a siteRead too, and can start late
+    ['searchNearby', 'searchText', 'computeRoute', 'routeSearch', 'siteRead', 'siteSearch'].forEach(k => { const f = A.N[k]; if (f) A.N[k] = function (a, b) { if (k !== 'siteRead' || /^(gasweb|xom|traffic)/.test(b)) __searches++; return f.apply(this, arguments); }; });
     A.N.restImagery = (id, kind, lat, lng) => setTimeout(() => onNativeResult(id, kind === 'aerial' ? { available: true, thumbnail: png } : { body: [[0], [[1], [2, 'fixture_panorama_123'], null, null, null, [[null, [[null, null, lat, lng]]]]]] }), 0);
   }, PNG);
 };

@@ -10,6 +10,12 @@ const route = [head, [[null, [
   [[0, null, [7000, '4.3 mi', 1]], [step(7000, 260, ['Take exit 143A to merge onto ', ['I-40 W/US-65 N', 1], ' toward Testville'])]]]]]];
 const got = steps(route, head);
 assert.deepEqual(got, [[500, 40, 'Head south on Main St'], [2500, 120, 'Merge onto I-30 E'], [7000, 260, 'Take exit 143A to merge onto I-40 W/US-65 N toward Testville']]);
+// the list's miles: "0.7 mile" (one mile or less) as well as "1.1 miles", "1,324 miles" and "0.5 mi"
+{
+  const list = text => { const p = { innerText: text, parentElement: null }, e = { children: [], textContent: 'via Main St', innerText: 'via Main St', parentElement: p }; return new Function('document', src.slice(src.indexOf('  function routes()'), src.indexOf('  const hav =')) + ';return routes();')({ querySelectorAll: () => [e] })[0]; };
+  for (const [t, mi] of [['3 min\n0.7 mile', 0.7], ['3 min\n1 mile', 1], ['4 min\n1.1 miles', 1.1], ['20 hr 5 min\n1,324 miles', 1324], ['2 min\n0.5 mi', 0.5]]) assert.equal(list(t).miles, mi, t);
+  assert.equal(list('3 min\n0.7 mile').minutes, 3);
+}
 // only the first few steps sent (an alternative's summary): none, so the route falls back to its points
 const partial = [head, [[null, [route[1][0][1][0]]]]];
 assert.equal(steps(partial, head), null);

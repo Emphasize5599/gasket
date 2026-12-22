@@ -2909,3 +2909,7 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .truck-bar i { display:block; width:35%; height:100%; background:var(--save); animation:truckbar 1.6s ease-in-out infinite alternate; }
 @keyframes truckbar { from { transform:translateX(0); } to { transform:translateX(186%); } }
 @media (prefers-reduced-motion:reduce) { .truck-bar i { animation:none; width:100%; } }
+.truck-low { background: var(--danger-bg); border: 2px solid var(--danger); border-radius: 16px; padding: 12px 14px; margin: 0 0 12px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+.truck-low h3, .truck-low > b { color: var(--danger); margin: 0; }
+.truck-low p { margin: 6px 0 0; }
+.truck-low-note { color: var(--danger); font-weight: 700; margin: 0 0 10px; }

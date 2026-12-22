@@ -12,9 +12,9 @@ async function (reqId, args) {
     const leaves = [...document.querySelectorAll('h1, div, span')].filter((e) => e.children.length === 0 && /^via /.test(e.textContent.trim()));
     leaves.forEach((e) => {
       let p = e;
-      for (let k = 0; k < 6 && p && !/\d+(\.\d+)?\s*(mi|miles|km)\b/.test(p.innerText || ''); k++) p = p.parentElement;
+      for (let k = 0; k < 6 && p && !/\d+(\.\d+)?\s*(mi|miles?|km)\b/.test(p.innerText || ''); k++) p = p.parentElement;
       const t = (p ? p.innerText : '').replace(/(\d),(?=\d{3}\b)/g, '$1');      // "1,324 miles" -> "1324 miles"
-      const mi = /(\d+(?:\.\d+)?)\s*(?:mi|miles)\b/.exec(t);
+      const mi = /(\d+(?:\.\d+)?)\s*(?:mi|miles?)\b/.exec(t);
       const km = /(\d+(?:\.\d+)?)\s*km\b/.exec(t);
       const h = /(\d+)\s*hr/.exec(t), m = /(\d+)\s*min/.exec(t);
       out.push({ via: e.textContent.trim().replace(/^via\s+/i, ''), miles: mi ? +mi[1] : km ? +km[1] * 0.621371 : null,

@@ -8,7 +8,7 @@
   'use strict';
   var KEEP = 60 * 86400000, NS = 'truckroute';
   function create(A, C) {
-    var esc = A.esc, job = null, made = new Map(), shown = null, service = null, bridges = null;
+    var esc = A.esc, job = null, made = new Map(), shown = null, service = null, bridges = null, fresh = null;
     function T() { return root.TruckRoute; }
     // rig.js comes from Garage; without it no height is known, and nothing is guessed
     function rigOf(car) { var R = root.Rig; return R ? R.of(car) : { heightIn: null, widthIn: null, lengthFt: null, weightLb: null, hazmat: null, propane: null, missing: ['height'], estimated: [] }; }
@@ -29,7 +29,7 @@
       var t = C.trip(); if (!t) return '';
       var r = load(sig(t, rigOf(t.car))), going = job && job.key === sig(t, rigOf(t.car));
       return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? '<span id="truckTileNow">' + esc(job.text) + '</span>' : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : 'You’re towing <b>' + esc(t.name) + '</b>. The other directions on this page are for a car. Get a route planned for your rig’s size.') +
-        '</p><button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : 'Plan a truck route') + '</button></div>';
+        '</p>' + (r && r.ok && !going && r.legs.some(function (l) { return lows(l).length; }) ? '<p class="truck-low-note" data-truck-low-tile>Possible low bridge on this route. Open it to see where.</p>' : '') + '<button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : 'Plan a truck route') + '</button></div>';
     }
     function mount(host) { if (!host) return; host.innerHTML = tile(); var b = host.querySelector('[data-truck-open]'); if (b) b.onclick = open; }
 
@@ -71,11 +71,31 @@
         '<button type="button" class="btn ' + (old ? 'tonal' : 'primary') + '" data-truck-go>' + (old ? 'Find it again' : 'Find truck route') + '</button>' + (old ? '' : '<p class="small">This can take a few minutes. It checks each leg in Google Maps. You can leave this page while it works.</p>') + '</div>';
     }
 
+    // ---------- a bridge it probably goes under ----------
+    /** The bridges a leg probably goes under; with a link number, those on that link (all of the leg's when it can't be told). */
+    function lows(l, k) {
+      var all = l && l.ok && l.bridges && l.bridges.likely || []; if (k == null || !all.length) return all;
+      return l.links.some(function (x) { return x.likely && x.likely.length; }) ? l.links[k].likely || [] : all;
+    }
+    function lowLine(b, l) {
+      var need = l.rig.heightIn, H = root.LowBridges.height(b.cm), over = b.cm / 2.54 >= need;
+      return '<b>' + esc((b.over || 'Bridge') + ' over ' + (b.under || 'a road')) + '</b>: listed at <b>' + H + '</b>. Your rig is <b>' + ft(need) + '</b>.' + (over ? ' That leaves less than the ' + l.bridges.marginIn + ' in to spare Gasket looks for.' : '');
+    }
+    function lowHtml(r) {
+      var rows = []; r.legs.forEach(function (l, i) { lows(l).forEach(function (b) { rows.push('<li>Leg ' + (i + 1) + ': ' + lowLine(b, l) + '</li>'); }); });
+      return rows.length ? '<div class="truck-low" role="alert" data-truck-low><h3>This route probably goes under ' + (rows.length === 1 ? 'a low bridge' : rows.length + ' low bridges') + '</h3><ul class="truck-list">' + rows.join('') + '</ul><p>Check ' + (rows.length === 1 ? 'its height' : 'their heights') + ' before you drive.</p></div>' : '';
+    }
+    /** Ask before opening a link that probably goes under one. -> true to open it. Back or a tap outside is "Go back". */
+    async function lowOk(l, k) {
+      var B = lows(l, k); if (!B.length) return true;
+      return await A.confirmDel({ always: true, three: true, title: B.length === 1 ? 'Possible low bridge' : 'Possible low bridges', body: B.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; }).join('') + '<p>Google Maps won’t warn you about ' + (B.length === 1 ? 'it' : 'them') + '.</p>', no: 'Open anyway', action: 'Go back', goClass: 'primary' }) === false;
+    }
+
     // ---------- the answer ----------
     function list(a, cls) { return a.length ? '<ul class="truck-list ' + (cls || '') + '">' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
     function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
     function resultHtml(r) {
-      var said = r.legs.map(function (l) { return T().describe(l); }), bad = r.ok ? null : r.legs[r.legs.length - 1], h = '', n = 0;
+      var said = r.legs.map(function (l) { return T().describe(l); }), bad = r.ok ? null : r.legs[r.legs.length - 1], h = lowHtml(r), n = 0;
       if (!r.ok) {
         var d = said[said.length - 1], k = r.legs.length;
         h += '<div class="msg err" role="alert" data-truck-fail="' + esc(bad.code && typeof bad.code === 'string' ? bad.code : bad.status) + '"><b>' + (r.total > 1 ? 'Leg ' + k + ': ' : '') + esc(d.title) + '</b>' + list(d.missing) + '</div>';
@@ -86,13 +106,15 @@
       }
       var good = r.legs.filter(function (l) { return l.ok; });
       if (good.length) h += '<div class="truck-map" id="truckMap" role="img" aria-label="Map of the truck route"></div>';
-      var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs/.test(c); }); })));
+      var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs|^This route probably goes under/.test(c); }); })));      // probable low bridges have their own alert
+      var near = function (c) { return /^A listed low bridge/.test(c); }; watch = watch.filter(near).concat(watch.filter(function (c) { return !near(c); }));
       if (good.length) { watch.push('Range uses your vehicle’s normal mileage. Towing uses more, so fill up at each stop and keep extra.'); if (r.propane !== false) watch.push('Some tunnels and ferries don’t allow propane. That isn’t checked.'); h += '<div class="card truck-watch"><h3>Watch for</h3>' + list(watch) + '</div>'; }
       if (good.length) h += '<h3 class="truck-h">Open these in order</h3><ol class="truck-legs">';
       r.legs.forEach(function (l, i) {
         if (!l.ok) return; var d = said[i];
         h += '<li class="card" data-truck-leg="' + i + '"><h4>' + (i + 1) + '. To ' + esc(l.fuel.label || 'the next stop') + '</h4><p>' + mi(l.miles) + ' · ' + dur(l.minutes) + (l.last ? '' : ' · fuel stop') + '</p>' + (l.how === 'other-fuel-stop' ? '<p class="small"><b>This isn’t the fuel stop in your plan.</b> The truck route to ' + esc(l.planned || 'that one') + ' couldn’t be followed in Google Maps.</p>' : '') + (l.links.length > 1 ? '<p class="small">This leg has ' + l.links.length + ' links. Open the second when you reach ' + esc(l.links[0].to.label || 'the place where they meet') + '.</p>' : '');
         l.links.forEach(function (x, k) { n++; var s = x.stops.filter(function (q) { return q.added; }).length, own = x.stops.length - s;
+          var B = lows(l, k); if (B.length) h += '<div class="truck-low" data-truck-low-leg="' + i + ':' + k + '"><b>Probably goes under a low bridge</b>' + B.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; }).join('') + '</div>';
           h += '<button type="button" class="btn primary truck-link' + (r.opened && r.opened[i + ':' + k] ? ' done' : '') + '" data-truck-link="' + i + ':' + k + '">Open link ' + n + ' in Google Maps</button><p class="small">' + (s ? s + ' added stop' + (s === 1 ? '' : 's') + ' to hold the route. ' + (s === 1 ? 'It’s a point' : 'They’re points') + ' to drive past, not places to stop.' : 'No added stops needed.') + (own ? ' ' + own + ' of your own stops on the way.' : '') + '</p>'; });
         var hills = l.links.map(function (x) { return x.hills; }).filter(Boolean), facts = hills.length ? ['Steepest climb about ' + Math.round(Math.max.apply(null, hills.map(function (q) { return q.maxUp; }))) + '%, steepest descent about ' + Math.round(Math.max.apply(null, hills.map(function (q) { return q.maxDown; }))) + '%. Hills come from map height data and aren’t in your range.'] : ['Hills aren’t known for this leg.'];
         h += '<details class="truck-more"><summary>What was checked, and what isn’t known</summary><h5>Checked</h5>' + list(d.checked) + '<h5>Not known</h5>' + list(d.missing.concat(facts)) + '</details></li>';
@@ -121,7 +143,7 @@
         r.legs.forEach(function (l, i) { l.planned = t.legs[i].to.label; l.last = i === t.legs.length - 1; });
         r.total = t.legs.length; r.at = Date.now(); r.propane = rig.propane; r.carMi = t.carMi; r.miles = sum(r, 'miles'); r.minutes = sum(r, 'minutes'); r.links = r.legs.reduce(function (n, l) { return n + (l.links || []).length; }, 0);
         if (root.FLog) FLog.info('truck', 'Truck route ' + (r.ok ? 'found' : 'not found'), { legs: r.legs.length, status: r.status || 'ok', code: (r.legs[r.legs.length - 1] || {}).code || null, links: r.links, google: me.asked, seconds: Math.round((Date.now() - me.began) / 1000) });
-        store(key, r);
+        store(key, r); fresh = key;
       } catch (e) { if (root.FLog) FLog.warn('truck', 'Truck route failed', String(e && e.stack || e)); if (valid()) me.error = true; }
       finally { end(); if (job === me) { job = me.error ? { failed: key } : null; paint(); if (C.changed) C.changed(); } }
     }
@@ -148,12 +170,12 @@
         else if (service === 'asking') h += '<p class="lead" role="status">Checking your home companion…</p>';
         else h += service.ok ? goHtml(false) + (service.area ? '<p class="small">Truck map: ' + esc(service.area) + (service.mapDate ? ', from ' + esc(new Date(service.mapDate).toLocaleDateString()) : '') + '.</p>' : '') : whyHtml(service);
       }
-      el.innerHTML = h;
+      el.innerHTML = h; var alarm = el.querySelector('[data-truck-low]'); if (alarm && fresh === key) alarm.scrollIntoView({ block: 'center' }); if (alarm) fresh = null;
       function on(q, f) { el.querySelectorAll(q).forEach(function (b) { b.onclick = function () { f(b); }; }); }
       on('[data-truck-rig]', function () { root.__subClose && root.__subClose(true); C.editRig(); });
       on('[data-truck-again]', lookAgain); on('[data-truck-cancel]', cancel);
       on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); });
-      on('[data-truck-link]', function (b) { var p = b.dataset.truckLink.split(':'), x = r.legs[p[0]].links[p[1]]; r.opened = r.opened || {}; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
+      on('[data-truck-link]', async function (b) { var p = b.dataset.truckLink.split(':'), l = r.legs[p[0]], x = l.links[p[1]]; r.opened = r.opened || {}; if (!r.opened[b.dataset.truckLink] && !await lowOk(l, +p[1])) return; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
       var s = el.querySelector('#truckTop'); if (s) s.onchange = function () { var v = Math.round(+s.value); if (v >= 45 && v <= 80) { A.S.truckTopMph = v; A.save(); paint(); } else { s.value = top(); A.toast('Enter a top speed from 45 to 80 mph.'); } };
       var m = el.querySelector('#truckMap'); if (m) { var links = []; r.legs.forEach(function (l) { if (l.ok) links = links.concat(l.links); }); shown.map = C.map(m, links) || null; }
     }
