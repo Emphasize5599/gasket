@@ -166,11 +166,12 @@ Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
 
 ### Compared with the public Valhalla server (same requests, 2026-12-22)
 
-- **Our travel times are too long: a fault in our setup.** Same six trips, Umbrel / public minutes: 153/141, 142/129, 94/82, 175/113, 325/251,
+- **Our travel times are too long: a fault in our setup. Fixed in Gasket Truck Routes 0.1.1** (see VALHALLA_UMBREL.md); maps from 0.1.0 must be installed again. Same six trips, Umbrel / public minutes: 153/141, 142/129, 94/82, 175/113, 325/251,
   145/93. Rural US highways get 62 km/h (39 mph) on the Umbrel and 60 mph on the public server. Cause: `trace_attributes` reports no country or
   state on the Arkansas-only map (public: US, Arkansas), so default_speeds.json's no-country row (99/62/51 km/h) is used instead of
   Arkansas' (109/97/81). A one-state extract probably lacks the complete US border. It also changes routes: Jonesboro-El Dorado was 258 mi
-  against 246. Regional and whole-US extracts have not been checked.
+  against 246. The Northeast extract had the same fault (171 minutes against 164). The North America file lacks the US border
+  around the far islands, so it would have too.
 - **Neither server uses the posted limit for its speed:** 60 mph on the public server where the limit is 45 or 55.
 - **Low bridges: same gap.** 28 of 31 went under on both, 2 avoided on both, 1 (tagged `maxheight=below_default`) avoided only by the public
   server, possibly just from its different speeds. In OpenStreetMap only 2 of the 31 roads have a height in feet.

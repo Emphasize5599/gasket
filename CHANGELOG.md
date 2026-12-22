@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.661 — 2026-12-22
+
+- Truck routes: with a trailer hooked up on a gas or diesel trip, the Departure step can plan a route for your rig's height, width, length and weight, and open it in Google Maps one fuel stop at a time. Needs the Gasket Truck Routes app (0.1.1) and Gasket Companion (0.1.21) on your Umbrel, with a map installed that covers the trip.
+- Low bridges: routes are checked against 18,745 low US bridges in the federal list and go around them when they can. If a route probably still goes under one, a red warning names it and Gasket asks before opening that link. The list has no heights for railroad bridges and doesn't cover Canada. Posted signs come first.
+- Trailer height: a new side view under the trailer drawing, with a handle to drag once you unlock it, or type feet and inches. A trailer has no height until you enter one, and truck routes need it. Total length, weight and hazardous load go in Rig size for truck routes.
+- Towing? Buttons that open car directions now ask first and offer your truck route.
+- Range still uses your vehicle's normal mileage. Towing uses more, so fill up at each stop and keep extra.
+- Google Maps routes with a step of exactly "0.7 mile" are read correctly.
+
 ## 0.0.660 — 2026-12-22
 
 - Same app as 0.0.659, which was never published because two automatic tests failed. The tests are fixed.

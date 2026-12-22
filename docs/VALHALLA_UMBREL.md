@@ -28,12 +28,14 @@ On 2026-12-22, on GitHub's test machines (4 cores, 16 GB of memory, fast disk), 
 
 | Area | Download | Time, all steps | Extra memory at most | Disk at most | Finished map | Memory when idle |
 | --- | --- | --- | --- | --- | --- | --- |
-| Arkansas, hill data | 0.1 GB | 1 min 36 s | about 0.5 GB | 1.9 GB | 0.23 GB | 135 MB |
-| US Northeast, no hill data | 1.8 GB | 19 min (7 of them downloading) | about 2.9 GB | 13.2 GB | 2.8 GB | 249 MB |
+| Arkansas, hill data | 0.1 GB | 1 min 8 s | about 0.8 GB | 2.0 GB | 0.24 GB | 134 MB |
+| US Northeast, hill data | 1.8 GB | 23 min (10 of them downloading) | about 2.8 GB | 15.3 GB | 2.9 GB | 269 MB |
+| US Northeast, no hill data (0.1.0) | 1.8 GB | 19 min (7 of them downloading) | about 2.9 GB | 13.2 GB | 2.8 GB | 249 MB |
+Travel times with the borders, against the public Valhalla server for the same truck: Harrison to Conway 113 minutes on both (175 with 0.1.0), Harrisburg to Newark 164 on both (171 with 0.1.0).
 
 Truck routes through the companion: Little Rock to Fayetteville, 192 miles, in 0.10 s; Harrisburg to Newark, 161 miles, in 0.14 s. `trace_attributes` along each whole route gave a speed limit for 99% and 98% of the distance.
 
-Larger areas haven't been measured, nor has a real Umbrel, an ARM machine, or hill data for anything larger than Arkansas. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building, more with hills. Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
+The Canada install test (6.5 GB) was still running when 0.1.1 was published. Larger areas haven't been measured, nor has a real Umbrel or an ARM machine. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building, more with hills (2 GB more for the Northeast; larger, emptier areas need more for their size). Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
 
 ## Request and answer format
 

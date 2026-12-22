@@ -48,7 +48,7 @@
     };
     async function check() {
       var r = await root.Companion.valhalla(A.S, 'status'), d = r.data || {}, state = r.ok ? d.state : String(r.code || 'network').replace(/^valhalla_/, '');
-      if (r.ok && state === 'ready') return { ok: true, area: d.area && d.area.name || '', mapDate: d.mapDate || '' };
+      if (r.ok && state === 'ready') return { ok: true, area: d.area && d.area.name || '', mapDate: d.mapDate || '', warning: typeof d.warning === 'string' ? d.warning : '' };
       if (state === 'timeout') state = 'network';
       return { ok: false, state: WHY[state] ? state : 'network', message: r.ok ? d.message : r.error, progress: d.progress || null };
     }
@@ -178,7 +178,7 @@
         else if (r) h = resultHtml(r) + h + goHtml(true);
         else if (service == null) { service = 'asking'; check().then(function (s) { service = s; paint(); }); h += '<p class="lead" role="status">Checking your home companion…</p>'; }
         else if (service === 'asking') h += '<p class="lead" role="status">Checking your home companion…</p>';
-        else h += service.ok ? goHtml(false) + (service.area ? '<p class="small">Truck map: ' + esc(service.area) + (service.mapDate ? ', from ' + esc(new Date(service.mapDate).toLocaleDateString()) : '') + '.</p>' : '') : whyHtml(service);
+        else h += service.ok ? (service.warning ? '<div class="msg err" role="status" data-truck-old-map>' + esc(service.warning) + '</div>' : '') + goHtml(false) + (service.area ? '<p class="small">Truck map: ' + esc(service.area) + (service.mapDate ? ', from ' + esc(new Date(service.mapDate).toLocaleDateString()) : '') + '.</p>' : '') : whyHtml(service);
       }
       el.innerHTML = h; var alarm = el.querySelector('[data-truck-low]'); if (alarm && fresh === key) alarm.scrollIntoView({ block: 'center' }); if (alarm) fresh = null;
       function on(q, f) { el.querySelectorAll(q).forEach(function (b) { b.onclick = function () { f(b); }; }); }

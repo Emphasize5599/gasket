@@ -88,8 +88,10 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
         await p.evaluate(s => { __v.status = s; }, st); await open(); await p.waitForSelector('[data-truck-why]'); assert.match(await text(), words); assert.equal(await p.locator('[data-truck-go]').count(), 0);
         await shot('why-' + (st.code || st.data.state)); if (st.code !== 'old_companion') await back();
       }
-      await p.evaluate(() => { __v.status = { ok: true, data: { state: 'ready', area: { id: 'x', name: 'US South' }, mapDate: '2026-11-01T12:00:00Z' } }; });
-      await p.click('[data-truck-again]'); await p.waitForSelector('[data-truck-go]'); assert.match(await text(), /13 ft 6 in[\s\S]*70 ft \(assumed\)[\s\S]*didn’t enter length or weight[\s\S]*US South/); assert.equal(await p.evaluate(() => __v.asked), 0, 'nothing asked before the tap'); await shot('ready');
+      await p.evaluate(() => { __v.status = { ok: true, data: { state: 'ready', area: { id: 'x', name: 'US South' }, mapDate: '2026-11-01T12:00:00Z', warning: 'Install this map again.' } }; });
+      await p.click('[data-truck-again]'); await p.waitForSelector('[data-truck-old-map]'); assert.match(await text(), /Install this map again/); assert(await p.locator('[data-truck-go]').isVisible(), 'an old map warns and still works');
+      await p.evaluate(() => { __v.status.data.warning = null; });
+      await back(); await open(); await p.waitForSelector('[data-truck-go]'); assert.match(await text(), /13 ft 6 in[\s\S]*70 ft \(assumed\)[\s\S]*didn’t enter length or weight[\s\S]*US South/); assert.equal(await p.evaluate(() => __v.asked), 0, 'nothing asked before the tap'); await shot('ready');
 
       // progress, leaving the page, Cancel
       await p.evaluate(() => { __v.hold = new Promise(r => { window.__go = r; }); }); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-busy]'); await p.waitForFunction(() => /Leg 1 of 2/.test(document.querySelector('#truckNow').textContent)); await shot('busy');
