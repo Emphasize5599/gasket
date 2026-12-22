@@ -10,12 +10,12 @@ jobs:
   borders:
     runs-on: ubuntu-latest
     timeout-minutes: 240
-    strategy: { fail-fast: false, matrix: { area: [north-america/us, north-america/canada, north-america] } }
+    strategy: { fail-fast: false, matrix: { area: [north-america/mexico, north-america/greenland, north-america] } }
     steps:
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null
           mkdir m && cd m && df -h . | tail -1
-          for i in 1 2 3 4 5; do curl -sSfL -C - -A gasket-valhalla -o a.osm.pbf https://download.geofabrik.de/${{ matrix.area }}-latest.osm.pbf && break; sleep 20; done
+          for i in $(seq 20); do curl -sSfL -C - -A gasket-valhalla -o a.osm.pbf https://download.geofabrik.de/${{ matrix.area }}-latest.osm.pbf && break; sleep 30; done
           ls -la a.osm.pbf; osmium fileinfo a.osm.pbf | grep -i timestamp
           # countries and states only, with everything they refer to
           osmium tags-filter a.osm.pbf r/admin_level=2,3,4 -o level.osm.pbf
