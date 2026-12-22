@@ -162,7 +162,7 @@ Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
 - **Speed limits known:** Little Rock-Texarkana 98%, Little Rock-West Memphis 93%, Fort Smith-Bentonville 96%, Harrison-Conway 98%,
   Jonesboro-El Dorado 63%, Mena-Hot Springs 16%. Rural state highways can be mostly missing.
 - **Hills:** present on every route, but the steepest values (24-28%) are not believable for these roads; smooth them before using them for fuel.
-- **Alternates:** 0 on four of the six, 1 and 2 on the others. It depends on the trip.
+- **Alternates:** 0 on three of the six, 1 on one, 2 on two. It depends on the trip.
 
 ## Engine map for the owner's test truck
 
