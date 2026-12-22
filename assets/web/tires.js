@@ -1392,11 +1392,12 @@
     var v = value == null ? ['', ''] : [Math.floor(value / 12), value % 12];
     return '<label class="nf"><span>Feet</span><input id="' + id + 'Ft" type="text" inputmode="numeric" maxlength="2" aria-label="' + what + ', feet" value="' + v[0] + '"></label><label class="nf"><span>Inches</span><input id="' + id + 'In" type="text" inputmode="decimal" maxlength="4" aria-label="' + what + ', inches" value="' + v[1] + '"></label>';
   }
+  var LOCK = ['M7 11V7a5 5 0 0110 0v4 M5 11h14v10H5z M12 15v3', 'M7 11V7a5 5 0 019-3 M5 11h14v10H5z M12 15v3'];   // closed, open: as on the drawing above
   function sideView(tr) {
-    return '<section class="tz-side" aria-labelledby="ttSideTitle"><h4 id="ttSideTitle">Side view and height</h4><div class="tz-side-diagram"><svg role="img"></svg><button type="button" class="tz-height-handle" id="ttHeightHandle" role="slider" aria-orientation="vertical" aria-label="Trailer height, ground to the highest point" aria-valuemin="' + Rig.LIMITS.heightIn[0] + '" aria-valuemax="' + Rig.LIMITS.heightIn[1] + '"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 10 V34 M17 15 L22 10 L27 15 M17 29 L22 34 L27 29" class="tz-drag-arrows"/></svg></button></div>' +
+    return '<section class="tz-side" aria-labelledby="ttSideTitle"><h4 id="ttSideTitle">Side view and height</h4><div class="tz-side-diagram"><svg role="img"></svg><button type="button" class="tz-length-lock" id="ttHeightLock"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button><button type="button" class="tz-height-handle" id="ttHeightHandle" role="slider" aria-orientation="vertical" aria-label="Trailer height, ground to the highest point" aria-valuemin="' + Rig.LIMITS.heightIn[0] + '" aria-valuemax="' + Rig.LIMITS.heightIn[1] + '"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 10 V34 M17 15 L22 10 L27 15 M17 29 L22 34 L27 29" class="tz-drag-arrows"/></svg></button></div>' +
       '<div class="tz-height-now"><b id="ttHeightNow" role="status"></b><button type="button" class="btn tonal sm hidden" id="ttHeightUndo">Undo</button></div>' +
       '<div class="tz-height-row" role="group" aria-label="Height"><button type="button" class="btn tonal sm" id="ttHeightDown" aria-label="One inch lower">− 1 in</button>' + ftIn('ttHeight', Rig.valid('heightIn', tr.heightIn), 'Height') + '<button type="button" class="btn tonal sm" id="ttHeightUp" aria-label="One inch taller">+ 1 in</button></div><p class="lead small keep tz-err" id="ttHeightErr" role="alert"></p>' +
-      '<p class="lead small keep">Height is from the ground to the highest point, including roof air conditioners and vents. Drag the roof or type it. Measure it with the trailer empty and level: posted bridge heights leave little room, and a brochure’s number may leave out what’s on the roof.</p></section>';
+      '<p class="lead small keep"><span id="ttHeightHelp"></span> Height is from the ground to the highest point, including roof air conditioners and vents. Measure it with the trailer empty and level: posted bridge heights leave little room, and a brochure’s number may leave out what’s on the roof.</p></section>';
   }
   function rigForm(t, tr, edit) {
     var list = rigTrailers(t, tr), c = Rig.combo({ tires: t }, list), names = list.map(function (x) { return x.name || 'Trailer'; }).join(' + ');
@@ -1417,7 +1418,7 @@
   /** Same scale, body length and axle places as the drawing above it (paintTrailer calls this with its view). */
   function paintSide(b, tr, g, v, frozen) {
     var box = b.querySelector('.tz-side-diagram'); if (!box) return null;
-    var set = Rig.valid('heightIn', tr.heightIn), h = (set == null ? STAND_IN : set) / 12, s = v.scale, top = frozen ? frozen.top : Math.min(16, Math.ceil(h) + 2), x = 22, len = g.geometry.lengthFt * s, pad = 26, ground = pad + top * s, roof = ground - h * s;
+    var set = Rig.valid('heightIn', tr.heightIn), h = (set == null ? STAND_IN : set) / 12, s = v.scale, top = frozen ? frozen.top : Math.min(16, Math.ceil(h) + 2), x = 22, len = g.geometry.lengthFt * s, pad = 52, ground = pad + top * s, roof = ground - h * s;
     var dia = Math.max.apply(null, g.axles.map(function (a) { return a.diameter; })), deck = ground - Math.min(h * .5, dia * .6) * s, svg = box.querySelector('svg');
     box.style.height = (ground + 12) + 'px'; svg.setAttribute('viewBox', '0 0 ' + v.width + ' ' + (ground + 12)); svg.setAttribute('aria-label', 'Trailer viewed from the side, front at the left: body ' + g.geometry.lengthFt.toFixed(1) + ' ft long. ' + (set == null ? 'Height not entered; drawn dashed.' : Rig.feet(set) + ' to the highest point.'));
     var hitch = Math.min(deck + 6, ground - 6), out = '<path data-side-ground d="M0 ' + ground + ' H' + v.width + '" class="tz-axle"/><path d="M' + x + ' ' + hitch + ' H4" class="tz-hitch"/>' +
@@ -1457,6 +1458,10 @@
     };
     var changed = function () { save(); rig(); done(); };
     var setHeight = function (v, undo) { if (v == null) delete tr.heightIn; else tr.heightIn = v; visual.heightIn = tr.heightIn; edit.undo = undo || null; problem('ttHeight', [], ''); show(); changed(); };
+    // The roof handle has its own lock, closed each time the page opens (edit lives as long as the page, so a redraw keeps
+    // it): swiping past it scrolls the page. Typing and the 1 in buttons are deliberate and work either way.
+    var lock = function () { var open = !!edit.heightOpen, x = $q('ttHeightLock'); handle.disabled = !open; x.setAttribute('aria-label', open ? 'Lock trailer height handle' : 'Unlock trailer height handle'); x.setAttribute('aria-pressed', open); x.querySelector('path').setAttribute('d', LOCK[open ? 1 : 0]); $q('ttHeightHelp').textContent = open ? 'Drag the roof, or type the height. Lock it when you’re done.' : 'Unlock to drag the roof, or type the height.'; };
+    $q('ttHeightLock').onclick = function () { if (drag) return; edit.heightOpen = !edit.heightOpen; lock(); }; lock();
     // An entry that wasn't saved stays in its box with the reason, also when a lookup's reply redraws the page.
     var bad = edit.bad = edit.bad || {}, problem = function (id, boxes, text) { $q(id + 'Err').textContent = text; if (text) bad[id] = { text: text, boxes: boxes.map(function (x) { return [x, $q(x).value]; }) }; else delete bad[id]; };
     // two boxes, one height: nothing is saved until both are filled, so "13" on the way to 13 ft 6 in never counts as 13 ft
@@ -1471,7 +1476,7 @@
       drag.v = Math.max(Rig.LIMITS.heightIn[0], Math.min(drag.top * 12, Rig.LIMITS.heightIn[1], Math.round(drag.start + (drag.y0 - drag.y) / drag.scale * 12))); show(drag, drag.v);
     };
     handle.onpointerdown = function (e) {
-      if (e.button !== 0 || drag || b.querySelector('[data-dragging]')) return; e.preventDefault(); if (b.contains(document.activeElement)) document.activeElement.blur(); handle.focus({ preventScroll: true });
+      if (e.button !== 0 || drag || handle.disabled || b.querySelector('[data-dragging]')) return; e.preventDefault(); if (b.contains(document.activeElement)) document.activeElement.blur(); handle.focus({ preventScroll: true });
       var view = paintTrailer(b, visual), was = Rig.valid('heightIn', tr.heightIn), side = paintSide(b, visual, trailerGeometry(visual, t.corners), view);
       drag = { id: e.pointerId, y0: e.clientY, y: e.clientY, was: was, start: was == null ? STAND_IN : was, view: view, top: side.top, scale: side.scale, moved: false, v: null };
       handle.dataset.dragging = 'true'; handle.setPointerCapture(e.pointerId);
@@ -1484,7 +1489,7 @@
       if (e.type === 'pointerup' && d.moved && d.v !== d.was) setHeight(d.v, { was: d.was }); else { show(); done(); }
     };
     handle.onpointerup = end; handle.onpointercancel = end; handle.onlostpointercapture = end;
-    handle.onkeydown = function (e) { var by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 12, PageDown: -12 }[e.key]; if (!by || drag) return; e.preventDefault(); step(by); };
+    handle.onkeydown = function (e) { var by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 12, PageDown: -12 }[e.key]; if (!by || drag || handle.disabled) return; e.preventDefault(); step(by); };
     // the rest of the rig
     $q('ttRig').ontoggle = function () { edit.rigOpen = this.open; };
     var number = function (id, field, put, whole) { $q(id).onchange = function () { var raw = this.value.trim(), v = raw === '' ? null : Rig.valid(field, whole ? Math.ceil(+raw) : +raw), l = Rig.LIMITS[field]; if ((raw !== '' || this.validity.badInput) && v == null) { problem(id, [id], 'Enter a number between ' + l[0] + ' and ' + l[1].toLocaleString('en-US') + '. Not saved.'); return; } problem(id, [id], ''); put(v); if (v != null) this.value = v; changed(); }; };
