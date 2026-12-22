@@ -6,6 +6,7 @@
  *   io.tollCost(route)    optional {cost, vehicle:'truck'}; anything not marked as a truck price is not used
  *   io.truckStops(line)   optional [{lat,lng,label}]: real places a truck can stop, to split a leg
  *   io.bridges            optional LowBridges.open(…): the listed low bridges to keep off
+ *   io.stateAt(lat,lng)   optional 'AR': for the usual speed where a limit isn't known
  *   io.valid()            optional; false cancels
  *
  * A leg runs from where the tank was last filled to the next fuel stop. The fuel stop is the link's destination, never
@@ -174,6 +175,7 @@
   function request(stops, options, mode) {
     var t = Object.assign({}, options); if (mode && mode.tollFree) { t.use_tolls = 0; t.exclude_tolls = true; }
     var b = { locations: stops.map(point), costing: 'truck', costing_options: { truck: t }, units: 'miles', directions_type: 'maneuvers' };
+    if (mode && mode.heights) b.elevation_interval = 60;
     if (mode && mode.exclude && mode.exclude.length) b.exclude_locations = mode.exclude.map(function (p) { return { lat: +p[0].toFixed(6), lon: +p[1].toFixed(6) }; });
     if (mode && mode.alternates && stops.length === 2) b.alternates = mode.alternates;
     return b;
@@ -182,22 +184,30 @@
   function parse(json, stops) {
     var trips = json && json.trip ? [json.trip].concat((json.alternates || []).map(function (a) { return a && a.trip; })) : [];
     return trips.filter(function (t) { return t && Array.isArray(t.legs) && t.legs.length && !(t.status > 0); }).map(function (t) {
-      var pts = [], toll = false, turns = [], base = 0;
+      var pts = [], toll = false, turns = [], base = 0, high = [], gone = 0;
       t.legs.forEach(function (l) {
-        var p = decode(l.shape); (l.maneuvers || []).forEach(function (m) { if (m.toll) toll = true; turns.push(base + m.begin_shape_index); });
+        var p = decode(l.shape), el = l.elevation, every = num(l.elevation_interval), long = measure(p).length, ft = t.units !== 'kilometers' && t.units !== 'km';
+        if (Array.isArray(el) && el.length > 1 && every) el.forEach(function (z, i) { high.push([gone + (i === el.length - 1 ? long : Math.min(long, i * every * (ft ? FT : 1))), ft ? z * FT : z]); }); gone += long; (l.maneuvers || []).forEach(function (m) { if (m.toll) toll = true; turns.push(base + m.begin_shape_index); });
         if (l.summary && l.summary.has_toll) toll = true;
         if (pts.length && p.length && hav(pts[pts.length - 1], p[0]) < 1) p = p.slice(1); pts = pts.concat(p); base = pts.length - 1;
       });
       var s = t.summary || {}, line = measure(pts), first = stops[0], last = stops[stops.length - 1], k = t.units === 'kilometers' || t.units === 'km' ? 1 / 1.609344 : 1;
       var g0 = hav([first.lat, first.lng], pts[0]), g1 = hav([last.lat, last.lng], pts[pts.length - 1]);
-      return { pts: pts, line: line, miles: Math.max(num(s.length) * k || 0, line.length / MI), minutes: (num(s.time) || 0) / 60, hasToll: toll || !!s.has_toll, turns: turns.map(function (i) { return line.cum[Math.min(i, line.cum.length - 1)]; }),
+      return { pts: pts, line: line, heights: even(high, line.length), miles: Math.max(num(s.length) * k || 0, line.length / MI), minutes: (num(s.time) || 0) / 60, hasToll: toll || !!s.has_toll, turns: turns.map(function (i) { return line.cum[Math.min(i, line.cum.length - 1)]; }),
         accessMi: (g0 + g1) / MI, endGapFt: Math.round(g1 / FT), startGapFt: Math.round(g0 / FT) };
     });
   }
 
+  /** Heights along the whole route at even steps, in meters; null when the router has none. */
+  function even(high, length) {
+    if (high.length < 3 || high[high.length - 1][0] < length * 0.95 || high.every(function (h) { return h[1] === high[0][1]; })) return null;
+    var n = Math.max(2, Math.round(length / 60)), out = [], j = 0; for (var i = 0; i <= n; i++) { var d = length * i / n; while (j < high.length - 2 && high[j + 1][0] < d) j++; var a = high[j], b = high[j + 1]; out.push(a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (d - a[0]) / (b[0] - a[0] || 1)))); }
+    return { every: length / n, list: out };
+  }
+
   // ---------- roads along the route: limits, ramps, junctions ----------
-  var ATTRS = ['edge.speed_limit', 'edge.length', 'edge.use', 'edge.names', 'edge.toll', 'edge.road_class', 'edge.internal_intersection', 'edge.roundabout', 'edge.bridge', 'edge.tunnel', 'edge.traversability', 'edge.unpaved',
-    'node.type', 'node.fork', 'node.intersecting_edge.driveability', 'node.intersecting_edge.use'];
+  var ATTRS = ['edge.speed_limit', 'edge.length', 'edge.use', 'edge.names', 'edge.toll', 'edge.road_class', 'edge.internal_intersection', 'edge.roundabout', 'edge.bridge', 'edge.tunnel', 'edge.traversability', 'edge.unpaved', 'edge.density',
+    'node.type', 'node.transition_time', 'node.fork', 'node.intersecting_edge.driveability', 'node.intersecting_edge.use'];
   function traceRequest(pts, options) { return { encoded_polyline: encode(pts), shape_match: 'edge_walk', costing: 'truck', costing_options: { truck: options }, units: 'miles', filters: { attributes: ATTRS, action: 'include' } }; }
   /** The pieces of road in order, in meters along the truck line. */
   function roads(route, json) {
@@ -206,7 +216,7 @@
     if (Math.abs(scale / MI - 1) > 0.05) return null;      // not this route
     return e.map(function (x) {
       var a = d; d += x.length * scale; var n = x.end_node || {}, limit = Number(x.speed_limit);
-      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', toll: !!x.toll, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
+      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', density: Number.isFinite(x.density) ? x.density : null, delay: n.transition_time > 0 && n.transition_time < 600 ? n.transition_time : 0, toll: !!x.toll, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
         bad: /ramp|turn_channel|roundabout|ferry|parking|driveway|service|alley|drive_thru/.test(x.use || '') || !!x.internal_intersection || !!x.roundabout || !!x.tunnel,
         junction: (n.intersecting_edges || []).some(function (q) { return q && q.driveability && q.driveability !== 'none'; }) || !!n.fork || !!n.type && n.type !== 'street_intersection' };
     });
@@ -379,6 +389,12 @@
   function longer(route, google) { return Math.max(route.miles, google ? google.miles : 0, google ? measure(google.pts).length / MI : 0) + route.accessMi; }
 
   // ---------- tolls ----------
+  function drive() { return root.TruckDrive || (typeof require === 'function' ? require('./truckdrive.js') : null); }
+  /** Minutes for a route from its roads, or the router's own when they couldn't be read. */
+  function timed(io, r, opt) {
+    var D = drive(), t = D && r.pieces ? D.time(r.pieces, { topMph: opt.topMph, stateAt: io.stateAt ? function (d) { var p = at(r.line, d); return io.stateAt(p[0], p[1]); } : null }) : null;
+    r.time = t; if (t) r.minutes = t.minutes; return r;
+  }
   function low() { return root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null); }
   function rules() { return root.AutoTrip || (typeof require === 'function' ? require('./autotrip.js') : null); }
   /** pref: {priority:'time'|'cost', policy: the vehicle's tollPreference, avoid: the trip's own "avoid tolls" (used when
@@ -395,7 +411,7 @@
     var allowed = tollsAllowed(pref), jobs = allowed ? [{}, { tollFree: true }] : [{ tollFree: true }], got = [], error = null, any = false;
     for (var i = 0; i < jobs.length; i++) {
       if (jobs[i].tollFree && i && got.length && got.every(function (r) { return !r.hasToll; })) continue;   // no toll to avoid
-      var j = await S.route(request(stops, R.options, Object.assign({ alternates: opt.alternates }, jobs[i])));
+      var j = await S.route(request(stops, R.options, Object.assign({ alternates: opt.alternates, heights: true }, jobs[i])));
       if (!j.trip) { error = j.error || 'no route'; continue; }
       parse(j, stops).forEach(function (r, k) { any = true; if (jobs[i].tollFree && r.hasToll) return; r.alternate = k > 0; got.push(r); });
     }
@@ -416,6 +432,8 @@
       r.score = { minutes: r.minutes, cost: r.tolls.cost == null ? NaN : r.tolls.cost + (Number.isFinite(pref && pref.fuelPerMile) ? pref.fuelPerMile * r.miles : 0), buffer: 0 };
       return r;
     }
+    // two to choose between: by the time posted limits give, not the router's
+    var main = uniq.filter(function (r) { return !r.alternate; }); if (main.length > 1) for (i = 0; i < Math.min(2, main.length); i++) { main[i].pieces = await S.trace(main[i], R.options); timed(io, main[i], opt); }
     uniq.forEach(judge);
     var ok = uniq.filter(function (r) { return r.allowed; });
     if (!ok.length) throw new Stop('toll-limit', { detail: refused && refused.reason, unknown: !!(refused && refused.unknown) });
@@ -425,7 +443,7 @@
     return { list: ok.filter(function (r) { return !r.alternate; }).concat(ok.filter(function (r) { return r.alternate; })), tollPriceUnknown: unknown, refused: refused,
       /** The same trip again, without the given spots' roads. */
       without: async function (spots, tollFree) {
-        var j = await S.route(request(stops, R.options, { tollFree: tollFree, exclude: spots })), r = parse(j, stops)[0];
+        var j = await S.route(request(stops, R.options, { tollFree: tollFree, exclude: spots, heights: true })), r = parse(j, stops)[0];
         if (!r || tollFree && r.hasToll || !judge(r).allowed || uniq.some(function (u) { return compare(u.pts, r.pts, opt).ok; })) return null;
         r.alternate = true; uniq.push(r); return r;
       } };
@@ -467,9 +485,9 @@
         if (need > budget) { short = Math.min(short || Infinity, need); tried.push({ to: to.label || ll(to), route: i, result: 'out-of-range', miles: need }); out.status = out.list.length ? out.status : 'out-of-range'; continue; }
         if (Math.max(r.endGapFt, r.startGapFt) > opt.maxGapFt) { away = Math.min(away || Infinity, Math.max(r.endGapFt, r.startGapFt)); tried.push({ to: to.label || ll(to), route: i, result: 'ends-away', gapFt: Math.max(r.endGapFt, r.startGapFt) }); out.status = out.list.length ? out.status : 'ends-away'; continue; }
         if (S.left() <= 0) { tried.push({ to: to.label || ll(to), route: i, result: 'request-limit' }); break; }
-        r.pieces = await S.trace(r, R.options);
+        if (!r.pieces) r.pieces = await S.trace(r, R.options);
         if (r.pieces && (r.straightened = await steady(S, r, r.pieces, R.options, noTolls || !r.hasToll, opt))) r.pieces = await S.trace(r, R.options);
-        r.low = B ? low().check(B, r.line, r.pieces, needCm) : null;
+        timed(io, r, opt); r.low = B ? low().check(B, r.line, r.pieces, needCm) : null;
         if (r.low && r.low.under.length) {      // off the lower road, 20 m either side of the bridge: at the bridge itself the router may take the road on top
           var fresh = 0; r.low.under.forEach(function (h) { met.set(h.bridge.id, h.bridge); [h.d - 20, h.d + 20].forEach(function (d) { var p = at(r.line, d); if (!S.avoid.some(function (q) { return hav(p, q) < 5; })) { S.avoid.push(p); fresh++; } }); });
           tried.push({ to: to.label || ll(to), route: i, result: 'low-bridge', bridges: r.low.under.map(function (h) { return low().label(h.bridge); }) }); blocked = r.low.under.map(function (h) { return h.bridge; }); if (!out.list.length) out.status = 'low-bridge';
@@ -495,7 +513,7 @@
     function clean(d, pieces) { var o = Object.assign({}, d, { road: roadAt(pieces, (d._g.t0 + d._g.t1) / 2) }); delete o._g; return o; }
     function part(from, to, x) {
       var L = x.built.last, r = x.route;
-      return { url: L.url, from: from, to: to, stops: L.stops.map(function (s) { return { lat: s.lat, lng: s.lng, mile: s.d / MI, added: !s.fixed, label: s.label || '', onRamp: !!s.onRamp, junctionFt: s.junctionFt, road: s.road || '' }; }), truckMi: r.miles, googleMi: L.google.miles, miles: x.miles, minutes: r.minutes, googleMinutes: L.google.minutes, maxFt: L.cmp.maxFt,
+      return { url: L.url, from: from, to: to, stops: L.stops.map(function (s) { return { lat: s.lat, lng: s.lng, mile: s.d / MI, added: !s.fixed, label: s.label || '', onRamp: !!s.onRamp, junctionFt: s.junctionFt, road: s.road || '' }; }), truckMi: r.miles, googleMi: L.google.miles, miles: x.miles, minutes: r.minutes, time: r.time, hills: r.heights && drive() ? drive().hills(r.heights.list, r.heights.every, r.line.length, r.pieces) : null, googleMinutes: L.google.minutes, maxFt: L.cmp.maxFt,
         ends: L.cmp.ends.map(function (d) { return clean(d, r.pieces); }), endGapFt: r.endGapFt, startGapFt: r.startGapFt, rounds: x.built.rounds, trimmed: x.built.trimmed, straightened: r.straightened || 0, tolls: r.tolls, pts: r.pts, pieces: r.pieces, low: r.low, googleLow: r.googleLow };
     }
     function done(to, parts, how) {
@@ -504,6 +522,7 @@
       var cost = parts.reduce(function (n, p) { return n == null || p.tolls.cost == null ? null : n + p.tolls.cost; }, 0);
       var out = { ok: true, status: 'matched', how: how, fuel: to, rig: R, miles: miles, rangeLeftMi: range - miles, minutes: parts.reduce(function (n, p) { return n + p.minutes; }, 0), tolls: { has: parts.some(function (p) { return p.tolls.has; }), cost: cost, carPriceIgnored: parts.some(function (p) { return p.tolls.carPriceIgnored; }) }, speed: speedLimits(have ? pieces : null, io.speedFallback),
         links: parts.map(function (p) { var c = Object.assign({}, p); delete c.pieces; return c; }), tried: tried, requests: S.count };
+      var ts = parts.map(function (p) { return p.time; }); out.time = ts.every(Boolean) ? { minutes: out.minutes, topMph: ts[0].topMph, estimatedMi: ts.reduce(function (n, t) { return n + t.estimatedMi; }, 0), knownMi: ts.reduce(function (n, t) { return n + t.knownMi; }, 0) } : null;
       if (B) {
         var unsure = new Map(); parts.forEach(function (p) { [p.low, p.googleLow].forEach(function (x) { (x && x.unsure || []).forEach(function (h) { unsure.set(h.bridge.id, h.bridge); }); }); });
         out.bridges = { date: B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(met.values()), unsure: Array.from(unsure.values()), crowded: S.crowded, partial: needCm > B.maxCm };
@@ -604,6 +623,7 @@
       if (r.links.some(function (l) { return l.ends.length; })) missing.push('The last stretch in or out of a stop differs between the two maps. Look at it before you drive.');
       if (r.links.some(function (l) { return l.endGapFt > 500; })) missing.push('The truck route ends ' + Math.max.apply(null, r.links.map(function (l) { return l.endGapFt; })) + ' ft from the stop. The rest isn’t checked.');
       missing.push(r.speed.unavailable ? 'Speed limits couldn’t be read.' : 'Speed limits are known for ' + Math.floor(r.speed.share * 100) + '% of the miles. They may be the car limit where trucks have a lower one.');
+      missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph, without traffic.' + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
       if (r.tolls.has) missing.push(r.tolls.cost == null ? 'This route has tolls. The truck price isn’t known.' + (r.tolls.carPriceIgnored ? ' Car prices don’t apply.' : '') : 'Truck tolls: about $' + r.tolls.cost.toFixed(2) + '.');
     } else {
       title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig', 'low-bridge': 'Every truck route found goes under a low bridge',
