@@ -153,6 +153,14 @@ const banned = r => { const d = T.describe(r), s = JSON.stringify(d); assert.ok(
   W.googleDown = true; r = await T.planLeg({ from, fuel: [fuel], rig: RIG, rangeMi: 100 }, io(W)); assert.equal(r.status, 'google-unavailable'); assert.equal(r.links, undefined);
   r = await T.planLeg({ from, fuel: [fuel], rig: RIG, rangeMi: 100 }, io(W, { route: async () => { throw Error('offline'); } })); assert.equal(r.status, 'router-unavailable'); r = await T.planLeg({ from, fuel: [fuel], rig: RIG, rangeMi: 100 }, io(W, { valid: () => false })); assert.equal(r.status, 'cancelled');
 
+  // ---- through the home companion ----
+  W.googleDown = false; const calls = [], comp = reply => ({ google: W.google, ...T.companionIo(async (kind, body) => { calls.push(kind); return reply ? reply(kind) : { ok: true, status: 200, data: await (kind === 'route' ? W.route : W.trace)(body) }; }) }), go = x => T.planLeg({ from, fuel: [fuel], rig: RIG, rangeMi: 100, tolls: { priority: 'time', policy: {} } }, x);
+  r = await go(comp()); assert.ok(r.ok); assert.ok(calls.includes('route') && calls.includes('trace_attributes'));
+  r = await go(comp(() => ({ ok: false, status: 422, code: 'valhalla_area', error: 'That trip leaves the Arkansas map.' }))); assert.equal(r.status, 'router-unavailable'); assert.equal(r.code, 'valhalla_area'); assert.match(JSON.stringify(banned(r).missing), /leaves the Arkansas map/);
+  r = await go(comp(() => ({ ok: false, code: 'cancelled', error: 'x' }))); assert.equal(r.status, 'cancelled');
+  const own = code => comp(() => ({ ok: false, status: 400, code: 'valhalla_error', data: { error_code: code, error: 'said Valhalla' } }));
+  assert.equal((await go(own(442))).status, 'no-truck-route'); r = await go(own(154)); assert.equal(r.status, 'router-unavailable', 'a limit on the server is not "no truck route"'); assert.equal(r.code, 154);
+
   // ---- a trip is planned leg by leg, each from the fuel stop the last one reached ----
   W = ladder([1, 4]); const A = W.at(0, 0), F1 = W.at(90, 0, { label: 'F1' }), D = W.at(180, 0, { label: 'Home' }), starts = [];
   let t = await T.planTrip({ from: A, rig: RIG, tolls: time, next: (f, i) => { starts.push(f); return i ? { fuel: [D], rangeMi: 150, last: true } : { fuel: [W.at(170, 0), F1], rangeMi: 120 }; } }, io(W)); assert.ok(t.ok); assert.equal(t.legs.length, 2); assert.ok(same(starts[1], F1)); assert.ok(same(t.legs[1].links[0].from, F1) && same(t.legs[1].fuel, D));

@@ -311,7 +311,9 @@
         var o = { pts: r.pts, miles: Number.isFinite(r.miles) ? r.miles : measure(r.pts).length / MI, minutes: r.minutes, tolls: r.tolls };
         cache.set(url, o); return o;
       },
-      route: async function (body) { live(); count.valhalla++; var j; try { j = await io.route(body); } catch (e) { throw new Stop('router-unavailable', { detail: String(e && e.message || e) }); } live(); if (j && (j.trip || j.error_code)) return j; throw new Stop('router-unavailable', { detail: j && j.error || 'no answer' }); },
+      route: async function (body) { live(); count.valhalla++; var j; try { j = await io.route(body); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
+        // 442 no path, 170 not connected, 171 no usable road nearby: real answers. Any other error says nothing about the roads.
+        if (j && (j.trip || [442, 170, 171].indexOf(j.error_code) >= 0)) return j; throw new Stop('router-unavailable', { detail: j && j.error || 'no answer', code: j && j.error_code || null }); },
       trace: async function (route, options) { live(); if (!io.trace) return null; count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); return roads(route, j); } catch (e) { if (e instanceof Stop) throw e; return null; } }
     };
   }
@@ -505,7 +507,7 @@
       if (!first) return fail('out-of-range', { milesNeeded: short, rangeMi: range });
       var over = first.x.why === 'over-limit';
       return fail('couldnt-match', { differs: worst || [], reason: over ? 'over-limit' : first.x.why, needs: over ? first.x.built.needs : null, limit: opt.maxWaypoints });
-    } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail }); throw e; }
+    } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail, code: e.code || null }); throw e; }
   }
 
   /**
@@ -521,6 +523,19 @@
       tolls.push({ has: leg.tolls.has, cost: leg.tolls.cost }); from = leg.fuel; if (n.last) break;
     }
     return { ok: legs.length > 0, legs: legs };
+  }
+
+  /**
+   * io.route and io.trace through the home companion. call(kind, body) is Companion.valhalla with its settings filled in:
+   * {ok, data} or {ok:false, code, error, data}. Valhalla's own errors pass through as its JSON; the companion's (map
+   * still building, trip off the installed map, no VPN) are thrown with their code and a sentence to show.
+   */
+  function companionIo(call) {
+    async function ask(kind, body) {
+      var r = await call(kind, body); if (r && r.ok) return r.data; if (r && r.code === 'valhalla_error' && r.data) return r.data;
+      var e = Error(r && r.error || 'The home companion didn’t answer.'); e.code = r && r.code || 'network'; throw e;
+    }
+    return { route: function (b) { return ask('route', b); }, trace: function (b) { return ask('trace_attributes', b); } };
   }
 
   // ---------- words ----------
@@ -546,6 +561,7 @@
       if (r.reason === 'over-limit') missing.push('It needs ' + r.needs + ' stops and a link takes ' + r.limit + '.');
       (r.differs || []).slice(0, 5).forEach(function (d) { missing.push('Google goes another way ' + where(d) + '.'); });
       if (r.status === 'toll-limit' && r.detail) missing.push(r.detail);
+      if (r.status === 'router-unavailable' && typeof r.code === 'string' && r.detail) missing.push(r.detail);
       if (r.status === 'no-toll-free') missing.push('Allow tolls to see the truck route that uses them.');
       if (r.status === 'ends-away') missing.push('The nearest road the router allows for this rig is ' + (r.gapFt / 5280).toFixed(1) + ' mi away.');
       if (r.status === 'out-of-range') missing.push('It takes at least ' + Math.ceil(r.milesNeeded) + ' mi and you have ' + Math.floor(r.rangeMi) + '.');
@@ -558,6 +574,6 @@
     return { title: title, checked: checked, missing: missing, cautions: cautions };
   }
 
-  var api = { DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, planLeg: planLeg, planTrip: planTrip, describe: describe, decode: decode, encode: encode, measure: measure, at: at, hav: hav };
+  var api = { DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, decode: decode, encode: encode, measure: measure, at: at, hav: hav };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoute = api;
 })(typeof window === 'undefined' ? globalThis : window);
