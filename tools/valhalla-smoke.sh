@@ -37,7 +37,7 @@ echo "== truck route $FROM to $TO"
 /usr/bin/time -f 'took %es' curl -s -o /tmp/route.json -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:3001/v1/valhalla/route" -d "{\"locations\":[$(loc "$FROM"),$(loc "$TO")],$TRUCK,\"units\":\"miles\"}"
 jq -ce '.trip.summary | {miles:.length, minutes:(.time/60|floor), has_toll}' /tmp/route.json
 echo "== trace_attributes along it"
-jq -c "{encoded_polyline:.trip.legs[0].shape,shape_match:\"edge_walk\",$TRUCK,filters:{action:\"include\",attributes:[\"edge.length\",\"edge.speed_limit\",\"edge.weighted_grade\",\"edge.truck_route\",\"edge.speed\",\"edge.road_class\",\"admin.country_code\",\"admin.state_code\"]}}" /tmp/route.json >/tmp/trace.json
+jq -c "{encoded_polyline:.trip.legs[0].shape,shape_match:\"edge_walk\",$TRUCK,filters:{action:\"include\",attributes:[\"edge.length\",\"edge.speed_limit\",\"edge.weighted_grade\",\"edge.truck_route\",\"edge.speed\",\"edge.road_class\",\"node.admin_index\",\"admin.country_code\",\"admin.state_code\"]}}" /tmp/route.json >/tmp/trace.json
 curl -s -o /tmp/edges.json -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3001/v1/valhalla/trace_attributes -d @/tmp/trace.json
 jq -ce '{edges:(.edges|length), km:([.edges[].length]|add|floor), km_with_limit:([.edges[]|select(.speed_limit!=null)|.length]|add|floor), grades:([.edges[].weighted_grade]|unique|length)}' /tmp/edges.json
 echo "== borders and travel time"

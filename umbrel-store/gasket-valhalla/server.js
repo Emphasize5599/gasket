@@ -265,15 +265,19 @@ function createApp(options) {
         if (!r.ok) throw new Error(`The map server answered HTTP ${r.status}`);
         if (have && r.status !== 206) { have = 0; fs.rmSync(part, { force: true }); }
         const out = fs.createWriteStream(part, { flags: 'a' });
+        let broken = null, wake = null;
+        out.on('error', (e) => { broken = e; if (wake) wake(); });
         try {
           for await (const chunk of r.body) {
             alive(job);
             clearTimeout(idle); idle = setTimeout(() => ctrl.abort(), 60000);
-            if (!out.write(chunk)) await new Promise((res, rej) => { out.once('drain', res); out.once('error', rej); });
+            if (!out.write(chunk) && !broken) await new Promise((res) => { wake = res; out.once('drain', res); });
+            if (broken) throw broken;
             have += chunk.length;
             step(job, `Downloading the map (${gb(have)} of ${gb(src.bytes)})`, src.bytes ? Math.min(100, Math.floor(have / src.bytes * 100)) : null);
           }
-        } finally { await new Promise((res) => { out.end(res); out.once('error', res); }); }
+        } finally { await new Promise((res) => { wake = res; if (broken) res(); else out.end(res); }); }
+        if (broken) throw broken;
         if (!src.bytes || have >= src.bytes) break;
         throw new Error('The download stopped early');
       } catch (e) {
@@ -368,7 +372,8 @@ function createApp(options) {
     child.on('error', () => { gone = true; }); child.on('exit', () => { gone = true; });
     const ask = async (p, body) => {
       const r = await callValhalla('POST', p, JSON.stringify(body), 20000, o.checkPort);
-      return r.status === 200 ? JSON.parse(r.body) : null;
+      if (r.status === 200) return JSON.parse(r.body);
+      console.error(`Border check: ${p} answered ${r.status} ${String(r.body).slice(0, 200)}`); return null;
     };
     try {
       for (const end = Date.now() + o.checkMs; ;) {
@@ -380,7 +385,7 @@ function createApp(options) {
       for (const [lat, lon, country, state] of area.check) {
         alive(job);
         const route = await ask('/route', { costing: 'auto', locations: [{ lat, lon }, { lat: lat - 0.004, lon }] });
-        const t = route && await ask('/trace_attributes', { costing: 'auto', shape_match: 'edge_walk', encoded_polyline: route.trip.legs[0].shape, filters: { action: 'include', attributes: ['admin.country_code', 'admin.state_code', 'edge.length'] } });
+        const t = route && await ask('/trace_attributes', { costing: 'auto', shape_match: 'edge_walk', encoded_polyline: route.trip.legs[0].shape, filters: { action: 'include', attributes: ['node.admin_index', 'admin.country_code', 'admin.state_code'] } }); // no admins without node.admin_index
         const got = (t && t.admins || []).map((a) => `${a.country_code || '?'}-${a.state_code || '?'}`);
         if (!got.includes(`${country}-${state}`)) {
           console.error(`Border check: ${lat},${lon} should be ${country}-${state}, got ${got.join(' ') || 'nothing'}`);

@@ -83,7 +83,7 @@ fs.writeFileSync(serviceJs, `const http=require('http'),fs=require('fs'),checkin
 if(checking)fs.writeFileSync(${JSON.stringify(checkFile)},fs.readFileSync(process.argv[2],'utf8'));
 const u=new URL(JSON.parse(require('fs').readFileSync(process.argv[2],'utf8')).httpd.service.listen.replace('tcp','http'));
 http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{if(q.url==='/status'){r.end('{"version":"3.9.3"}');return;}const j=JSON.parse(b);
-if(checking){if(q.url==='/route'){last=String(j.locations[0].lat);r.end(JSON.stringify({trip:{legs:[{shape:'abc'}]}}));return;}const [c,s]=mode==='noborders'?['','']:(STATE[last]||'US-AR').split('-');r.end(JSON.stringify({admins:[{country_code:c,state_code:s}],edges:[{length:1}]}));return;}
+if(checking){if(q.url==='/route'){last=String(j.locations[0].lat);r.end(JSON.stringify({trip:{legs:[{shape:'abc'}]}}));return;}const [c,s]=mode==='noborders'?['','']:(STATE[last]||'US-AR').split('-');r.end(JSON.stringify({admins:j.filters.attributes.includes('node.admin_index')?[{country_code:c,state_code:s}]:undefined,edges:[{length:1}]}));return;}
 if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(q.url==='/route'?'${ANSWER}':JSON.stringify({got:q.url}));});}).listen(u.port,u.hostname);`);
 
 (async () => {
