@@ -146,6 +146,24 @@ Durham: Google with no stops passed 4 ft from the bridge; the rebuilt link staye
 - Differences within 1,000 ft of a leg's start or end are reported but do not fail the match.
 - Not caught: a parallel road less than about 165 ft away going the same way, such as a close frontage road.
 
+## The owner's Umbrel, Arkansas map with hills (tested 2026-12-22)
+
+From this PC through the companion over https. Status, wrong token (401), off-map trip (422) and tools/valhalla-planner-check.js all passed.
+Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
+
+- **Low bridges: most heights are missing from the map.** Of 79 Arkansas bridges the federal inventory lists under 15 ft, a road crossing
+  beneath could be confirmed in the map for 31. A truck 10 cm taller than the listed clearance (or 13 ft 6 in, if more) was kept from only 2 of
+  those 31. Two were under 13 ft 6 in (County Road 3173 under I-40; East 2nd Avenue under US 65B, Pine Bluff): neither height was known. The
+  other 48 were not testable this way, including 10 listed under about 14 ft. A matched crossing can be a neighboring bridge (La Harpe Blvd
+  matched Broadway, not Arch Street).
+- **Fix that works: send the federal list's low bridges as `exclude_locations`.** With the point exactly at the crossing, 12 of 31 routes still
+  went under (probably snapped to the road above). Moved 20 m along the lower road, none did: 26 went around, 5 found no route
+  between my close-in test points. Limit 50 per request, so only bridges near the route and lower than the rig.
+- **Speed limits known:** Little Rock-Texarkana 98%, Little Rock-West Memphis 93%, Fort Smith-Bentonville 96%, Harrison-Conway 98%,
+  Jonesboro-El Dorado 63%, Mena-Hot Springs 16%. Rural state highways can be mostly missing.
+- **Hills:** present on every route, but the steepest values (24-28%) are not believable for these roads; smooth them before using them for fuel.
+- **Alternates:** 0 on four of the six, 1 and 2 on the others. It depends on the trip.
+
 ## Engine map for the owner's test truck
 
 EPA hosts a fuel map for the GM 3.0L Duramax (Argonne / SwRI simulation, 2023) [12], plus a Ford 7.3L gas map. In a rough
