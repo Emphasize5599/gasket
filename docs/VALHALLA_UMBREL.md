@@ -18,6 +18,10 @@ Pick one area that covers the whole trip. Areas can't be combined, so a trip fro
 
 The app uses half the processor cores at low priority. It stops an install when the disk is nearly full or memory stays nearly used up for a minute. Map files are left out of Umbrel backups because they can be downloaded again. **Hill data** stores each road's steepness; the heights themselves are deleted afterwards.
 
+## If you installed a map with version 0.1.0
+
+Its travel times are too long and some routes are worse, because the map didn't know which country and state its roads are in. Update the app to 0.1.1, open it, tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB); the download isn't kept after an install. The old map keeps working meanwhile. Nothing reinstalls by itself.
+
 ## Measured
 
 On 2026-12-22, on GitHub's test machines (4 cores, 16 GB of memory, fast disk), using 2 cores. Memory and disk were sampled every 5 seconds, so short peaks can be missed.
@@ -57,7 +61,7 @@ A good answer is HTTP 200 with Valhalla's JSON, byte for byte. Valhalla's own er
 
 `/route` is checked against the map's outline before Valhalla runs. `/trace_attributes` is checked only after Valhalla fails.
 
-Status is always 200 with a good token: `{state, message, area: {id, name}, mapDate, elevation, valhalla, progress}`. `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
+Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times), or null. `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
 
 On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/companion.js`. It never rejects.
 
@@ -67,9 +71,12 @@ On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/
 - **Install:** `server.js` downloads the area from Geofabrik (resumes, checks the MD5), runs Valhalla's own build scripts, and swaps to the new map only when the build succeeds.
 - **Ports:** 3000 is the page, behind the Umbrel login. 8002 is the gateway, which accepts only the three requests above. It isn't published on the Umbrel's address. Valhalla itself listens only inside its container.
 - **Between apps:** umbrelOS puts every app on one Docker network and names containers `<app>_<service>_1` (checked in its source, `docker-compose.common.yml` and `app.ts`), so the companion uses `gasket-valhalla_web_1:8002`. Other apps on the Umbrel could reach that gateway too; it can only answer routes.
+- **Country and state borders:** Valhalla sets speeds and access rules by country and state. One area's download doesn't hold its whole country's border. Valhalla then drops the country, and every state with it, so all roads get slow default speeds. The image therefore carries a complete borders database for the US, Canada, Mexico and Greenland, and every install uses it instead of building one. It is made from `tools/valhalla-borders/borders.osm.pbf`, which `make.sh` beside it rebuilds from Geofabrik's North America file plus the borders around far US islands, fetched from OpenStreetMap. Building the image needs `--build-context borderfile=tools/valhalla-borders` and fails if a country or state is missing.
+- **Border check:** before a new map is put into use, the app asks it for the country and state at one to four known places, on both sides of a border where the area has one. A wrong answer fails the install and keeps the old map.
+- **Stalled downloads:** a map download with no data for 60 seconds is dropped and resumed. Valhalla's own scripts have no such limit, so `net/` adds one of 30 seconds with retries.
 - **Trace limits** are raised from Valhalla's defaults (200 km, 16,000 points) to 5,000 km and 200,000 points, so a whole trip fits in one request.
 - **Also downloaded during an install:** time zone outlines (77 MB) and default speeds from GitHub, and hill data if chosen.
 
 ## Testing
 
-`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
+`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.

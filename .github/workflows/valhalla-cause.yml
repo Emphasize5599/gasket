@@ -1,23 +1,26 @@
-# Temporary, this branch only: makes tools/valhalla-borders/borders.osm.pbf. Removed before merging.
+# Temporary, this branch only: examines the borders database. Removed before merging.
 name: Valhalla border cause
 on:
   push:
     branches: [companion/valhalla-speeds]
-    paths: [.github/workflows/valhalla-cause.yml, tools/valhalla-borders/make.sh]
+    paths: [.github/workflows/valhalla-cause.yml]
 permissions: { contents: read, actions: read }
 jobs:
   borders:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
       - run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null
-          gh run download 51144546230 -n borders-north-america -D na
-          tools/valhalla-borders/make.sh na/borders.osm.pbf
-          docker build --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla
-          docker run --rm --entrypoint bash t -c 'ls -la /app; spatialite /app/borders.sqlite "SELECT admin_level, iso_code, name, parent_admin, round(ST_MinX(geom),1), round(ST_MinY(geom),1), round(ST_MaxX(geom),1), round(ST_MaxY(geom),1) FROM admins ORDER BY admin_level, name;"'
+          gh run download 51149603215 -R ${{ github.repository }} -n borders -D b
+          chmod 777 b
+          cat > b/go.sh <<'X'
+          cd /b
+          valhalla_build_config --mjolnir-admin /b/a.sqlite --mjolnir-tile-dir /b/t > c.json
+          valhalla_build_admins -c c.json borders.osm.pbf 2>&1 | grep -v "missing way\|supported_lang" | cut -c1-220 | sort | uniq -c | sort -rn | head -80
+          echo "== rows"
+          spatialite a.sqlite "SELECT rowid, admin_level, iso_code, name, parent_admin, NumGeometries(geom), round(ST_Area(geom),3), round(ST_MinX(geom),1), round(ST_MinY(geom),1), round(ST_MaxX(geom),1), round(ST_MaxY(geom),1), ST_IsValid(geom) FROM admins ORDER BY admin_level, parent_admin, name;" 2>/dev/null
+          echo "== state minus US: area"
+          spatialite a.sqlite "SELECT s.iso_code, ST_Covers(c.geom,s.geom), ST_Area(s.geom), ST_Area(ST_Difference(s.geom,c.geom)) FROM admins s, admins c WHERE c.admin_level=2 AND c.iso_code='US' AND s.admin_level=4 AND s.parent_admin IS NULL ORDER BY 4 DESC;" 2>/dev/null
+          X
+          docker run --rm --user 0 -v "$PWD/b:/b" --entrypoint bash ghcr.io/valhalla/valhalla-scripted:3.9.3@sha256:d438516425e785442562852d2f38d048478b6895bb15850491b81332f85bc4be /b/go.sh
         env: { GH_TOKEN: '${{ github.token }}' }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: borders, path: tools/valhalla-borders/borders.osm.pbf, retention-days: 7 }
