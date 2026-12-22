@@ -1674,6 +1674,29 @@ details.card > summary { position:sticky !important; top:var(--tile-top,0px); z-
 .tz-tr-visual .tz-tr-resize { position:absolute; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:8px; background:transparent; touch-action:none; user-select:none; z-index:3; }
 .tz-tr-resize > svg { width:44px; height:44px; display:block; pointer-events:none; }
 .tz-tr-resize:focus-visible { outline:1px solid var(--accent); }
+/* the trailer from the side: same scale as the drawing above it */
+.tz-side { margin:0; }
+.tz-side h4, .tz-rig h4 { margin:12px 0 4px; font-size:14px; }
+.tz-side-diagram { position:relative; width:100%; max-width:400px; margin:0 auto; overflow:hidden; }
+.tz-side-diagram > svg { display:block; width:100%; height:100%; pointer-events:none; }
+.tz-side-wheel { fill:var(--surface-2); stroke:var(--ink-2); stroke-width:3; }
+.tz-side-label { font-size:12px; font-weight:700; fill:var(--ink); }
+.tz-unset { fill:none !important; stroke-dasharray:5 5; }
+.tz-height-handle { position:absolute; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:8px; background:color-mix(in srgb,var(--accent) 12%,transparent); touch-action:none; cursor:ns-resize; user-select:none; -webkit-user-select:none; }
+.tz-height-handle > svg { width:44px; height:44px; display:block; pointer-events:none; }
+.tz-height-handle .tz-drag-arrows { stroke:var(--accent); opacity:1; stroke-width:2; }
+.tz-height-handle:focus-visible, .tz-height-handle[data-dragging] { outline:2px solid var(--accent); }
+.tz-height-now { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; }
+.tz-height-now .btn { width:auto; margin:0; }
+.tz-height-row { display:flex; align-items:flex-end; gap:8px; }
+.tz-height-row .nf { flex:1 1 0; min-width:0; }
+.tz-height-row .btn { flex:none; width:auto; min-height:44px; margin:0 0 2px; padding:8px 10px; white-space:nowrap; }
+.tz-side > p.lead { margin:8px 0 0; }
+.tz-rig > summary small { display:block; margin-top:2px; font-weight:400; color:var(--ink-2); }
+.tz-rig .nf.wide { padding-top:14px; }
+.tz-rig .tz-height-row { margin-top:8px; }
+.tz-err { color:var(--danger, #d93025); }
+.tz-err:empty { display:none; }
 .tz-length-lock { position:absolute; top:0; right:0; width:44px; height:44px; border-radius:12px; border:1px solid var(--line); background:var(--surface-2); z-index:4; display:grid; place-items:center; }
 .tz-length-lock svg { width:24px; height:24px; stroke:var(--ink-2); stroke-width:1.7; fill:none; stroke-linecap:round; stroke-linejoin:round; }
 .tz-tr-dimensions input:disabled, .tz-tr-resize:disabled { opacity:.5; }
