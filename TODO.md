@@ -24,27 +24,27 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
     Before the first DC-dependent trip for a battery profile, ask the driver to confirm the match, enter observations manually, or explicitly continue with an estimate. Start with manual state-of-charge, elapsed time and optional kW observations, plus charger and preconditioning context. Defer imports until they can be tested. At each charge stop show a rounded-up departure charge percentage for the next planned stop and arrival reserve, alongside estimated minutes. Update the target when the route or energy assumptions change.
 
 51. [ ] **Distinguish EV charging-station quality and limitations.** Give users useful, evidence-backed ways to compare stations beyond advertised peak kW and price: verified equipment/generation, power-sharing arrangements (including the owner's example of older paired Tesla stalls), usable power for the selected vehicle, compatible ports/stall counts, access restrictions/hours, and reliability or outage information where trustworthy sources provide it. Distinguish permanent hardware limitations from temporary occupancy and live operating status; unknown is not bad, and missing live data is not proof a station works. Show concise facts and their freshness/confidence rather than inventing a single good/bad rating. Feed verified sharing/power constraints into charging-time estimates (50), route choices and vehicle comparison (49) when implemented; coordinate with price-source work (6).
-**Trucking and towing subjects (owner 2026-12-22: use these numbers when talking about them; never renumber).** Details are in 76-78 below.
+**Trucking and towing subjects, in the order to solve them (renumbered by the owner's request 2026-12-22; T15-T17 are finished apart from checks).** Details are in 76-78 below.
 
 | No. | Subject | Status |
 |---|---|---|
-| T1 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
-| T2 | Rig size and trailer height | Shipped 0.0.661; a motorhome or truck without a trailer has nowhere to enter its size |
-| T3 | Low road bridges, US | Shipped 0.0.661 |
-| T4 | Railroad bridges, and all bridges in Canada | No height data yet |
-| T5 | Roads closed to trucks | Major bans work except those stored only as a truck weight limit; fix in progress |
-| T6 | Truck drive times in cities | Too short because they leave out traffic; Gasket's traffic not connected yet |
-| T7 | Station scouting for rigs | Shipped 0.0.660 |
-| T8 | Towing mileage: the driver's own mpg with the trailer | Not started |
-| T9 | Speed above 55 mph in gas and diesel fuel | Not started |
+| T1 | Roads closed to trucks | In progress: major bans work except those stored only as a truck weight limit (branch companion/truck-bans) |
+| T2 | Truck drive times in cities | Too short because they leave out traffic. Connect Gasket's traffic; the same departure time lets the router obey bans by time of day |
+| T3 | Rig size without a trailer | Trailer size and height shipped 0.0.661; a motorhome or truck without a trailer has nowhere to enter its size, so it can't get a truck route |
+| T4 | Towing mileage: the driver's own mpg with the trailer | Not started. Starting point for all the fuel subjects below |
+| T5 | Range and fuel stops while towing | Not started. Uses the towing mileage |
+| T6 | Trailer width, height and shape as drag | Not started. Needed before speed and wind |
+| T7 | Speed above 55 mph in gas and diesel fuel | Not started |
+| T8 | Headwind and crosswind in fuel | Not started |
+| T9 | Load weight in fuel | Entered, used only for the route. Needed before hills |
 | T10 | Hills in fuel | Heights read and cleaned, not used for fuel |
-| T11 | Headwind and crosswind in fuel | Not started |
-| T12 | Load weight in fuel | Entered, used only for the route |
-| T13 | Trailer width, height and shape as drag | Not started |
-| T14 | Engine and gearing efficiency | Researched, not started |
-| T15 | Range and fuel stops while towing | Not started |
-| T16 | Learning from real fill-ups | Not started |
-| T17 | DEF use and cost | Not started |
+| T11 | Engine and gearing efficiency | Researched, not started |
+| T12 | Learning from real fill-ups | Not started. Corrects whatever the subjects above get wrong |
+| T13 | DEF use and cost | Not started |
+| T14 | Railroad bridges, and all bridges in Canada | No height data yet |
+| T15 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
+| T16 | Low road bridges, US | Shipped 0.0.661 |
+| T17 | Station scouting for rigs | Shipped 0.0.660 |
 
 76. [ ] **Trip planning while towing (next milestone, owner 2026-12-21).** Trip plans ignore trailers today: tow mode only affects tire warnings and crosswind advice. Remaining: count a hooked trailer in fuel use, range and fuel stops (from its size and weight, or the driver's own towing mileage), then take the "range doesn't include towing yet" note out of the Stations step (stationscoutui.js). First: test ordinary planning with an EPA-rated diesel (2024 Silverado 1500 2WD 3.0L, EPA id 46815).
 78. [ ] **Big rigs: size, wind and road restrictions (owner 2026-12-22).** Ordinary big rigs first; no irregular or oversize loads. (a, shipped in 0.0.661) Trailer side view and height. (b) Speed above 55 mph, wind from any direction and hills in gas/diesel trip fuel. (c, first version shipped in 0.0.661: truck route page, low US road bridges, Umbrel app gasket-valhalla; still open: phone and Umbrel checks, railroad bridges, Canadian bridges, size entry for a motorhome or a truck without a trailer) Warn about low bridges and roads closed to trucks or trailers on the planned route in the US and Canada; never claim a route is clear. Research and data sources: docs/TRUCK_ROUTES_AND_WIND.md.

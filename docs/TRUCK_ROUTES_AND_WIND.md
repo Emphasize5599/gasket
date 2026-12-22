@@ -61,7 +61,7 @@ No single US or Canada file was found.
 - **OpenStreetMap `hgv`**: 1.7 million objects worldwide. Coverage by state not measured. ODbL licence.
 - **Cities and states** publish their own (for example Washington DC).
 
-**Tested 2026-12-22 (T5).** The public Valhalla server, 80,000 lb rig, car route as the control. OpenStreetMap is good enough for
+**Tested 2026-12-22 (T1).** The public Valhalla server, 80,000 lb rig, car route as the control. OpenStreetMap is good enough for
 major roads; the gap is one kind of tag that Valhalla's map builder doesn't read.
 
 - **Avoided:** Hutchinson, Northern State, Southern State, Taconic, Palisades, Saw Mill, Garden State (north) and Belt
@@ -246,7 +246,7 @@ Google's minutes are for a car and may include traffic. Ours are longer on fast 
 big cities, so the page says city driving takes longer. The 0.8 factor on built-up streets is an estimate.
 Chicago to Cleveland without tolls went under Locust Road over US 20/31 (13 ft 8 in) until the list steered it off.
 
-**Why city times are short (T6, tested 2026-12-22): traffic.** Google's forecast on the same roads, in pieces cut from the truck
+**Why city times are short (T2, tested 2026-12-22): traffic.** Google's forecast on the same roads, in pieces cut from the truck
 route, for Wednesday 2027-01-13 (car speeds):
 
 | Trip | Truck route without traffic (Valhalla) | Google 3 AM | 2 PM | 5 PM |
