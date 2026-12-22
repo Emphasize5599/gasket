@@ -14,7 +14,7 @@ docker run -d --name "$COMP" --network "$NET" -p 127.0.0.1:3001:3001 -e TOKEN="$
   node -e "require('/app/server.js').createServer(process.env.TOKEN).listen(3001)" >/dev/null
 local_status() { curl -sf http://127.0.0.1:3000/local/status; }
 ask() { local p=$1; shift; curl -s -w '\n%{http_code}' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "http://127.0.0.1:3001/v1/valhalla/$p" "$@"; }
-for _ in $(seq 30); do local_status >/dev/null && break; sleep 1; done
+for _ in $(seq 60); do local_status >/dev/null && curl -s -o /dev/null http://127.0.0.1:3001/v1/valhalla/status && break; sleep 1; done
 echo "== machine"; local_status | jq -c .system
 echo "== before a map"; ask status; echo; ask route -d '{}'; echo
 echo "== installing $AREA (hills $HILLS)"
