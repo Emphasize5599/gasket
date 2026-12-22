@@ -14,6 +14,17 @@
   var insetSig='',insetValue=12,spaceDirty=true,sizeWatch=null,lastHidden=null,watched=new Set(),layoutFrame=0;
   function scheduleLayout(){if(!layoutFrame)layoutFrame=requestAnimationFrame(function(){layoutFrame=0;spaceDirty=true;layout();});}
   function watchSize(hub){var hidden=hub.classList.contains('hidden')+'|'+messageExpanded;if(hidden!==lastHidden){lastHidden=hidden;spaceDirty=true;}if(!root.ResizeObserver){spaceDirty=true;return;}if(!sizeWatch)sizeWatch=new ResizeObserver(scheduleLayout);[hub.querySelector('.task-top'),doc.getElementById('taskNotice'),doc.getElementById('visualMarkerRow')].forEach(function(el){if(el&&!watched.has(el)){watched.add(el);sizeWatch.observe(el);spaceDirty=true;}});}
+  // The bar coming, going or changing height moves the page. Between a press and its release that puts another element
+  // under the finger and the tap does nothing (54 px; the Garage's + Add car is 40 px tall): wait for the finger to lift.
+  // Its text still updates. pressed ends with the click, 400 ms after the finger lifts (a touch's click comes a little
+  // later), when the touch becomes a scroll (pointercancel), or after 10 s (a lost release).
+  var pressed=false,moveLater=false,pressTimer=0;
+  function pressEnd(){clearTimeout(pressTimer);pressed=false;if(moveLater){moveLater=false;spaceDirty=true;queue();}}
+  if(doc){
+    doc.addEventListener('pointerdown',function(){clearTimeout(pressTimer);pressed=true;pressTimer=setTimeout(pressEnd,10000);},true);
+    doc.addEventListener('pointerup',function(){if(!pressed)return;clearTimeout(pressTimer);pressTimer=setTimeout(pressEnd,400);},true);
+    ['pointercancel','click'].forEach(function(k){doc.addEventListener(k,function(){if(pressed)pressEnd();},true);});
+  }
   function layout(){
     if(!doc)return;var hub=doc.getElementById('taskHub'),meter=doc.getElementById('apiCount'),inset=12;
     var tripFull=hub&&doc.body.classList.contains('trip-full')&&doc.body.classList.contains('trip-on')&&meter,sig=[!!tripFull,root.innerWidth,meter&&meter.className,meter&&meter.textContent].join('|');if(sig!==insetSig){insetSig=sig;insetValue=12;if(tripFull){var r=meter.getBoundingClientRect();if(r.width&&r.height)insetValue=Math.min(Math.ceil(r.right)+8,Math.max(12,root.innerWidth-180));}}inset=insetValue;
@@ -22,7 +33,8 @@
       if(button){button.classList.toggle('hidden',!full);button.setAttribute('aria-expanded',String(messageExpanded));button.setAttribute('aria-label',messageExpanded?'Collapse status message':'Show full status message');button.querySelector('.chev').classList.toggle('up',messageExpanded);}
       var label=bar.querySelector('.jb-t'),text=bar.dataset.fullText||'';if(label)label.textContent=full&&!messageExpanded&&root.__app&&root.__app.jobShort?root.__app.jobShort(text):text;
       watchSize(hub);if(!spaceDirty)return;spaceDirty=false;var hint=doc.getElementById('taskNotice'),marker=doc.getElementById('visualMarkerRow');var space=hub.classList.contains('hidden')?0:Math.ceil(hub.querySelector('.task-top').getBoundingClientRect().height)+(hint&&!hint.classList.contains('hidden')?Math.ceil(hint.getBoundingClientRect().height)+4:0)+(marker&&!marker.classList.contains('hidden')?Math.ceil(marker.getBoundingClientRect().height):0)+10;
-      if(doc.body.style.getPropertyValue('--task-space')!==space+'px')doc.body.style.setProperty('--task-space',space+'px');
+      if(doc.body.style.getPropertyValue('--task-space')===space+'px')return;
+      if(pressed)moveLater=true;else doc.body.style.setProperty('--task-space',space+'px');
     }
   }
   if(doc){root.addEventListener('resize',layout);new MutationObserver(function(changes){if(changes.some(function(c){return c.oldValue!==doc.body.className;}))queue();}).observe(doc.body,{attributes:true,attributeFilter:['class'],attributeOldValue:true});}
@@ -114,6 +126,7 @@
     var marker=doc.getElementById('visualMarkerRow');if(!marker){marker=doc.createElement('div');marker.id='visualMarkerRow';marker.className='hidden';marker.innerHTML='<button type="button" class="btn tonal sm" id="visualMarker">Mark visual glitch</button>';hub.insertBefore(marker,doc.getElementById('taskList'));marker.querySelector('button').onclick=function(){if(root.VisualDiagnostics)VisualDiagnostics.mark();};}marker.classList.toggle('hidden',!(root.VisualDiagnostics&&VisualDiagnostics.wantMarker()));
     var primary=all.find(function(t){return t.state!=='pending'&&!(completion&&t.quiet);})||(!completion?all[0]:null), bar=doc.getElementById('jobBar'), more=doc.getElementById('taskMore'), list=doc.getElementById('taskList');
     multiple=all.length+(!primary&&completion?1:0)>1;
+    if(pressed&&hub.classList.contains('hidden')===!!(primary||completion)){moveLater=true;return;}   // coming or going: after the tap
     var nextId=primary?primary.id:completion?'completion':'';if(nextId!==primaryId){messageExpanded=false;primaryId=nextId;}
     // One dock stays visible on every screen, even when a tile also offers inline progress.
     hub.classList.toggle('hidden',!primary&&!completion);

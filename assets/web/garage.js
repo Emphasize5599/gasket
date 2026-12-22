@@ -263,18 +263,19 @@
   // 0.0.357: a redraw while a finger is down replaces the button under it, so the tap is lost (a typed trim's blur
   // redrew the editor under "This car has no trim"; Brave / photo answers landing mid-tap did the same to Remove).
   // Wait for the tap to finish (its click, or 400 ms after the finger lifts; 1.5 s at most) and redraw then.
+  // Lines in the editor that come and go (what's loading, the EPA note) move what's below them: they wait too (afterTap).
   var ptrDown = 0, tapWait = null, tapSince = 0;
-  function tapDone() { if (ptrDown || !tapWait) return; var t = tapWait; tapWait = null; clearTimeout(t.timer); setTimeout(draw, 0); }
+  function tapDone() { if (ptrDown || !tapWait) return; var t = tapWait; tapWait = null; clearTimeout(t.timer); setTimeout(function () { if (t.draw) draw(); t.fns.forEach(function (f) { f(); }); }, 0); }
+  function tapping() { return ptrDown && Date.now() - tapSince < 1500; }
+  function tapHold() { return tapWait || (tapWait = { fns: [], timer: setTimeout(function () { ptrDown = 0; tapDone(); }, Math.max(0, 1500 - (Date.now() - tapSince))) }); }
+  function afterTap(fn) { if (tapping()) tapHold().fns.push(fn); else fn(); }
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', function () { ptrDown++; tapSince = Date.now(); }, true);
     ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () { ptrDown = Math.max(0, ptrDown - 1); if (!ptrDown && tapWait) { clearTimeout(tapWait.timer); tapWait.timer = setTimeout(tapDone, 400); } }, true); });
     document.addEventListener('click', function () { if (!ptrDown && tapWait) setTimeout(tapDone, 0); });
   }
   function draw() {
-    if (ptrDown && Date.now() - tapSince < 1500 && host && host.isConnected) {
-      if (!tapWait) tapWait = { timer: setTimeout(function () { ptrDown = 0; tapDone(); }, Math.max(0, 1500 - (Date.now() - tapSince))) };
-      return;
-    }
+    if (tapping() && host && host.isConnected) { tapHold().draw = true; return; }
     if(window.VisualDiagnostics)VisualDiagnostics.redraw('garage');
     if (matching) { drawLater = true; return; }   // a VIN match is filling the pickers: redraw once it's done
     if (!host || !host.isConnected || drawing) return;
@@ -1471,7 +1472,7 @@
   // What the identity tile says while an EPA request runs. Kept per car, so an editor rebuilt meanwhile still shows it.
   var epaBusy=new WeakMap();
   function epaBusyHtml(c){var b=epaBusy.get(c);return b?A.ldBar(esc(b.text)):'';}
-  function drawEpaBusy(c){var el=$('epaLoading');if(el&&car()===c)el.innerHTML=epaBusyHtml(c);}
+  function drawEpaBusy(c){afterTap(function(){var el=$('epaLoading');if(el&&car()===c)el.innerHTML=epaBusyHtml(c);});}
   async function epaStep(c,text,fn){var b={text:text};epaBusy.set(c,b);drawEpaBusy(c);try{return await fn();}finally{if(epaBusy.get(c)===b){epaBusy.delete(c);drawEpaBusy(c);}}}
   // The first read parses 50,000 vehicles: always in the status bar (0.0.649's typed menus read it without a word).
   async function listGet(path){
@@ -1518,7 +1519,7 @@
     var e=new Error(why+(a&&a.error?', and Gasket couldn\u2019t get the EPA\u2019s saved list ('+a.error+')':''));e.epaDown=true;throw e;
   }
   /** Both the site and the saved list failed: the message names why and offers the NHTSA vehicle list (custom entry). */
-  function epaDownMsg(c,e){if(!$('eMsg'))return;eMsg((e&&e.message||'Couldn\u2019t reach fueleconomy.gov')+'. You can pick your car from NHTSA\u2019s list instead and enter its mileage yourself.',true);
+  function epaDownMsg(c,e){if(tapping()){afterTap(function(){if(car()===c)epaDownMsg(c,e);});return;}if(!$('eMsg'))return;eMsg((e&&e.message||'Couldn\u2019t reach fueleconomy.gov')+'. You can pick your car from NHTSA\u2019s list instead and enter its mileage yourself.',true);
     var b=document.createElement('button');b.type='button';b.className='btn tonal sm';b.id='gEpaNhtsa';b.textContent='Browse vehicles (NHTSA)';$('eMsg').appendChild(document.createElement('br'));$('eMsg').appendChild(b);
     b.onclick=function(){var m=$('gAddMode');if(m&&m.value!=='custom'){m.value='custom';m.onchange&&m.onchange();}c.entryMode='custom';draw();save();var g=$('gCatalog');if(g)g.click();};}
   function fill(sel, list, ph) {
@@ -1554,7 +1555,7 @@
   function needVinFields(c,ids,reason){var u=vinStates.get(c);if(!u)return;ids.forEach(function(id){u.fields.add(id);});var first=ids.map(function(id){return $(id);}).find(function(el){return el&&el.getClientRects().length;});if(first&&!u.pointed){u.pointed=true;first.scrollIntoView({block:'nearest'});}syncVinUi(c);LG.info('car','Vehicle lookup needs a selection',{fields:ids,reason:reason});}
   function missingVinDetails(c){var i=c.info||{};return [['gEngine',i.engine],['gTrans',i.trans],['gDrive',i.drive]].filter(function(x){return !x[1];}).map(function(x){return x[0];});}
   var lastEMsg = null;   // kept across redraws (e.g. when the model's versions arrive), for the same car
-  function eMsg(m, err) { lastEMsg = { car: S.carId, m: m || '', err: !!err }; var el = $('eMsg'); if (el) { el.textContent = m || ''; el.classList.toggle('err', !!err); } }
+  function eMsg(m, err) { var mine = lastEMsg = { car: S.carId, m: m || '', err: !!err }; afterTap(function () { var el = $('eMsg'); if (el && lastEMsg === mine && mine.car === S.carId) { el.textContent = mine.m; el.classList.toggle('err', mine.err); } }); }
   function restoreEMsg() { var el = $('eMsg'); if (el && lastEMsg && lastEMsg.car === S.carId && lastEMsg.m && !el.textContent) { el.textContent = lastEMsg.m; el.classList.toggle('err', lastEMsg.err); } }
   // EV mode lists only years / makes / models with an established charging curve, wherever the menu is filled.
   // Each EV type lists only years / makes / models in its category, wherever the menu is filled: established charging
