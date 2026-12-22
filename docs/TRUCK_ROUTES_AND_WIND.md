@@ -193,6 +193,10 @@ another road but the route runs straight through the spot, it goes around if tha
 When it can only warn, the page has a red alert above the distance and above that leg's link, the Departure tile says so, and
 the link asks before opening Google Maps (Go back / Open anyway).
 
+While a trailer is hooked up on such a trip, every control that opens car directions asks first, every time (Open or Plan a
+truck route / Use car directions): Open in Google Maps, Directions by leg or individual stop (once, when the list opens), a
+fuel stop's Navigate and the top-up's Navigate. Shared trip text has a line saying its directions are for a car.
+
 **Bridge check, live.** 21 Arkansas-area crossings whose place was confirmed in OpenStreetMap, each with a short trip routed
 through it by the public Valhalla server. 20 plain truck routes went under; with the list, 11 went around, 4 had no
 way around (said so) and 5 still went under with a warning, because the list names the lower road differently and going

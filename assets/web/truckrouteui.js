@@ -91,6 +91,16 @@
       return await A.confirmDel({ always: true, three: true, title: B.length === 1 ? 'Possible low bridge' : 'Possible low bridges', body: B.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; }).join('') + '<p>Google Maps won’t warn you about ' + (B.length === 1 ? 'it' : 'them') + '.</p>', no: 'Open anyway', action: 'Go back', goClass: 'primary' }) === false;
     }
 
+    // ---------- car directions while towing ----------
+    /** Every control in the trip that opens car directions goes through here. Towing on a finished gas or diesel plan: ask
+     *  each time, and Back or a tap outside does nothing. Any other trip: opens at once, as before. */
+    function car(go) {
+      var t = C.trip(); if (!t) { go(); return; }
+      var r = load(sig(t, rigOf(t.car)));
+      A.confirmDel({ always: true, three: true, title: 'These directions are for a car', body: '<p>You’re towing <b>' + esc(t.name) + '</b>. They weren’t checked for your rig’s height, low bridges or truck bans.</p>', no: 'Use car directions', action: r && r.ok ? 'Open truck route' : 'Plan a truck route', goClass: 'primary' })
+        .then(function (v) { if (v === true) open(); else if (v === false) go(); });
+    }
+
     // ---------- the answer ----------
     function list(a, cls) { return a.length ? '<ul class="truck-list ' + (cls || '') + '">' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
     function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
@@ -179,7 +189,7 @@
       var s = el.querySelector('#truckTop'); if (s) s.onchange = function () { var v = Math.round(+s.value); if (v >= 45 && v <= 80) { A.S.truckTopMph = v; A.save(); paint(); } else { s.value = top(); A.toast('Enter a top speed from 45 to 80 mph.'); } };
       var m = el.querySelector('#truckMap'); if (m) { var links = []; r.legs.forEach(function (l) { if (l.ok) links = links.concat(l.links); }); shown.map = C.map(m, links) || null; }
     }
-    return { mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
+    return { car: car, mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
   }
   var api = { create: create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRouteUI = api;
