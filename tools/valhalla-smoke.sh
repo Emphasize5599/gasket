@@ -44,7 +44,10 @@ echo "== borders and travel time"
 jq -c '{admins, speeds_kmh:([.edges[]|{c:.road_class,s:.speed,l:.length}]|group_by(.c)|map({(.[0].c):((map(.s*.l)|add)/(map(.l)|add)|round)})|add)}' /tmp/edges.json
 got=$(jq -r '[.admins[]|(.country_code//"?")+"-"+(.state_code//"?")]|unique|join(" ")' /tmp/edges.json)
 if [ -n "$STATES" ]; then [ "$got" = "$STATES" ] || { echo "expected $STATES, got $got"; exit 1; }; fi
-if [ -n "$MINUTES" ]; then jq -e --argjson m "$MINUTES" '(.trip.summary.time/60) as $t | {minutes:($t|round), public:$m, ok:($t>$m*0.9 and $t<$m*1.1)} | (.|tostring|stderr) | .ok' /tmp/route.json >/dev/null || { echo "travel time is off"; exit 1; }; echo; fi
+if [ -n "$MINUTES" ]; then
+  jq -c --argjson m "$MINUTES" '(.trip.summary.time/60) as $t | {minutes:($t|round), public:$m, ok:($t>$m*0.9 and $t<$m*1.1)}' /tmp/route.json | tee /tmp/minutes.json
+  jq -e .ok /tmp/minutes.json >/dev/null || { echo "travel time is off"; exit 1; }
+fi
 echo "== the phone's planner"; TOKEN="$TOKEN" node tools/valhalla-planner-check.js http://127.0.0.1:3001 "$FROM" "$TO"
 echo "== off the map (Denver)"; ask route -d "{\"locations\":[$(loc "$FROM"),{\"lat\":39.74,\"lon\":-104.99}],$TRUCK}" | tee /tmp/off; echo; grep -q valhalla_area /tmp/off
 echo "== wrong token"; test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer nope' http://127.0.0.1:3001/v1/valhalla/status)" = 401 && echo 401
