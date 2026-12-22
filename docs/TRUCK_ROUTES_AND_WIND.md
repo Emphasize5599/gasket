@@ -73,10 +73,19 @@ major roads; the gap is one kind of tag that Valhalla's map builder doesn't read
   `maxweightrating:hgv`. Truck weight made no difference on I-580 and CA-85.
 - **Size of the gap:** about 450 motorway, 210 trunk and 3,100 primary segments with a truck limit under 80,000 lb and no
   `hgv=no` (Overpass, box over the lower 48 that includes some of Canada and Mexico).
-- **Fix:** copy those tags (and `maxlength:hgv`) into the ones Valhalla reads when the map is built. The map must be
-  installed again. Caltrans' official list agrees on I-580 and CA-85, and is a check for California; CA-175 (39 ft) and
+- **Fix: in Gasket Truck Routes 0.1.2** (Truck-only limits in VALHALLA_UMBREL.md): those tags and `maxlength:hgv` are read when
+  the map is built. The map must be installed again. Caltrans' official list agrees on I-580 and CA-85, and is a check for California; CA-175 (39 ft) and
   CA-108 (38 ft kingpin to rear axle) were not found with these tags.
-- Bans by time of day (`hgv:conditional`) aren't handled.
+- **Bans by time of day (`hgv:conditional`): not used yet, but the map already has the simple ones.** Valhalla obeys them only when
+  the request has a time. Tested on the public server, Glen Cove Road NY (`no @ (21:00-06:00)`): used for 2.6 mi with no time or at
+  noon, 0.4 mi at 23:30. On motorway, trunk and primary roads (same box, 2,872 segments with the tag), roughly:
+  - 700 are plain times, such as `no @ (19:00-07:00)`. These need only a `date_time` in the phone's request. It should be type 3
+    (one fixed time for the whole trip): Valhalla's source shows that types 1 and 2 also switch off the pickup-and-delivery
+    limits on trips under 500 km. A long trip needs a time per leg.
+  - 1,060 depend on width, such as `no @ (width >= 102")`, many also on trailer length. Valhalla ignores those. The map builder
+    could turn them into a width limit.
+  - The rest depend on axles, length or weight, or only allow deliveries at some hours. Some could become limits; the others
+    need their own rules.
 
 https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list
 

@@ -37,6 +37,11 @@ async function trip(name, from, to, vehicle, ref) {
   want((await trip('Tramway, 2.7 t', NORTH, SOUTH, LIGHT, T)).on > 1, 'a vehicle under the limit still uses Tramway');
   const b = await trip('Tramway, 80,000 lb', NORTH, SOUTH, RIG, T);
   want(!b.none && b.on < 0.1, 'the rig stays off Tramway');
+  // A time in the request turns on bans by time of day. Type 3 keeps the limits above; type 1 is only shown.
+  const at = (type) => Object.assign({ date_time: { type, value: '2026-12-29T12:00' } }, RIG);
+  const d = await trip('Tramway, 80,000 lb, at noon (type 3)', NORTH, SOUTH, at(3), T);
+  want(!d.none && d.on < 0.1, 'the rig stays off Tramway with a fixed time');
+  await trip('Tramway, 80,000 lb, leaving at noon (type 1, no expectation)', NORTH, SOUTH, at(1), T);
   want(!(await trip('Delivery on Tramway, 80,000 lb', WEST, ON_TRAMWAY, RIG, T)).none, 'a delivery on Tramway gets a route');
   want(!(await trip('Pickup on Tramway, 80,000 lb', ON_TRAMWAY, WEST, RIG, T)).none, 'a pickup on Tramway gets a route');
   const c = await trip('Starting on Paseo del Norte itself, 80,000 lb', ON_PASEO, EAST, RIG, P);
