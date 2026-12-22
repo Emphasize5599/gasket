@@ -107,7 +107,7 @@ rebuild them in Google Maps with stops, within Google's limits, always reaching 
 - **Rebuilding in Google Maps:** Little Rock-Denver (980 mi): 4 stops were enough for a second Valhalla car route, but real Google strayed
   17 miles near Wichita; one more stop there brought all 77 checked points within 314 ft. In Durham, 4 stops avoided the bridge but
   Google was up to about 1,000 ft off in places. So always compare with Google's own line and repeat.
-- **Google Maps link limits:** 9 waypoints, 3 in a mobile browser.
+- **Google Maps link limits:** 9 waypoints. (Google documents 3 for a mobile browser; Gasket opens the Maps app, where 9 works: owner, 2026-12-22.)
 - **Public test server** (valhalla1.openstreetmap.de): one request a second, no availability promise, the app must identify itself and must
   not hard-code the address. For testing only.
 
@@ -128,7 +128,7 @@ Google's choice, so these are examples, not averages.
 | Bridgeport - White Plains (Merritt nearby) | 37 | 1 | 50 ft | 86% |
 | Harrisburg - Newark, no tolls | 161 | 1 | 109 ft | 98.5% |
 | Chicago - Cleveland, no tolls / tolls allowed | 359 / 345 | 3 / 3 | 161 / 157 ft | 79% / 98% |
-| Atlanta - Nashville | 254 | 5, or 3 + 3 in two links | 51 ft | 97% |
+| Atlanta - Nashville | 254 | 5 (one link) | 51 ft | 97% |
 | Dallas - Oklahoma City | 207 | 3, on the third truck route tried | 155 ft | 98% |
 | Boston - Cambridge (Storrow nearby) | 4 | 4 | 41 ft | 98% |
 | Durham, across the "11 foot 8" bridge (12 ft 4 in in OpenStreetMap) | 3 | 2 | 388 ft, near an end | - |

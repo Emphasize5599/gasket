@@ -14,8 +14,8 @@
   'use strict';
   var MI = 1609.344, FT = 0.3048, RAD = Math.PI / 180;
   var DEFAULTS = {
-    maxWaypoints: 3,      // stops allowed in a link. Google documents 9, and 3 in a mobile browser; the Android app isn't checked
-    probeWaypoints: 9,    // Google's own page takes 9: used to learn how many a leg needs, even when a phone link takes fewer
+    maxWaypoints: 9,      // stops allowed in a link. Gasket's trip links already use 9 in the Google Maps app (owner, 2026-12-22)
+    probeWaypoints: 9,    // used to learn how many a leg needs, even when maxWaypoints is set lower
     toleranceFt: 165,     // lines this close count as the same road
     extraFt: 500,         // same road, but this much longer or shorter: a loop or a doubling-back
     endFt: 1000,          // differences this close to a leg's ends are the way in and out of the stop: reported, not matched
