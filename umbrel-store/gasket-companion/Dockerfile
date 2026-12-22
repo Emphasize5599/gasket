@@ -27,7 +27,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 COPY --chown=gasket:gasket --chmod=755 start.sh entrypoint.sh ./
-COPY --chown=gasket:gasket server.js ./
+COPY --chown=gasket:gasket server.js valhalla.js ./
 COPY --chown=gasket:gasket public ./public
 COPY --chown=gasket:gasket readers ./readers
 RUN chown gasket:gasket /app

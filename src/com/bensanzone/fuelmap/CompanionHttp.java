@@ -58,7 +58,7 @@ final class CompanionHttp {
         }
     }
 
-    /** Only the companion's two calls: POST …/v1/read and GET …/v1/status. Throws with a short reason otherwise. */
+    /** Only the companion's own calls: gas reads, its status, and truck routes. Throws with a short reason otherwise. */
     static Target target(String method, String url) {
         if (url == null || url.length() > 300) throw new IllegalArgumentException("Bad companion address");
         URI u;
@@ -82,7 +82,8 @@ final class CompanionHttp {
         String path = u.getRawPath();
         if (path == null || path.length() > 200 || !path.matches("[A-Za-z0-9/._~%-]*")) throw new IllegalArgumentException("Bad companion path");
         String m = method == null ? "" : method.toUpperCase(Locale.US);
-        if (!(("POST".equals(m) && path.endsWith("/v1/read")) || ("GET".equals(m) && path.endsWith("/v1/status"))))
+        if (!(("POST".equals(m) && (path.endsWith("/v1/read") || path.endsWith("/v1/valhalla/route") || path.endsWith("/v1/valhalla/trace_attributes")))
+                || ("GET".equals(m) && (path.endsWith("/v1/status") || path.endsWith("/v1/valhalla/status")))))
             throw new IllegalArgumentException("Not a companion request");
         String hostHeader = (host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host) + (u.getPort() < 0 ? "" : ":" + port);
         return new Target(addr, port, hostHeader, path, m);
@@ -94,7 +95,7 @@ final class CompanionHttp {
     static Result exchange(Socket s, Target t, String token, String body, long deadline) throws IOException {
         if (token == null || !token.matches("[\\x21-\\x7e]{16,512}")) throw new IllegalArgumentException("Bad companion token");
         byte[] payload = "POST".equals(t.method) ? (body == null ? "" : body).getBytes(StandardCharsets.UTF_8) : null;
-        if (payload != null && payload.length > 64000) throw new IllegalArgumentException("Request too large");
+        if (payload != null && payload.length > (t.path.endsWith("/v1/read") ? 64000 : 2 * 1024 * 1024)) throw new IllegalArgumentException("Request too large");
         StringBuilder h = new StringBuilder();
         h.append(t.method).append(' ').append(t.path).append(" HTTP/1.1\r\n")
          .append("Host: ").append(t.hostHeader).append("\r\n")

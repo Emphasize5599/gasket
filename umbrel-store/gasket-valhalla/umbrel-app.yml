@@ -1,0 +1,30 @@
+manifestVersion: 1
+id: gasket-valhalla
+category: Finance
+name: Gasket Truck Routes
+version: "0.1.0"
+tagline: Truck routes for Gasket, worked out on your Umbrel
+icon: https://gasket.sanzone.net/gasket-icon.svg
+description: >-
+  Runs Valhalla, an open-source routing engine, on your Umbrel so the Gasket
+  phone app can ask for routes that fit your truck: height, weight, length
+  and roads closed to trucks. You pick which part of the map to install.
+  Nothing large is downloaded until you do. Needs the Gasket Companion app,
+  which passes your phone's requests on after checking its token. Map data
+  © OpenStreetMap contributors, downloaded from Geofabrik.
+developer: Benjamin Sanzone
+website: https://gasket.sanzone.net
+repo: https://github.com/Emphasize5599/gasket
+support: https://github.com/Emphasize5599/gasket/issues
+port: 8422
+gallery: []
+releaseNotes: ""
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+backupIgnore:
+  - data/maps
+  - data/download
+storage:
+  dataRoot: data
