@@ -27,6 +27,7 @@
       var m = p.to - p.from, has = p.limit != null, mph = has ? p.limit : usual(p, o.stateAt ? o.stateAt((p.from + p.to) / 2) : null);
       if (has && p.use === 'ramp') mph = Math.min(mph, 45);
       if (has && mph < 50 && p.density > 5 && p.use !== 'ramp') mph *= town;
+      if (o.truckLimit && o.stateAt) { var st = o.stateAt((p.from + p.to) / 2); if (st) mph = Math.min(mph, o.truckLimit(st, p, has ? p.limit : mph)); }      // states with a lower limit for trucks
       mph = Math.min(mph, top); sec += m / MI / mph * 3600 + (p.delay || 0); if (has) known += m / MI; else guess += m / MI;
       var last = segs[segs.length - 1]; if (last && last.mph === mph && last.known === has) last.toMi = p.to / MI; else segs.push({ fromMi: p.from / MI, toMi: p.to / MI, mph: mph, known: has });
     });

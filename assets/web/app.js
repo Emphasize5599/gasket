@@ -1364,7 +1364,7 @@
   // PriceHistory.seed re-imported those at the next start (then StationStore.seedHistory copied them back). Forgetting
   // now takes every place a station or price lives: saved trips and their queue, discovery/refresh caches, price checks,
   // the other sites' answers, EV/H2 inventories, the map's last results, and the WebView's HTTP cache (Google answers).
-  var STATION_NS=['stationstore','pricehistory','trips','tripmeta','tripqueue','gasweb','gasmeta','wmprice','wmnodes','murphy','xom','osm-fuel','find','along','afdc','evprices','chargerusage','mapsopts'];
+  var STATION_NS=['stationstore','pricehistory','trips','tripmeta','tripqueue','gasweb','gasmeta','wmprice','wmnodes','murphy','xom','osm-fuel','find','along','afdc','evprices','chargerusage','mapsopts','truckroute'];
   async function forgetStationData(){
     var n=0;
     if(window.KeylessGas&&KeylessGas.cancel)try{KeylessGas.cancel();}catch(e){}

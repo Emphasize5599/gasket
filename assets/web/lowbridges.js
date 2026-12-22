@@ -5,7 +5,7 @@
  * of road and says which are on a bridge. So for each listed bridge the route passes it is one of:
  *   under   the road's name is the one beneath            -> keep off it
  *   over    the road's name is the one on top, or the piece is a bridge
- *   unsure  it passes the spot, and neither can be told    -> say so
+ *   unsure  it passes the spot, and neither can be told    -> say so; `likely` when it runs on right through the spot on the ground
  */
 (function (root) {
   'use strict';
@@ -26,12 +26,12 @@
     return out;
   }
   var KIND = /\b(STREET|ST|ROAD|RD|AVENUE|AVE|AV|BOULEVARD|BLVD|DRIVE|DR|LANE|LN|PARKWAY|PKWY|HIGHWAY|HWY|COURT|CT|PLACE|PL|FREEWAY|FWY|EXPRESSWAY|EXPY|TURNPIKE|TPKE|PIKE|WAY|CIRCLE|CIR|TRAIL|TERRACE|NORTH|SOUTH|EAST|WEST|NORTHEAST|NORTHWEST|SOUTHEAST|SOUTHWEST|N|S|E|W|NE|NW|SE|SW|NB|SB|EB|WB)\b/g;
-  function plain(s) { return String(s || '').toUpperCase().replace(/U\.\s?S\.?/g, 'US').replace(/[^A-Z0-9]+/g, ' ').trim(); }
+  function plain(s) { return String(s || '').toUpperCase().replace(/U\.\s?S\.?/g, 'US').replace(/[^A-Z0-9]+/g, ' ').replace(/\b(\d+) ?(?:ST|ND|RD|TH)\b/g, '$1TH').replace(/\b(\d+)(?= (?:STREET|AVENUE|AVE)\b)/g, '$1TH').trim(); }
   function core(s) { return s.replace(KIND, ' ').replace(/\s+/g, ' ').trim(); }
   /** Is any of a road's names in the inventory's text? */
   function named(names, text) {
     var t = plain(text), n = numbers(t), c = ' ' + core(t) + ' ';
-    return (names || []).some(function (x) { var p = plain(x), k = numbers(p); if (k.length) return k.some(function (q) { return n.indexOf(q) >= 0; }); var q = core(p); return q.length > 2 && c.indexOf(' ' + q + ' ') >= 0; });
+    return (names || []).some(function (x) { var p = plain(x), k = numbers(p); if (k.length) return k.some(function (q) { return n.indexOf(q) >= 0; }); var q = core(p); return q.length > 2 && (c.indexOf(' ' + q + ' ') >= 0 || q.length > 5 && c.replace(/ /g, '').indexOf(q.replace(/ /g, '')) >= 0); });
   }
 
   /** Listed bridges lower than needCm within reach of a line {pts, cum, length}, with where they are along it. */
@@ -68,7 +68,10 @@
       else if (low && deck && close) out.unsure.push(hit);
       else if (low && through) out.under.push(hit);
       else if (deck && !low) { if (close) out.over.push(hit); }
-      else if (close) out.unsure.push(hit);
+      else if (close) {
+        var a = names(Math.max(0, p.d - 90)), c = names(Math.min(line.length, p.d + 90)); hit.likely = p.off <= 30 && !deck && p.d > 30 && p.d < line.length - 30 && here.some(function (n) { return a.indexOf(n) >= 0 && c.indexOf(n) >= 0; });
+        out.unsure.push(hit);
+      }
     }); });
     return out;
   }

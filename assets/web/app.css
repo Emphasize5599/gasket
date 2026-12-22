@@ -2855,3 +2855,30 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .scout-out small { display:block; color:var(--ink-2); font-size:12.5px; }
 .scout-out .btn { flex:none; width:auto; margin:0; }
 .scout-rejected > summary { font-weight:700; cursor:pointer; min-height:32px; }
+
+/* Truck route (truckrouteui.js) */
+.truck-dims { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 14px; margin:8px 0; }
+.truck-dims dt { color:var(--ink-2); font-size:12.5px; }
+.truck-dims dd { margin:0; font-weight:700; overflow-wrap:anywhere; }
+#truckPage .card { overflow-wrap:anywhere; }
+#truckPage .small { color:var(--ink-2); font-size:13px; line-height:1.45; margin:8px 0; }
+#truckPage .btn { white-space:normal; }
+.truck-map { height:240px; border-radius:16px; overflow:hidden; margin:12px 0; background:var(--surface-2); }
+.truck-pin b { display:flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:#1a73e8; color:#fff; border:2px solid #fff; box-sizing:border-box; font-size:13px; }
+.truck-list { margin:6px 0; padding-left:20px; }
+.truck-list li { margin:6px 0; line-height:1.45; }
+.truck-watch { border-left:4px solid var(--warn); }
+.truck-legs { list-style:none; margin:0; padding:0; }
+.truck-legs h4, .truck-h { margin:0 0 4px; }
+.truck-h { margin:18px 2px 8px; }
+.truck-legs p { margin:4px 0 8px; }
+.truck-link { width:100%; min-height:48px; }
+.truck-link.done { background:var(--surface-2); color:var(--ink); }
+.truck-more { margin-top:8px; }
+.truck-more summary { min-height:44px; display:flex; align-items:center; font-weight:600; cursor:pointer; }
+.truck-more h5 { margin:8px 0 2px; font-size:14px; }
+.truck-prog { width:100%; accent-color:var(--save); }
+.truck-bar { height:4px; border-radius:2px; overflow:hidden; background:var(--surface-2); margin:10px 0; }
+.truck-bar i { display:block; width:35%; height:100%; background:var(--save); animation:truckbar 1.6s ease-in-out infinite alternate; }
+@keyframes truckbar { from { transform:translateX(0); } to { transform:translateX(186%); } }
+@media (prefers-reduced-motion:reduce) { .truck-bar i { animation:none; width:100%; } }
