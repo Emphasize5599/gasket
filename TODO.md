@@ -30,8 +30,8 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 
 | No. | Subject | Status |
 |---|---|---|
-| T1 | Roads closed to trucks | In progress: major bans work except those stored only as a truck weight limit (branch companion/truck-bans) |
-| T2 | Truck drive times in cities | Too short because they leave out traffic. Connect Gasket's traffic; the same departure time lets the router obey bans by time of day |
+| T1 | Roads closed to trucks | Built, not published. Must work without installing the map again (owner 2026-12-22): Companion is comparing a ban list checked at request time with patching the map |
+| T2 | Truck drive times in cities | Merged 2026-12-22, ships with the next app release. Compared with Google's car times, not real truck drives |
 | T3 | Rig size without a trailer | Trailer size and height shipped 0.0.661; a motorhome or truck without a trailer has nowhere to enter its size, so it can't get a truck route |
 | T4 | Towing mileage: the driver's own mpg with the trailer | Next (Garage). Starting point for all the fuel subjects below |
 | T5 | Range and fuel stops while towing | Not started. Uses the towing mileage |
@@ -42,7 +42,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 | T10 | Hills in fuel | Heights read and cleaned, not used for fuel |
 | T11 | Engine and gearing efficiency | Dropped by the owner 2026-12-22: average mileage already includes shifting and throttle |
 | T12 | Learning from real fill-ups | Not started. Corrects whatever the subjects above get wrong |
-| T13 | DEF use and cost | Next (Site checks): truck stop DEF prices, and whether the trip needs a truck stop for it |
+| T13 | DEF use and cost | No truck stop prices for now (owner 2026-12-22). Calculation and settings built; next: which stations have a DEF pump, then show gallons and refill stops |
 | T14 | Railroad bridges, and all bridges in Canada | Railroad: use posted heights where a source has them; otherwise avoid every railroad bridge over the road except on an interstate (owner 2026-12-22). Canada: look for a dataset, else later |
 | T15 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
 | T16 | Low road bridges, US | Shipped 0.0.661 |
@@ -50,7 +50,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 
 76. [ ] **Trip planning while towing (next milestone, owner 2026-12-21).** Trip plans ignore trailers today: tow mode only affects tire warnings and crosswind advice. Remaining: count a hooked trailer in fuel use, range and fuel stops (from its size and weight, or the driver's own towing mileage), then take the "range doesn't include towing yet" note out of the Stations step (stationscoutui.js). First: test ordinary planning with an EPA-rated diesel (2024 Silverado 1500 2WD 3.0L, EPA id 46815).
 78. [ ] **Big rigs: size, wind and road restrictions (owner 2026-12-22).** Ordinary big rigs first; no irregular or oversize loads. (a, shipped in 0.0.661) Trailer side view and height. (b) Speed above 55 mph, wind from any direction and hills in gas/diesel trip fuel. (c, first version shipped in 0.0.661: truck route page, low US road bridges, Umbrel app gasket-valhalla; still open: phone and Umbrel checks, railroad bridges, Canadian bridges, size entry for a motorhome or a truck without a trailer) Warn about low bridges and roads closed to trucks or trailers on the planned route in the US and Canada; never claim a route is clear. Research and data sources: docs/TRUCK_ROUTES_AND_WIND.md.
-77. [ ] **DEF (diesel exhaust fluid) in trip cost.** The driver enters their DEF usage rate (and tank size / last fill); the trip estimates DEF used, its cost, and whether it needs a refill, preferably at a diesel stop already planned. Depends on enough per-station prices. Found 2026-12-21: pilotcompany.com/fuel-prices lists DEF per store (823 U.S. stores: median $4.899, middle 80% $4.599 to $4.899), so plan by need, not by price. Still open: Love's and TA/Petro sources, and Pilot's terms of use. Never invent a price.
+77. [ ] **DEF (diesel exhaust fluid) in trip cost.** The driver enters their DEF usage rate (and tank size / last fill); the trip estimates DEF used, its cost, and whether it needs a refill, preferably at a diesel stop already planned. Depends on enough per-station prices. Found 2026-12-21: pilotcompany.com/fuel-prices lists DEF per store (823 U.S. stores: median $4.899, middle 80% $4.599 to $4.899), so plan by need, not by price. Still open: Love's and TA/Petro sources, and Pilot's terms of use. Never invent a price. **Owner 2026-12-22: go without DEF prices for now** (Pilot needs written permission; Love's, TA/Petro and Road Ranger don't allow it), so show gallons and refill stops, no cost.
 
 ### Tires and trailers
 
