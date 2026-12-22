@@ -26,22 +26,22 @@ Grades: **A** measured or a published rule. **B** worked out by us from a publis
 | `SEMI_CDA` | van 5.95; cargo 5.95; tank 6.25; flatbed 5.15; open 5.15; bare 4.8 | A | 40 CFR 1037.520 table 5, middle bin: high-roof sleeper with van 5.95, mid-roof 6.25 (with a tank), low-roof 5.15 (with a flatbed). bare (no trailer) is our assumption | Bins run 3.9 to 7.15: a modern fairinged truck is 20-30% lower, so speed and wind are overstated for it. |
 | `TRAILER` | camper low 0 k 0.55 typical 2; fifthwheel low 0 k 0.55 typical 2.6; cargo low 0.3 k 0.55 typical 2.3; van low 0.3 k 0.55 typical 3; open low 0.5 k 0 typical 0.5; flatbed low 0.5 k 0 typical 0.5; boat low 0.7 k 0 typical 0.7; tank low 0.3 k 0.45 typical 1.5 | B / C / X | camper B: Volvo V70 with Bailey caravan (about +1.9 to 2.0 m2, k about 0.6) and Car and Driver’s 29 ft camper behind two electric trucks (about +2.3 and +2.5, with battery sizes from memory). cargo B: flat plywood wall on a flatbed, +2.3 m2. open B: the same flatbed empty +0.3, with a car on it +0.7, with a pickup +1.1. boat C: one owner’s report. fifthwheel, van and tank X: camper’s and cargo’s k carried over | The largest unknown for an estimated towing mileage. The driver’s own mpg with the trailer replaces it. |
 | `BOX` | car 2.64; pickup 3.97; dually 4.95; motorhome 8.2; straight 9.3 | X | overall height x width in m2 of a Volvo V70 (the caravan test), and typical outside sizes for the others | Shifts which part of a trailer counts as sticking out. |
-| `WIDTH_IN` | 96 | X | common camper and cargo trailer width, used only when the height is known and the width isn’t | 6 in = about 6% of the trailer’s drag. |
+| `WIDTH_IN` | 102 | X | the widest an ordinary US trailer may be, used when the height is known and the width isn’t, so a guess never understates drag | For an 84 in camper: fuel about 15% high when estimated from empty mileage, about 2% with the driver’s own (more on hills). |
 | `YAW_BOX` | 0: 1, 3: 1.04, 6: 1.15, 9: 1.28, 12: 1.37 | A for a semi with a van, X for campers and cargo | NRC LTR-AL-2015-0272, read off a chart; flat past 12 degrees | Side wind effect. Probably low past 12 degrees. |
 | `YAW_LOW` | 0: 1, 3: 1.02, 6: 1.06, 9: 1.11, 12: 1.15 | X | shaped on “3 m/s of wind changes car drag by up to 10%” (Fontaras 2017); used for cars, pickups, open, boat, flatbed and tank | Side wind effect without a tall trailer; small. |
 | `WIND_ROUGH_M` | 0.03 | X | open grassland roughness in the standard logarithmic wind profile, from the forecast’s 10 m down to half the vehicle’s height | Trees, cuts and traffic shelter more than this, so wind is probably overstated. |
 | `HALF_M` | car 0.75; pickup 0.95; dually 1; motorhome 1.7; straight 1.9; semi 2.05 | X | half the typical height; half the rig’s own height when known | Small: 1 to 2 m changes the wind by 20%. |
 | `CRR` | car 0.0095; pickup 0.0085; dually 0.009; motorhome 0.008; straight 0.007; semi 0.0055 | A car and pickup, X others | EPA test-car file: median A / test weight 0.0098 cars, 0.0076 trucks, plus half of B; heavy-truck tires 0.0055 is typical | Weight effect on flat road. |
 | `CRR_TRAILER` | 0.009 | X | ordinary trailer tires; no measured set found | Weight effect of a loaded trailer on flat road. |
-| `EMPTY_LB` | car 3900; pickup 5500; dually 8200; motorhome 18000; straight 15000; semi 34000 | A car and pickup (EPA median test weight), X others | used only when the vehicle’s own empty weight isn’t known, and never to estimate a towing mileage without saying so | Hills for a vehicle with no weight entered. |
+| `EMPTY_LB` | car 3900; pickup 5500; dually 8200; motorhome 18000; straight 15000; semi 18000 | A car and pickup (EPA median test weight), X others | a car, pickup or dually with no weight entered and no trailer. While towing on the driver’s own mpg it only splits the weight between vehicle and trailer tires. An estimate from empty mileage, and a motorhome, box truck or semi, need the real weight | Hills for a car, pickup or dually with no weight entered; under 0.1% while towing. |
 | `STOP_ACCEL` | 0.12 | X | m/s2: energy to get back up to speed per mile of town driving. Chosen so 10% less mass saves about 3.5-5% in town (Argonne measured 3.5%) | Weight effect in town only. |
 | `ENGINE` | car gas 0.38/5.5/225 diesel 0.43/4.5/185; pickup gas 0.38/11/420 diesel 0.43/9/350; dually gas 0.37/15/560 diesel 0.43/14/520; motorhome gas 0.37/18/650 diesel 0.43/15/550; straight gas 0.37/18/650 diesel 0.43/15/550; semi gas 0.37/24/900 diesel 0.46/20/750 | X | typical engine figures. The even split between per hour and per mile matches measured car and Class 8 speed data better than all per hour (docs/LOAD_FUEL.md) | More friction = every effect smaller. |
 | `DRIVELINE` | 0.93 | X | typical gears and axle | Cancels out except downhill. |
 | `ACCESSORY_KW` | car 0.5; pickup 0.8; dually 1.2; motorhome 2; straight 2; semi 3 | X | alternator, pumps and fan, no A/C | Small. |
 | `FLOOR_GPH` | car 0.25; pickup 0.4; dually 0.5; motorhome 0.6; straight 0.6; semi 0.8 | A semi (DOE idling report), B car (Argonne idle tests, 0.16-0.39), X others | warm idle. An engine that cuts its fuel in gear burns less, so this errs toward too much | Hill cost: with no fuel at all downhill, steep round trips would cost a little less. |
 | `LABEL_MPH` | 61 | B | Propulsion.LABEL_MPH: steady speed that matches the EPA highway rating, chosen on the cautious side | 4 mph = about 5% on highway fuel. |
-| `USUAL_MPH` | 65 | X | used, and said, when a driver gives a towing mpg without a speed | 5 mph = about 8% on highway fuel. |
-| `MARGIN` | own 0.1; estimate 0.25; unknown 0.05 | X | TOWING_FUEL_DESIGN.md | Range and reserve while towing. |
+| `TOW_MPH_UNKNOWN` | 61 | X | coordinator’s decision: a towing mpg given without its speed is taken at the EPA figure’s 61 mph, marked speedAssumed, with a 15% margin. A low reference makes faster driving look dearer, so it errs toward stopping sooner | If it was really measured at 65, fuel at 65 and up reads about 7% high; if at 55, about 9% low, which the 15% margin covers. |
+| `MARGIN` | own 0.1; ownNoSpeed 0.15; estimate 0.25; unknown 0.05 | X | TOWING_FUEL_DESIGN.md | Range and reserve while towing. |
 
 `ENGINE` reads: work out per unit of extra fuel / fuel burned whatever the load, kW / the same per meter, N.
 
@@ -79,7 +79,7 @@ Grades: **A** measured or a published rule. **B** worked out by us from a publis
 | Class 8 mpg against 65 mph, at 59 / 69 mph | 1.10 / 0.94 | 1.10 / 0.97 | 0.02 / 0.035 |
 | Class 8, 5 mph headwind | +9% | +5-10% | 5-10% |
 | Car mpg loss 50-60 / 60-70 / 70-80 mph | 7.9 / 14.3 / 14.6% | 12.4 / 14 / 15.4% | 5 / 2 / 2 points |
-| SUV, enclosed 3,500 lb trailer, 80 mph | -55% mpg | -50% | 7 points |
+| SUV, enclosed 3,500 lb trailer, 80 mph (size not published: tried 96 and 102 in square) | -44 to -50% mpg | -50% | 7 points |
 | Volvo V70 with caravan, 56 mph (its test also set the camper number) | -55% | -54% | 4 points |
 | Ram 3500, 16,000 lb on a low trailer (theirs was a hilly loop) | -36% | -31% | 8 points |
 | 5% climb, light vehicle | +136% | +107% | 35 points |
@@ -93,7 +93,7 @@ published and descents save more; the two mostly cancel over a round trip (+27% 
 
 22 December 2026, live forecast, an hour after the run. Roads came from the public OSRM router. Its highway speeds were too low, so
 stretches over 48 mph were set to 62 (semi), 65 (dually) and 70 mph (car). Semi: 75,000 lb, 6.5 mpg known at 65 mph. Dually: 22,000 lb
-with a 13 ft fifth-wheel camper, **estimated** from 18 mpg empty. Car: EPA 26/36. The rigs are stand-ins with `Rig.fuel`'s shape.
+with a 13 ft fifth-wheel camper, **estimated** from 18 mpg empty. Car: EPA 26/36. The rigs were typed in with `Rig.fuel`'s shape, not read from a saved garage.
 
 | Route | Rig | App today | New | New, no wind | Judgement |
 |---|---|---|---|---|---|
@@ -139,7 +139,25 @@ var forRange = LoadFuel.high(m);
 - `profile` needs the same `cityMpg` and `hwyMpg` the model was built with.
 - Load `truckdrive.js` and `routewx.js` first. Show `RoadConditions.CREDIT` where hills are used.
 - `load.parts` don't add up alone: `otherGal` is what effects share (13% of the dually's fuel on the Denver trip).
-- `load.notes`: classAssumed, weightAssumed, speedAssumed, trailerSizeAssumed, cityEstimated. Tell the driver about these.
+- `rig` is `Rig.fuel(car)` as it comes. Use `profile.missing`, not `rig.missing`: the rig lists everything unknown, the profile only
+  what stops the calculation.
+- `heightIn` is the tallest known part. It is for air drag here and must never be used for bridges.
+
+### When something isn't known
+
+| Not known | Driver's own mpg with the trailer | Estimated from the empty mpg |
+|---|---|---|
+| Loaded weight, or shape | missing | missing |
+| Vehicle's empty weight | typical for its class, `emptyWeightAssumed` (under 0.1%) | missing (about 4.5% per 1,700 lb) |
+| Height of a camper, fifth wheel, box or tank trailer | typical drag, `heightAssumed` (1-2% on flat road, up to 10% on a 5% climb) | missing (up to 20%) |
+| Width of the same | 102 in, `widthAssumed` | the same (5% high if it's 96 in, 15% if it's 84 in) |
+| Speed of that mpg | 61 mph, `speedAssumed`, margin 15% | not needed |
+| Weight when it was measured | the weight now | not needed |
+| City mpg | worked out, `cityEstimated` | the car's own |
+
+Percentages are for a 20,000 lb dually and camper. Open, flatbed and boat trailers, and semis, don't need a size. Without a trailer, a car, pickup or dually with
+no weight gets a typical one (`weightAssumed`); a motorhome, box truck or semi reports `weight` as missing. `classAssumed` means no
+vehicle class was given and a car was used. Tell the driver about any of these notes.
 
 ## Changes from the design
 

@@ -15,7 +15,7 @@ for (const mph of [40, 50, 55, 58, 72]) assert.equal(L.ratio(L.profile({ fuel: '
 near(1 / L.ratio(full, { mph: 59 }), 1.10, 0.02, 'Class 8 at 59'); near(1 / L.ratio(full, { mph: 69 }), 0.97, 0.035, 'Class 8 at 69');
 const head = L.ratio(full, { mph: 65, headMph: 5 }); assert.ok(head > 1.05 && head < 1.10, '5 mph headwind ' + head);
 const loss = (a, b) => 100 * (1 - L.load(car.ref, L.calm(a)) / L.load(car.ref, L.calm(b))); near(loss(50, 60), 12.4, 5, 'car 50-60'); near(loss(60, 70), 14, 2, 'car 60-70'); near(loss(70, 80), 15.4, 2, 'car 70-80');
-near(kept(rig('pickup', 'cargo', 8500, 5000), 80), 0.50, 0.07, 'SUV with an enclosed trailer at 80');
+for (const side of [96, 102]) near(kept(rig('pickup', 'cargo', 8500, 5000, side, side), 80), 0.50, 0.07, 'SUV with an enclosed trailer at 80 (its size isn’t published), ' + side);
 near(kept(rig('car', 'camper', 5456, 3593, 106, 86, 'diesel'), 56), 4.96 / 10.77, 0.04, 'Volvo V70 with a caravan at 56');
 near(kept(rig('dually', 'open', 24200, 8200, 0, 0, 'diesel'), 55), 9.5 / 13.8, 0.08, 'Ram 3500 with 16,000 lb on a low trailer');
 // hills
@@ -51,6 +51,17 @@ const own = L.profile({ fuel: 'gas', rig: { ...est && rig('pickup', 'camper', 12
 { const s = m.segs.find(x => x.from >= 10 && x.to <= 60.001); near(1 / s.gpm, 10, 1e-6, 'its own mpg at its own speed'); } assert.ok(own.notes.includes('cityEstimated'));
 // nothing to do = the same model
 for (const p of [L.profile({ off: true, fuel: 'gas', hwyMpg: 30 }), L.profile({ fuel: 'electric' }), L.profile({ fuel: 'hydrogen' }), L.profile({ fuel: 'gas' }), null]) assert.equal(L.apply(model, p, { hills, wind }), model); assert.equal(L.apply(null, car, {}), null);
-assert.deepEqual(L.profile({ fuel: 'gas', hwyMpg: 20, rig: { towing: true } }).missing, ['vehicleClass', 'shape', 'weightLb', 'emptyLb']); assert.deepEqual(L.profile({ fuel: 'gas' }).missing, ['hwyMpg']);
+assert.deepEqual(L.profile({ fuel: 'gas', hwyMpg: 20, rig: { towing: true } }).missing, ['vehicleClass', 'shape', 'weight', 'emptyWeight']); assert.deepEqual(L.profile({ fuel: 'gas' }).missing, ['hwyMpg']);
+// Garage's own Rig.fuel, from a saved car
+const Rig = W('rig.js'), saved = (combo, trailer, more) => { const t = { id: 'a', hooked: true, shape: 'camper', heightIn: 132, geometry: { leftFt: 4, symmetric: true, lengthFt: 28 }, ...trailer }; return { type: 'truck', info: { drw: 'yes', body: 'Pickup' }, tires: { towMode: true, trailers: [t], vehicleEmptyLb: 8200, rigs: { a: { weightLb: 20000, ...combo } }, ...more } }; };
+const of = (c, o) => L.profile({ fuel: 'diesel', cityMpg: 14, hwyMpg: 18, rig: Rig.fuel(c), ...o });
+let q = of(saved({ towMpg: 9.5, towMph: 65 })); assert.deepEqual([q.known, q.vehicleClass, q.shape, q.refMph, q.margin, q.here.lb, q.ref.lb], ['own', 'dually', 'camper', 65, 0.10, 20000, 20000], 'no weight at the time = the weight now'); assert.deepEqual(q.notes, ['cityEstimated']); check(L.apply(model, q, { hills, wind }));
+q = of(saved({ towMpg: 9.5 })); assert.deepEqual([q.refMph, q.margin], [61, 0.15]); assert.ok(q.notes.includes('speedAssumed')); near(L.apply(model, q, { hills: flat, wind: calm }).load.highGal / L.apply(model, q, { hills: flat, wind: calm }).load.midGal, 1.15, 1e-9); assert.ok(L.ratio(q, { mph: 70 }) > L.ratio(of(saved({ towMpg: 9.5, towMph: 65 })), { mph: 70 }), 'no speed errs toward more fuel');
+q = of(saved({ towMpg: 9.5, towMph: 65, towMpgWeightLb: 15000 })); assert.deepEqual([q.here.lb, q.ref.lb], [20000, 15000]); assert.ok(L.apply(model, q, { hills: flat, wind: calm }).load.parts.weight > 0);
+q = of(saved({})); assert.deepEqual([q.known, q.margin, q.notes], ['estimate', 0.25, []]);
+assert.deepEqual(of(saved({ weightLb: null, towMpg: 9.5, towMph: 65 })).missing, ['weight'], 'never the empty truck’s weight for a rig'); assert.deepEqual(of(saved({ towMpg: 9.5 }, { shape: null })).missing, ['shape']);
+assert.deepEqual(of(saved({}, { heightIn: null }, { vehicleEmptyLb: null })).missing, ['emptyWeight', 'height']); assert.deepEqual(of(saved({}, { shape: 'open', heightIn: null })).notes, [], 'a low trailer needs no height');
+assert.deepEqual(of(saved({ towMpg: 9.5, towMph: 65 }, { heightIn: null }, { vehicleEmptyLb: null })).notes, ['emptyWeightAssumed', 'heightAssumed', 'cityEstimated']); assert.deepEqual(of(saved({}, { geometry: null })).notes, ['widthAssumed']);
+q = of({ type: 'car' }); assert.deepEqual([q.known, q.margin, q.vehicleClass, q.refMph], ['car', 0, 'car', 61]); assert.deepEqual(of({ largeVehicle: 'motorhome' }).missing, ['weight']); assert.equal(of({ largeVehicle: 'motorhome', tires: { rigs: { '': { weightLb: 22000 } } } }).here.lb, 22000);
 for (const [k, c] of Object.entries(L.CONSTANTS)) assert.ok(c.v != null && c.grade && c.src && c.wrong, k + ' says where it comes from');
 console.log('load-fuel: ok');

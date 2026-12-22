@@ -74,6 +74,7 @@ Every result has `low`, `mid` and `high` fuel. Cost and shown mpg use `mid`. **R
 | Known mileage | Margin on fuel while towing |
 |---|---|
 | Driver's own mpg with this trailer | +10% |
+| The same, but the speed it was measured at isn't known (taken as 61 mph, and said so) | +15% |
 | Estimated from the empty mileage | +25% |
 | Wind or hills not available for a stretch | +5% more on that stretch |
 

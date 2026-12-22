@@ -27,7 +27,7 @@
       tank:       { low: 0.3, k: 0.45, typical: 1.5 } },
       grade: 'B / C / X', src: 'camper B: Volvo V70 with Bailey caravan (about +1.9 to 2.0 m2, k about 0.6) and Car and Driver’s 29 ft camper behind two electric trucks (about +2.3 and +2.5, with battery sizes from memory). cargo B: flat plywood wall on a flatbed, +2.3 m2. open B: the same flatbed empty +0.3, with a car on it +0.7, with a pickup +1.1. boat C: one owner’s report. fifthwheel, van and tank X: camper’s and cargo’s k carried over', wrong: 'The largest unknown for an estimated towing mileage. The driver’s own mpg with the trailer replaces it.' },
     BOX: { v: { car: 2.64, pickup: 3.97, dually: 4.95, motorhome: 8.2, straight: 9.3 }, grade: 'X', src: 'overall height x width in m2 of a Volvo V70 (the caravan test), and typical outside sizes for the others', wrong: 'Shifts which part of a trailer counts as sticking out.' },
-    WIDTH_IN: { v: 96, grade: 'X', src: 'common camper and cargo trailer width, used only when the height is known and the width isn’t', wrong: '6 in = about 6% of the trailer’s drag.' },
+    WIDTH_IN: { v: 102, grade: 'X', src: 'the widest an ordinary US trailer may be, used when the height is known and the width isn’t, so a guess never understates drag', wrong: 'For an 84 in camper: fuel about 15% high when estimated from empty mileage, about 2% with the driver’s own (more on hills).' },
     // drag against the angle the air comes from, degrees: compared with straight ahead
     YAW_BOX: { v: [[0, 1], [3, 1.04], [6, 1.15], [9, 1.28], [12, 1.37]], grade: 'A for a semi with a van, X for campers and cargo', src: 'NRC LTR-AL-2015-0272, read off a chart; flat past 12 degrees', wrong: 'Side wind effect. Probably low past 12 degrees.' },
     YAW_LOW: { v: [[0, 1], [3, 1.02], [6, 1.06], [9, 1.11], [12, 1.15]], grade: 'X', src: 'shaped on “3 m/s of wind changes car drag by up to 10%” (Fontaras 2017); used for cars, pickups, open, boat, flatbed and tank', wrong: 'Side wind effect without a tall trailer; small.' },
@@ -36,7 +36,7 @@
     // ---- weight ----
     CRR: { v: { car: 0.0095, pickup: 0.0085, dually: 0.0090, motorhome: 0.0080, straight: 0.0070, semi: 0.0055 }, grade: 'A car and pickup, X others', src: 'EPA test-car file: median A / test weight 0.0098 cars, 0.0076 trucks, plus half of B; heavy-truck tires 0.0055 is typical', wrong: 'Weight effect on flat road.' },
     CRR_TRAILER: { v: 0.0090, grade: 'X', src: 'ordinary trailer tires; no measured set found', wrong: 'Weight effect of a loaded trailer on flat road.' },
-    EMPTY_LB: { v: { car: 3900, pickup: 5500, dually: 8200, motorhome: 18000, straight: 15000, semi: 34000 }, grade: 'A car and pickup (EPA median test weight), X others', src: 'used only when the vehicle’s own empty weight isn’t known, and never to estimate a towing mileage without saying so', wrong: 'Hills for a vehicle with no weight entered.' },
+    EMPTY_LB: { v: { car: 3900, pickup: 5500, dually: 8200, motorhome: 18000, straight: 15000, semi: 18000 }, grade: 'A car and pickup (EPA median test weight), X others', src: 'a car, pickup or dually with no weight entered and no trailer. While towing on the driver’s own mpg it only splits the weight between vehicle and trailer tires. An estimate from empty mileage, and a motorhome, box truck or semi, need the real weight', wrong: 'Hills for a car, pickup or dually with no weight entered; under 0.1% while towing.' },
     STOP_ACCEL: { v: 0.12, grade: 'X', src: 'm/s2: energy to get back up to speed per mile of town driving. Chosen so 10% less mass saves about 3.5-5% in town (Argonne measured 3.5%)', wrong: 'Weight effect in town only.' },
     // ---- engine ----  slope: work out per unit of extra fuel. Friction is fuel burned whatever the load: per hour (kW of fuel) and per meter (N, J/m of fuel).
     ENGINE: { v: {
@@ -53,8 +53,8 @@
     FLOOR_GPH: { v: { car: 0.25, pickup: 0.4, dually: 0.5, motorhome: 0.6, straight: 0.6, semi: 0.8 }, grade: 'A semi (DOE idling report), B car (Argonne idle tests, 0.16-0.39), X others', src: 'warm idle. An engine that cuts its fuel in gear burns less, so this errs toward too much', wrong: 'Hill cost: with no fuel at all downhill, steep round trips would cost a little less.' },
     // ---- the rest ----
     LABEL_MPH: { v: 61, grade: 'B', src: 'Propulsion.LABEL_MPH: steady speed that matches the EPA highway rating, chosen on the cautious side', wrong: '4 mph = about 5% on highway fuel.' },
-    USUAL_MPH: { v: 65, grade: 'X', src: 'used, and said, when a driver gives a towing mpg without a speed', wrong: '5 mph = about 8% on highway fuel.' },
-    MARGIN: { v: { own: 0.10, estimate: 0.25, unknown: 0.05 }, grade: 'X', src: 'TOWING_FUEL_DESIGN.md', wrong: 'Range and reserve while towing.' }
+    TOW_MPH_UNKNOWN: { v: 61, grade: 'X', src: 'coordinator’s decision: a towing mpg given without its speed is taken at the EPA figure’s 61 mph, marked speedAssumed, with a 15% margin. A low reference makes faster driving look dearer, so it errs toward stopping sooner', wrong: 'If it was really measured at 65, fuel at 65 and up reads about 7% high; if at 55, about 9% low, which the 15% margin covers.' },
+    MARGIN: { v: { own: 0.10, ownNoSpeed: 0.15, estimate: 0.25, unknown: 0.05 }, grade: 'X', src: 'TOWING_FUEL_DESIGN.md', wrong: 'Range and reserve while towing.' }
   };
   var KM = 0.44704, LB = 4.4482216, G = 9.80665, FT = 0.3048, IN = 0.0254, MI = 1609.344, RHO0 = 1.225;
   var J_GAL = { gas: 120.3e6, diesel: 135.5e6 };      // lower heating value of a US gallon (DOE fuel properties); only sets the floor
@@ -99,20 +99,23 @@
     if (!cls) { if (towing) miss.push('vehicleClass'); else { cls = 'car'; notes.push('classAssumed'); } }
     if (towing && !C.TRAILER.v[r.shape]) miss.push('shape');
     var own = towing && pos(r.hwyMpg), hwy = own || pos(o.hwyMpg), city = pos(own ? r.cityMpg : o.cityMpg), now = pos(r.weightLb), was = own ? pos(r.mpgWeightLb) : null, empty = pos(r.emptyLb);
+    // Required where it changes the answer a lot; the names are Rig.fuel's. Measured effects: docs/LOAD_FUEL.md.
+    var boxy = towing && cls !== 'semi' && C.TRAILER.v[r.shape] && C.TRAILER.v[r.shape].k > 0, big = cls === 'motorhome' || cls === 'straight' || cls === 'semi';
     if (!hwy) miss.push('hwyMpg');
-    if (towing && !own && !now) miss.push('weightLb');
-    if (towing && !own && !empty) miss.push('emptyLb');
+    if (!now && (towing || big)) miss.push('weight');
+    if (towing && !own && !empty) miss.push('emptyWeight');
+    if (boxy && !own && !pos(r.heightIn)) miss.push('height');
     if (miss.length) return { missing: miss };
     var rl = o.roadLoad && pos(o.roadLoad.a) && pos(o.roadLoad.c) && pos(o.roadLoad.lb) ? { a: o.roadLoad.a, b: +o.roadLoad.b || 0, c: o.roadLoad.c, lb: o.roadLoad.lb } : null;
-    if (!empty) { empty = rl ? rl.lb : C.EMPTY_LB.v[cls]; if (now) empty = Math.min(empty, now); }
-    if (!now) { now = was || empty; notes.push('weightAssumed'); }
+    if (!empty) { if (towing) notes.push('emptyWeightAssumed'); empty = rl ? rl.lb : C.EMPTY_LB.v[cls]; if (now) empty = Math.min(empty, now); }
+    if (!now) { now = empty; notes.push('weightAssumed'); }
     var shape = towing ? r.shape : null, add = towing && cls !== 'semi' ? trailerCdA(shape, cls, r.heightIn, r.widthIn) : 0, mph = pos(own ? r.hwyMph : o.hwyMph);
-    if (!mph) { mph = own ? C.USUAL_MPH.v : C.LABEL_MPH.v; if (own) notes.push('speedAssumed'); }
-    if (towing && cls !== 'semi' && !pos(r.heightIn) && C.TRAILER.v[shape].k) notes.push('trailerSizeAssumed');
+    if (!mph) { mph = own ? C.TOW_MPH_UNKNOWN.v : C.LABEL_MPH.v; if (own) notes.push('speedAssumed'); }
+    if (boxy && !pos(r.heightIn)) notes.push('heightAssumed'); else if (boxy && !pos(r.widthIn)) notes.push('widthAssumed');
     var here = body(cls, o.fuel, now, empty, shape, add, rl), ref = own ? body(cls, o.fuel, was || now, empty, shape, add, rl) : towing ? body(cls, o.fuel, empty, empty, null, 0, rl) : here;
     var half = towing && pos(r.heightIn) ? r.heightIn * IN / 2 : C.HALF_M.v[cls], z = C.WIND_ROUGH_M.v;
     var p = { towing: towing, known: own ? 'own' : towing ? 'estimate' : 'car', fuel: o.fuel, vehicleClass: cls, shape: shape, refMph: mph, here: here, ref: ref,
-      windShare: Math.log(half / z) / Math.log(10 / z), massKg: now * 0.45359237, hwyGpm: 1 / hwy, notes: notes, margin: !towing ? 0 : C.MARGIN.v[own ? 'own' : 'estimate'] };
+      windShare: Math.log(half / z) / Math.log(10 / z), massKg: now * 0.45359237, hwyGpm: 1 / hwy, notes: notes, margin: !towing ? 0 : C.MARGIN.v[!own ? 'estimate' : notes.indexOf('speedAssumed') >= 0 ? 'ownNoSpeed' : 'own'] };
     // The driver's city mpg with this trailer, else worked out from the highway one.
     if (own && !city) { notes.push('cityEstimated'); city = hwy * load(ref, calm(mph)) / load(ref, calm(25)); }
     p.cityGpm = 1 / (city || hwy); return p;
