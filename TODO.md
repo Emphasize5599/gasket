@@ -26,22 +26,24 @@ Latest research additions: **2026-10-27**, after 0.0.282; older entries were not
 51. [ ] **Distinguish EV charging-station quality and limitations.** Give users useful, evidence-backed ways to compare stations beyond advertised peak kW and price: verified equipment/generation, power-sharing arrangements (including the owner's example of older paired Tesla stalls), usable power for the selected vehicle, compatible ports/stall counts, access restrictions/hours, and reliability or outage information where trustworthy sources provide it. Distinguish permanent hardware limitations from temporary occupancy and live operating status; unknown is not bad, and missing live data is not proof a station works. Show concise facts and their freshness/confidence rather than inventing a single good/bad rating. Feed verified sharing/power constraints into charging-time estimates (50), route choices and vehicle comparison (49) when implemented; coordinate with price-source work (6).
 **Trucking and towing subjects, in the order to solve them (renumbered by the owner's request 2026-12-22; T15-T17 are finished apart from checks).** Details are in 76-78 below.
 
+The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentation so corrections are easy. Fuel design for T4-T10: docs/TOWING_FUEL_DESIGN.md.
+
 | No. | Subject | Status |
 |---|---|---|
 | T1 | Roads closed to trucks | In progress: major bans work except those stored only as a truck weight limit (branch companion/truck-bans) |
 | T2 | Truck drive times in cities | Too short because they leave out traffic. Connect Gasket's traffic; the same departure time lets the router obey bans by time of day |
 | T3 | Rig size without a trailer | Trailer size and height shipped 0.0.661; a motorhome or truck without a trailer has nowhere to enter its size, so it can't get a truck route |
-| T4 | Towing mileage: the driver's own mpg with the trailer | Not started. Starting point for all the fuel subjects below |
+| T4 | Towing mileage: the driver's own mpg with the trailer | Next (Garage). Starting point for all the fuel subjects below |
 | T5 | Range and fuel stops while towing | Not started. Uses the towing mileage |
 | T6 | Trailer width, height and shape as drag | Not started. Needed before speed and wind |
 | T7 | Speed above 55 mph in gas and diesel fuel | Not started |
 | T8 | Headwind and crosswind in fuel | Not started |
 | T9 | Load weight in fuel | Entered, used only for the route. Needed before hills |
 | T10 | Hills in fuel | Heights read and cleaned, not used for fuel |
-| T11 | Engine and gearing efficiency | Researched, not started |
+| T11 | Engine and gearing efficiency | Dropped by the owner 2026-12-22: average mileage already includes shifting and throttle |
 | T12 | Learning from real fill-ups | Not started. Corrects whatever the subjects above get wrong |
-| T13 | DEF use and cost | Not started |
-| T14 | Railroad bridges, and all bridges in Canada | No height data yet |
+| T13 | DEF use and cost | Next (Site checks): truck stop DEF prices, and whether the trip needs a truck stop for it |
+| T14 | Railroad bridges, and all bridges in Canada | Railroad: use posted heights where a source has them; otherwise avoid every railroad bridge over the road except on an interstate (owner 2026-12-22). Canada: look for a dataset, else later |
 | T15 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
 | T16 | Low road bridges, US | Shipped 0.0.661 |
 | T17 | Station scouting for rigs | Shipped 0.0.660 |
