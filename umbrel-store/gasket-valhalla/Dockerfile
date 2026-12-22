@@ -9,7 +9,7 @@ COPY --from=borderfile borders.osm.pbf /b/
 RUN valhalla_build_config --mjolnir-admin /b/borders.sqlite --mjolnir-tile-dir /b/tiles > /b/c.json \
     && valhalla_build_admins -c /b/c.json /b/borders.osm.pbf > /b/log 2>&1 \
     && spatialite /b/borders.sqlite "SELECT c.iso_code || ' ' || count(*) FROM admins s JOIN admins c ON c.rowid = s.parent_admin WHERE s.admin_level = 4 AND c.admin_level = 2 AND s.iso_code IS NOT NULL GROUP BY c.iso_code ORDER BY 1" > /b/count \
-    && cat /b/count && grep -qx 'CA 13' /b/count && grep -qx 'MX 32' /b/count && grep -qE '^US 5[1-6]$' /b/count && grep -q '^GL ' /b/count
+    && cat /b/count && grep -qx 'CA 13' /b/count && grep -qx 'MX 32' /b/count && grep -qx 'US 53' /b/count && grep -q '^GL ' /b/count
 
 FROM ghcr.io/valhalla/valhalla-scripted:3.9.3@sha256:d438516425e785442562852d2f38d048478b6895bb15850491b81332f85bc4be
 LABEL org.opencontainers.image.source="https://github.com/Emphasize5599/gasket"

@@ -44,6 +44,8 @@ jobs:
           - { area: us-arkansas, hills: 'true', from: '36.2298,-93.1077', to: '35.0887,-92.4421', minutes: 113, states: 'US-AR' }
           # one-off run of a region, removed before merging: Harrisburg to Newark crosses into New Jersey
           - { area: us-northeast, hills: 'true', from: '40.2732,-76.8867', to: '40.7357,-74.1724', minutes: 164, states: 'US-NJ US-PA' }
+          # one-off, removed before merging: Ottawa to Montreal
+          - { area: canada, hills: 'false', from: '45.4230,-75.6950', to: '45.5019,-73.5674', minutes: 133, states: 'CA-ON CA-QC' }
     steps:
       - uses: actions/checkout@v4
       - name: Build
