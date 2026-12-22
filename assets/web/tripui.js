@@ -2796,7 +2796,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (phs) L.push('Plug-in hybrid: gas ' + money2(phs.c.gas) + ' + electricity ' + money2(phs.c.electricity) + ' · ' + Math.round(phs.sp.evMi) + ' mi on the battery · ' + (phs.c.saved < -.005 ? 'costs ' + money2(-phs.c.saved) + ' more than gas only at ' + money2(phs.c.kwhPrice) + '/kWh (electricity pays below ' + money2(phs.c.breakEven) + '/kWh)' : 'saves ' + money2(Math.max(0, phs.c.saved)) + ' vs. gas only'));
       if (r.acc && r.acc.legs[1]) L.push('Round trip estimate ' + money2(r.acc.legs[0].cost + r.acc.legs[1].cost));
       var ex = exports();
-      if(truckTrip())L.push('', 'Towing: the Google Maps directions here are for a car. They weren’t checked for the rig’s height, low bridges or truck bans.');
+      var big=truckTrip();if(big)L.push('', (big.towing?'Towing: the':'Large vehicle: the')+' Google Maps directions here are for a car. They weren’t checked for the rig’s height, low bridges or truck bans.');
       if(!ex.one.tooMany)L.push('', 'Open in Google Maps: ' + ex.one.url);
       else ex.legs.forEach(function(x){L.push('', 'Leg '+(x.leg+1)+(x.parts>1?' · Part '+(x.part+1)+' of '+x.parts:'')+': '+stopLine(x.from)+' → '+stopLine(x.to),x.url);});
     }
@@ -5572,25 +5572,34 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   var scoutBusy=null,scoutLast=null,scoutBase=null,scoutAsked='',scoutFailed=new WeakSet();
   var scoutUI=window.StationScoutUI&&StationScoutUI.create(A,{views:siteViews,data:scoutData,mark:scoutMark,undo:scoutUndo,search:function(){step=ST_STOPS;renderStep();findStops('discover');}});
   // ---------- Truck route: for a towed rig, on the Departure step (truckrouteui.js) ----------
-  var truckUI=window.TruckRouteUI&&TruckRouteUI.create(A,{trip:truckTrip,google:openInGoogleMaps,map:truckMap,
+  var truckUI=window.TruckRouteUI&&TruckRouteUI.create(A,{trip:truckTrip,google:openInGoogleMaps,map:truckMap,traffic:truckTraffic,
     editRig:function(){step=ST_GARAGE;renderStep();},tolls:truckTolls,changed:function(){if(step===ST_DEPART&&truckUI)truckUI.mount($('tTruckHost'));}});
+  /** A trailer hooked up, or a motorhome, box truck or semi (Garage decides: rig.js needsTruckRoute). */
+  function needsTruck(car){return window.Rig&&Rig.needsTruckRoute?Rig.needsTruckRoute(car):StationScout.hooked(car).length>0;}
   /** The finished plan as fuel legs: where each starts, the fuel stop it ends at (then others that would do), your own stops between. */
   function truckTrip(){
-    var car=Garage.car(),r=result,p=r&&r.plan;if(tmpl||KIND()!=='gas'||!StationScout.hooked(car).length||!p||!p.ok||!route||!r.opts)return null;
+    var car=Garage.car(),r=result,p=r&&r.plan;if(tmpl||KIND()!=='gas'||!needsTruck(car)||!p||!p.ok||!route||!r.opts)return null;
     var m=r.opts.model,line=TruckRoute.measure(m.pts.map(function(x){return Array.isArray(x)?x:[x.lat,x.lng];})),ends=m.legEnds||[m.totalMi],begin=r.opts.startMi||0,buf=r.opts.bufferGal,cap=Garage.tank();
+    // your plan's own clock: when you leave each of your stops, where you wait there for a set time
+    var clocks=T.scheduleTimeline(r.opts,p),wait=trafficWait(m);
+    function leaveAt(i){var c=clocks[i+1],a=c&&c.waitMinutes>0?c.depart:null;return wait&&Math.abs(wait.d-ends[i])<.001?Math.max(a||0,wait.at):a;}
     function spot(s,d){var at=TruckRoute.at(line,d/m.totalMi*line.length),ok=s&&Number.isFinite(+s.lat)&&Number.isFinite(+s.lng)&&s.lat!==''&&s.lat!=null;return {lat:ok?+s.lat:at[0],lng:ok?+s.lng:at[1],label:s&&(s.name||s.label)||''};}
     function station(c){var o=spot(c.station,c.d);o.label=c.station.name||'Fuel stop';o.d=c.d;return o;}
-    var places=(route.stops||[]).slice(1).map(function(s,i){return Object.assign(spot(s,ends[i]),{d:ends[i]});}),end=places[places.length-1],fuel=scoutStops(r).map(function(s){return s.c;}),startStop=(route.stops||[])[0],from=begin>0?places.filter(function(x){return x.d<=begin+0.5;}).pop():null;
+    var places=(route.stops||[]).slice(1).map(function(s,i){return Object.assign(spot(s,ends[i]),{d:ends[i],leaveAt:leaveAt(i)});}),end=places[places.length-1],pumps=scoutStops(r),fuel=pumps.map(function(s){return s.c;}),startStop=(route.stops||[])[0],from=begin>0?places.filter(function(x){return x.d<=begin+0.5;}).pop():null;
     if(!end)return null;var start=from||spot(startStop,0),legs=fuel.map(function(c){return {to:station(c)};}).concat([{to:end,last:true}]),skip=scoutSkip(r.cands||[]),taken={};fuel.forEach(function(c){taken[c.station.id]=1;});
     /** Miles a full tank (the tank you leave with, on the first leg) goes on this stretch, down to your buffer. */
     function range(i,a,b){var gal=(i?cap:r.opts.startGal)-buf,per=(m.galTo(b)-m.galTo(a))/Math.max(1,b-a);return Math.max(0,gal/(per>0?per:m.combGpm));}
-    return {car:car,name:StationScout.rig(car).name,start:start,legs:legs,carMi:m.totalMi-begin,key:JSON.stringify([start.lat,start.lng,places.map(function(x){return [x.lat,x.lng];}),fuel.map(function(c){return c.station.id;}),Math.round(r.opts.startGal*10),Math.round(buf*10),cap]),
+    var towing=StationScout.hooked(car).length>0,first=begin>0?clocks.find(function(c){return Math.abs(c.from-begin)<.001;}):null;
+    return {car:car,name:towing?StationScout.rig(car).name:Garage.shortName(car),towing:towing,start:start,depart:first?first.depart:departAt().getTime(),now:!first&&!futureDepart(),legs:legs,carMi:m.totalMi-begin,key:JSON.stringify([start.lat,start.lng,places.map(function(x){return [x.lat,x.lng];}),fuel.map(function(c){return c.station.id;}),Math.round(r.opts.startGal*10),Math.round(buf*10),cap]),
       truckStops:(r.cands||[]).filter(function(c){return /^(loves|pilot|ta)$/.test(c.chain||window.Restrooms&&Restrooms.chainOf(c.station.name,c.station.website)||'')&&skip.indexOf(c.station.id)<0;}).map(station),
       leg:function(i,at){
         var l=legs[i],a=at.d||(i?legs[i-1].to.d:begin),b=l.to.d,others=l.last?[]:(r.cands||[]).filter(function(c){return !taken[c.station.id]&&!c.est&&skip.indexOf(c.station.id)<0&&c.d>a+20&&c.d<b+30&&c.d<(legs[i+1].to.d-5);}).sort(function(x,y){return Math.abs(x.d-b)-Math.abs(y.d-b);}).slice(0,2).map(station);
-        return {fuel:[l.to].concat(others),via:places.filter(function(x){return x!==end&&x.d>a+0.5&&x.d<b-0.05;}),rangeMi:range(i,a,b),last:!!l.last};
+        return {fuel:[l.to].concat(others),via:places.filter(function(x){return x!==end&&x.d>a+0.5&&x.d<b-0.05;}),rangeMi:range(i,a,b),last:!!l.last,
+          serviceMin:l.last?0:(r.opts.stopMinutes==null?8:r.opts.stopMinutes)+T.serviceMinutes(pumps[i],r.opts.fuelKind),leaveAt:places.reduce(function(n,x){return x!==end&&x.d>a-0.05&&x.d<=a+0.5&&x.leaveAt>n?x.leaveAt:n;},0)};
       }};
   }
+  /** The forecasts the rest of the trip uses, or null when the driver has traffic off. HERE's rows carry its own empty-road time. */
+  function truckTraffic(){return traffic&&traffic.enabled()?{forecast:function(m,t,o){return traffic.forecast(m,t,o);},ownQuiet:S.hereTraffic===true&&!!S.hereKey}:null;}
   function truckTolls(){var p=planningPriority(Garage.car());return {priority:p,policy:tollPreference(),avoid:!!(S.trip.avoid&&S.trip.avoid.tolls)};}
   function truckMap(el,links){
     var m=L.map(el,{zoomControl:false,attributionControl:true,tap:false,scrollWheelZoom:false,zoomSnap:.25}),all=[];baseMap(m,L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}));
