@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## Companion 0.1.21 + Gasket Truck Routes 0.1.0 (no app release)
+
+Merged companion/valhalla (64132c2) and trips/truck-route (066e6e3). New Umbrel app umbrel-store/gasket-valhalla (port 8422): official valhalla-scripted 3.9.3 pinned by digest plus a Node manager; the owner picks an area, nothing large downloads before that. The gateway on 8002 is not published; the phone goes through the companion's token-checked /v1/valhalla/{route,trace_attributes,status} (docs/VALHALLA_UMBREL.md). companion.js valhalla() and CompanionHttp.java allow those paths, so a phone build is needed before any screen can use them over a Tailscale IP. truckroute.js (TruckRoute.planLeg / planTrip): truck route, tolls by the app's rules, rebuilt in Google Maps with stops, fuel stop always the link's destination; NOT loaded by the app yet, no screen. Stop limit default 3 (Android Maps app's real limit unchecked). Coordinator added tools/valhalla-planner-check.js to the image smoke test: alternates, exclude_locations, heading and a planned leg against the real image. Not measured: a real Umbrel, ARM, areas larger than US Northeast.
+
 ## 0.0.660 - republish of 0.0.659
 
 0.0.659 CI failed styled-tire-flow, then (rerun) trailer-editor: boundingBox() null. Not from station scouting: trailer-editor fails the same way on 0.0.658. Cause (measured): the spare-tire lookup starts when the tire section opens and its reply redraws the open trailer page once, about 130 ms after it opens, replacing the element the test holds. Not an app bug: a drag in progress already defers the redraw (data-dragging, pendingFill). tests/spare-settled.js waits for that reply. Local, 4 at a time: trailer-editor 4 of 18 failed before, 0 of 16 after. Made by the coordinator.

@@ -39,6 +39,7 @@ echo "== trace_attributes along it"
 jq -c "{encoded_polyline:.trip.legs[0].shape,shape_match:\"edge_walk\",$TRUCK,filters:{action:\"include\",attributes:[\"edge.length\",\"edge.speed_limit\",\"edge.weighted_grade\",\"edge.truck_route\"]}}" /tmp/route.json >/tmp/trace.json
 curl -s -o /tmp/edges.json -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3001/v1/valhalla/trace_attributes -d @/tmp/trace.json
 jq -ce '{edges:(.edges|length), km:([.edges[].length]|add|floor), km_with_limit:([.edges[]|select(.speed_limit!=null)|.length]|add|floor), grades:([.edges[].weighted_grade]|unique|length)}' /tmp/edges.json
+echo "== the phone's planner"; TOKEN="$TOKEN" node tools/valhalla-planner-check.js http://127.0.0.1:3001 "$FROM" "$TO"
 echo "== off the map (Denver)"; ask route -d "{\"locations\":[$(loc "$FROM"),{\"lat\":39.74,\"lon\":-104.99}],$TRUCK}" | tee /tmp/off; echo; grep -q valhalla_area /tmp/off
 echo "== wrong token"; test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer nope' http://127.0.0.1:3001/v1/valhalla/status)" = 401 && echo 401
 echo "== after a restart"; docker restart "$WEB" >/dev/null; for _ in $(seq 60); do [ "$(local_status | jq -r .state)" = ready ] && break; sleep 1; done; test "$(local_status | jq -r .state)" = ready && echo ready

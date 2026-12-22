@@ -10,6 +10,8 @@ on:
       - umbrel-store/gasket-valhalla/**
       - umbrel-store/gasket-companion/valhalla.js
       - tools/valhalla-smoke.sh
+      - tools/valhalla-planner-check.js
+      - assets/web/truckroute.js
       - tests/valhalla-*.test.js
 
 permissions:

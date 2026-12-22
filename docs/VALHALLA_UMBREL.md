@@ -2,6 +2,8 @@
 
 A separate Umbrel app that runs [Valhalla](https://github.com/valhalla/valhalla), an open-source routing engine, so Gasket can ask for routes that fit your truck. It is separate from Gasket Companion, so its large map files and long installs can't disturb price reads. For testing.
 
+The phone app has no truck route screen yet (2026-12-22): installing this now gets the map ready.
+
 ## Install
 
 1. Update **Gasket Companion** to 0.1.21 or later. Your phone reaches truck routes through it.
