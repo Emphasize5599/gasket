@@ -23,5 +23,5 @@ while :; do
   sleep 2
 done
 jq -c .current <<<"$s"
-docker logs "$WEB" 2>&1 | grep -m1 'Using LUA script'
+docker logs "$WEB" >"$DATA.log" 2>&1; grep -m1 'Using LUA script' "$DATA.log"; rm -f "$DATA.log"
 node tools/valhalla-truck-bans.js http://127.0.0.1:8002

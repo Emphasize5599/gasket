@@ -8,7 +8,7 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { v: [none, exception, noexception] } }
+    strategy: { fail-fast: false, matrix: { v: [noexception] } }
     steps:
       - uses: actions/checkout@v4
       - run: |
