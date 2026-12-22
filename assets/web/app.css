@@ -2833,3 +2833,25 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .phev-line { margin-top: 8px; }
 .phev-tiles { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; }
 #epaListSettings .download-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* Download / Update and Delete (no Cancel: the download is about 2 MB) */
+
+/* Stations step (stationscoutui.js): the rest-stop row look, with a mark and two answers under each station */
+.scout-list > li { display:block; padding:0 0 22px; }
+.scout-list > li::before { display:none; }
+.rest-list.scout-list .rest-row { cursor:default; }
+.scout-list .rest-text small { display:block; color:var(--ink-2); font-size:12.5px; }
+.scout-mark { display:inline-block; margin-top:4px; font-size:12.5px; font-weight:700; }
+.scout-mark.good, .scout-tag.good { color:var(--save); }
+.scout-mark.none, .scout-tag.none { color:var(--warn); }
+.scout-tag { font-weight:600; }
+.scout-seg { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-top:10px; }
+.scout-seg .btn { width:100%; min-height:48px; margin:0; padding:8px 6px; font-size:14px; border:1.5px solid color-mix(in srgb, var(--ink) 28%, transparent); }
+.scout-seg .btn.on { background:var(--save); border-color:var(--save); color:var(--bg); }
+.scout-count { margin:12px 2px 6px; font-weight:700; }
+.scout-head .note, .scout-change .btn, .scout-fail > .btn { margin-top:10px; }
+.scout-change p { margin:4px 0 0; }
+.scout-out { list-style:none; margin:8px 0; padding:0; }
+.scout-out li { display:flex; align-items:center; gap:10px; justify-content:space-between; padding:6px 0; }
+.scout-out li > span { min-width:0; overflow-wrap:anywhere; }
+.scout-out small { display:block; color:var(--ink-2); font-size:12.5px; }
+.scout-out .btn { flex:none; width:auto; margin:0; }
+.scout-rejected > summary { font-weight:700; cursor:pointer; min-height:32px; }

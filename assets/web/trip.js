@@ -812,7 +812,7 @@
   // access and charging choices without optimizing every nearby pump each hour.
   // This is not an exact dominance rule. The winner is replanned with ALL stations.
   function previewCandidates(o) {
-    var all=o.cands;if(all.length<=300)return all;
+    var all=withoutSkipped(o).cands;if(all.length<=300)return all;
     var usable=Math.max(.001,o.capGal-Math.max(o.bufferGal||0,o.arriveGal||0)),
       span=Math.max(1,Math.min(20,usable/Math.max(.001,o.model.combGpm)/12)),bins=new Map(),keep=new Set();
     all.forEach(function(c){
@@ -831,7 +831,14 @@
     bins.forEach(function(b){Object.keys(b).forEach(function(k){keep.add(b[k].c);});});
     return all.filter(function(c){return keep.has(c);});
   }
+  /** The options without the stations you've ruled out for your rig (o.skipStations: station ids, stationscout.js). */
+  function withoutSkipped(o) {
+    if (!(o.skipStations || []).length) return o;
+    var off = {}; o.skipStations.forEach(function (id) { off[id] = 1; });
+    return Object.assign({}, o, { skipStations: null, cands: o.cands.filter(function (c) { return !(c.station && off[c.station.id]); }) });
+  }
   function plan(o) {
+    if((o.skipStations||[]).length){var allowed=withoutSkipped(o),kept=plan(allowed);o.refPrice=allowed.refPrice;return kept;}
     if(o.preferredFillCap>0&&o.fillCap>o.preferredFillCap+1e-8&&!o.preferredChargePass)return preferredChargePlan(o);
     if(EP&&o.propulsion&&!o.propulsionPass)return propulsionPlan(o);
     // EV reliability is a preference tier, not an invented dollar surcharge. Try a whole
@@ -1337,6 +1344,7 @@
    * fill up, repeat; done when the end is in reach with arriveGal left. o: plan options on the plain (limit-speed) model.
    */
   function reachable(o, rates) {
+    o=withoutSkipped(o);
     if((o.destinationCharges||[]).length||o.startMi>0||(o.extraAt||[]).length)return plan(Object.assign({},o,{model:rates?withSpeeds(o.model,rates):o.model,lite:true})).ok;
     var m = o.model, end = m.totalMi;
     var G = function (d) { return m.galTo(d) + (rates ? extraBetween(rates, 0, d) : 0); };

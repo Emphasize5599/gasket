@@ -15,7 +15,7 @@
   var VERSION = 1;
   // in S.trip: what Parameters, Route, Timing and Stops let you choose for a trip
   var TRIP_KEYS = ['bufferMi', 'bufferFloor', 'minSave', 'maxDetourMin', 'fillUp', 'topUpMi', 'topUpMi20', 'tankPrice', 'evTankPrice', 'h2TankPrice',
-    'altCompare', 'altMinSave', 'avoid', 'tollCompare', 'costAvoidTolls', 'restroomPrefer', 'restroomChains', 'restroomNear', 'restroomNearMi',
+    'altCompare', 'altMinSave', 'avoid', 'tollCompare', 'costAvoidTolls', 'restroomPrefer', 'restroomChains', 'restroomNear', 'restroomNearMi', 'stationScout',
     'arrive', 'arriveSet', 'fullLegs', 'fullEnd', 'evChargers', 'evNetworksOff', 'trafficPreset', 'trafficForecast', 'restRoutes', 'restTraffic',
     'priceReroute', 'minFillOn', 'minFillMode', 'minFillGauge', 'minFillGal', 'minFillPct', 'minFillRulesWin', 'arrivalDefaults', 'phevStart', 'phevStartPct', 'phevPlugs'];
   // top-level settings that shape a trip's plan (Settings → Trip defaults, the Timing tile, rest-stop and EV choices)
