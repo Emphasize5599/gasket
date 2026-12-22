@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.660 — 2026-12-22
+
+- Same app as 0.0.659, which was never published because two automatic tests failed. The tests are fixed.
+
 ## 0.0.659 — 2026-12-22
 
 - Towing? A new Stations step after Stops lets you look at each planned fuel stop from above and from the street, and rule out the ones your rig won't fit. Gasket plans around them, shows the change in cost and time, and remembers your answers for that rig.

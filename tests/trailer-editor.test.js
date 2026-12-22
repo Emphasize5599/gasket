@@ -19,7 +19,7 @@ const frame=p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAn
         trailers:[{id:'trExample',name:'Trailer',hooked:true,axles:3,per:4,split:true,axlePositions:[.4,.6,.8],warrantyMi:40000}]};
       Garage.redraw();
     });
-    await p.click('#gTires summary');await p.click('[data-sub="tr:trExample"]');
+    await p.click('#gTires summary');await p.click('[data-sub="tr:trExample"]');await require('./spare-settled')(p);
     // Inflate every descendant, including fixed-pixel labels, like Android's enlarged-text UI tests.
     await p.evaluate(()=>document.querySelectorAll('.sub-page *').forEach(e=>{const n=parseFloat(getComputedStyle(e).fontSize);if(n)e.style.fontSize=n*1.3+'px';}));
     const first=p.locator('[data-tr-axle="0"]');await first.evaluate(e=>e.scrollIntoView({block:'center'}));await frame(p);
@@ -107,7 +107,7 @@ const frame=p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAn
     const length=await p.evaluate(()=>Garage.car().tires.trailers[0].geometry.lengthFt);assert.equal(await p.isDisabled('#ttLength'),false);await resize('length',0,15);assert.ok(+(await p.inputValue('#ttLength'))>length);assert.equal(await p.evaluate(()=>Garage.car().tires.trailers[0].geometry.lengthFt),length,'unlocked length is not saved on release');
     await p.click('#ttLengthLock');let z=await p.evaluate(()=>Garage.car().tires.trailers[0].geometry);assert.ok(z.lengthFt>length&&z.leftFt>3&&z.rightFt>z.leftFt);assert.equal(await p.isDisabled('#ttLength'),true);assert.equal(await p.isDisabled('#ttLeft'),true);assert.equal(await p.isDisabled('#ttRight'),true);
     const savedLength=z.lengthFt;await p.click('#ttLengthLock');await p.fill('#ttLength',String(savedLength+2));await p.dispatchEvent('#ttLength','change');assert.equal(await p.evaluate(()=>Garage.car().tires.trailers[0].geometry.lengthFt),savedLength);
-    await p.click('.sub-back');await p.click('[data-sub="tr:trExample"]');assert.equal(await p.isDisabled('#ttLength'),true);assert.ok(Math.abs(+(await p.inputValue('#ttLength'))-savedLength)<.01,'leaving discards unlocked length preview');
+    await p.click('.sub-back');await p.click('[data-sub="tr:trExample"]');await require('./spare-settled')(p);assert.equal(await p.isDisabled('#ttLength'),true);assert.ok(Math.abs(+(await p.inputValue('#ttLength'))-savedLength)<.01,'leaving discards unlocked length preview');
     assert.match(await p.locator('.tz-ruler').textContent(),/ft/);
     await p.click('#ttLengthLock');await p.fill('#ttLength','3');await p.dispatchEvent('#ttLength','change');assert.match(await p.innerText('#ttGeometryNote'),/increased/);await p.click('#ttLengthLock');
     await p.evaluate(()=>{const tr=Garage.car().tires.trailers[0];tr.axlePositions=[0,0,0];});

@@ -13,7 +13,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.evaluate(()=>{const s=document.querySelector('#tpBrandT');if(s){s.value='Example';s.dispatchEvent(new Event('change'));}});
  await p.click('#tpRot');await p.waitForSelector('.app-picker');if(process.env.UI_SHOT&&width===320)await p.screenshot({path:process.env.UI_SHOT});await p.click('.app-picker [data-option="yes"]');assert.equal(await p.inputValue('#tpRot'),'yes');assert.ok(await p.locator('#tpLook').evaluate(e=>e.open));
  await p.fill('#tpMiles','20000');await p.dispatchEvent('#tpMiles','change');assert.ok(await p.locator('#tpLook').evaluate(e=>e.open));assert.equal(await p.locator('#tpModelT').count(),0);
- await p.click('.sub-back');await p.waitForSelector('#tzSame');await p.click('.sub-back');await p.click('#tzAddTr');
+ await p.click('.sub-back');await p.waitForSelector('#tzSame');await p.click('.sub-back');await p.click('#tzAddTr');await require('./spare-settled')(p);
  await p.evaluate(()=>document.documentElement.style.fontSize='130%');
  assert.ok(await p.evaluate(()=>document.querySelector('#ttSame').getBoundingClientRect().top>document.querySelector('input[id$="_Size"]').getBoundingClientRect().bottom));
  const cfg=await p.locator('.tz-cfg').evaluate(e=>({align:getComputedStyle(e).alignItems,text:getComputedStyle(e).textAlign}));assert.deepEqual(cfg,{align:'center',text:'left'});
