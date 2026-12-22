@@ -111,6 +111,41 @@ rebuild them in Google Maps with stops, within Google's limits, always reaching 
 - **Public test server** (valhalla1.openstreetmap.de): one request a second, no availability promise, the app must identify itself and must
   not hard-code the address. For testing only.
 
+## Truck routes rebuilt in Google Maps: measured 2026-12-22
+
+Module: `assets/web/truckroute.js` (not loaded by the app yet), test `tests/truck-route.test.js`. Rig used: 13 ft 6 in tall, 102 in wide,
+70 ft, 80,000 lb. Google's lines were read with the app's own reader. One run per route, on one evening: traffic can change
+Google's choice, so these are examples, not averages.
+
+| Leg | Miles | Stops needed | Largest gap | Limits known |
+|---|---|---|---|---|
+| Little Rock - Love's, Alma AR | 150 | 1 | 393 ft, in the first quarter mile | 98% |
+| Alma - Love's, McPherson KS | 363 | 1 | 62 ft | 97% |
+| McPherson - Petro, Colby KS | 233 | 0 | 62 ft | 99.5% |
+| Colby - Denver | 234 | 1 | 48 ft | 99% |
+| Same trip in five shorter legs (91-265 mi) | 982 | 1, 0, 0, 0, 1 | 393 ft at the start, else 168 ft | 96-99.6% |
+| Queens - Stony Brook (truck-banned parkways nearby) | 45 | 3 | 166 ft | 89% |
+| Bridgeport - White Plains (Merritt nearby) | 37 | 1 | 50 ft | 86% |
+| Harrisburg - Newark, no tolls | 161 | 1 | 109 ft | 98.5% |
+| Chicago - Cleveland, no tolls / tolls allowed | 359 / 345 | 3 / 3 | 161 / 157 ft | 79% / 98% |
+| Atlanta - Nashville | 254 | 5, or 3 + 3 in two links | 51 ft | 97% |
+| Dallas - Oklahoma City | 207 | 3, on the third truck route tried | 155 ft | 98% |
+| Boston - Cambridge (Storrow nearby) | 4 | 4 | 41 ft | 98% |
+| Durham, across the "11 foot 8" bridge (12 ft 4 in in OpenStreetMap) | 3 | 2 | 388 ft, near an end | - |
+
+Durham: Google with no stops passed 4 ft from the bridge; the rebuilt link stayed 768 ft away.
+
+- Most stops are needed in cities, near the start or end. Long interstate stretches needed none.
+- **Valhalla hops off the interstate on long truck routes.** McPherson-Colby left I-70 and came straight back on at 17 exits, for
+  any rig size; other settings moved the hops around (up to 37 ramp groups) and only `use_truck_route: 1` made them few. Asked for
+  about a mile at a time it stays on. The module asks again for just those stretches; a detour the router repeats is kept. Before
+  this, that leg couldn't be matched at all.
+- **Sometimes no stop can help.** In Dallas, Google won't go straight from Canton St onto the I-30 West ramp at Akard St;
+  OpenStreetMap has no such rule. Asking the truck router to leave that road out worked.
+- Public server limits met: 10 points per truck request, 1,000 km per road lookup.
+- Differences within 1,000 ft of a leg's start or end are reported but do not fail the match.
+- Not caught: a parallel road less than about 165 ft away going the same way, such as a close frontage road.
+
 ## Engine map for the owner's test truck
 
 EPA hosts a fuel map for the GM 3.0L Duramax (Argonne / SwRI simulation, 2023) [12], plus a Ford 7.3L gas map. In a rough
