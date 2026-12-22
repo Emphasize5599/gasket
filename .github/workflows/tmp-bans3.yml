@@ -1,0 +1,37 @@
+# Temporary, this branch only. Removed before merging.
+name: Truck ban list, US and Canada
+on:
+  push:
+    branches: [companion/truck-bans]
+    paths: [.github/workflows/tmp-bans3.yml]
+permissions: { contents: read, actions: read }
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env: { AREAS: canada }
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla & gh run download 51196274419 -D /tmp/a -p "list-*"; wait
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - name: the list, US and Canada
+        run: |
+          ls -laR /tmp/a | grep -v "^total"; mkdir -p /tmp/w && chmod 777 /tmp/w
+          for v in ours base; do for a in $AREAS; do
+            cat > /tmp/w/go-$v-$a.sh <<X
+          set -e; cd /w; sed '/^-- Appended to Valhalla/,\$d' /app/graph.lua > base.lua; cp /app/graph.lua ours.lua; cp /app/borders.sqlite $v-$a.sqlite
+          valhalla_build_config --mjolnir-tile-dir /w/$v-$a --mjolnir-tile-extract /w/$v-$a.tar --mjolnir-admin /w/$v-$a.sqlite | jq '.mjolnir.graph_lua_name="/w/$v.lua"|del(.mjolnir.timezone,.additional_data.elevation)' > $v-$a.json
+          valhalla_build_tiles -c $v-$a.json /a/list-$a/$a.osm.pbf > $v-$a.log 2>&1 || { tail -30 $v-$a.log; exit 1; }
+          valhalla_build_extract -c $v-$a.json -O >> $v-$a.log 2>&1 || { tail -30 $v-$a.log; exit 1; }
+          X
+            time docker run --rm --user 0 -v /tmp/w:/w -v /tmp/a:/a --entrypoint bash t /w/go-$v-$a.sh
+          done; done
+          sudo chmod -R a+rX /tmp/w
+          for a in $AREAS; do echo "== $a"; node tools/valhalla-bans.js list /tmp/w/ours-$a.tar /tmp/w/base-$a.tar 2026-12-22 /tmp/$a.json; done
+          for a in $AREAS; do node -e "const j=JSON.parse(require('fs').readFileSync('/tmp/$a.json'));const c={};for(const r of Object.values(j.ways))for(const x of r){const k='type '+x[1]+' modes '+x[2]+' except '+x[3];c[k]=(c[k]||0)+1}console.log(c);const l=[0,0,0];j.tiles.forEach(t=>l[t&7]++);console.log('tiles by level',l)"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lists, path: '/tmp/*.json', retention-days: 7 }
+      - name: option A on long routes, public server
+        if: always()
+        run: for a in $AREAS; do L="$L /tmp/$a.json"; done; node tmpx/long.js $L
