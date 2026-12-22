@@ -219,6 +219,16 @@ function createApp(options) {
   function step(job, text, percent) { job.step = text; job.percent = percent == null ? null : percent; }
   const alive = (job) => { if (job.cancelled) throw new Stop('Stopped.'); };
 
+  /** The small requests: a passing network problem shouldn't end an install. */
+  async function retry(job, fn) {
+    for (let n = 1; ; n++) {
+      alive(job);
+      try { return await fn(); } catch (e) {
+        if (n >= 4) throw new Error(/^The map server/.test(e.message) ? e.message : `The map server could not be reached (${(e.cause && e.cause.code) || e.message}). Check the Umbrel's internet connection and try again.`);
+        await new Promise((r) => setTimeout(r, o.retryMs * n));
+      }
+    }
+  }
   async function head(url) {
     const r = await fetch(url, { method: 'HEAD', redirect: 'follow', headers: { 'User-Agent': 'gasket-valhalla' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(`The map server answered HTTP ${r.status}`);
@@ -340,10 +350,10 @@ function createApp(options) {
     try {
       step(job, 'Checking the download');
       const base = `${o.geofabrik}/${area.path}`;
-      const src = await head(base + '-latest.osm.pbf');
-      const poly = await text(base + '.poly');
+      const src = await retry(job, () => head(base + '-latest.osm.pbf'));
+      const poly = await retry(job, () => text(base + '.poly'));
       if (!parsePoly(poly).length) throw new Error('The map outline could not be read.');
-      const sum = /^([0-9a-f]{32})\b/i.exec(await text(src.url + '.md5'));
+      const sum = /^([0-9a-f]{32})\b/i.exec(await retry(job, () => text(src.url + '.md5')));
       alive(job);
       const file = path.join(DOWNLOADS, area.id + '.osm.pbf');
       for (const f of fs.readdirSync(DOWNLOADS)) if (!f.startsWith(area.id + '.osm.pbf')) fs.rmSync(path.join(DOWNLOADS, f), { recursive: true, force: true });
@@ -352,7 +362,9 @@ function createApp(options) {
       if (sum && (await md5(job, file)) !== sum[1].toLowerCase()) { fs.rmSync(file, { force: true }); throw new Error('The downloaded map was damaged. Start again to download it once more.'); }
       job.downloadSeconds = Math.round((Date.now() - job.started) / 1000);
       fs.mkdirSync(dir, { recursive: true });
-      fs.renameSync(file, path.join(dir, area.id + '.osm.pbf'));
+      // A link, not a move: if the build fails, the finished download is still there for the next try.
+      const pbf = path.join(dir, area.id + '.osm.pbf');
+      try { fs.linkSync(file, pbf); } catch (e) { fs.symlinkSync(file, pbf); }
       step(job, 'Building the map');
       await runBuild(job, name, job.hills);
       step(job, 'Starting Valhalla');

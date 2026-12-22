@@ -55,9 +55,10 @@ function drawPage(status) {
 
 // ---- stand-ins ----
 const pbf = crypto.randomBytes(300000), md5 = crypto.createHash('md5').update(pbf).digest('hex');
-const seen = []; let drop = 1, sum = md5;
+const seen = []; let drop = 1, sum = md5, refuse = 2;
 const geo = http.createServer((req, res) => {
   seen.push(req.method + ' ' + req.url + (req.headers.range ? ' ' + req.headers.range : ''));
+  if (req.url.endsWith('.poly') && refuse-- > 0) { res.destroy(); return; }
   if (req.url.endsWith('.poly')) { res.end(square); return; }
   if (req.url.endsWith('.md5')) { res.end(sum + '  x.osm.pbf\n'); return; }
   if (/-latest\.osm\.pbf$/.test(req.url)) { res.writeHead(307, { Location: req.url.replace('-latest', '-261221') }); res.end(); return; }
@@ -127,8 +128,11 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   r = await ask(gw, 'POST', '/route', route); assert.deepEqual([r.status, r.json.code], [503, 'valhalla_failed']); assert.match(r.json.error, /valhalla_build_tiles failed/);
   page = await drawPage((await ask(ui, 'GET', '/local/status')).json); assert.match(page.els.state.textContent, /failed/); assert.equal(page.els.state.className, 'bad');
   assert.deepEqual(fs.readdirSync(path.join(data, 'maps')), [], 'nothing left behind');
-  mode('oom'); await post('start', { area: 'us-arkansas' }); await until(() => app.state.job.state === 'failed', 'oom'); assert.match(app.state.job.error, /ran out of memory/);
+  const gets = () => seen.filter((x) => /^GET .*-261221\.osm\.pbf( |$)/.test(x)).length, before = gets();
+  mode('oom'); await post('start', { area: 'us-arkansas' }); await until(() => app.state.job.state === 'failed', 'oom'); assert.match(app.state.job.error, /ran out of memory/); assert.equal(gets(), before, 'a finished download is kept when the build fails');
   sum = '0'.repeat(32); await post('start', { area: 'us-arkansas' }); await until(() => app.state.job.state === 'failed', 'bad checksum'); assert.match(app.state.job.error, /damaged/); sum = md5;
+
+  refuse = 99; await post('start', { area: 'us-arkansas' }); await until(() => app.state.job.state === 'failed', 'no server'); assert.match(app.state.job.error, /could not be reached.*internet connection/); refuse = 0;
 
   // running out of memory or disk while building stops it
   mode('hang'); await post('start', { area: 'us-arkansas' }); await until(() => fs.existsSync(envFile) && /road network/.test(app.state.job.step), 'building');
@@ -140,13 +144,14 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   await until(() => app.state.job.state === 'failed', 'stopped'); assert.equal((await ask(gw, 'GET', '/status')).json.state, 'no_map');
 
   // a good build
+  assert.deepEqual(fs.readdirSync(path.join(data, 'maps')), []);
   mode('ok'); assert.equal((await post('start', { area: 'us-arkansas', hills: true })).status, 200);
   await until(() => app.state.ready, 'ready');
   assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', threads: '2', pbf: ['us-arkansas.osm.pbf', 'work'] });
   const cfg = JSON.parse(fs.readFileSync(app.state.current.config, 'utf8'));
   assert.equal(cfg.httpd.service.listen, `tcp://127.0.0.1:${vport}`, 'Valhalla listens only inside the container'); assert.equal(cfg.httpd.service.loopback, 'x');
   assert.deepEqual(cfg.service_limits.trace, { max_distance: 5000000, max_shape: 200000, max_alternates: 3 });
-  assert.deepEqual(fs.readdirSync(path.dirname(app.state.current.config)).sort(), ['area.poly', 'valhalla.json', 'valhalla_tiles.tar'], 'download and working files removed');
+  assert.deepEqual(fs.readdirSync(path.dirname(app.state.current.config)).sort(), ['area.poly', 'valhalla.json', 'valhalla_tiles.tar'], 'working files removed'); assert.deepEqual(fs.readdirSync(path.join(data, 'download')), [], 'and the download');
   r = await ask(gw, 'GET', '/status');
   assert.deepEqual([r.json.state, r.json.area, r.json.mapDate, r.json.elevation, r.json.valhalla], ['ready', { id: 'us-arkansas', name: 'Arkansas' }, '2026-12-21T23:56:30.000Z', true, '3.9.3']);
   page = await drawPage((await ask(ui, 'GET', '/local/status')).json); assert.match(page.els.state.textContent, /ready for Arkansas/); assert.match(page.els.detail.textContent, /2026-12-21.*hill data.*Measured here/);
