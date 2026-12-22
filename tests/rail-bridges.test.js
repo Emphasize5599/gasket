@@ -1,0 +1,47 @@
+// Railroad bridges over roads (railbridges.js): the owner's rule, which road the route is on, and the list Gasket ships.
+const assert = require('assert'), path = require('path'), web = path.join(__dirname, '../assets/web');
+const R = require(path.join(web, 'railbridges.js')), T = require(path.join(web, 'truckroute.js')), data = require(path.join(web, 'railbridges-data.js')), G = require('../tools/gen-rail-bridges.js');
+const db = R.open(data), map = db.list.filter(b => !b.approx), fra = db.list.filter(b => b.approx);
+assert.equal(map.length, data.count.osm); assert.equal(fra.length, data.count.fra); assert.ok(map.length > 20000 && fra.length > 1500); assert.match(data.date, /^20\d\d-/);
+assert.ok(db.list.every(b => b.lat > 17 && b.lat < 72 && b.lng < -60 && b.lng > -180 && (b.cm == null || b.cm >= 150 && b.cm < 1000)));
+assert.equal(new Set(db.list.map(b => b.id)).size, db.list.length); assert.ok(fra.every(b => b.cm == null), 'the federal crossing list has no heights');
+assert.ok(map.filter(b => b.cm != null).length > 5000); assert.ok(map.some(b => b.source === 'Illinois DOT') && map.some(b => b.source === 'Washington State DOT'));
+const durham = map.filter(b => Math.hypot(b.lat - 35.99902, b.lng + 78.91008) < 0.002); assert.ok(durham.some(b => Math.abs(b.cm / 2.54 - 148) <= 1), 'the Durham NC "11 foot 8" bridge, 12 ft 4 in today: ' + JSON.stringify(durham));
+
+assert.ok(map.every(b => !b.interstate || b.freeway) && map.some(b => b.freeway && !b.interstate) && map.some(b => b.ramp));
+
+// the rule
+const V = (cm, interstate) => R.verdict({ cm, interstate }, 420);
+assert.equal(V(430, false), 'fits'); assert.equal(V(420, false), 'fits'); assert.equal(V(419, false), 'low'); assert.equal(V(419, true), 'low', 'too low on an interstate is still too low');
+assert.equal(V(null, false), 'unknown'); assert.equal(V(null, true), 'allowed'); assert.equal(R.verdict({ cm: null, interstate: false }, 420, true), 'allowed', 'the route says it is an interstate');
+
+// one bridge in the middle of a 1 km road running east
+const O = [35, -92], p = (x, y) => [O[0] + y / 110574, O[1] + x / (111320 * Math.cos(O[0] * Math.PI / 180))], b36 = n => Math.round(n).toString(36), h36 = n => b36(n / 0.254), place = b36(O[0] * 1e5) + '|' + b36(O[1] * 1e5);
+const one = (cm, flags = '', name = 'US 64', state = '') => R.open({ date: '2026-01-01', maxCm: 460, osm: [place, cm ? h36(cm) : '', flags, b36(18), '0', name].join('|'), state: state && place + '|' + state, fra: '' });
+const road = (y, a = -500, b = 500) => T.measure([p(a, y), p(0, y), p(b, y)]), pc = (names, more) => [{ from: 0, to: 480, names }, { from: 480, to: 520, names, ...more }, { from: 520, to: 1000, names }];
+const kind = (d, l, q, need = 420) => { const r = R.check(d, l, q, need); return Object.keys(r).filter(k => r[k].length).map(k => k + ':' + r[k].map(h => h.why)).join(); };
+assert.equal(kind(one(0), road(0), pc(['US 64'])), 'avoid:unknown'); assert.equal(kind(one(400), road(0), pc(['US 64'])), 'avoid:low'); assert.equal(kind(one(430), road(0), pc(['US 64'])), '');
+assert.equal(kind(one(0, 'i', 'I 40'), road(0), pc(['I 40'])), 'allowed:allowed'); assert.equal(kind(one(400, 'i', 'I 40'), road(0), pc(['I 40'])), 'avoid:low');
+assert.equal(kind(one(0, 'r', ''), road(0), pc(['I 40'], { use: 'ramp' })), 'avoid:unknown', 'a ramp is not the interstate');
+assert.equal(kind(one(0), road(0), null), 'avoid:unknown', 'on the spot and along the road, even without names'); assert.equal(kind(one(0), road(20), null), 'unsure:unknown');
+assert.equal(kind(one(0), road(20), pc(['US 64'])), 'avoid:unknown'); assert.equal(kind(one(0), road(20), pc(['Frontage Road'])), '', 'the road beside it'); assert.equal(kind(one(0), road(50), pc(['US 64'])), '');
+assert.notEqual(kind(one(0), road(0), pc(['US 64'], { bridge: true })), 'avoid:unknown', 'the route itself is on a bridge there');
+const across = T.measure([p(0, -500), p(0, 0), p(0, 500)]); assert.equal(kind(one(0), across, pc(['Main Street'])), '', 'a road crossing the one under the bridge');
+assert.equal(R.near(one(0), T.measure([p(-500, 0), p(900, 0), p(-500, 1)])).length, 2, 'out and back passes it twice');
+// a state height fills a gap, and the lower of two counts
+const cmOf = d => Math.round(d.list[0].cm); assert.equal(cmOf(one(0, '', 'US 64', h36(410) + '|w')), 410); assert.equal(cmOf(one(430, '', 'US 64', h36(410) + '|i')), 410); assert.equal(one(400, '', 'US 64', h36(410) + '|i').list[0].source, 'OpenStreetMap');
+assert.match(R.label(one(411.48).list[0]), /listed 13 ft 6 in$/, 'no inch lost');
+// Chicago's freeways are tagged with the legal height from end to end; that is not a bridge height
+assert.ok(!map.some(b => b.source === 'OpenStreetMap' && b.interstate && b.lng > -88.5 && b.lng < -87.4 && b.lat > 41.6 && b.lat < 42.2 && Math.abs(b.cm - 411.48) < 0.1));
+// known only from the federal list: something to look at, never a reason to avoid
+const rough = R.open({ date: '', osm: b36(4e6) + '|' + b36(-9e6) + '||||0|', state: '', fra: place + '|ELM ST|CR 12' }), say = q => kind(rough, road(30), q);
+assert.equal(say(pc(['Elm Street'])), 'unsure:unknown'); assert.equal(say(pc(['County Road 12'])), 'unsure:unknown'); assert.equal(say(pc(['Oak Street'])), ''); assert.equal(say(null), '');
+const hit = R.check(one(0), road(0), null, 420).avoid[0], two = R.spots(road(0), hit, (l, d) => d); assert.ok(Math.abs(two[0] - 480) < 2 && Math.abs(two[1] - 520) < 2, two);
+assert.equal(R.label(one(0).list[0]), 'Railroad bridge over US 64, height not known'); assert.equal(R.label(one(375.92, 't', 'Lake Street').list[0]), 'Train line bridge over Lake Street, listed 12 ft 4 in');
+assert.equal(R.open(null), null);
+
+// reading posted heights
+for (const [s, want] of [["13'6\"", 411], ["12'", 365], ['13 ft 6 in', 411], ["11'-8\"", 355], ['14’2”', 431], ['4.1', 410], ['4.1 m', 410], ['13.5 ft', 411], ['default', null], ['none', null], ['no_sign', null], ['below_default', null], ["17'12\"", null], ['90', null], ['8', null], ['', null], ['3.5;4.2', null]]) assert.equal(G.cm(s) == null ? null : Math.floor(G.cm(s) + 1e-6), want, s);
+// where two lines cross
+const x = G.crossings([[-92, 34.9], [-92, 35.1]], [[-92.1, 35], [-91.9, 35]]); assert.equal(x.length, 1); assert.ok(Math.abs(x[0].lat - 35) < 1e-9 && Math.abs(x[0].lng + 92) < 1e-9 && Math.abs(x[0].brg - Math.PI / 2) < 1e-9); assert.equal(G.crossings([[0, 0], [1, 0]], [[0, 1], [1, 1]]).length, 0);
+console.log('rail-bridges: ok');

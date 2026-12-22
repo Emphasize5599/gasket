@@ -46,6 +46,8 @@ Worked out from that curve for 65 mph (our calculation). Drag force compared wit
 | Alberta list [4] | Heights by highway and direction | PDF, March 2019, two- and three-digit highways only, no coordinates |
 | Ontario, Quebec, BC | No open height list found in a first search | Not an exhaustive search |
 
+**Railroad bridges:** a list with heights for about a third of them is built but not connected yet; see [RAIL_BRIDGES.md](RAIL_BRIDGES.md).
+
 Legal height without a permit: 4.15 m (13 ft 7 in) in Ontario [5] and Alberta [4]. Many US states use 13 ft 6 in; not checked by state.
 
 Inventory heights are inspection minimums. Repaving, snow and ice reduce them, and the posted sign always wins.
