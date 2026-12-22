@@ -1,0 +1,94 @@
+// The truck route page (truckrouteui.js), at 320 and 448 px, light and dark: only a towed rig gets it; every reason it can't
+// start; no height; progress and Cancel; the finished route with its links in order; no route; Google not matching; kept
+// after leaving, asked again after a change. The planner is the real one; Valhalla and Google are one straight made-up road.
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'), { chromium } = require('playwright');
+const SHOTS = process.env.TRUCK_SHOTS;
+const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#truckPage *, [data-truck-tile] *')].filter(e => !e.closest('.truck-map, .truck-bar') && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.outerHTML.slice(0, 90))), [], what + ' fits');
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+  try {
+    for (const [width, dark] of [[320, false], [448, true]].filter(x => !process.env.TRUCK_WIDTH || +process.env.TRUCK_WIDTH === x[0])) {
+      const p = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? 'dark' : 'light' }), errors = [];
+      const shot = async n => { await fits(p, n); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, n + '-' + width + '.png') }); };
+      const text = () => p.innerText('#truckPage'), open = async () => { await p.click('[data-truck-open]'); await p.waitForSelector('#truckPage'); }, back = async () => { await p.evaluate(() => window.__subClose()); await p.waitForSelector('#truckPage', { state: 'detached' }); };
+      p.setDefaultTimeout(20000); p.on('pageerror', e => errors.push(e.stack));
+      await p.route(/^https?:\/\//, r => r.abort());
+      await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
+      await require('./onboarding-ui')(p); await p.evaluate(fs.readFileSync('tests/trip_mocks.js', 'utf8'));
+      await p.evaluate(dark => {
+        const A = __app, T = Trip, R = TruckRoute, MI = 1609.344; window.__opened = []; A.N.openUrl = u => __opened.push(u);
+        if (dark) document.documentElement.dataset.theme = 'dark';
+        // one straight road along 35° north
+        const line = (a, b, off) => { const n = Math.max(2, Math.ceil(Math.abs(b - a) * 56.6 * 4)), o = []; for (let i = 0; i <= n; i++) o.push([35 + (off || 0), a + (b - a) * i / n]); return o; }, miles = pts => R.measure(pts).length / MI;
+        window.__v = { status: { ok: true, data: { state: 'ready', area: { id: 'x', name: 'US South' }, mapDate: '2026-11-01T12:00:00Z' } }, asked: 0, mode: 'ok', hold: null };
+        Companion.valhalla = async (s, what, body, signal) => {
+          if (what === 'status') return __v.status; __v.asked++; if (__v.hold) await __v.hold;
+          if (signal && signal.aborted) return { ok: false, code: 'cancelled', error: 'Cancelled' };
+          if (__v.mode === 'none') return { ok: false, code: 'valhalla_error', error: 'No path could be found for input', data: { error_code: 442, error: 'No path could be found for input' } };
+          if (__v.mode === 'outside') return { ok: false, code: 'valhalla_area', error: 'Off the map', data: { outside: [1] } };
+          if (what === 'route') { const L = body.locations, legs = L.slice(1).map((x, i) => ({ shape: R.encode(line(L[i].lon, x.lon)), summary: {}, maneuvers: [{ begin_shape_index: 0 }] })), m = miles(line(L[0].lon, L[L.length - 1].lon)); return { ok: true, data: { trip: { status: 0, units: 'miles', summary: { length: m, time: m * 60, has_toll: false }, legs } } }; }
+          const pts = R.decode(body.encoded_polyline); return { ok: true, data: { units: 'miles', edges: [{ length: miles(pts), use: 'road', names: ['US 70'], speed_limit: 55, toll: false, road_class: 'primary', traversability: 'both', end_node: { intersecting_edges: [] }, begin_shape_index: 0, end_shape_index: pts.length - 1 }], shape: body.encoded_polyline } };
+        };
+        Object.defineProperty(window, '__gmapsAnswer', { get() { const q = new URL(__gmapsUrl).searchParams, x = s => +s.split(',')[1], pts = line(x(q.get('origin')), x(q.get('destination')), __v.mode === 'google' ? 0.02 : 0); return { routes: [{ pts, miles: miles(pts), minutes: 60, tolls: false }] }; } });
+        A.S.companionUrl = 'https://umbrel.test:8421'; A.S.companionToken = 't';
+        Object.assign(A.S.trip, { fuel: { mode: 'miles', miles: '150' }, milesLeft: '150', bufferMi: 15, bufferFloor: 15, maxDetourMin: 10, altCompare: false, tankPrice: '3.50', departNow: true, fillUp: true, topUpMi: 20, topUpMi20: true, arrivals: {}, restroomPrefer: false });
+        A.S.limitLookup = false; Garage.speedFn = () => null; A.S.tripDefaults = TripPrefs.read(A.S);
+        const lng = mi => -92 + mi / 56.6, pts = [{ lat: 35, lng: -92 }, { lat: 35, lng: lng(300) }], now = Date.now();
+        const raw = { description: 'Highway', distanceMeters: 300 * MI, duration: '16600s', polyline: { encodedPolyline: T.encodePolyline(pts) }, legs: [{ distanceMeters: 300 * MI, duration: '16600s', steps: [] }] };
+        const st = (id, mi, price, name, brand) => ({ id, name, address: 'Exit ' + mi + ', Somewhere, AR', brand, lat: 35, lng: lng(mi), prices: { regular: { price, updated: now } } });
+        A.KV.put('trips', 'trip|truck', { route: { stops: [{ label: 'Home', ...pts[0] }, { label: 'Away', ...pts[1] }] }, alts: [raw], altSel: 0, altSure: true, trip: { from: 'Home', to: 'Away', fuel: A.S.trip.fuel, altCompare: false },
+          stations: { kind: 'gas', official: [st('m100', 100, 2.9, 'Corner Exxon', 'exxon'), st('m110', 110, 3.1, 'Hilltop Shell', 'shell')], google: [{ k: 0, list: [] }] }, savedT: now });
+        A.KV.put('trips', 'index', [{ id: 'truck', title: 'Truck fixture', t: now, mi: 300 }]); A.save();
+      }, dark);
+      await require('./onboarding-ui').openTrip(p); await p.click('[data-hist="truck"]');
+      await p.waitForFunction(() => __trip.state().model && !__trip.state().busy);
+      await p.evaluate(() => __trip.step(7)); await p.evaluate(() => __trip.find && __trip.find());
+      await p.waitForFunction(() => __trip.state().result && __trip.state().result.plan.ok && !__trip.state().busy);
+
+      // an ordinary car trip: nothing new
+      await p.evaluate(() => __trip.step(9)); await p.waitForSelector('#tShare'); assert.equal(await p.locator('[data-truck-tile]').count(), 0, 'no trailer, no truck route');
+      assert.equal(await p.evaluate(() => !!window.LOW_BRIDGES), false, 'the bridge list isn’t loaded at startup');
+
+      // a trailer without a height: asks for it, never plans
+      await p.evaluate(() => { const c = Garage.car(); c.tires = Object.assign({}, c.tires, { towMode: true, trailers: [{ id: 'tr1', name: 'Camper', hooked: true, axles: 2, per: 2 }] }); window.__rig = { heightIn: null, widthIn: null, lengthFt: null, weightLb: null, hazmat: null, propane: null, missing: ['height'], estimated: [] }; window.Rig = Object.assign({}, window.Rig, { of: () => __rig }); __app.save(); __trip.step(9); });
+      await p.waitForSelector('[data-truck-tile]'); assert.match(await p.innerText('[data-truck-tile]'), /Camper[\s\S]*for a car[\s\S]*Plan a truck route/); await p.locator('[data-truck-tile]').scrollIntoViewIfNeeded(); await shot('tile');
+      await open(); assert.match(await text(), /Add your rig’s height first[\s\S]*won’t guess/); assert.equal(await p.locator('[data-truck-go]').count(), 0); await shot('no-height');
+      await p.evaluate(() => { __rig.missing = ['vehicleHeight']; }); await back(); await open(); assert.match(await text(), /towing vehicle taller/); await back();
+
+      // every reason it can't start, in words
+      await p.evaluate(() => { __rig = { heightIn: 162, widthIn: 102, lengthFt: null, weightLb: null, hazmat: null, propane: true, missing: ['length', 'weight', 'hazmat'], estimated: [] }; });
+      for (const [st, words] of [[{ ok: false, code: 'setup' }, /Set up your home companion/], [{ ok: false, code: 'valhalla_not_installed' }, /Install Gasket Truck Routes/], [{ ok: false, code: 'valhalla_no_map' }, /Pick a map area/], [{ ok: true, data: { state: 'building', progress: { step: 'Building roads', percent: 40 } } }, /still being built[\s\S]*Building roads · 40%/], [{ ok: true, data: { state: 'not_installed' } }, /Install Gasket Truck Routes/], [{ ok: false, code: 'timeout' }, /didn’t answer/], [{ ok: false, code: 'old_companion' }, /Update your home companion/]]) {
+        await p.evaluate(s => { __v.status = s; }, st); await open(); await p.waitForSelector('[data-truck-why]'); assert.match(await text(), words); assert.equal(await p.locator('[data-truck-go]').count(), 0);
+        await shot('why-' + (st.code || st.data.state)); if (st.code !== 'old_companion') await back();
+      }
+      await p.evaluate(() => { __v.status = { ok: true, data: { state: 'ready', area: { id: 'x', name: 'US South' }, mapDate: '2026-11-01T12:00:00Z' } }; });
+      await p.click('[data-truck-again]'); await p.waitForSelector('[data-truck-go]'); assert.match(await text(), /13 ft 6 in[\s\S]*70 ft \(assumed\)[\s\S]*didn’t enter length or weight[\s\S]*US South/); assert.equal(await p.evaluate(() => __v.asked), 0, 'nothing asked before the tap'); await shot('ready');
+
+      // progress, leaving the page, Cancel
+      await p.evaluate(() => { __v.hold = new Promise(r => { window.__go = r; }); }); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-busy]'); await p.waitForFunction(() => /Leg 1 of 2/.test(document.querySelector('#truckNow').textContent)); await shot('busy');
+      await back(); assert.match(await p.innerText('[data-truck-tile]'), /Leg 1 of 2[\s\S]*See progress/); await open();
+      await p.click('[data-truck-cancel]'); await p.waitForSelector('[data-truck-go]'); await p.evaluate(() => { __go(); __v.hold = null; }); await p.waitForTimeout(200); assert.equal(await p.locator('[data-truck-ok]').count(), 0, 'a cancelled search shows nothing');
+
+      // the route
+      await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]'); let t = await text();
+      assert.match(t, /300 mi/); assert.match(t, /TOLLS|Tolls/i); assert.match(t, /None/); assert.match(t, /Watch for[\s\S]*Google Maps may reroute[\s\S]*Towing uses more[\s\S]*propane/); assert.match(t, /1\. To Corner Exxon[\s\S]*fuel stop[\s\S]*2\. To Away/);
+      assert.ok(!/\bsafe\b|is clear|guarantee/i.test(await p.locator('#truckPage').textContent()));
+      await p.waitForSelector('#truckMap.leaflet-container path', { state: 'attached' }); await shot('route');
+      await p.locator('.truck-more summary').first().click(); assert.match(await text(), /railroad bridges and doesn’t cover Canada/); await p.locator('[data-truck-leg="0"]').scrollIntoViewIfNeeded(); await shot('leg');
+      await p.click('[data-truck-link="0:0"]'); assert.match(await p.evaluate(() => __opened.pop()), /google\.com\/maps\/dir\/\?api=1/); assert.ok(await p.locator('[data-truck-link="0:0"].done').count());
+      await back(); assert.match(await p.innerText('[data-truck-tile]'), /300 mi[\s\S]*2 Google Maps links/);
+      const asked = await p.evaluate(() => __v.asked); await open(); await p.waitForSelector('[data-truck-ok]'); assert.equal(await p.evaluate(() => __v.asked), asked, 'kept');
+
+      // a slower top speed is another answer
+      const h0 = await p.innerText('.truck-sum'); await p.fill('#truckTop', '50'); await p.locator('#truckTop').blur(); await p.waitForSelector('[data-truck-go]'); assert.equal(await p.locator('[data-truck-ok]').count(), 0); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]'); assert.notEqual(await p.innerText('.truck-sum'), h0);
+
+      // no route, outside the map, Google elsewhere: never shown as a route
+      for (const [mode, words] of [['none', /Leg 1: No truck route found for this rig/], ['outside', /Leg 1: Part of this trip is outside your truck map/], ['google', /Leg 1: Couldn’t match the truck route in Google Maps/]]) {
+        await p.evaluate(m => { __v.mode = m; __rig = Object.assign({}, __rig, { heightIn: __rig.heightIn + 1 }); }, mode); await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-fail]'); t = await text(); assert.match(t, words, mode + ': ' + t); assert.equal(await p.locator('[data-truck-link], [data-truck-ok]').count(), 0); if (process.env.TRUCK_SHOW) console.log(mode, '|', (await p.innerText('[data-truck-fail]')).replace(/\n/g, ' / ')); await shot('fail-' + mode);
+      }
+      await p.click('[data-truck-rig]'); await p.waitForSelector('#truckPage', { state: 'detached' }); assert.equal(await p.evaluate(() => __trip.state().step), 1, 'Change in Garage opens the trip’s Garage step');
+      assert.deepEqual(errors, []); await p.close();
+    }
+    console.log('truck-route-ui: ok');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exit(1); });

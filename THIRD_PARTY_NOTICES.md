@@ -534,3 +534,42 @@ SOFTWARE.
 The optional Umbrel app Gasket Truck Routes runs the unmodified official Valhalla image (https://github.com/valhalla/valhalla). MIT License. Copyright (c) 2018 Valhalla contributors. Copyright (c) 2015-2017 Mapillary AB, Mapzen. Its license text ships inside that project. The image also contains Node.js (MIT License, https://github.com/nodejs/node).
 
 Truck routes come from map data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright), downloaded from Geofabrik. Time zone outlines come from timezone-boundary-builder (ODbL, from OpenStreetMap). Hill data, if chosen, comes from the Terrain Tiles public data set (https://registry.opendata.aws/terrain-tiles/), which credits its own sources.
+
+## OpenStreetMapSpeeds (truck drive times)
+
+Usual speeds by state and kind of road, where a road has no posted limit in the map. Source: https://github.com/OpenStreetMapSpeeds/schema . Shortened to US states.
+
+MIT License
+
+Copyright (c) 2021 OpenStreetMapSpeeds
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+1. The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+2. Attribution Requirement: Any use of the Software in a product, application, 
+website, or other public-facing implementation must include clear and visible 
+attribution to "Open EV Data (https://github.com/KilowattApp/open-ev-data)" 
+in one of the following locations:
+   - About page or section
+   - Documentation
+   - README file
+   - Other appropriate location where credits are typically displayed
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## US National Bridge Inventory (low bridges)
+
+Bridge positions and clearances from the Federal Highway Administration's National Bridge Inventory, a work of the US government in the public domain. Copy last edited 2025-08-11.

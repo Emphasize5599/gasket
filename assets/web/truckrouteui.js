@@ -1,0 +1,164 @@
+/* The truck route page (Departure step, when a trailer is hooked up): a route that fits the rig, as Google Maps links.
+ * truckroute.js does the planning; this shows it. C:
+ *   trip()      {key, name, start, stops:[…], routes…}: see tripui.js truckTrip; null when there is no plan
+ *   google(url) Google's answer for a link       map(el, links, ends)   draws the route; returns a cleanup
+ *   editRig()   opens Garage                     tolls()                the app's toll settings
+ * Nothing is asked until the driver taps Find truck route. Results are kept per trip, stops, rig and settings. */
+(function (root) {
+  'use strict';
+  var KEEP = 60 * 86400000, NS = 'truckroute';
+  function create(A, C) {
+    var esc = A.esc, job = null, made = new Map(), shown = null, service = null, bridges = null;
+    function T() { return root.TruckRoute; }
+    // rig.js comes from Garage; without it no height is known, and nothing is guessed
+    function rigOf(car) { var R = root.Rig; return R ? R.of(car) : { heightIn: null, widthIn: null, lengthFt: null, weightLb: null, hazmat: null, propane: null, missing: ['height'], estimated: [] }; }
+    function top() { var v = +A.S.truckTopMph; return v >= 45 && v <= 80 ? v : 65; }
+    function sig(t, rig) { var s = JSON.stringify([t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()]), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
+    function load(k) { if (made.has(k)) return made.get(k); var v = A.KV.get(NS, k, KEEP), r = v && v.v; if (r && r.legs) { try { r.legs.forEach(function (l) { (l.links || []).forEach(function (x) { if (typeof x.pts === 'string') x.pts = T().decode(x.pts, 5); }); }); made.set(k, r); return r; } catch (e) { } } return null; }
+    function store(k, r) {
+      made.set(k, r); if (!r.ok) return;
+      try { A.KV.put(NS, k, Object.assign({}, r, { legs: r.legs.map(function (l) { return Object.assign({}, l, { tried: [], links: l.links.map(function (x) { return Object.assign({}, x, { pts: T().encode(thin(x.pts), 5), low: null, googleLow: null, hills: x.hills && Object.assign({}, x.hills, { points: [] }) }); }) }); }) })); }
+      catch (e) { if (root.FLog) FLog.warn('truck', 'Could not save the truck route', String(e)); }
+    }
+    function thin(pts) { var out = [pts[0]]; for (var i = 1; i < pts.length - 1; i++) if (T().hav(out[out.length - 1], pts[i]) > 40) out.push(pts[i]); out.push(pts[pts.length - 1]); return out; }
+
+    function dur(min) { min = Math.round(min); var h = Math.floor(min / 60), m = min % 60; return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min'; }
+    function mi(v) { return Math.round(v).toLocaleString() + ' mi'; }
+    function ft(inches) { return Math.floor(inches / 12) + ' ft ' + Math.round(inches % 12) + ' in'; }
+    function tile() {
+      var t = C.trip(); if (!t) return '';
+      var r = load(sig(t, rigOf(t.car))), going = job && job.key === sig(t, rigOf(t.car));
+      return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? '<span id="truckTileNow">' + esc(job.text) + '</span>' : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : 'You’re towing <b>' + esc(t.name) + '</b>. The other directions on this page are for a car. Get a route planned for your rig’s size.') +
+        '</p><button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : 'Plan a truck route') + '</button></div>';
+    }
+    function mount(host) { if (!host) return; host.innerHTML = tile(); var b = host.querySelector('[data-truck-open]'); if (b) b.onclick = open; }
+
+    // ---------- why it can't start ----------
+    var WHY = {
+      setup: ['Set up your home companion first', 'Truck routes come from the Gasket Truck Routes app on your Umbrel. Close this trip, then add your companion in Settings → Home companion.'],
+      not_installed: ['Install Gasket Truck Routes', 'Your companion is working, but the truck route app isn’t installed on your Umbrel, or it’s stopped. Install or start it, then try again.'],
+      no_map: ['Pick a map area', 'Open Gasket Truck Routes on your Umbrel and choose the area you drive in. Then try again.'],
+      building: ['The truck map is still being built', 'Your Umbrel is preparing the map. This can take hours for a large area.'],
+      failed: ['The truck map didn’t build', 'Open Gasket Truck Routes on your Umbrel to see what went wrong.'],
+      starting: ['Gasket Truck Routes is starting', 'Try again in a minute.'],
+      old_companion: ['Update your home companion', 'Truck routes need a newer Gasket Companion on your Umbrel.'],
+      auth: ['Your companion refused the token', 'Close this trip and check the token in Settings → Home companion.'],
+      novpn: ['Turn on Tailscale', 'Your companion’s address needs Tailscale on this phone.'],
+      network: ['Your home companion didn’t answer', 'Check that your Umbrel is on and this phone can reach it.']
+    };
+    async function check() {
+      var r = await root.Companion.valhalla(A.S, 'status'), d = r.data || {}, state = r.ok ? d.state : String(r.code || 'network').replace(/^valhalla_/, '');
+      if (r.ok && state === 'ready') return { ok: true, area: d.area && d.area.name || '', mapDate: d.mapDate || '' };
+      if (state === 'timeout') state = 'network';
+      return { ok: false, state: WHY[state] ? state : 'network', message: r.ok ? d.message : r.error, progress: d.progress || null };
+    }
+    function whyHtml(s) {
+      var w = WHY[s.state], p = s.progress, pct = p && Number.isFinite(p.percent) ? Math.max(0, Math.min(100, Math.round(p.percent))) : null;
+      return '<div class="card" role="status" data-truck-why="' + s.state + '"><h3>' + esc(w[0]) + '</h3><p class="lead keep">' + esc(w[1]) + '</p>' + (p && (p.step || pct != null) ? '<p class="small">' + esc(p.step || 'Working') + (pct != null ? ' · ' + pct + '%' : '') + '</p>' + (pct != null ? '<progress class="truck-prog" max="100" value="' + pct + '" aria-label="Map progress"></progress>' : '') : '') + '<button type="button" class="btn tonal" data-truck-again>Check again</button></div>';
+    }
+
+    // ---------- the rig ----------
+    function rigHtml(t, rig) {
+      var no = rig.heightIn == null, vehicle = no && rig.missing.indexOf('vehicleHeight') >= 0 && rig.missing.indexOf('height') < 0, have = [], guess = [];
+      if (rig.heightIn) have.push(['Height', ft(rig.heightIn)]);
+      [['widthIn', 'Width', function (v) { return ft(v); }, '8 ft 6 in'], ['lengthFt', 'Length', function (v) { return v + ' ft'; }, '70 ft'], ['weightLb', 'Weight', function (v) { return v.toLocaleString() + ' lb'; }, '80,000 lb']].forEach(function (x) { if (rig[x[0]]) have.push([x[1], x[2](rig[x[0]])]); else { have.push([x[1], x[3] + ' (assumed)']); guess.push(x[1].toLowerCase()); } });
+      var h = '<div class="card truck-rig"><h3>' + esc(t.name) + '</h3>';
+      if (no) return h + '<p class="lead keep" role="alert"><b>' + (vehicle ? 'Is your towing vehicle taller than the trailer?' : 'Add your rig’s height first.') + '</b> ' + (vehicle ? 'Answer that in Garage. The tallest part decides which bridges fit.' : 'Measure from the ground to the highest point, air conditioner and vents included. Gasket won’t guess it.') + '</p><button type="button" class="btn primary" data-truck-rig>Open Garage</button></div>';
+      return h + '<dl class="truck-dims">' + have.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>' + (guess.length ? '<p class="small">You didn’t enter ' + esc(guess.join(' or ')) + ', so a full-size truck is assumed. That can rule out roads your rig may use.</p>' : '') + '<button type="button" class="btn tonal sm" data-truck-rig>Change in Garage</button></div>';
+    }
+    function goHtml(old) {
+      return '<div class="card"><div class="field"><label class="lbl" for="truckTop">Top speed when towing<small>mph. Used for drive time.</small></label><input class="in" id="truckTop" type="number" inputmode="numeric" min="45" max="80" step="1" value="' + top() + '"></div>' +
+        '<button type="button" class="btn ' + (old ? 'tonal' : 'primary') + '" data-truck-go>' + (old ? 'Find it again' : 'Find truck route') + '</button>' + (old ? '' : '<p class="small">This can take a few minutes. It checks each leg in Google Maps. You can leave this page while it works.</p>') + '</div>';
+    }
+
+    // ---------- the answer ----------
+    function list(a, cls) { return a.length ? '<ul class="truck-list ' + (cls || '') + '">' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
+    function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
+    function resultHtml(r) {
+      var said = r.legs.map(function (l) { return T().describe(l); }), bad = r.ok ? null : r.legs[r.legs.length - 1], h = '', n = 0;
+      if (!r.ok) {
+        var d = said[said.length - 1], k = r.legs.length;
+        h += '<div class="msg err" role="alert" data-truck-fail="' + esc(bad.code && typeof bad.code === 'string' ? bad.code : bad.status) + '"><b>' + (r.total > 1 ? 'Leg ' + k + ': ' : '') + esc(d.title) + '</b>' + list(d.missing) + '</div>';
+        if (k > 1) h += '<p class="small">The legs before it worked and are below. This isn’t a whole route yet.</p>';
+      } else {
+        var tolls = r.legs.some(function (l) { return l.tolls.has; }), cost = r.legs.reduce(function (s, l) { return s == null || l.tolls.cost == null ? null : s + l.tolls.cost; }, 0);
+        h += '<div class="card truck-sum" data-truck-ok><dl class="truck-dims"><div><dt>Distance</dt><dd>' + mi(r.miles) + '</dd></div><div><dt>Drive time</dt><dd>' + dur(r.minutes) + '</dd></div><div><dt>Tolls</dt><dd>' + (!tolls ? 'None' : cost == null ? 'Yes, price unknown' : 'About $' + cost.toFixed(2)) + '</dd></div><div><dt>Links</dt><dd>' + r.links + '</dd></div></dl>' + (r.carMi ? '<p class="small">The car route is ' + mi(r.carMi) + '. Drive time leaves out traffic and stops.</p>' : '') + '</div>';
+      }
+      var good = r.legs.filter(function (l) { return l.ok; });
+      if (good.length) h += '<div class="truck-map" id="truckMap" role="img" aria-label="Map of the truck route"></div>';
+      var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs/.test(c); }); })));
+      if (good.length) { watch.push('Range uses your vehicle’s normal mileage. Towing uses more, so fill up at each stop and keep extra.'); if (r.propane !== false) watch.push('Some tunnels and ferries don’t allow propane. That isn’t checked.'); h += '<div class="card truck-watch"><h3>Watch for</h3>' + list(watch) + '</div>'; }
+      if (good.length) h += '<h3 class="truck-h">Open these in order</h3><ol class="truck-legs">';
+      r.legs.forEach(function (l, i) {
+        if (!l.ok) return; var d = said[i];
+        h += '<li class="card" data-truck-leg="' + i + '"><h4>' + (i + 1) + '. To ' + esc(l.fuel.label || 'the next stop') + '</h4><p>' + mi(l.miles) + ' · ' + dur(l.minutes) + (l.last ? '' : ' · fuel stop') + '</p>' + (l.how === 'other-fuel-stop' ? '<p class="small"><b>This isn’t the fuel stop in your plan.</b> The truck route to ' + esc(l.planned || 'that one') + ' couldn’t be followed in Google Maps.</p>' : '') + (l.links.length > 1 ? '<p class="small">This leg has ' + l.links.length + ' links. Open the second when you reach ' + esc(l.links[0].to.label || 'the place where they meet') + '.</p>' : '');
+        l.links.forEach(function (x, k) { n++; var s = x.stops.filter(function (q) { return q.added; }).length, own = x.stops.length - s;
+          h += '<button type="button" class="btn primary truck-link' + (r.opened && r.opened[i + ':' + k] ? ' done' : '') + '" data-truck-link="' + i + ':' + k + '">Open link ' + n + ' in Google Maps</button><p class="small">' + (s ? s + ' added stop' + (s === 1 ? '' : 's') + ' to hold the route. ' + (s === 1 ? 'It’s a point' : 'They’re points') + ' to drive past, not places to stop.' : 'No added stops needed.') + (own ? ' ' + own + ' of your own stops on the way.' : '') + '</p>'; });
+        var hills = l.links.map(function (x) { return x.hills; }).filter(Boolean), facts = hills.length ? ['Steepest climb about ' + Math.round(Math.max.apply(null, hills.map(function (q) { return q.maxUp; }))) + '%, steepest descent about ' + Math.round(Math.max.apply(null, hills.map(function (q) { return q.maxDown; }))) + '%. Hills come from map height data and aren’t in your range.'] : ['Hills aren’t known for this leg.'];
+        h += '<details class="truck-more"><summary>What was checked, and what isn’t known</summary><h5>Checked</h5>' + list(d.checked) + '<h5>Not known</h5>' + list(d.missing.concat(facts)) + '</details></li>';
+      });
+      return h + (good.length ? '</ol>' : '');
+    }
+
+    // ---------- finding it ----------
+    function data() { return bridges || (bridges = new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); })); }
+    async function run(t, rig, key) {
+      var me = job = { key: key, began: Date.now(), text: 'Starting…', stop: false, asked: 0, abort: typeof AbortController === 'function' ? new AbortController() : null }, valid = function () { return job === me && !me.stop; };
+      var end = root.Tasks ? Tasks.begin('truck-route', { text: 'Finding a truck route', priority: 5 }) : function () { }, at = 0;
+      function say(s) { if (!valid()) return; me.text = 'Leg ' + (at + 1) + ' of ' + t.legs.length + ' · ' + s; ['truckNow', 'truckTileNow'].forEach(function (id) { var e = document.getElementById(id); if (e) e.textContent = me.text; }); }
+      paint(); if (C.changed) C.changed();
+      try {
+        var list = await data(), db = list && root.LowBridges ? LowBridges.open(list) : null, heavy = !(rig.weightLb <= 26000);
+        var truck = T().companionIo(function (kind, body) { return root.Companion.valhalla(A.S, kind, body, me.abort && me.abort.signal); });
+        var io = {
+          route: function (b) { say('asking for a truck route'); return truck.route(b); }, trace: function (b) { say('checking the roads'); return truck.trace(b); },
+          google: function (u) { me.asked++; say('comparing with Google Maps (' + me.asked + ')'); return C.google(u); },
+          bridges: db, valid: valid, stateAt: root.Limits && Limits.stateAt, truckStops: function () { return t.truckStops; },
+          truckLimit: root.Limits && function (st, p, mph) { if (!heavy && st !== 'CA') return mph; var kind = (p.names || []).some(function (n) { return /^I[ -]\d/.test(n); }) ? 'interstate' : ''; return Limits.truckLimit(st, kind, p.cls === 'motorway' && !kind ? 2 : 0, mph); }
+        };
+        var r = await T().planTrip({ from: t.start, rig: rig, tolls: C.tolls(), options: { topMph: top() }, next: function (from, i) { at = i; var l = t.legs[i]; return l ? t.leg(i, from) : null; } }, io);
+        if (!valid()) return;
+        r.legs.forEach(function (l, i) { l.planned = t.legs[i].to.label; l.last = i === t.legs.length - 1; });
+        r.total = t.legs.length; r.at = Date.now(); r.propane = rig.propane; r.carMi = t.carMi; r.miles = sum(r, 'miles'); r.minutes = sum(r, 'minutes'); r.links = r.legs.reduce(function (n, l) { return n + (l.links || []).length; }, 0);
+        if (root.FLog) FLog.info('truck', 'Truck route ' + (r.ok ? 'found' : 'not found'), { legs: r.legs.length, status: r.status || 'ok', code: (r.legs[r.legs.length - 1] || {}).code || null, links: r.links, google: me.asked, seconds: Math.round((Date.now() - me.began) / 1000) });
+        store(key, r);
+      } catch (e) { if (root.FLog) FLog.warn('truck', 'Truck route failed', String(e && e.stack || e)); if (valid()) me.error = true; }
+      finally { end(); if (job === me) { job = me.error ? { failed: key } : null; paint(); if (C.changed) C.changed(); } }
+    }
+    function sum(r, k) { return r.legs.reduce(function (n, l) { return n + (l.ok ? l[k] : 0); }, 0); }
+    function cancel() { if (job && job.key) { job.stop = true; if (job.abort) job.abort.abort(); job = null; if (root.Tasks) Tasks.end && Tasks.end('truck-route'); paint(); if (C.changed) C.changed(); } }
+
+    // ---------- the page ----------
+    function open() {
+      service = null; var closed = false;
+      A.subPage('Truck route', '<div id="truckPage"></div>', function (body) { shown = { body: body, map: null }; paint(); return function () { closed = true; if (shown && shown.map) shown.map(); shown = null; }; });
+      return closed;
+    }
+    function lookAgain() { service = 'asking'; paint(); check().then(function (s) { service = s; paint(); }); }
+    function paint() {
+      if (!shown) return; var el = shown.body.querySelector('#truckPage'), t = C.trip(); if (!el) return;
+      if (shown.map) { shown.map(); shown.map = null; }
+      if (!t) { el.innerHTML = '<div class="msg err">Plan your fuel stops first.</div>'; return; }
+      var rig = rigOf(t.car), key = sig(t, rig), r = load(key), going = job && job.key === key, h = rigHtml(t, rig);
+      if (rig.heightIn != null) {
+        if (going) h = '<div class="card" role="status" aria-live="polite" data-truck-busy><h3>Finding a truck route</h3><p class="lead keep" id="truckNow">' + esc(job.text) + '</p><div class="truck-bar" aria-hidden="true"><i></i></div><p class="small">You can leave this page. It keeps working while Gasket is open.</p><button type="button" class="btn tonal" data-truck-cancel>Cancel</button></div>' + h;
+        else if (job && job.failed === key) h += '<div class="msg err" role="alert" data-truck-fail="error">Something went wrong while planning. Try again.</div>' + goHtml(false);
+        else if (r) h = resultHtml(r) + h + goHtml(true);
+        else if (service == null) { service = 'asking'; check().then(function (s) { service = s; paint(); }); h += '<p class="lead" role="status">Checking your home companion…</p>'; }
+        else if (service === 'asking') h += '<p class="lead" role="status">Checking your home companion…</p>';
+        else h += service.ok ? goHtml(false) + (service.area ? '<p class="small">Truck map: ' + esc(service.area) + (service.mapDate ? ', from ' + esc(new Date(service.mapDate).toLocaleDateString()) : '') + '.</p>' : '') : whyHtml(service);
+      }
+      el.innerHTML = h;
+      function on(q, f) { el.querySelectorAll(q).forEach(function (b) { b.onclick = function () { f(b); }; }); }
+      on('[data-truck-rig]', function () { root.__subClose && root.__subClose(true); C.editRig(); });
+      on('[data-truck-again]', lookAgain); on('[data-truck-cancel]', cancel);
+      on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); });
+      on('[data-truck-link]', function (b) { var p = b.dataset.truckLink.split(':'), x = r.legs[p[0]].links[p[1]]; r.opened = r.opened || {}; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
+      var s = el.querySelector('#truckTop'); if (s) s.onchange = function () { var v = Math.round(+s.value); if (v >= 45 && v <= 80) { A.S.truckTopMph = v; A.save(); paint(); } else { s.value = top(); A.toast('Enter a top speed from 45 to 80 mph.'); } };
+      var m = el.querySelector('#truckMap'); if (m) { var links = []; r.legs.forEach(function (l) { if (l.ok) links = links.concat(l.links); }); shown.map = C.map(m, links) || null; }
+    }
+    return { mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
+  }
+  var api = { create: create };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRouteUI = api;
+})(typeof window === 'undefined' ? globalThis : window);

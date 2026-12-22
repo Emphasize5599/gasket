@@ -5570,6 +5570,32 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   // found; every later plan leaves it out too, because planAsync does (skipStations).
   var scoutBusy=null,scoutLast=null,scoutBase=null,scoutAsked='',scoutFailed=new WeakSet();
   var scoutUI=window.StationScoutUI&&StationScoutUI.create(A,{views:siteViews,data:scoutData,mark:scoutMark,undo:scoutUndo,search:function(){step=ST_STOPS;renderStep();findStops('discover');}});
+  // ---------- Truck route: for a towed rig, on the Departure step (truckrouteui.js) ----------
+  var truckUI=window.TruckRouteUI&&TruckRouteUI.create(A,{trip:truckTrip,google:openInGoogleMaps,map:truckMap,
+    editRig:function(){step=ST_GARAGE;renderStep();},tolls:function(){var p=planningPriority(Garage.car());return {priority:p,policy:tollPreference(),avoid:!!(S.trip.avoid&&S.trip.avoid.tolls)};},changed:function(){if(step===ST_DEPART&&truckUI)truckUI.mount($('tTruckHost'));}});
+  /** The finished plan as fuel legs: where each starts, the fuel stop it ends at (then others that would do), your own stops between. */
+  function truckTrip(){
+    var car=Garage.car(),r=result,p=r&&r.plan;if(tmpl||KIND()!=='gas'||!StationScout.hooked(car).length||!p||!p.ok||!route||!r.opts)return null;
+    var m=r.opts.model,line=TruckRoute.measure(m.pts.map(function(x){return Array.isArray(x)?x:[x.lat,x.lng];})),ends=m.legEnds||[m.totalMi],begin=r.opts.startMi||0,buf=r.opts.bufferGal,cap=Garage.tank();
+    function spot(s,d){var at=TruckRoute.at(line,d/m.totalMi*line.length),ok=s&&Number.isFinite(+s.lat)&&Number.isFinite(+s.lng)&&s.lat!==''&&s.lat!=null;return {lat:ok?+s.lat:at[0],lng:ok?+s.lng:at[1],label:s&&(s.name||s.label)||''};}
+    function station(c){var o=spot(c.station,c.d);o.label=c.station.name||'Fuel stop';o.d=c.d;return o;}
+    var places=(route.stops||[]).slice(1).map(function(s,i){return Object.assign(spot(s,ends[i]),{d:ends[i]});}),end=places[places.length-1],fuel=scoutStops(r).map(function(s){return s.c;}),startStop=(route.stops||[])[0],from=begin>0?places.filter(function(x){return x.d<=begin+0.5;}).pop():null;
+    if(!end)return null;var start=from||spot(startStop,0),legs=fuel.map(function(c){return {to:station(c)};}).concat([{to:end,last:true}]),skip=scoutSkip(r.cands||[]),taken={};fuel.forEach(function(c){taken[c.station.id]=1;});
+    /** Miles a full tank (the tank you leave with, on the first leg) goes on this stretch, down to your buffer. */
+    function range(i,a,b){var gal=(i?cap:r.opts.startGal)-buf,per=(m.galTo(b)-m.galTo(a))/Math.max(1,b-a);return Math.max(0,gal/(per>0?per:m.combGpm));}
+    return {car:car,name:StationScout.rig(car).name,start:start,legs:legs,carMi:m.totalMi-begin,key:JSON.stringify([start.lat,start.lng,places.map(function(x){return [x.lat,x.lng];}),fuel.map(function(c){return c.station.id;}),Math.round(r.opts.startGal*10),Math.round(buf*10),cap]),
+      truckStops:(r.cands||[]).filter(function(c){return /^(loves|pilot|ta)$/.test(c.chain||window.Restrooms&&Restrooms.chainOf(c.station.name,c.station.website)||'')&&skip.indexOf(c.station.id)<0;}).map(station),
+      leg:function(i,at){
+        var l=legs[i],a=at.d||(i?legs[i-1].to.d:begin),b=l.to.d,others=l.last?[]:(r.cands||[]).filter(function(c){return !taken[c.station.id]&&!c.est&&skip.indexOf(c.station.id)<0&&c.d>a+20&&c.d<b+30&&c.d<(legs[i+1].to.d-5);}).sort(function(x,y){return Math.abs(x.d-b)-Math.abs(y.d-b);}).slice(0,2).map(station);
+        return {fuel:[l.to].concat(others),via:places.filter(function(x){return x!==end&&x.d>a+0.5&&x.d<b-0.05;}),rangeMi:range(i,a,b),last:!!l.last};
+      }};
+  }
+  function truckMap(el,links){
+    var m=L.map(el,{zoomControl:false,attributionControl:true,tap:false,scrollWheelZoom:false,zoomSnap:.25}),all=[];baseMap(m,L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'osm-tiles',attribution:'© OpenStreetMap'}));
+    links.forEach(function(x){L.polyline(x.pts,{color:'#fff',weight:9,opacity:.95,interactive:false}).addTo(m);});links.forEach(function(x){L.polyline(x.pts,{color:'#1a73e8',weight:5,interactive:false}).addTo(m);all=all.concat(x.pts);});
+    links.forEach(function(x,i){L.marker([x.to.lat,x.to.lng],{interactive:false,icon:L.divIcon({className:'truck-pin',html:'<b>'+(i+1)+'</b>',iconSize:[26,26]})}).addTo(m);});
+    m.fitBounds(all,{padding:[26,26],animate:false});return function(){try{m.remove();}catch(e){}};
+  }
   function scoutOn(){return !tmpl&&StationScout.on(KIND(),Garage.car(),S.trip);}
   function scoutRig(){return StationScout.rig(Garage.car());}
   function scoutSkip(cands){return scoutOn()?StationScout.skip(S,scoutRig().key,cands):[];}
@@ -5730,6 +5756,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (rn) w.push(rn);
     if (KIND() === 'h2') w.push('Hydrogen stations go offline often — check each one\'s live status before you count on it.');
     h += '<div class="warns">' + w.map(function (x) { return '<div class="note">' + esc(x) + '</div>'; }).join('') + '</div>';
+    h += '<div id="tTruckHost"></div>';
     h += '<p class="lead small keep center"><a href="#" id="tsReport">Troubleshooting report</a></p>';
     return h;
   }
@@ -6170,6 +6197,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if($('tDepartLeg'))$('tDepartLeg').onchange=function(){departLeg=+$('tDepartLeg').value;renderStep();};
     if ($('tsReport')) $('tsReport').onclick = function (e) { e.preventDefault(); shareReport(e); };
     if ($('tShare')) $('tShare').onclick = shareTrip;
+    if (truckUI) truckUI.mount($('tTruckHost'));
     if($('tChooseDirections')){$('tChooseDirections').onclick=function(){openMaps(true);};$('tChooseDirections').disabled=trafficRefreshing||!!(result&&result.trafficReviewPending);}
     if($('tRefreshTraffic'))$('tRefreshTraffic').onclick=refreshTraffic;
     var b = $('tOpen'); if (b) b.disabled = trafficRefreshing||!(result && result.plan.ok)||!!(result&&result.trafficReviewPending);

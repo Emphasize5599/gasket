@@ -230,7 +230,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
     }
   }
   const trip = web('tripui.js');
-  assert.equal((trip.match(/baseMap\(/g) || []).length, 5, 'four small trip maps + the helper');
+  assert.equal((trip.match(/baseMap\(/g) || []).length, 6, 'five small trip maps + the helper');
   assert(/function baseMap\(m,osm\)\{return window\.GSnap\?GSnap\.base\(m,osm\):osm\.addTo\(m\);\}/.test(trip));
   assert(/root\.GSnap\?GSnap\.base\(map,L\.tileLayer\(/.test(web('vehiclecompareui.js')));
   const html = web('index.html'), at = (s) => html.indexOf('src="' + s + '"');
