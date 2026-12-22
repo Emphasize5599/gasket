@@ -10,6 +10,11 @@ const f=fixture(),p=G.read(f,clock,model);assert(p.coverage>.999);assert(Math.ab
 assert.throws(()=>G.read(f,clock+3600,model),/clock/);
 const wrong=fixture(points.slice().reverse());assert.throws(()=>G.read(wrong,clock,model),/different roads/,'reverse carriageway is never projected onto forward traffic');
 const bad=fixture();bad[0][1][0][3][0][1][1]=-5;assert.throws(()=>G.read(bad,clock,model),/profiles/);
+// 2026-12-22: Google rounds the trip time it displays (here 2400 s) while the detailed profile stays exact (2106 s).
+const rounded=fixture(points,2106);rounded[0][1][0][0][10]=[[2400],null,3,null,[2100,2400]];assert(Math.abs(G.read(rounded,clock,model).seconds-2106)<.01,'a rounded displayed time does not reject exact traffic');
+const wrongTime=fixture(points,2106);wrongTime[0][1][0][0][10]=[[4200],null,3,null,[3600,4800]];assert.throws(()=>G.read(wrongTime,clock,model),/profiles/,'a profile outside the displayed range is still refused');
+const none=[[null,null]];none[0][11]='!8j'+clock+'!3e0';assert.throws(()=>G.parse(none,clock),/found no route/,'an empty answer is not a schema change');
+const changed=fixture();changed[0][7]=null;assert.throws(()=>G.parse(changed,clock),/schema changed/);
 const other=fixture(points.map(p=>({...p,lng:p.lng+.1})));assert.throws(()=>G.read(other,clock,model),/different roads/);
 const ttlStore=new Map();let reads=0,put=0;const service=G.create({zone:async()=> 'UTC',get:k=>ttlStore.get(k),put:(k,v)=>{put++;ttlStore.set(k,v);},fetch:async()=>{reads++;return {body:fixture()};},now:()=>clock*1000});
 (async()=>{const a=await G.readAsync(f,clock,model);assert.equal(a.coverage,p.coverage);const first=await service.forecast(model,clock*1000,{valid:()=>true});assert(first.coverage>.999);assert.equal(reads,1);await service.forecast(model,clock*1000,{valid:()=>true});assert.equal(reads,1,'fresh persisted forecast reused across caller sessions');assert.equal(put,1);
@@ -34,6 +39,9 @@ const ttlStore=new Map();let reads=0,put=0;const service=G.create({zone:async()=
   await g.forecast(two,clock*1000+7200000,{valid:()=>true}).catch(()=>{});assert(reads<=n+1,'the next plan reuses what was stored');}
  const over=require('../assets/web/traffic').overlay(two,partial);assert(Math.abs(over.totalMi-two.totalMi)<1e-9&&over.durationSec>0);
  const gappy={rows:partial.rows.slice(0,-1)};gappy.rows[gappy.rows.length-1]=Object.assign({},gappy.rows[gappy.rows.length-1],{to:gappy.rows[gappy.rows.length-1].to-1e-7});assert.doesNotThrow(()=>require('../assets/web/traffic').overlay(two,gappy),'rows ending before the route keep its own time');
+ {// a section Google has no route for keeps the route's own time; the other leg keeps its forecast
+  const s=new Map(),g=G.create({zone:async()=>'UTC',get:k=>s.get(k),put:(k,v)=>s.set(k,v),now:()=>clock*1000,fetch:async pb=>{const c=[...pb.matchAll(/!3d(-?[\d.]+)!4d(-?[\d.]+)/g)].map(m=>({lat:+m[1],lng:+m[2]})),ck=+/!3j(\d+)/.exec(pb)[1];if(c[0].lat>34.1){const e=[[null,null]];e[0][11]='!8j'+ck+'!3e0';return {body:e};}return {body:line(c[0],c[1],0,ck)};}});
+  const got=await g.forecast(two,clock*1000,{valid:()=>true});assert(got.coverage>.6&&got.coverage<.9,'one empty section does not lose the trip forecast: '+got.coverage);}
  const store3=new Map(),offAll=G.create({zone:async()=>'UTC',get:k=>store3.get(k),put:(k,v)=>store3.set(k,v),now:()=>clock*1000,fetch:async pb=>{const c=[...pb.matchAll(/!3d(-?[\d.]+)!4d(-?[\d.]+)/g)].map(m=>({lat:+m[1],lng:+m[2]}));return {body:line(c[0],c[1],.05,+/!3j(\d+)/.exec(pb)[1])};}});
  await assert.rejects(offAll.forecast(two,clock*1000,{valid:()=>true}),/matched only 0%/);
  for(const cap of [1,4,50,99]){let active=0,peak=0;const requested=Math.min(cap,50),parallel=G.create({concurrency:()=>cap,zone:async()=>'UTC',now:()=>clock*1000,fetch:async pb=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,8));active--;const ck=+/!3j(\d+)/.exec(pb)[1],body=fixture();body[0][11]='!8j'+ck+'!3e0';return {body};}});await Promise.all(Array.from({length:52},(_,i)=>parallel.forecast(model,clock*1000+i*60000,{valid:()=>true})));assert.equal(peak,requested,'requested traffic cap is honored and clamped');}

@@ -32,6 +32,8 @@
   if(typeof body==='string'){if(body.length>6000000)throw Error('Traffic answer too large');body=JSON.parse(body.replace(/^\)\]\}'[^\n]*\n/,''));}
   var echo=at(body,[0,11]),routes=at(body,[0,1]),lines=at(body,[0,7]);
   if(typeof echo!=='string'||!echo.includes('!8j'+clock+'!'))throw Error('Google did not confirm the requested forecast clock');
+  // The clock is echoed but there is nothing to drive (both ends at one point, no road): an answer, not a format change.
+  if(routes==null&&lines==null)throw Error('Google found no route for this section');
   if(!Array.isArray(routes)||!Array.isArray(lines)||routes.length>12)throw Error('Google forecast schema changed');
   var out=[];
   routes.forEach(function(r,i){
@@ -41,7 +43,9 @@
    g[0].forEach(function(d,k){lat+=d;lng+=g[1][k];var p={lat:lat/1e7,lng:lng/1e7};if(!Number.isFinite(p.lat)||!Number.isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180)bad=true;pts.push(p);if(k)cum.push(cum[k-1]+T.hav(pts[k-1],p));});
    var last=data[data.length-1],prev=[-1,-1];
    data.forEach(function(x){if(!Array.isArray(x)||!Number.isFinite(x[0])||!Number.isFinite(x[1])||x[0]<prev[0]||x[1]<prev[1])bad=true;prev=x;});
-   if(bad||Math.abs(last[0]-meters)>Math.max(25,meters*.02)||Math.abs(cum[cum.length-1]*MI-meters)>Math.max(100,meters*.03)||Math.abs(last[1]-seconds)>Math.max(180,seconds*.1))return;
+   if(bad||Math.abs(last[0]-meters)>Math.max(25,meters*.02)||Math.abs(cum[cum.length-1]*MI-meters)>Math.max(100,meters*.03))return;
+   // Google rounds the displayed time (often to 5 min) but not the profile, so the profile may also sit in its low-high range.
+   var close=Math.abs(last[1]-seconds)<=Math.max(180,seconds*.1),ranged=low>0&&high>=low&&last[1]>=low-180&&last[1]<=high+180;if(!close&&!ranged)return;
    out.push({pts:pts,cum:cum,meters:meters,seconds:last[1],low:low>0?low:last[1],high:high>0?high:last[1],data:data,name:at(r,[0,1])||'',zone:at(r,[1,0,4,4]),clock:clock});
   });
   if(!out.length)throw Error('No usable time-specific Google traffic profiles');return out;
@@ -152,7 +156,7 @@
    // 0.0.363: a shared read stays wanted while ANY caller still wants it; one caller's cancellation (the comparison
    // queue's previous car) must not cancel another caller's identical piece.
    if(pending.has(pendingKey)){var users=pendingUsers.get(pendingKey);if(users)users.add(valid);if(!o.low)promote(items.get(pendingKey));}
-   else{var generation=epoch,slot={},users=new Set([valid]),wanted=function(){for(var f of users)if(f())return true;return false;};pendingUsers.set(pendingKey,users);pending.set(pendingKey,limited(async function(){if(o.onStart)o.onStart();if(!wanted()||generation!==epoch)throw Error('Traffic lookup cancelled');var r=await io.fetch(q,wanted);if(r.error)throw Error(r.error);var p,alive=function(){return generation===epoch;};try{p=await readAsync(r.body||r,clock,m,alive,0);}catch(e){if(!e.mismatch&&!/No usable time-specific/.test(e.message))throw e;var why=String(e.message).slice(0,120);if(io.put&&alive())io.put(key,{identity:identity,unmatched:why,at:now});if(!wanted()||generation!==epoch)throw Error('Traffic lookup cancelled');return Object.assign(unmatched(m,why),{at:now,depart:t,cached:false});}p.at=now;p.depart=t;p.originZone=zone;p.cached=false;// A forecast that was read is kept even if the plan that asked for it was cancelled or failed: it's valid for its own road and time.
+   else{var generation=epoch,slot={},users=new Set([valid]),wanted=function(){for(var f of users)if(f())return true;return false;};pendingUsers.set(pendingKey,users);pending.set(pendingKey,limited(async function(){if(o.onStart)o.onStart();if(!wanted()||generation!==epoch)throw Error('Traffic lookup cancelled');var r=await io.fetch(q,wanted);if(r.error)throw Error(r.error);var p,alive=function(){return generation===epoch;};try{p=await readAsync(r.body||r,clock,m,alive,0);}catch(e){if(!e.mismatch&&!/No usable time-specific|found no route/.test(e.message))throw e;var why=String(e.message).slice(0,120);if(io.put&&alive())io.put(key,{identity:identity,unmatched:why,at:now});if(!wanted()||generation!==epoch)throw Error('Traffic lookup cancelled');return Object.assign(unmatched(m,why),{at:now,depart:t,cached:false});}p.at=now;p.depart=t;p.originZone=zone;p.cached=false;// A forecast that was read is kept even if the plan that asked for it was cancelled or failed: it's valid for its own road and time.
    if(io.put&&alive())io.put(key,p.coverage>=.95?{identity:identity,profile:p,observation:{pts:m.pts,cum:m.cum,rows:p.rows,depart:t,avoidKey:avoidKey(o.avoid)}}:{identity:identity,profile:p});if(!wanted()||generation!==epoch)throw Error('Traffic lookup cancelled');return p;},{low:o.low,alive:o.alive,item:slot}).finally(function(){pending.delete(pendingKey);pendingUsers.delete(pendingKey);items.delete(pendingKey);}));items.set(pendingKey,slot.x);}
    var p=await pending.get(pendingKey);if(!valid())throw Error('Traffic lookup cancelled');return p;
   }

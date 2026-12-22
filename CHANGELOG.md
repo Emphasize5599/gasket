@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.662 — 2026-12-22
+
+- Google traffic: Google now rounds the trip time it shows, and Gasket was throwing out some good traffic readings because of it. Those are used again.
+- A trip section Google has no route for (for example, two stops at the same point) no longer fails the whole trip's traffic or says Google's format changed. That section uses normal drive time.
+- When several routes are checked at once, the status bar now counts the sections read, and says so if nothing new has arrived for a minute or more.
+
 ## 0.0.661 — 2026-12-22
 
 - Truck routes: with a trailer hooked up on a gas or diesel trip, the Departure step can plan a route for your rig's height, width, length and weight, and open it in Google Maps one fuel stop at a time. Needs the Gasket Truck Routes app (0.1.1) and Gasket Companion (0.1.21) on your Umbrel, with a map installed that covers the trip.
