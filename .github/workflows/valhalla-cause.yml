@@ -1,0 +1,31 @@
+# Temporary, this branch only: prove why the Arkansas map has no country or state. Removed before merging.
+name: Valhalla border cause
+on:
+  push:
+    branches: [companion/valhalla-speeds]
+    paths: [.github/workflows/valhalla-cause.yml]
+permissions: { contents: read }
+jobs:
+  cause:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { area: [us/arkansas, us-northeast] } }
+    steps:
+      - run: |
+          mkdir m && cd m
+          curl -sSfL -A gasket-valhalla -o a.osm.pbf https://download.geofabrik.de/north-america/${{ matrix.area }}-latest.osm.pbf
+          IMG=ghcr.io/valhalla/valhalla-scripted:3.9.3@sha256:d438516425e785442562852d2f38d048478b6895bb15850491b81332f85bc4be
+          cat > in.sh <<'E'
+          valhalla_build_config --mjolnir-admin /m/admins.sqlite --mjolnir-tile-dir /m/t > /m/c.json
+          valhalla_build_admins -c /m/c.json /m/a.osm.pbf > /m/log 2>&1
+          grep -iE "degenerate|Inserted|Finished|incomplete|missing" /m/log | sort | uniq -c | sort -rn | head -80
+          echo "SELECT load_extension('mod_spatialite'); SELECT rowid, admin_level, iso_code, name, parent_admin FROM admins WHERE admin_level<=4 ORDER BY admin_level, name;" > /m/q
+          spatialite /m/admins.sqlite "SELECT rowid, admin_level, iso_code, name, parent_admin FROM admins WHERE admin_level<=4 ORDER BY admin_level, name;"
+          E
+          docker run --rm -v "$PWD:/m" --entrypoint bash $IMG /m/in.sh
+          sudo apt-get install -y -qq osmium-tool >/dev/null
+          echo "== the United States border in this file"
+          osmium getid a.osm.pbf r148838 -r -o us.osm.pbf --overwrite || true
+          osmium getid a.osm.pbf r148838 -f opl | tr ',' '\n' | sed -n 's/^.*w\([0-9]*\)@.*/w\1/p' | sort -u > want
+          osmium getid a.osm.pbf r148838 -f opl | grep -o 'M.*' | tr ',' '\n' | grep -o 'w[0-9]*' | sort -u > want
+          osmium cat us.osm.pbf -t way -f opl | cut -d' ' -f1 | sort -u > have
+          echo "border ways listed: $(wc -l < want), present: $(comm -12 want have | wc -l)"
