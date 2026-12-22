@@ -38,13 +38,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { area: us-arkansas, hills: 'true', from: '34.7465,-92.2896', to: '36.0822,-94.1719' }
+          # Harrison to Conway: 175 min without borders, 113 on the public Valhalla server
+          - { area: us-arkansas, hills: 'true', from: '36.2298,-93.1077', to: '35.0887,-92.4421', minutes: 113, states: 'US-AR' }
+          # one-off run of a region, removed before merging: Harrisburg to Newark crosses into New Jersey
+          - { area: us-northeast, hills: 'true', from: '40.2732,-76.8867', to: '40.7357,-74.1724', minutes: 164, states: 'US-NJ US-PA' }
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: docker build -t gasket-valhalla:test umbrel-store/gasket-valhalla
       - name: Install ${{ matrix.area }} and route a truck
-        run: tools/valhalla-smoke.sh gasket-valhalla:test '${{ matrix.area }}' '${{ matrix.hills }}' '${{ matrix.from }}' '${{ matrix.to }}'
+        run: tools/valhalla-smoke.sh gasket-valhalla:test '${{ matrix.area }}' '${{ matrix.hills }}' '${{ matrix.from }}' '${{ matrix.to }}' '${{ matrix.minutes }}' '${{ matrix.states }}'
 
   publish:
     needs: [unit, test]

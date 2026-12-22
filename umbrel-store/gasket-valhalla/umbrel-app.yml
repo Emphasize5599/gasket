@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-valhalla
 category: Finance
 name: Gasket Truck Routes
-version: "0.1.0"
+version: "0.1.1"
 tagline: Truck routes for Gasket, worked out on your Umbrel
 icon: https://gasket.sanzone.net/gasket-icon.svg
 description: >-
@@ -18,7 +18,10 @@ repo: https://github.com/Emphasize5599/gasket
 support: https://github.com/Emphasize5599/gasket/issues
 port: 8422
 gallery: []
-releaseNotes: ""
+releaseNotes: >-
+  Fixes travel times that were too long, and some worse routes. Maps installed
+  with 0.1.0 were missing country and state borders. Open the app and install
+  your map area again; the current one keeps working until the new one is ready.
 dependencies: []
 path: ""
 defaultUsername: ""
