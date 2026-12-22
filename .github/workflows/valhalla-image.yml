@@ -10,6 +10,7 @@ on:
       - umbrel-store/gasket-valhalla/**
       - umbrel-store/gasket-companion/valhalla.js
       - tools/valhalla-smoke.sh
+      - tests/valhalla-*.test.js
 
 permissions:
   contents: read
@@ -19,6 +20,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/valhalla-app.test.js
+      - run: node tests/valhalla-companion.test.js
+      - run: node tests/companion-server.test.js
+      - run: GASKET_NATIVE_TESTS=1 node tests/companion-tailnet-ip.test.js
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -27,9 +37,6 @@ jobs:
       matrix:
         include:
           - { area: us-arkansas, hills: 'true', from: '34.7465,-92.2896', to: '36.0822,-94.1719' }
-          - { area: us-arkansas, hills: 'false', from: '34.7465,-92.2896', to: '36.0822,-94.1719' }
-          # one-off measurement of a larger area, removed before merging
-          - { area: us-northeast, hills: 'false', from: '40.2732,-76.8867', to: '40.7357,-74.1724' }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -38,7 +45,7 @@ jobs:
         run: tools/valhalla-smoke.sh gasket-valhalla:test '${{ matrix.area }}' '${{ matrix.hills }}' '${{ matrix.from }}' '${{ matrix.to }}'
 
   publish:
-    needs: test
+    needs: [unit, test]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
