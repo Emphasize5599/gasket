@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.657 — 2026-12-21
+
+- Trim menu: the last trim no longer ends with a full stop, and is no longer missing when Brave Search adds a sentence after its list. Saved trim lists are looked up again once.
+
 ## 0.0.656 — 2026-12-21
 
 - Garage: Edit car, Reorder cars and + Add car sit at the top right of the Your car tile, in the heading's row. On very narrow screens they go on one line under it.

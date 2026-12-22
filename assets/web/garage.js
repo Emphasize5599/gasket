@@ -352,7 +352,7 @@
   // check). On failure, offer the real Brave verification page and read the answer after the user's check.
   // A known capacity can still be entered without a search.
   // ---------- trims: a list to pick from (Brave Search's answer, plus Fuel API's when its key is set) ----------
-  var trimMem = {}, trimOther = {}, TRIM_DAYS = 30, TRIM_V = 'v5|';   // v5: drop lists that caught Brave's "End: GASKET DONE." marker
+  var trimMem = {}, trimOther = {}, TRIM_DAYS = 30, TRIM_V = 'v6|';   // v6: drop lists whose last trim kept a full stop; v5: drop lists that caught Brave's "End: GASKET DONE." marker
   // 0.0.653 (owner, 2025 RAV4 PHEV): the trims were asked as soon as the model was picked, then the EPA record made the car
   // a "…PHEV Hybrid" (tankKey's Hybrid) and the answer was filed under the other name: no menu until No trim went on and
   // off. A model's trims don't depend on its engine, so the key is just year / make / model.

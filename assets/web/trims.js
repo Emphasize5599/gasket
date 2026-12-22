@@ -12,14 +12,15 @@
    * -> ['LX', 'Sport', 'EX-L', 'Touring'] (at most 30), or [] when the text has no such list.
    */
   function parse(text, car) {
-    var t = String(text || '').replace(/\s+/g, ' ').replace(END_MARK, ' ');   // the completion marker the app asks Brave to end with
+    // 0.0.657: Brave puts an invisible word joiner after its sentences, which hid the final full stop ("High Country.")
+    var t = String(text || '').replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/g, '').replace(/\s+/g, ' ').replace(END_MARK, ' ');   // the completion marker the app asks Brave to end with
     var m = /\btrims?\s*:\s*/i.exec(t) || /\btrim(?: levels?)?(?: options)?\s*(?::|(?:are|include[sd]?|consist of)\s*:?\s*)/i.exec(t);
     // Natural summaries do not always obey the requested "Trims:" format.
     if(!m){var offered=/\b(?:available|offered)\s+in\s+(?:the\s+)?([^.!?]{2,180}?)\s+trims?\b/i.exec(t);if(offered&&/[,]|\band\b/i.test(offered[1]))return parse('Trims: '+offered[1],car);}
     if (!m) return [];
     var rest = t.slice(m.index + m[0].length, m.index + m[0].length + 600).replace(/\([^)]*\)/g, ' ');   // asides first: they hold commas ($35,000)
     rest = rest.split(/\s*(?:AI[- ]generated|Please verify|verify critical facts|Sources?\b|Ask a follow|Was this helpful)/i)[0];   // Brave's own words after its answer
-    rest = rest.split(/(?:\.\s+[A-Z]|\. *$|\s+[-–—]\s+[A-Z][a-z]+\s+[a-z]|\bwhile\b)/)[0];   // the list, not the sentence after it
+    rest = rest.split(/(?:\.\s+[A-Z+]|\. *$|\s+[-–—]\s+[A-Z][a-z]+\s+[a-z]|\bwhile\b)/)[0];   // the list, not the sentence after it
     var drop = norm([car && car.make, modelName(car && car.model)].join(' ')).split(' ').filter(function (w) { return w.length > 1 && !/^\d+$/.test(w); });
     var seen = {}, out = [];
     rest.split(/\s*(?:,|;|•|\||\/|\band\b|\bor\b)\s*/i).forEach(function (raw) {

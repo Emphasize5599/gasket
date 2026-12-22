@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.657 - trim list full stop
+
+Owner, 2024 Silverado: the last trim ended with a period. Brave puts U+2060 (word joiner) after sentences, so TrimMath.parse's end-of-list and trailing-punctuation checks missed it; with a sentence after the list the last trim was dropped. parse now strips invisible characters first and also ends the list at ". +N sources". TRIM_V v6 drops cached lists. Cases in trims.test.js. Made by the coordinator.
+
 ## 0.0.656 - plug-in hybrids finished
 
 Merged garage/phev-finish (e7f2b2a). Buttons in the Your car heading row (fitEditRow counts the heading; falls to one line under it at 320, and at 360 with DejaVu/Verdana). Lookup status: 0.0.649 had removed the saved-list feedback; list read and record now show in the status bar and tile, also after an editor rebuild; smaller lookups in the bar only. The site is probed while choosing and gets 1.2 s before the saved list answers; tank asked before spare, spare once with the trim. Simulated on desktop, not phone: record with a 10 s hang 10.2 to 1.3 s, trim to tank 17.2 to 5.5 s; the trim list wait (about 14 s) did not improve. Gas menu leaks fixed: version list mixed gas and plug-in, Lamborghini Revuelto/Temerario filed as Hybrid, type switch during a load; without the list a built-in table of 468 EPA plug-in hybrids filters. Remaining: without the list, a plug-in newer than the 2026-11-29 data can appear; old saved cars with no type list everything. EpaArchive.java first compiled in CI. Tests gas-menus-ui, lookup-status-ui. Plug-in hybrid planning (TODO 3, removed in 0.0.647) is done per the owner.

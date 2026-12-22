@@ -26,6 +26,9 @@ assert.deepEqual(T.parse('Answer with "Trims:" then each trim name, separated by
 assert.deepEqual(T.merge(['LX', 'Sport'], ['sport', 'EX-L'], null), ['LX', 'Sport', 'EX-L']);
 assert.equal(T.find(['LX', 'EX-L'], 'ex l'), 'EX-L');
 assert.equal(T.find(['LX'], 'Touring'), '');
+// 0.0.657 (owner, 2024 Silverado): the last trim kept Brave's full stop, or was lost when a sentence followed
+for (const end of ['High Country. \u2060', 'High Country.\u2060', 'High Country.\u200b', 'High Country. \u2060 The ZR2 is an off-road truck.', 'High Country. +2 sources'])
+  assert.deepEqual(T.parse('Trims: WT, LT, ' + end, { year: 2024, make: 'Chevrolet', model: 'Silverado 2WD' }), ['WT', 'LT', 'High Country'], JSON.stringify(end));
 console.log('trims: parse, merge, find');
 // 0.0.418: the completion marker the app asks Brave to end with is not a trim; Tesla's "Long Range" is one
 assert.deepEqual(T.parse('Trims: Long Range, Plaid. End: GASKET DONE.', { year: 2025, make: 'Tesla', model: 'Model S' }), ['Long Range', 'Plaid']);
