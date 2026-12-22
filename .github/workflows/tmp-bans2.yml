@@ -1,0 +1,34 @@
+# Temporary, this branch only. Removed before merging.
+name: Truck ban comparison 2
+on:
+  push:
+    branches: [companion/truck-bans]
+    paths: [.github/workflows/tmp-bans2.yml]
+permissions: { contents: read, actions: read }
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh run download 51196274419 -D /tmp/a -n nm-old -n nm-new
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - name: patch the old map and compare
+        run: |
+          cd /tmp/a; ls nm-old nm-new; cp nm-old/valhalla_tiles.tar /tmp/p.tar
+          node $GITHUB_WORKSPACE/tools/valhalla-bans.js list nm-new/valhalla_tiles.tar nm-old/valhalla_tiles.tar test /tmp/us.json
+          ls -la /tmp/a/*
+          node $GITHUB_WORKSPACE/tools/valhalla-bans.js compare /tmp/p.tar nm-new/valhalla_tiles.tar || true
+          node $GITHUB_WORKSPACE/tools/valhalla-bans.js apply /tmp/p.tar /tmp/us.json
+          node $GITHUB_WORKSPACE/tools/valhalla-bans.js compare /tmp/p.tar nm-new/valhalla_tiles.tar || true
+      - name: same trips on each
+        if: always()
+        run: |
+          run() { mkdir -p /tmp/s$2; sudo cp $1 /tmp/s$2/t.tar; jq '.mjolnir.tile_extract="/s/t.tar"|.httpd.service.listen="tcp://127.0.0.1:'$2'"' $3 | sed "s#ipc:///tmp/#ipc:///tmp/v$2_#g" > /tmp/s$2/c.json; docker run -d --name s$2 --network host -v /tmp/s$2:/s --entrypoint valhalla_service $4 /s/c.json 2 >/dev/null; }
+          docker pull -q ghcr.io/emphasize5599/gasket-valhalla:0.1.1; O=ghcr.io/emphasize5599/gasket-valhalla:0.1.1
+          run /tmp/a/nm-old/valhalla_tiles.tar 9001 /tmp/a/nm-old/valhalla.json $O; run /tmp/a/nm-new/valhalla_tiles.tar 9002 /tmp/a/nm-old/valhalla.json $O; run /tmp/p.tar 9003 /tmp/a/nm-old/valhalla.json $O
+          for p in 9001 9002 9003; do for i in $(seq 40); do curl -sf 127.0.0.1:$p/status && break; sleep .5; done; echo; done
+          node tmpx/trips.js /tmp/us.json http://127.0.0.1:9001 http://127.0.0.1:9002 http://127.0.0.1:9003 || { for p in 9001 9002 9003; do docker logs s$p 2>&1 | tail -5; done; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lists, path: '/tmp/*.json', retention-days: 7 }
