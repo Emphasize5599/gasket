@@ -55,7 +55,7 @@ figure is mixed driving; steady highway driving should be much less sensitive.
 |---|---|---|
 | Light passenger vehicles (gas, diesel, hybrid) | 5% climb: 107% more fuel than flat; 5% descent: roughly half less [5] | A |
 | Car, hilly vs flat route, same ends | 15-20% more fuel on the hilly one [3] | B |
-| Light vehicles, average trips | grade adds 1-3%; some trips up to 40% (simulated from GPS) [6] | C |
+| Light vehicles, average trips | grade adds 1-3%; some trips up to 40% (simulated from GPS) [6] | A (fact sheet) |
 | Class 8, 40 miles including a 7-mile, 2.2% climb | 5.2 mpg, against 6.5 on the 40 miles before it, 69,000 lb [2, Table 3] | A |
 | One Class 8 trip, 65,500 lb | 7.4 mpg before, 6.3 climbing section, 10.7 descending section [2] | A (one trip) |
 
@@ -160,8 +160,8 @@ model for changes, and the driver's own mileage for the level. This is a plausib
 2. **Describe the trailer simply.** Loaded weight, and shape: low/open, enclosed box, tall travel trailer or fifth wheel,
    boat, car hauler. Width and height if known. Shape sets the drag.
 3. **Adjust along the route.** Speed, grade, headwind and crosswind, air density from temperature and elevation, and
-   weight. The app has route, speed and forecast data but **no route elevation**, so hills need a new data source
-   first. For heavy loads this is the biggest missing input.
+   weight. The app has route, speed and forecast data but **no route elevation** yet. A free source was tested and
+   works: see ROUTE_ELEVATION.md.
 4. **Add time-based fuel separately.** A/C, idling and cold starts.
 5. **Show a range, not one number.** Plan fuel stops on the low end. While towing without the driver's own mileage, use a
    wider margin.
@@ -169,14 +169,26 @@ model for changes, and the driver's own mileage for the level. This is a plausib
 
 Don't: use one towing percentage, stack every percentage in this file, or treat dash mpg as exact.
 
+## Measured drag for individual trucks
+
+EPA's test-car files (free) give each tested vehicle's coast-down force: `F = A + B*mph + C*mph^2`, in pounds. Gasket already
+uses them for EVs (EV_MILEAGE_CURVES.md); the same files cover gas and diesel vehicles, so drag need not be guessed.
+
+- 2024 Silverado 1500 2WD 3.0 diesel: A 31.25, B 0.0123, C 0.03856, test weight 5,500 lb. That is about 195 lb of force at
+  65 mph, 84% of it from the speed-squared term (mostly air drag).
+- The 2024 file has half-ton trucks but **no 2500, 3500 or dually models** from Chevrolet, GMC, Ford or Ram.
+- File: https://www.epa.gov/system/files/documents/2025-05/24-testcar-2025-05.xlsx
+
 ## Missing evidence
 
 - Controlled dually tests, including the cost of dual rear wheels by themselves.
 - Measured drag areas for travel trailers, fifth wheels, boats and car haulers.
 - Crosswind effect on pickup-and-trailer combinations.
 - The full ORNL trailer paper [7] and SAE cold-weather paper [13]; only abstracts were read.
-- EPA/NHTSA and National Academies truck reports. Their sites refused automated reading and that was not bypassed. The
-  most useful ones are DOT HS 812 146, the Phase 2 regulatory impact analysis, NRC 12845 and NCHRP 720.
+- NHTSA and National Academies truck reports (DOT HS 812 146 and 812 194, NRC 12845, NCHRP 720). Their sites refused
+  automated reading and that was not bypassed; `research/get-blocked-reports.ps1` helps collect them by hand.
+- The EPA/NHTSA Phase 2 regulatory impact analysis is openly available from EPA and was word-searched, not read in full. It
+  has no mention of dual rear wheels: https://nepis.epa.gov/Exe/ZyPDF.cgi/P100P7NS.PDF?Dockey=P100P7NS.PDF
 
 Limits: the Class 8 data is from 2006-08 trucks, and newer ones do better. Car evidence is largely European and Asian.
 Paywalled papers were read through library access, are paraphrased here and are not stored in this repository.
