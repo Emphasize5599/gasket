@@ -18,9 +18,9 @@ Pick one area that covers the whole trip. Areas can't be combined, so a trip fro
 
 The app uses half the processor cores at low priority. It stops an install when the disk is nearly full or memory stays nearly used up for a minute. Map files are left out of Umbrel backups because they can be downloaded again. **Hill data** stores each road's steepness; the heights themselves are deleted afterwards.
 
-## If you installed a map with version 0.1.0
+## If your map was installed by an earlier version
 
-Its travel times are too long and some routes are worse, because the map didn't know which country and state its roads are in. Update the app to 0.1.1, open it, tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB); the download isn't kept after an install. The old map keeps working meanwhile. Nothing reinstalls by itself.
+A map from 0.1.1 misses some roads closed to trucks (see Truck-only limits below). A map from 0.1.0 also has travel times that are too long and some worse routes, because it didn't know which country and state its roads are in. Both need installing again. Update the app to 0.1.2, open it, tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB); the download isn't kept after an install. The old map keeps working meanwhile. Nothing reinstalls by itself.
 
 ## Measured
 
@@ -31,11 +31,14 @@ On 2026-12-22, on GitHub's test machines (4 cores, 16 GB of memory, fast disk), 
 | Arkansas, hill data | 0.1 GB | 1 min 8 s | about 0.8 GB | 2.0 GB | 0.24 GB | 134 MB |
 | US Northeast, hill data | 1.8 GB | 23 min (10 of them downloading) | about 2.8 GB | 15.3 GB | 2.9 GB | 269 MB |
 | US Northeast, no hill data (0.1.0) | 1.8 GB | 19 min (7 of them downloading) | about 2.9 GB | 13.2 GB | 2.8 GB | 249 MB |
-Travel times with the borders, against the public Valhalla server for the same truck: Harrison to Conway 113 minutes on both (175 with 0.1.0), Harrisburg to Newark 164 on both (171 with 0.1.0).
+| Canada, no hill data | 6.5 GB | 35 min (20 of them downloading) | about 2.8 GB | 15.0 GB | 2.0 GB | 223 MB |
+| New Mexico, no hill data (test only) | 0.1 GB | 1 min 18 s | about 1.0 GB | 1.4 GB | 0.24 GB | not measured |
+
+Travel times with the borders, against the public Valhalla server for the same truck: Harrison to Conway 113 minutes on both (175 with 0.1.0), Harrisburg to Newark 164 on both (171 with 0.1.0), Ottawa to Montreal 133 on both, through Ontario and Quebec.
 
 Truck routes through the companion: Little Rock to Fayetteville, 192 miles, in 0.10 s; Harrisburg to Newark, 161 miles, in 0.14 s. `trace_attributes` along each whole route gave a speed limit for 99% and 98% of the distance.
 
-The Canada install test (6.5 GB) was still running when 0.1.1 was published. Larger areas haven't been measured, nor has a real Umbrel or an ARM machine. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building, more with hills (2 GB more for the Northeast; larger, emptier areas need more for their size). Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
+Larger areas haven't been measured, nor has a real Umbrel or an ARM machine. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building (Canada needed much less: 2.3 times), more with hills (2 GB more for the Northeast; larger, emptier areas need more for their size). Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
 
 ## Request and answer format
 
@@ -75,10 +78,16 @@ On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/
 - **Between apps:** umbrelOS puts every app on one Docker network and names containers `<app>_<service>_1` (checked in its source, `docker-compose.common.yml` and `app.ts`), so the companion uses `gasket-valhalla_web_1:8002`. Other apps on the Umbrel could reach that gateway too; it can only answer routes.
 - **Country and state borders:** Valhalla sets speeds and access rules by country and state. One area's download doesn't hold its whole country's border. Valhalla then drops the country, and every state with it, so all roads get slow default speeds. The image therefore carries a complete borders database for the US, Canada, Mexico and Greenland, and every install uses it instead of building one. It is made from `tools/valhalla-borders/borders.osm.pbf`, which `make.sh` beside it rebuilds from Geofabrik's North America file plus the borders around far US islands, fetched from OpenStreetMap. Building the image needs `--build-context borderfile=tools/valhalla-borders` and fails if a country or state is missing.
 - **Border check:** before a new map is put into use, the app asks it for the country and state at one to four known places, on both sides of a border where the area has one. A wrong answer fails the install and keeps the old map.
+- **Truck-only limits** (T1): OpenStreetMap marks many roads closed to trucks as a limit for trucks only, such as `maxweight:hgv=5 st`. Valhalla reads only limits for all vehicles. `truck-limits.lua`, added to Valhalla's own `graph.lua` when the image is built, also reads `maxweight:hgv`, `maxweightrating:hgv`, `maxweightrating` and `maxlength:hgv`, with `:forward` and `:backward`. The limit for all vehicles stays separate and both are checked, so the stricter one counts.
+  - *Units:* "5 st" and "10000 lbs" are short tons; Valhalla turns those into tonnes on US roads. Outside the US, a limit written in pounds or short tons is read about 10% too high, and in the US one written in tonnes about 10% too low. Valhalla does the same with its own limits.
+  - *Single trucks and combinations:* "26 st" with "40 st @ (trailer)" is read as 40, because the 26 is for trucks without a trailer. A heavy single truck isn't kept off that road.
+  - *Cars:* Valhalla applies these limits to cars too, so none is set below 3 tons or 6 m.
+  - *Pickup and delivery:* a trip that starts or ends on such a road is allowed to use it, except motorways. Valhalla then lets it stay on connected banned roads for as long as it likes, and nothing in the answer says so. In Albuquerque (127 deliveries), about 1 in 10 drove 3 miles or more on banned roads. Without this exception 42% of them found no route at all.
+  - *No legal way:* if Valhalla finds no route, it tries again ignoring these limits (not on motorways). That was 4 of 191 trips passing through Albuquerque. Those 191 trips drove 130 miles on banned roads before the change and 6 after.
 - **Stalled downloads:** a map download with no data for 60 seconds is dropped and resumed. Valhalla's own scripts have no such limit, so `net/` adds one of 30 seconds with retries.
 - **Trace limits** are raised from Valhalla's defaults (200 km, 16,000 points) to 5,000 km and 200,000 points, so a whole trip fits in one request.
 - **Also downloaded during an install:** time zone outlines (77 MB) and default speeds from GitHub, and hill data if chosen.
 
 ## Testing
 
-`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
+`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-truck-bans.sh` installs New Mexico and checks that an 80,000 lb truck stays off Albuquerque's Paseo del Norte and Tramway Boulevard, while a car and a light truck still use them. `tests/valhalla-truck-limits.lua` runs the tag rules through Valhalla's own `graph.lua` (needs LuaJIT). `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
