@@ -5,6 +5,7 @@
  *   io.google(url)        what assets/gmaps_worker.js returns for a directions link: {routes:[{pts,miles,minutes,tolls}]}
  *   io.tollCost(route)    optional {cost, vehicle:'truck'}; anything not marked as a truck price is not used
  *   io.truckStops(line)   optional [{lat,lng,label}]: real places a truck can stop, to split a leg
+ *   io.bridges            optional LowBridges.open(…): the listed low bridges to keep off
  *   io.valid()            optional; false cancels
  *
  * A leg runs from where the tank was last filled to the next fuel stop. The fuel stop is the link's destination, never
@@ -23,6 +24,9 @@
     maxRounds: 8,         // questions to Google while adding stops, per truck route
     maxRequests: 40,      // questions to Google per leg, everything included
     routerLocations: 10,  // points one router request may carry (Valhalla's public server refuses more)
+    bridgeMarginIn: 3,    // a listed bridge must be this much higher than the rig
+    bridgeRounds: 10,     // times to ask again without the low bridges a route went under
+    maxExclude: 50,       // spots one router request may leave out
     detours: 2,           // times to ask for a truck route without the roads Google wouldn't follow
     alternates: 2, maxFuelStops: 3, maxParts: 4, splitTries: 3
   };
@@ -202,7 +206,7 @@
     if (Math.abs(scale / MI - 1) > 0.05) return null;      // not this route
     return e.map(function (x) {
       var a = d; d += x.length * scale; var n = x.end_node || {}, limit = Number(x.speed_limit);
-      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', cls: x.road_class || '', toll: !!x.toll, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
+      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', toll: !!x.toll, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
         bad: /ramp|turn_channel|roundabout|ferry|parking|driveway|service|alley|drive_thru/.test(x.use || '') || !!x.internal_intersection || !!x.roundabout || !!x.tunnel,
         junction: (n.intersecting_edges || []).some(function (q) { return q && q.driveability && q.driveability !== 'none'; }) || !!n.fork || !!n.type && n.type !== 'street_intersection' };
     });
@@ -300,8 +304,15 @@
   function session(io, opt) {
     var cache = new Map(), count = { google: 0, valhalla: 0 };
     function live() { if (io.valid && !io.valid()) throw new Stop('cancelled'); }
-    return {
-      count: count, left: function () { return opt.maxRequests - count.google; }, live: live,
+    /** Every question leaves out the lower roads found so far. Over the router's limit, the ones nearest this trip go
+     *  in; the finished route is checked against the whole list either way. */
+    function kept(body) {
+      if (!avoid.length) return body; var own = body.exclude_locations || [], L = body.locations.map(function (l) { return [l.lat, l.lon]; }), room = Math.max(0, opt.maxExclude - own.length), use = avoid;
+      if (avoid.length > room) { S.crowded = true; var line = measure(L); use = avoid.map(function (p) { return { p: p, o: along(line, { lat: p[0], lng: p[1] }).off }; }).sort(function (a, b) { return a.o - b.o; }).slice(0, room).map(function (x) { return x.p; }); }
+      return Object.assign({}, body, { exclude_locations: own.concat(use.map(function (p) { return { lat: +p[0].toFixed(6), lon: +p[1].toFixed(6) }; })) });
+    }
+    var avoid = [], S = {
+      avoid: avoid, crowded: false, count: count, left: function () { return opt.maxRequests - count.google; }, live: live,
       google: async function (url) {
         if (cache.has(url)) return cache.get(url);
         live(); if (count.google >= opt.maxRequests) return null; count.google++;
@@ -311,11 +322,14 @@
         var o = { pts: r.pts, miles: Number.isFinite(r.miles) ? r.miles : measure(r.pts).length / MI, minutes: r.minutes, tolls: r.tolls };
         cache.set(url, o); return o;
       },
-      route: async function (body) { live(); count.valhalla++; var j; try { j = await io.route(body); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
+      route: async function (body) { live(); count.valhalla++; var j; try { j = await io.route(kept(body)); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
         // 442 no path, 170 not connected, 171 no usable road nearby: real answers. Any other error says nothing about the roads.
         if (j && (j.trip || [442, 170, 171].indexOf(j.error_code) >= 0)) return j; throw new Stop('router-unavailable', { detail: j && j.error || 'no answer', code: j && j.error_code || null }); },
-      trace: async function (route, options) { live(); if (!io.trace) return null; count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); return roads(route, j); } catch (e) { if (e instanceof Stop) throw e; return null; } }
+      trace: async function (route, options) { live(); if (!io.trace) return null; count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); return roads(route, j); } catch (e) { if (e instanceof Stop) throw e; return null; } },
+      /** The roads a piece of Google's line runs on. */
+      snap: async function (pts, options) { live(); if (!io.trace) return null; count.valhalla++; try { var b = traceRequest(pts, options); b.shape_match = 'map_snap'; b.costing = 'auto'; delete b.costing_options; var j = await io.trace(b); live(); return roads({ line: measure(pts) }, j); } catch (e) { if (e instanceof Stop) throw e; return null; } }
     };
+    return S;
   }
 
   /**
@@ -365,6 +379,7 @@
   function longer(route, google) { return Math.max(route.miles, google ? google.miles : 0, google ? measure(google.pts).length / MI : 0) + route.accessMi; }
 
   // ---------- tolls ----------
+  function low() { return root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null); }
   function rules() { return root.AutoTrip || (typeof require === 'function' ? require('./autotrip.js') : null); }
   /** pref: {priority:'time'|'cost', policy: the vehicle's tollPreference, avoid: the trip's own "avoid tolls" (used when
    *  planning for cost)}, as the app has them. */
@@ -428,12 +443,25 @@
     if (!R.ok) return fail('missing-height', { missing: R.missing });
     if (!fuels.length) return fail('no-fuel-stop');
     if (!(num(req.rangeMi) > 0)) return fail('range-missing');
+    var B = io.bridges || null, needCm = (R.heightIn + opt.bridgeMarginIn) * 2.54, blocked = null, met = new Map();
+    /** Does Google's own line go under one? Where it runs on the truck line the answer is the same; elsewhere (the way in
+     *  or out of a stop, a road alongside) its own roads are looked up. */
+    async function googleUnder(r, g) {
+      var line = measure(g.pts), out = { under: [], unsure: [] }, hits = low().near(B, line, needCm);
+      for (var i = 0; i < hits.length; i++) for (var k = 0; k < hits[i].passes.length; k++) {
+        var p = hits[i].passes[k], b = hits[i].bridge; if (p.off > 100 + Math.min(b.lenM / 2, 100)) continue;
+        var q = at(line, p.d); if (along(r.line, { lat: q[0], lng: q[1] }).off <= 25) continue;
+        var a = Math.max(0, p.d - 400), part = measure(slice(line, a, Math.min(line.length, p.d + 400))), c = low().check(B, part, await S.snap(part.pts, R.options), needCm);
+        ['under', 'unsure'].forEach(function (w) { c[w].forEach(function (x) { if (x.bridge.id === b.id) out[w].push(x); }); });
+      }
+      return out;
+    }
     var range = num(req.rangeMi), stopped = null, short = null, away = null;
 
     // one link: a truck route, matched, with no more stops than the link takes
     async function fit(from, to, via, budget, wanted) {
       var routes; try { routes = await truckRoutes(S, io, [from].concat(via, [to]), R, pref, opt, req.priorTolls); } catch (e) { if (!(e instanceof Stop)) throw e; if (/unavailable|cancelled/.test(e.status)) throw e; stopped = stopped || e; tried.push({ to: to.label || ll(to), result: e.status }); return { ok: false, status: e.status }; }
-      var out = { ok: false, status: 'couldnt-match', list: [] }, spots = [], detours = 0;
+      var out = { ok: false, status: 'couldnt-match', list: [] }, spots = [], detours = 0, dodges = 0;
       for (var i = 0; i < Math.min(routes.list.length, wanted || 9); i++) {
         var r = routes.list[i], need = r.miles + r.accessMi;
         if (need > budget) { short = Math.min(short || Infinity, need); tried.push({ to: to.label || ll(to), route: i, result: 'out-of-range', miles: need }); out.status = out.list.length ? out.status : 'out-of-range'; continue; }
@@ -441,8 +469,16 @@
         if (S.left() <= 0) { tried.push({ to: to.label || ll(to), route: i, result: 'request-limit' }); break; }
         r.pieces = await S.trace(r, R.options);
         if (r.pieces && (r.straightened = await steady(S, r, r.pieces, R.options, noTolls || !r.hasToll, opt))) r.pieces = await S.trace(r, R.options);
+        r.low = B ? low().check(B, r.line, r.pieces, needCm) : null;
+        if (r.low && r.low.under.length) {      // off the lower road, 20 m either side of the bridge: at the bridge itself the router may take the road on top
+          var fresh = 0; r.low.under.forEach(function (h) { met.set(h.bridge.id, h.bridge); [h.d - 20, h.d + 20].forEach(function (d) { var p = at(r.line, d); if (!S.avoid.some(function (q) { return hav(p, q) < 5; })) { S.avoid.push(p); fresh++; } }); });
+          tried.push({ to: to.label || ll(to), route: i, result: 'low-bridge', bridges: r.low.under.map(function (h) { return low().label(h.bridge); }) }); blocked = r.low.under.map(function (h) { return h.bridge; }); if (!out.list.length) out.status = 'low-bridge';
+          if (fresh && dodges < opt.bridgeRounds) { dodges++; var round = await routes.without([], noTolls || !r.hasToll); if (round) { round.alternate = r.alternate; routes.list.splice(i + 1, 0, round); if (wanted) wanted++; } }
+          continue;
+        }
         var b = await rebuild(S, r, from, to, via, noTolls, opt), g = b.last && b.last.google, miles = longer(r, g), why = null;
         if (!b.ok) why = b.reason; else if (b.needs > opt.maxWaypoints) why = 'over-limit'; else if (miles > budget) { why = 'out-of-range'; short = Math.min(short || Infinity, miles); } else if (noTolls && g.tolls === true) why = 'google-shows-tolls';
+        if (!why && B) { r.googleLow = await googleUnder(r, g); if (r.googleLow.under.length) { why = 'google-low-bridge'; blocked = r.googleLow.under.map(function (h) { return h.bridge; }); } }
         tried.push({ to: to.label || ll(to), route: i, result: why || 'matched', needs: b.needs == null ? null : b.needs, rounds: b.rounds, miles: miles, maxFt: b.last && b.last.cmp.maxFt });
         var x = { route: r, built: b, why: why, miles: miles, unknown: routes.tollPriceUnknown };
         out.list.push(x); if (b.last && !b.last.cmp.ok) { var df = b.last.cmp.differs.map(function (d) { return clean(d, r.pieces); }); if (!worst) worst = df; }
@@ -460,7 +496,7 @@
     function part(from, to, x) {
       var L = x.built.last, r = x.route;
       return { url: L.url, from: from, to: to, stops: L.stops.map(function (s) { return { lat: s.lat, lng: s.lng, mile: s.d / MI, added: !s.fixed, label: s.label || '', onRamp: !!s.onRamp, junctionFt: s.junctionFt, road: s.road || '' }; }), truckMi: r.miles, googleMi: L.google.miles, miles: x.miles, minutes: r.minutes, googleMinutes: L.google.minutes, maxFt: L.cmp.maxFt,
-        ends: L.cmp.ends.map(function (d) { return clean(d, r.pieces); }), endGapFt: r.endGapFt, startGapFt: r.startGapFt, rounds: x.built.rounds, trimmed: x.built.trimmed, straightened: r.straightened || 0, tolls: r.tolls, pts: r.pts, pieces: r.pieces };
+        ends: L.cmp.ends.map(function (d) { return clean(d, r.pieces); }), endGapFt: r.endGapFt, startGapFt: r.startGapFt, rounds: x.built.rounds, trimmed: x.built.trimmed, straightened: r.straightened || 0, tolls: r.tolls, pts: r.pts, pieces: r.pieces, low: r.low, googleLow: r.googleLow };
     }
     function done(to, parts, how) {
       var pieces = [], base = 0, have = parts.every(function (p) { return p.pieces; }), miles = parts.reduce(function (n, p) { return n + p.miles; }, 0);
@@ -468,6 +504,10 @@
       var cost = parts.reduce(function (n, p) { return n == null || p.tolls.cost == null ? null : n + p.tolls.cost; }, 0);
       var out = { ok: true, status: 'matched', how: how, fuel: to, rig: R, miles: miles, rangeLeftMi: range - miles, minutes: parts.reduce(function (n, p) { return n + p.minutes; }, 0), tolls: { has: parts.some(function (p) { return p.tolls.has; }), cost: cost, carPriceIgnored: parts.some(function (p) { return p.tolls.carPriceIgnored; }) }, speed: speedLimits(have ? pieces : null, io.speedFallback),
         links: parts.map(function (p) { var c = Object.assign({}, p); delete c.pieces; return c; }), tried: tried, requests: S.count };
+      if (B) {
+        var unsure = new Map(); parts.forEach(function (p) { [p.low, p.googleLow].forEach(function (x) { (x && x.unsure || []).forEach(function (h) { unsure.set(h.bridge.id, h.bridge); }); }); });
+        out.bridges = { date: B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(met.values()), unsure: Array.from(unsure.values()), crowded: S.crowded, partial: needCm > B.maxCm };
+      }
       return out;
     }
     /** Two links or more, meeting where a truck can really stop. No fuel is bought there, so the range covers them all. */
@@ -503,10 +543,11 @@
         if (f.list && f.list.length) { sawMatch = true; f.list.forEach(function (x) { if (x.why !== 'out-of-range' && !first) first = { to: fuels[i], x: x }; }); }
       }
       if (first) { var s = await split(req.from, first.to, req.via || [], range, opt.maxParts, first.x); if (s) return done(first.to, s, 'split'); }
+      if (blocked && !first && short == null) return fail('low-bridge', { bridges: blocked });
       if (!sawMatch) return fail(short != null ? 'out-of-range' : away != null ? 'ends-away' : stopped ? stopped.status : 'couldnt-match', { milesNeeded: short, gapFt: away, rangeMi: range, detail: stopped && stopped.detail, tollPriceUnknown: !!(stopped && stopped.unknown) });
       if (!first) return fail('out-of-range', { milesNeeded: short, rangeMi: range });
       var over = first.x.why === 'over-limit';
-      return fail('couldnt-match', { differs: worst || [], reason: over ? 'over-limit' : first.x.why, needs: over ? first.x.built.needs : null, limit: opt.maxWaypoints });
+      return fail('couldnt-match', { bridges: first.x.why === 'google-low-bridge' ? blocked : null, differs: worst || [], reason: over ? 'over-limit' : first.x.why, needs: over ? first.x.built.needs : null, limit: opt.maxWaypoints });
     } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail, code: e.code || null }); throw e; }
   }
 
@@ -540,6 +581,7 @@
 
   // ---------- words ----------
   function feet(inches) { return Math.floor(inches / 12) + ' ft ' + Math.round(inches % 12) + ' in'; }
+  function some(list) { var s = list.slice(0, 4).map(low().label).join('; '); return list.length > 4 ? s + '; and ' + (list.length - 4) + ' more' : s; }
   function where(d) { return (d.road ? 'near ' + d.road + ', ' : '') + 'mile ' + d.fromMi.toFixed(d.fromMi < 10 ? 1 : 0) + ': ' + (d.maxFt >= 1000 ? (d.maxFt / 5280).toFixed(1) + ' mi' : d.maxFt + ' ft') + ' apart'; }
   /** What to tell the driver: what was checked, what isn't known, and that Google may still change the route. It never
    *  says a route is clear or right for a truck. */
@@ -550,14 +592,23 @@
       checked.push('Asked for a truck route for ' + feet(R.heightIn) + ' tall, using the height, weight, length and truck limits in OpenStreetMap.');
       checked.push('Compared Google’s line with it from start to finish: ' + Math.max.apply(null, r.links.map(function (l) { return l.maxFt; })) + ' ft apart at most.');
       checked.push('Range counts the longer of the two: ' + Math.round(r.miles) + ' mi to the fuel stop, about ' + Math.round(r.rangeLeftMi) + ' mi to spare.');
+      var LB = r.bridges;
+      if (LB) {
+        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
+        if (LB.avoided.length) checked.push('Kept off ' + LB.avoided.length + ' listed low bridge' + (LB.avoided.length === 1 ? '' : 's') + ': ' + some(LB.avoided) + '.');
+        if (LB.unsure.length) cautions.push('A listed low bridge is near this route, and which road goes under it isn’t known: ' + some(LB.unsure) + '. Look at ' + (LB.unsure.length === 1 ? 'it' : 'them') + ' before you drive.');
+        if (LB.partial) missing.push('The bridge list stops at 15 ft 1 in, so some bridges too low for this rig aren’t in it.');
+        missing.push('The bridge list has no heights for railroad bridges and doesn’t cover Canada. Its heights and positions can be wrong.');
+      } else missing.push('The low bridge list wasn’t checked.');
       if (r.links.length > 1) cautions.push('This leg needs ' + r.links.length + ' links. Open the next one when you reach ' + (r.links[0].to.label || 'the place where they meet') + '.');
       if (r.links.some(function (l) { return l.ends.length; })) missing.push('The last stretch in or out of a stop differs between the two maps. Look at it before you drive.');
       if (r.links.some(function (l) { return l.endGapFt > 500; })) missing.push('The truck route ends ' + Math.max.apply(null, r.links.map(function (l) { return l.endGapFt; })) + ' ft from the stop. The rest isn’t checked.');
       missing.push(r.speed.unavailable ? 'Speed limits couldn’t be read.' : 'Speed limits are known for ' + Math.floor(r.speed.share * 100) + '% of the miles. They may be the car limit where trucks have a lower one.');
       if (r.tolls.has) missing.push(r.tolls.cost == null ? 'This route has tolls. The truck price isn’t known.' + (r.tolls.carPriceIgnored ? ' Car prices don’t apply.' : '') : 'Truck tolls: about $' + r.tolls.cost.toFixed(2) + '.');
     } else {
-      title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig',
+      title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig', 'low-bridge': 'Every truck route found goes under a low bridge',
         'google-unavailable': 'Google Maps didn’t answer', 'router-unavailable': 'The truck router didn’t answer', cancelled: 'Stopped' }[r.status] || 'Couldn’t match the truck route in Google Maps';
+      if (r.bridges && r.bridges.length) missing.push((r.status === 'low-bridge' ? 'Too low for your rig: ' : 'Google Maps goes under a low bridge: ') + some(r.bridges) + '.');
       if (r.reason === 'over-limit') missing.push('It needs ' + r.needs + ' stops and a link takes ' + r.limit + '.');
       (r.differs || []).slice(0, 5).forEach(function (d) { missing.push('Google goes another way ' + where(d) + '.'); });
       if (r.status === 'toll-limit' && r.detail) missing.push(r.detail);
