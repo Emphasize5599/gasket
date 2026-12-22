@@ -1388,10 +1388,7 @@
   /** The combination a trailer's page is about: the trailers hooked up with it, or it alone while it's unhooked. */
   function rigTrailers(t, tr) { var on = hooked(t); return on.indexOf(tr) >= 0 ? on : [tr]; }
   function heightText(tr) { var h = Rig.valid('heightIn', tr.heightIn); return h == null ? 'Height not entered' : Rig.feet(h); }
-  function ftIn(id, value, what) {
-    var v = value == null ? ['', ''] : [Math.floor(value / 12), value % 12];
-    return '<label class="nf"><span>Feet</span><input id="' + id + 'Ft" type="text" inputmode="numeric" maxlength="2" aria-label="' + what + ', feet" value="' + v[0] + '"></label><label class="nf"><span>Inches</span><input id="' + id + 'In" type="text" inputmode="decimal" maxlength="4" aria-label="' + what + ', inches" value="' + v[1] + '"></label>';
-  }
+  function ftIn(id, value, what) { return RigUI.ftIn(id, value, what); }
   var LOCK = ['M7 11V7a5 5 0 0110 0v4 M5 11h14v10H5z M12 15v3', 'M7 11V7a5 5 0 019-3 M5 11h14v10H5z M12 15v3'];   // closed, open: as on the drawing above
   function sideView(tr) {
     return '<section class="tz-side" aria-labelledby="ttSideTitle"><h4 id="ttSideTitle">Side view and height</h4><div class="tz-side-diagram"><svg role="img"></svg><button type="button" class="tz-length-lock" id="ttHeightLock"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button><button type="button" class="tz-height-handle" id="ttHeightHandle" role="slider" aria-orientation="vertical" aria-label="Trailer height, ground to the highest point" aria-valuemin="' + Rig.LIMITS.heightIn[0] + '" aria-valuemax="' + Rig.LIMITS.heightIn[1] + '"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M22 10 V34 M17 15 L22 10 L27 15 M17 29 L22 34 L27 29" class="tz-drag-arrows"/></svg></button></div>' +
@@ -1401,18 +1398,16 @@
   }
   function rigForm(t, tr, edit) {
     var list = rigTrailers(t, tr), c = Rig.combo({ tires: t }, list), names = list.map(function (x) { return x.name || 'Trailer'; }).join(' + ');
-    var num = function (id, label, note, v, optional, max) { return '<label class="nf wide"><span>' + label + (optional ? ' <small class="keep">optional</small>' : '') + '</span><input id="' + id + '" type="number" inputmode="decimal" min="1" max="' + max + '" step="any" value="' + (v == null ? '' : v) + '"><small class="keep">' + note + '</small></label><p class="lead small keep tz-err" id="' + id + 'Err" role="alert"></p>'; };
-    var yn = function (k, label, note, optional) { return '<div class="nf wide tz-yn" role="group" aria-label="' + label + '"><span>' + label + (optional ? ' <small class="keep">optional</small>' : '') + '</span><div class="seg2">' + [['false', 'No'], ['true', 'Yes']].map(function (o) { return '<button type="button" data-rig-yn="' + k + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div><small class="keep">' + note + '</small></div>'; };
+    var num = RigUI.num;
     return '<details class="tz-rig" id="ttRig"' + (edit.rigOpen ? ' open' : '') + '><summary><span>Rig size for truck routes<small id="ttRigLeft"></small></span></summary>' +
-      num('ttWeight', 'This trailer, loaded (lb)', 'From a scale ticket if you have one.', Rig.valid('weightLb', tr.weightLb), true, Rig.LIMITS.weightLb[1]) +
+      num('ttWeight', 'This trailer, loaded (lb)', 'From a scale ticket if you have one.', Rig.valid('weightLb', tr.weightLb), true, 'weightLb') +
       '<h4>' + esc(names) + ' and the towing vehicle together</h4>' +
       '<div class="nf wide" role="group" aria-label="Is the towing vehicle taller?"><span>Is the towing vehicle taller?</span><div class="seg2"><button type="button" data-rig-veh="no">No</button><button type="button" data-rig-veh="yes">Yes or not sure</button></div><small class="keep" id="ttVehNote"></small></div>' +
       '<div class="tz-height-row" id="ttVehRow" role="group" aria-label="Towing vehicle height">' + ftIn('ttVeh', Rig.valid('heightIn', t.vehicleHeightIn), 'Towing vehicle height') + '</div><p class="lead small keep tz-err" id="ttVehErr" role="alert"></p>' +
-      num('ttRigLength', 'Total length (ft)', 'Hooked up, from the front bumper to the very back.', Rig.valid('lengthFt', c.lengthFt), false, Rig.LIMITS.lengthFt[1]) +
-      num('ttRigWeight', 'Total loaded weight (lb)', 'Everything together: vehicle, trailer, load, fuel and people.', Rig.valid('weightLb', c.weightLb), false, Rig.LIMITS.weightLb[1]) +
-      yn('hazmat', 'Hazardous load that needs placards?', 'Some roads and tunnels are closed to it.') +
-      yn('propane', 'Propane on board?', 'Some tunnels limit tank size or don’t allow it.', true) +
-      num('ttRigWidth', 'Widest point (in)', 'Tires and fenders included, mirrors not. A full-size semi is 102.', Rig.valid('widthIn', c.widthIn), true, Rig.LIMITS.widthIn[1]) +
+      num('ttRigLength', 'Total length (ft)', 'Hooked up, from the front bumper to the very back.', Rig.valid('lengthFt', c.lengthFt), false, 'lengthFt') +
+      num('ttRigWeight', 'Total loaded weight (lb)', 'Everything together: vehicle, trailer, load, fuel and people.', Rig.valid('weightLb', c.weightLb), false, 'weightLb') +
+      RigUI.load() +
+      num('ttRigWidth', 'Widest point (in)', 'Tires and fenders included, mirrors not. A full-size semi is 102.', Rig.valid('widthIn', c.widthIn), true, 'widthIn') +
       '<p class="lead small keep">Leave out what you don’t know; it stays marked as unknown. Another trailer keeps its own answers.</p></details>';
   }
   /** Same scale, body length and axle places as the drawing above it (paintTrailer calls this with its view). */
@@ -1445,13 +1440,12 @@
     };
     var rig = function () {
       var r = Rig.of(carLike, list), c = Rig.combo(carLike, list), own = Rig.valid('heightIn', t.vehicleHeightIn), top = list.every(function (x) { return Rig.valid('heightIn', x.heightIn) != null; });
-      var need = r.missing.filter(function (k) { return k !== 'width' && k !== 'propane'; }).length;
-      $q('ttRigLeft').textContent = need ? need + ' not entered yet' : 'Entered: ' + Rig.feet(r.heightIn) + ' tall, ' + r.lengthFt + ' ft, ' + r.weightLb.toLocaleString('en-US') + ' lb';
-      var no = own == null && r.heightIn != null, yes = own != null || !!edit.vehicle && !no;
+      $q('ttRigLeft').textContent = RigUI.sizeLine(r); if (edit.towShow) edit.towShow();
+      var tallest = Math.max.apply(null, list.map(function (x) { return Rig.valid('heightIn', x.heightIn) || 0; })), no = top && Rig.valid('heightIn', c.vehicleUnderIn) != null && tallest >= c.vehicleUnderIn && !(own > tallest), yes = !no && (own != null || !!edit.vehicle);
       b.querySelectorAll('[data-rig-veh]').forEach(function (x) { var on = x.dataset.rigVeh === 'no' ? no : yes; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); if (x.dataset.rigVeh === 'no') x.disabled = !top; });
       $q('ttVehNote').textContent = top ? 'Count everything on its roof. The taller of the two decides which bridges fit.' : (list.length > 1 ? 'Enter every hooked-up trailer’s height first.' : 'Enter the trailer’s height first.');
       $q('ttVehRow').classList.toggle('hidden', !yes);
-      b.querySelectorAll('[data-rig-yn]').forEach(function (x) { var on = c[x.dataset.rigYn] === (x.dataset.v === 'true'); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+      form.paintYesNo(c);
       if (!edit.bad || !edit.bad.ttRigLength) $q('ttRigLengthErr').textContent = c.lengthFt != null && r.lengthFt == null ? 'That’s no longer than the trailer’s body. Check both.' : '';
       if (!edit.bad || !edit.bad.ttRigWeight) $q('ttRigWeightErr').textContent = c.weightLb != null && r.weightLb == null ? 'That’s no more than the trailer alone. Check both.' : '';
       if (!edit.bad || !edit.bad.ttRigWidth) $q('ttRigWidthErr').textContent = c.widthIn != null && r.widthIn == null ? 'That’s narrower than the trailer’s body. Check both.' : '';
@@ -1463,9 +1457,7 @@
     var lock = function () { var open = !!edit.heightOpen, x = $q('ttHeightLock'); handle.disabled = !open; x.setAttribute('aria-label', open ? 'Lock trailer height handle' : 'Unlock trailer height handle'); x.setAttribute('aria-pressed', open); x.querySelector('path').setAttribute('d', LOCK[open ? 1 : 0]); $q('ttHeightHelp').textContent = open ? 'Drag the roof, or type the height. Lock it when you’re done.' : 'Unlock to drag the roof, or type the height.'; };
     $q('ttHeightLock').onclick = function () { if (drag) return; edit.heightOpen = !edit.heightOpen; lock(); }; lock();
     // An entry that wasn't saved stays in its box with the reason, also when a lookup's reply redraws the page.
-    var bad = edit.bad = edit.bad || {}, problem = function (id, boxes, text) { $q(id + 'Err').textContent = text; if (text) bad[id] = { text: text, boxes: boxes.map(function (x) { return [x, $q(x).value]; }) }; else delete bad[id]; };
-    // two boxes, one height: nothing is saved until both are filled, so "13" on the way to 13 ft 6 in never counts as 13 ft
-    var typed = function (id, apply) { ['Ft', 'In'].forEach(function (k) { $q(id + k).onchange = function () { var ft = $q(id + 'Ft'), inch = $q(id + 'In'), r = Rig.parse(ft.value, inch.value), both = [id + 'Ft', id + 'In']; if (r.error) { problem(id, both, r.error + (inch.value.trim() || !ft.value.trim() ? ' Not saved.' : '')); return; } problem(id, both, ''); apply(r.empty ? null : r['in']); if (!r.empty) { ft.value = Math.floor(r['in'] / 12); inch.value = r['in'] % 12; } }; }); };
+    var form = RigUI.fields(b, edit), problem = form.problem, typed = form.typed;
     typed('ttHeight', function (v) { setHeight(v); });
     typed('ttVeh', function (v) { if (v == null) delete t.vehicleHeightIn; else t.vehicleHeightIn = v; edit.vehicle = true; changed(); });
     var step = function (by) { var h = Rig.valid('heightIn', tr.heightIn), v = Rig.valid('heightIn', (h == null ? STAND_IN : h) + by); if (v != null) setHeight(v); };
@@ -1492,19 +1484,26 @@
     handle.onkeydown = function (e) { var by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 12, PageDown: -12 }[e.key]; if (!by || drag || handle.disabled) return; e.preventDefault(); step(by); };
     // the rest of the rig
     $q('ttRig').ontoggle = function () { edit.rigOpen = this.open; };
-    var number = function (id, field, put, whole) { $q(id).onchange = function () { var raw = this.value.trim(), v = raw === '' ? null : Rig.valid(field, whole ? Math.ceil(+raw) : +raw), l = Rig.LIMITS[field]; if ((raw !== '' || this.validity.badInput) && v == null) { problem(id, [id], 'Enter a number between ' + l[0] + ' and ' + l[1].toLocaleString('en-US') + '. Not saved.'); return; } problem(id, [id], ''); put(v); if (v != null) this.value = v; changed(); }; };
+    var number = function (id, field, put, whole) { form.number(id, field, function (v) { put(v); changed(); }, whole); };
     number('ttWeight', 'weightLb', function (v) { if (v == null) delete tr.weightLb; else tr.weightLb = v; }, true);
     number('ttRigLength', 'lengthFt', function (v) { Rig.setCombo(carLike, list, 'lengthFt', v); });
     number('ttRigWeight', 'weightLb', function (v) { Rig.setCombo(carLike, list, 'weightLb', v); }, true);
     number('ttRigWidth', 'widthIn', function (v) { Rig.setCombo(carLike, list, 'widthIn', v); }, true);
-    b.querySelectorAll('[data-rig-yn]').forEach(function (x) { x.onclick = function () { var k = x.dataset.rigYn, v = x.dataset.v === 'true'; Rig.setCombo(carLike, list, k, Rig.combo(carLike, list)[k] === v ? null : v); changed(); }; });   // the chosen one again = not answered
+    form.yesNo(carLike, list, changed);
     b.querySelectorAll('[data-rig-veh]').forEach(function (x) { x.onclick = function () {
-      if (x.dataset.rigVeh === 'no') { edit.vehicle = false; delete t.vehicleHeightIn; Rig.setCombo(carLike, list, 'vehicleUnderIn', Math.max.apply(null, list.map(function (y) { return y.heightIn; }))); $q('ttVehFt').value = $q('ttVehIn').value = ''; problem('ttVeh', [], ''); }
+      if (x.dataset.rigVeh === 'no') {
+        var most = Math.max.apply(null, list.map(function (y) { return y.heightIn; }));
+        if (t.vehicleHeightIn > most) {
+          if (Rig.large(G().car())) { problem('ttVeh', ['ttVehFt', 'ttVehIn'], 'You entered ' + Rig.feet(t.vehicleHeightIn) + ' for it, which is taller. Change that first.'); return; }   // its own size is used without a trailer too: never dropped by a tap here
+          delete t.vehicleHeightIn; $q('ttVehFt').value = $q('ttVehIn').value = '';
+        }
+        edit.vehicle = false; Rig.setCombo(carLike, list, 'vehicleUnderIn', most); problem('ttVeh', [], '');
+      }
       else { edit.vehicle = true; Rig.setCombo(carLike, list, 'vehicleUnderIn', null); }
       changed(); if (x.dataset.rigVeh === 'yes') $q('ttVehFt').focus({ preventScroll: true });
     }; });
     show(); rig();
-    Object.keys(bad).forEach(function (id) { $q(id + 'Err').textContent = bad[id].text; bad[id].boxes.forEach(function (x) { $q(x[0]).value = x[1]; }); });
+    form.restore();
     return function () { if (frame) cancelAnimationFrame(frame); drag = null; };
   }
   function trailerForm(tr,edit) {
@@ -1520,7 +1519,7 @@
     (z.symmetric?[['ttWidth','Body width (ft)',z.leftFt+z.rightFt]]:[['ttLeft','Driver half-width (ft)',z.leftFt],['ttRight','Passenger half-width (ft)',z.rightFt]]).forEach(function(f){h+='<label class="nf"><span>'+f[1]+'</span><input id="'+f[0]+'" type="number" min="0.25" max="200" step="0.1" inputmode="decimal"'+(!edit.draft?' disabled':'')+' value="'+(+f[2].toFixed(2))+'"></label>';});
     h+='</div><p class="lead small keep">Set these body measurements to match your trailer; the initial 12 × 6 ft is a drawing default, not a lookup. This drawing is not a clearance or fitment check.</p>';
     h+='<p id="ttGeometryNote" class="lead small keep tz-geometry-note'+(preview.geometryNote?'':' hidden')+'">'+esc(preview.geometryNote||'')+'</p>';
-    h += trailerVisual(preview,!edit.draft)+sideView(tr)+rigForm(tires(G().car()),tr,edit);
+    h += trailerVisual(preview,!edit.draft)+sideView(tr)+rigForm(tires(G().car()),tr,edit)+RigUI.towHtml(G().car(),tires(G().car()),tr,rigTrailers(tires(G().car()),tr),edit);
     h += '<label class="nf wide"><span>Size' + A.qBtn('Printed on the tire\'s side: for example <b>ST205/75R15</b> (ST = special trailer).') + '</span><input type="text" maxlength="20" autocapitalize="characters" id="' + p + 'Size" placeholder="e.g. 205/75R15" value="' + esc(tr.size || '') + '"></label>';
     h += '<div class="seg2" id="ttSame" aria-label="Trailer tires">'+[[false,'All the same'],[true,'Different tires']].map(function(o){return '<button type="button" data-tr-split="'+o[0]+'" aria-pressed="'+(!!tr.split===o[0])+'" class="'+(!!tr.split===o[0]?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div>';
     if (!tr.split) {
@@ -1609,7 +1608,7 @@
   function openTrailer(c, id, isNew) {
     var t = tires(c), tr = (t.trailers || []).filter(function (x) { return x.id === id; })[0]; if (!tr) return;
     var mine = function () { var o = {}; Object.keys(t.corners || {}).forEach(function (k) { if (k.indexOf(id + ':') === 0) o[k] = t.corners[k]; }); return o; };
-    var snap = JSON.stringify({ tr: tr, corners: mine(), rigs: t.rigs, vehicleHeightIn: t.vehicleHeightIn }), pg = null, close = null, stopDrag=null, pendingFill=false, filling=false,layoutEdit={draft:null};
+    var snap = JSON.stringify({ tr: tr, corners: mine(), rigs: t.rigs, vehicleHeightIn: t.vehicleHeightIn, vehicleEmptyLb: t.vehicleEmptyLb }), pg = null, close = null, stopDrag=null, pendingFill=false, filling=false,layoutEdit={draft:null};
     var drop = function () { t.trailers = t.trailers.filter(function (x) { return x !== tr; }); Object.keys(mine()).forEach(function (k) { delete t.corners[k]; }); Rig.forget(t,id); };
     var fill = function (background) {
       var b = pg.querySelector('.sub-body'); if(filling)return;if(b.querySelector('[data-dragging]')){pendingFill=true;return;}pendingFill=false;filling=true;
@@ -1633,6 +1632,7 @@
       var visualTr=layoutPreview(tr,layoutEdit);
       var stopVisual=bindTrailerVisual(b,visualTr,function(){if(layoutEdit.draft)layoutEdit.draft=layoutData(visualTr);if(pendingFill)fill();onChange();},!layoutEdit.draft),stopArrows=tireArrowFit(b);
       var stopSize=bindSize(b,t,tr,visualTr,layoutEdit,function(){if(pendingFill)fill();onChange();});
+      RigUI.bindTow(b,c,t,tr,rigTrailers(t,tr),layoutEdit,function(){save();if(pendingFill)fill();onChange();});
       stopDrag=function(){stopVisual();stopSize();stopArrows();};
       b.querySelectorAll('[data-tr-tire]').forEach(function(button){button.onclick=function(){openTire(c,button.dataset.trTire,function(){openTrailer(c,tr.id,false);});};});
       b.querySelectorAll('[data-axles]').forEach(function (x) { x.onclick = set(function () { tr.axles = +x.dataset.axles; updateLayout(function(){}); }); });
@@ -1640,7 +1640,7 @@
       b.querySelector('#ttUnhook').onclick = function () { tr.hooked = false; LG.info('car', 'Trailer unhooked and saved: ' + tr.name); save(); close(); };
       b.querySelector('#ttDiscard').onclick = async function () {
         if(!await A.confirmDiscard())return;
-        var o = JSON.parse(snap); ['rigs', 'vehicleHeightIn'].forEach(function (k) { if (o[k] === undefined) delete t[k]; else t[k] = o[k]; });
+        var o = JSON.parse(snap); ['rigs', 'vehicleHeightIn', 'vehicleEmptyLb'].forEach(function (k) { if (o[k] === undefined) delete t[k]; else t[k] = o[k]; });
         if (isNew) drop();
         else { Object.keys(tr).forEach(function (k) { delete tr[k]; }); Object.assign(tr, o.tr); Object.keys(mine()).forEach(function (k) { delete t.corners[k]; }); Object.assign(t.corners = t.corners || {}, o.corners); }
         save(); close();
