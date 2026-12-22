@@ -1,0 +1,33 @@
+# Temporary, this branch only: data to choose how installed maps get the truck bans. Removed before merging.
+name: Truck ban data
+on:
+  push:
+    branches: [companion/truck-bans]
+    paths: [.github/workflows/tmp-bans.yml]
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { area: [us, canada] } }
+    steps:
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null
+          for n in 1 2 3 4 5 6; do curl -fL --connect-timeout 30 --speed-limit 50000 --speed-time 60 -C - -sS -A gasket-valhalla -o a.osm.pbf https://download.geofabrik.de/north-america/${{ matrix.area }}-latest.osm.pbf && break; sleep $((n*30)); done
+          time osmium tags-filter a.osm.pbf w/maxweight:hgv w/maxweight:hgv:forward w/maxweight:hgv:backward w/maxweightrating:hgv w/maxweightrating:hgv:forward w/maxweightrating:hgv:backward w/maxweightrating w/maxweightrating:forward w/maxweightrating:backward w/maxlength:hgv w/maxlength:hgv:forward w/maxlength:hgv:backward w/hgv:conditional -o t.osm.pbf
+          osmium tags-filter t.osm.pbf w/highway -o ${{ matrix.area }}.osm.pbf
+          osmium fileinfo -e ${{ matrix.area }}.osm.pbf | grep -iE "number of|size"; ls -la *.pbf
+      - uses: actions/upload-artifact@v4
+        with: { name: 'list-${{ matrix.area }}', path: '${{ matrix.area }}.osm.pbf', retention-days: 7 }
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { v: [old, new] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ ${{ matrix.v }} = old ]; then docker pull -q ghcr.io/emphasize5599/gasket-valhalla:0.1.1; docker tag ghcr.io/emphasize5599/gasket-valhalla:0.1.1 t
+          else docker build -q --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla; fi
+          sed -e 's#^docker logs .*#sudo cp "$DATA"/maps/*/valhalla_tiles.tar "$DATA/current.json" "$DATA"/maps/*/valhalla.json /tmp/out/#' -e '/^node tools/d' tools/valhalla-truck-bans.sh > tools/run.sh
+          mkdir -p /tmp/out; bash tools/run.sh t; sudo chmod -R a+r /tmp/out; ls -la /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'nm-${{ matrix.v }}', path: /tmp/out, retention-days: 7 }
