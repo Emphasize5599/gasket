@@ -164,6 +164,19 @@ Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
 - **Hills:** present on every route, but the steepest values (24-28%) are not believable for these roads; smooth them before using them for fuel.
 - **Alternates:** 0 on three of the six, 1 on one, 2 on two. It depends on the trip.
 
+### Compared with the public Valhalla server (same requests, 2026-12-22)
+
+- **Our travel times are too long: a fault in our setup.** Same six trips, Umbrel / public minutes: 153/141, 142/129, 94/82, 175/113, 325/251,
+  145/93. Rural US highways get 62 km/h (39 mph) on the Umbrel and 60 mph on the public server. Cause: `trace_attributes` reports no country or
+  state on the Arkansas-only map (public: US, Arkansas), so default_speeds.json's no-country row (99/62/51 km/h) is used instead of
+  Arkansas' (109/97/81). A one-state extract probably lacks the complete US border. It also changes routes: Jonesboro-El Dorado was 258 mi
+  against 246. Regional and whole-US extracts have not been checked.
+- **Neither server uses the posted limit for its speed:** 60 mph on the public server where the limit is 45 or 55.
+- **Low bridges: same gap.** 28 of 31 went under on both, 2 avoided on both, 1 (tagged `maxheight=below_default`) avoided only by the public
+  server, possibly just from its different speeds. In OpenStreetMap only 2 of the 31 roads have a height in feet.
+- **Speed limits:** same coverage where the route was the same. Of the 120 longest stretches with none, 1 has a maxspeed tag in OpenStreetMap.
+- **Hills:** the same unbelievable grades (up to 32%) on both, so it is the hill data, not our build.
+
 ## Engine map for the owner's test truck
 
 EPA hosts a fuel map for the GM 3.0L Duramax (Argonne / SwRI simulation, 2023) [12], plus a Ford 7.3L gas map. In a rough
