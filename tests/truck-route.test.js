@@ -183,5 +183,18 @@ const banned = r => { const d = T.describe(r), s = JSON.stringify(d); assert.ok(
   W = ladder([1, 4]); const A = W.at(0, 0), F1 = W.at(90, 0, { label: 'F1' }), D = W.at(180, 0, { label: 'Home' }), starts = [];
   let t = await T.planTrip({ from: A, rig: RIG, tolls: time, next: (f, i) => { starts.push(f); return i ? { fuel: [D], rangeMi: 150, last: true } : { fuel: [W.at(170, 0), F1], rangeMi: 120 }; } }, io(W)); assert.ok(t.ok); assert.equal(t.legs.length, 2); assert.ok(same(starts[1], F1)); assert.ok(same(t.legs[1].links[0].from, F1) && same(t.legs[1].fuel, D));
   t = await T.planTrip({ from: A, rig: RIG, next: (f, i) => ({ fuel: [i ? D : F1], rangeMi: i ? 50 : 120, last: !!i }) }, io(W)); assert.equal(t.ok, false); assert.equal(t.failedLeg, 1); assert.equal(t.status, 'out-of-range');
+
+  // ---- a departure time: bans by hour, and each leg its own clock ----
+  const Z = 'America/Chicago', noon = Date.UTC(2027, 0, 13, 18), two = more => ({ from: A, rig: RIG, tolls: time, next: (f, i) => i ? { fuel: [D], rangeMi: 150, last: true } : { fuel: [F1], rangeMi: 120, serviceMin: 10 }, ...more });
+  assert.ok(W.bodies.every(b => !b.date_time), 'no departure, no time'); W.bodies.length = 0;
+  t = await T.planTrip(two({ depart: noon }), io(W, { zone: () => Z })); assert.ok(t.ok); assert.ok(W.bodies.length > 1 && W.bodies.every(b => b.date_time.type === 3), 'every question has the leg’s hour');
+  assert.equal(t.legs[0].local, '2027-01-13T12:00'); assert.equal(W.bodies[0].date_time.value, '2027-01-13T12:00'); near(t.legs[1].depart, t.legs[0].depart + (t.legs[0].minutes + 10) * 60000, 1, 'after the first leg and the pump'); assert.equal(W.bodies.pop().date_time.value, t.legs[1].local); assert.equal(t.legs[0].traffic.on, false); assert.equal(t.legs[0].minutes, t.legs[0].quietMinutes);
+  assert.match(JSON.stringify(banned(t.legs[0])), /truck bans by time of day for Wed 12:00 PM.*without traffic/);
+  t = await T.planTrip(two({ depart: noon, next: (f, i) => i ? { fuel: [D], rangeMi: 150, last: true, leaveAt: noon + 86400000 } : { fuel: [F1], rangeMi: 120 } }), io(W, { zone: () => Z })); assert.equal(t.legs[1].local, '2027-01-14T12:00', 'overnight at the pump');
+  const slow = { avoid: {}, forecast: async (m, at) => ({ rows: [{ from: 0, to: m.totalMi, seconds: m.totalMi * (at % 86400000 === 9 * 3600000 ? 60 : 80) }], legs: [{ from: 0, to: m.totalMi, coverage: 1 }], coverage: 1 }) };
+  t = await T.planTrip(two({ depart: noon }), io(W, { zone: () => Z, traffic: slow })); near(t.legs[0].minutes - t.legs[0].quietMinutes, t.legs[0].links[0].truckMi / 3, 0.5); near((t.legs[1].depart - noon) / 60000, t.legs[0].minutes + 10, 0.01, 'traffic moves the next leg'); assert.match(JSON.stringify(banned(t.legs[0])), /plus the delay Google or HERE expects for cars/);
+  // shut at that hour only: said so, not "no road"
+  const route = W.route; W.route = async b => b.date_time ? { error_code: 442, error: 'No path' } : route(b); t = await T.planTrip(two({ depart: noon }), io(W, { zone: () => Z })); assert.equal(t.status, 'closed-now'); assert.ok(!t.legs[0].links); c = banned(t.legs[0]); assert.match(c.title + c.missing.join(), /Closed to trucks at that hour.*not at Wed 12:00 PM.*another departure time/);
+  W.route = async () => ({ error_code: 442, error: 'No path' }); t = await T.planTrip(two({ depart: noon }), io(W, { zone: () => Z })); assert.equal(t.status, 'no-truck-route'); W.route = route;
   console.log('truck-route: ok');
 })().catch(e => { console.error(e); process.exit(1); });
