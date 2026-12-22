@@ -1,7 +1,7 @@
 'use strict';
 // The phone's truck route planner (assets/web/truckroute.js) against a real Valhalla, through the companion's server:
-// a planned leg, alternates, a road left out, and a direction of travel. Google is a stand-in that repeats the truck's
-// own line. Used by tools/valhalla-smoke.sh.
+// a planned leg, alternates, a road left out, and a direction of travel. Google is a stand-in that repeats the
+// line the planner last had traced: it first drops Valhalla's odd exits straight back onto the highway. Used by tools/valhalla-smoke.sh.
 // usage: TOKEN=… node tools/valhalla-planner-check.js <companion address> <from lat,lon> <to lat,lon>
 const assert = require('assert');
 const T = require('../assets/web/truckroute.js');
@@ -41,8 +41,9 @@ async function call(what, body) {
 
   let line = null;
   const plan = await T.planLeg({ from, fuel: [to], rangeMi: 600, rig: { heightIn: 162, widthIn: 102, lengthFt: 70, weightLb: 80000 }, tolls: { priority: 'time', policy: { allowPaid: true } } }, {
-    route: async (body) => { const j = await io.route(body); if (!line && j.trip) line = T.parse(j, [from, to])[0]; return j; },
-    trace: io.trace, google: async () => ({ routes: [{ pts: line.pts, miles: line.miles, minutes: line.minutes, tolls: false }] }) });
+    route: io.route,
+    trace: async (body) => { if (body.shape_match === 'edge_walk') line = T.measure(T.decode(body.encoded_polyline, 6)); return io.trace(body); },
+    google: async () => ({ routes: [{ pts: line.pts, miles: line.length / 1609.344, minutes: 60, tolls: false }] }) });
   console.log('planned leg:', plan.status, plan.ok ? `${plan.miles.toFixed(1)} mi, limits known ${Math.round(plan.speed.share * 100)}%, ${plan.links[0].stops.length} stops` : JSON.stringify(plan).slice(0, 600));
   assert(plan.ok, 'the leg was planned');
   assert(asked.alternates && asked.heading, 'alternates and a heading were sent');
