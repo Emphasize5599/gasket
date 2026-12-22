@@ -36,6 +36,10 @@
     <h2>Status</h2>
     <p id="state" role="status">Checking…</p>
     <p id="detail" class="muted"></p>
+    <div id="old" hidden>
+      <p class="warn" id="oldText"></p>
+      <button type="button" id="again"></button>
+    </div>
     <div id="building" hidden>
       <progress id="bar" max="100"></progress>
       <p id="step"></p>
@@ -107,6 +111,13 @@
       if (s.serviceError) d.push('Last problem: ' + s.serviceError);
     }
     $('detail').textContent = d.join(' ');
+    $('old').hidden = !(c && c.needsReinstall) || !!s.building;
+    if (c && c.needsReinstall) {
+      var same = s.areas.filter(function (x) { return x.id === c.id; })[0];
+      $('oldText').textContent = s.warning + ' It downloads the map again' + (same ? ' (about ' + gb(same.bytes) + ')' : '') + ', because the first download was deleted after installing. This map keeps working until the new one is ready.';
+      $('again').textContent = 'Choose ' + c.name + ' again';
+      $('again').hidden = !same;
+    }
     var b = s.building; $('building').hidden = !b;
     if (b) {
       if (b.percent == null) $('bar').removeAttribute('value'); else $('bar').value = b.percent;
@@ -124,6 +135,12 @@
     return fetch(base + 'local/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Gasket': '1' }, body: JSON.stringify(body || {}) })
       .then(function (r) { return r.json(); }).then(function (r) { if (r.error) $('error').textContent = r.error; }, function () { $('error').textContent = 'That did not go through. Try again.'; }).then(refresh);
   }
+  // Only selects it: Install below is what starts the download, with its size and any warnings showing.
+  $('again').onclick = function () {
+    picked = last.current.id; $('hills').checked = !!last.elevation; $('confirm').checked = false;
+    [].forEach.call(document.querySelectorAll('input[name=area]'), function (i) { i.checked = i.value === picked; });
+    choice(); $('install').scrollIntoView({ block: 'center' });
+  };
   $('hills').onchange = function () { $('confirm').checked = false; choice(); };
   $('confirm').onchange = choice;
   $('install').onclick = function () { this.disabled = true; post('start', { area: picked, hills: $('hills').checked, confirm: $('confirm').checked }); };

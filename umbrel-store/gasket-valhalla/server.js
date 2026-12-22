@@ -16,17 +16,22 @@ const MAX_REQUEST = 2 * 1024 * 1024;
 const MAX_ANSWER = 8 * 1000 * 1000;
 const MAX_ACTIVE = 8;
 const VALHALLA_VERSION = '3.9.3';
+// Maps installed before this (app 0.1.0) have no borders: a download of one area doesn't hold its whole country, and
+// Valhalla only keeps a state together with its country. Without them it uses slow no-country speeds.
+const BORDERS = 1;
+const OLD_MAP = 'This map was installed by an earlier version that left out country and state borders, so travel times are too long and some routes are worse. Install it again to fix that.';
 
 // bytes = size on 2026-12-22, shown as "about" until the live size is read.
+// check = places [lat, lon, country, state] a finished map must know; pairs sit on either side of a border.
 const AREAS = [
-  { id: 'us-arkansas', name: 'Arkansas', path: 'north-america/us/arkansas', bytes: 101474494, note: 'A quick check that everything works' },
-  { id: 'us-northeast', name: 'US Northeast', path: 'north-america/us-northeast', bytes: 1820404929 },
-  { id: 'us-midwest', name: 'US Midwest', path: 'north-america/us-midwest', bytes: 2561871799 },
-  { id: 'us-west', name: 'US West', path: 'north-america/us-west', bytes: 3453499803 },
-  { id: 'us-south', name: 'US South', path: 'north-america/us-south', bytes: 4185454160 },
-  { id: 'canada', name: 'Canada', path: 'north-america/canada', bytes: 6470628394 },
-  { id: 'us', name: 'Whole US', path: 'north-america/us', bytes: 12343815984 },
-  { id: 'north-america', name: 'North America', path: 'north-america', bytes: 19602529847 }
+  { id: 'us-arkansas', name: 'Arkansas', path: 'north-america/us/arkansas', bytes: 101474494, note: 'A quick check that everything works', check: [[34.7465, -92.2896, 'US', 'AR']] },
+  { id: 'us-northeast', name: 'US Northeast', path: 'north-america/us-northeast', bytes: 1820404929, check: [[39.9526, -75.1652, 'US', 'PA'], [39.9445, -75.1100, 'US', 'NJ']] },
+  { id: 'us-midwest', name: 'US Midwest', path: 'north-america/us-midwest', bytes: 2561871799, check: [[38.6320, -90.1980, 'US', 'MO'], [38.6245, -90.1510, 'US', 'IL']] },
+  { id: 'us-west', name: 'US West', path: 'north-america/us-west', bytes: 3453499803, check: [[45.5190, -122.6750, 'US', 'OR'], [45.6310, -122.6720, 'US', 'WA']] },
+  { id: 'us-south', name: 'US South', path: 'north-america/us-south', bytes: 4185454160, check: [[35.1460, -90.0510, 'US', 'TN'], [35.1500, -90.1790, 'US', 'AR']] },
+  { id: 'canada', name: 'Canada', path: 'north-america/canada', bytes: 6470628394, check: [[45.4230, -75.6950, 'CA', 'ON'], [45.4350, -75.7130, 'CA', 'QC']] },
+  { id: 'us', name: 'Whole US', path: 'north-america/us', bytes: 12343815984, check: [[35.1460, -90.0510, 'US', 'TN'], [35.1500, -90.1790, 'US', 'AR'], [45.5190, -122.6750, 'US', 'OR'], [39.9526, -75.1652, 'US', 'PA']] },
+  { id: 'north-america', name: 'North America', path: 'north-america', bytes: 19602529847, check: [[42.3400, -83.0480, 'US', 'MI'], [42.3130, -83.0350, 'CA', 'ON'], [27.5100, -99.5050, 'US', 'TX'], [27.4920, -99.5080, 'MX', 'TAM']] }
 ];
 
 // Rough. Disk from a measured US Northeast install (13.2 GB for a 1.8 GB download, no hills); hills and memory are guesses
@@ -126,7 +131,10 @@ function createApp(options) {
     // The image's own scripts do the whole build; serve_tiles=False makes them exit when it's done.
     build: ['nice', ['-n', '19', '/valhalla/scripts/docker-entrypoint.sh', 'build_tiles']],
     service: (config, threads) => ['valhalla_service', [config, String(threads)]],
+    borders: path.join(__dirname, 'borders.sqlite'),
     valhalla: { host: '127.0.0.1', port: 8012 },
+    checkPort: 8013,
+    checkMs: 90000,
     timeoutMs: 60000,
     watchMs: 5000,
     retryMs: 5000,
@@ -195,9 +203,9 @@ function createApp(options) {
       child.kill('SIGTERM');
     });
   }
-  function callValhalla(method, p, body, ms) {
+  function callValhalla(method, p, body, ms, port) {
     return new Promise((resolve, reject) => {
-      const req = http.request({ host: o.valhalla.host, port: o.valhalla.port, method, path: p, agent: false,
+      const req = http.request({ host: o.valhalla.host, port: port || o.valhalla.port, method, path: p, agent: false,
         headers: body == null ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (res) => {
         const chunks = [];
         let size = 0;
@@ -257,15 +265,19 @@ function createApp(options) {
         if (!r.ok) throw new Error(`The map server answered HTTP ${r.status}`);
         if (have && r.status !== 206) { have = 0; fs.rmSync(part, { force: true }); }
         const out = fs.createWriteStream(part, { flags: 'a' });
+        let broken = null, wake = null;
+        out.on('error', (e) => { broken = e; if (wake) wake(); });
         try {
           for await (const chunk of r.body) {
             alive(job);
             clearTimeout(idle); idle = setTimeout(() => ctrl.abort(), 60000);
-            if (!out.write(chunk)) await new Promise((res, rej) => { out.once('drain', res); out.once('error', rej); });
+            if (!out.write(chunk) && !broken) await new Promise((res) => { wake = res; out.once('drain', res); });
+            if (broken) throw broken;
             have += chunk.length;
             step(job, `Downloading the map (${gb(have)} of ${gb(src.bytes)})`, src.bytes ? Math.min(100, Math.floor(have / src.bytes * 100)) : null);
           }
-        } finally { await new Promise((res) => { out.end(res); out.once('error', res); }); }
+        } finally { await new Promise((res) => { wake = res; if (broken) res(); else out.end(res); }); }
+        if (broken) throw broken;
         if (!src.bytes || have >= src.bytes) break;
         throw new Error('The download stopped early');
       } catch (e) {
@@ -287,13 +299,15 @@ function createApp(options) {
       r.on('error', reject);
     });
   }
-  const HEADINGS = [[/Building admin db/, 'Reading borders'], [/Building timezone db/, 'Reading time zones'], [/Build the initial graph/, 'Building the road network'],
+  const HEADINGS = [[/Building timezone db/, 'Reading time zones'], [/Build the initial graph/, 'Building the road network'],
     [/Download the elevation tiles/, 'Downloading hill data'], [/Enhancing the initial graph/, 'Finishing the road network'], [/Building tar extract|build_extract/i, 'Packing the map']];
 
   function runBuild(job, name, hills) {
     return new Promise((resolve, reject) => {
       const env = Object.assign({}, process.env, { path_extension: name, serve_tiles: 'False', build_tar: 'True', build_elevation: hills ? 'True' : 'False',
-        build_admins: 'True', build_time_zones: 'True', server_threads: String(job.threads), force_rebuild: 'False', use_tiles_ignore_pbf: 'True', tile_urls: '' });
+        build_admins: 'False', build_time_zones: 'True', server_threads: String(job.threads), force_rebuild: 'False', use_tiles_ignore_pbf: 'True', tile_urls: '',
+        // Time limits for the downloads Valhalla's own scripts make (net/), which otherwise can hang forever.
+        CURL_HOME: path.join(__dirname, 'net'), PYTHONPATH: path.join(__dirname, 'net') });
       // Some of Valhalla's scripts download into the current folder and leave temporary files behind.
       const work = path.join(MAPS, name, 'work');
       fs.mkdirSync(work, { recursive: true }); env.TMPDIR = work;
@@ -346,6 +360,44 @@ function createApp(options) {
     return file;
   }
 
+  /** Runs Valhalla on the finished map for a moment and asks which country and state a few places are in. */
+  async function checkBorders(job, area, config) {
+    if (!area.check || !area.check.length) return;
+    // Its own port and its own internal sockets: the map in use keeps answering meanwhile.
+    const file = config + '.check', c = JSON.parse(fs.readFileSync(config, 'utf8'), (k, v) => (typeof v === 'string' && v.startsWith('ipc://') ? v + '_check' : v));
+    c.httpd.service.listen = `tcp://${o.valhalla.host}:${o.checkPort}`;
+    writeJson(file, c);
+    const [cmd, args] = o.service(file, 1), child = spawn(cmd, args, { stdio: 'ignore' });
+    let gone = false;
+    child.on('error', () => { gone = true; }); child.on('exit', () => { gone = true; });
+    const ask = async (p, body) => {
+      const r = await callValhalla('POST', p, JSON.stringify(body), 20000, o.checkPort);
+      if (r.status === 200) return JSON.parse(r.body);
+      console.error(`Border check: ${p} answered ${r.status} ${String(r.body).slice(0, 200)}`); return null;
+    };
+    try {
+      for (const end = Date.now() + o.checkMs; ;) {
+        alive(job);
+        if (gone || Date.now() > end) throw new Error('The finished map could not be opened.');
+        try { if ((await callValhalla('GET', '/status', null, 3000, o.checkPort)).status === 200) break; } catch (e) { /* not up yet */ }
+        await new Promise((r) => setTimeout(r, o.pollMs));
+      }
+      for (const [lat, lon, country, state] of area.check) {
+        alive(job);
+        const route = await ask('/route', { costing: 'auto', locations: [{ lat, lon }, { lat: lat - 0.004, lon }] });
+        const t = route && await ask('/trace_attributes', { costing: 'auto', shape_match: 'edge_walk', encoded_polyline: route.trip.legs[0].shape, filters: { action: 'include', attributes: ['node.admin_index', 'admin.country_code', 'admin.state_code'] } }); // no admins without node.admin_index
+        const got = (t && t.admins || []).map((a) => `${a.country_code || '?'}-${a.state_code || '?'}`);
+        if (!got.includes(`${country}-${state}`)) {
+          console.error(`Border check: ${lat},${lon} should be ${country}-${state}, got ${got.join(' ') || 'nothing'}`);
+          throw new Error(`The finished map doesn't know which country and state its roads are in (checked near ${lat}, ${lon}), so travel times would be wrong. It was not put into use.`);
+        }
+      }
+    } finally {
+      if (!gone) { child.kill('SIGKILL'); await new Promise((r) => { child.once('exit', r); setTimeout(r, 5000); }); }
+      fs.rmSync(file, { force: true });
+    }
+  }
+
   async function runJob(job, area) {
     const name = `${area.id}-${job.started}`, dir = path.join(MAPS, name);
     try {
@@ -366,16 +418,20 @@ function createApp(options) {
       // A link, not a move: if the build fails, the finished download is still there for the next try.
       const pbf = path.join(dir, area.id + '.osm.pbf');
       try { fs.linkSync(file, pbf); } catch (e) { fs.symlinkSync(file, pbf); }
+      // Complete borders of the US, Canada, Mexico and Greenland, made once and shipped in the image.
+      fs.copyFileSync(o.borders, path.join(dir, 'admins.sqlite'));
       step(job, 'Building the map');
       await runBuild(job, name, job.hills);
-      step(job, 'Starting Valhalla');
+      step(job, 'Checking the finished map');
       const config = finishConfig(dir);
+      await checkBorders(job, area, config);
+      step(job, 'Starting Valhalla');
       // Only the packed map is needed to answer. Grades are already stored in it.
-      for (const f of [area.id + '.osm.pbf', 'valhalla_tiles', 'elevation_data', 'work']) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+      for (const f of [area.id + '.osm.pbf', 'valhalla_tiles', 'elevation_data', 'work', 'admins.sqlite']) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
       fs.writeFileSync(path.join(dir, 'area.poly'), poly);
       const mapBytes = fs.statSync(path.join(dir, 'valhalla_tiles.tar')).size;
       await stopService();
-      s.current = { area: area.id, name: area.name, dir: name, config, elevation: job.hills, mapDate: src.date ? new Date(src.date).toISOString() : null, builtAt: new Date().toISOString(), mapBytes,
+      s.current = { area: area.id, name: area.name, dir: name, config, borders: BORDERS, elevation: job.hills, mapDate: src.date ? new Date(src.date).toISOString() : null, builtAt: new Date().toISOString(), mapBytes,
         measured: { downloadBytes: src.bytes, downloadSeconds: job.downloadSeconds, seconds: Math.round((Date.now() - job.started) / 1000), peakMem: job.peakMem || null, peakDisk: job.peakDisk || null, threads: job.threads } };
       s.rings = parsePoly(poly);
       writeJson(CURRENT, s.current);
@@ -417,6 +473,7 @@ function createApp(options) {
   }
 
   // ---- answers ----
+  const outdated = () => !!s.current && !(s.current.borders >= BORDERS);
   function progress() { return running() ? { step: s.job.step, percent: s.job.percent, area: s.job.name } : null; }
   function publicStatus() {
     const c = s.current, p = progress();
@@ -426,12 +483,12 @@ function createApp(options) {
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }
     else if (s.job && s.job.state === 'failed' && !s.job.stopped) { state = 'failed'; message = `Building the ${s.job.name} map failed: ${s.job.error}`; }
     else { state = 'no_map'; message = 'No map is installed yet. Open Gasket Truck Routes on your Umbrel and pick an area.'; }
-    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p };
+    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, warning: c && outdated() ? OLD_MAP : null };
   }
   function localStatus() {
     const n = system();
     return Object.assign(publicStatus(), {
-      system: n, current: s.current && { name: s.current.name, mapBytes: s.current.mapBytes, builtAt: s.current.builtAt, measured: s.current.measured },
+      system: n, current: s.current && { id: s.current.area, needsReinstall: outdated(), name: s.current.name, mapBytes: s.current.mapBytes, builtAt: s.current.builtAt, measured: s.current.measured },
       serviceError: s.current && !s.ready ? s.serviceError : null,
       failed: s.job && s.job.state === 'failed' ? { name: s.job.name, error: s.job.error, stopped: !!s.job.stopped } : null,
       building: running() ? { name: s.job.name, step: s.job.step, percent: s.job.percent, seconds: Math.round((Date.now() - s.job.started) / 1000), threads: s.job.threads } : null,
