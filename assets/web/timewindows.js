@@ -1,4 +1,4 @@
-/* Hourly route/time consent and itinerary search. Explicit road/hour consent, optional user-defined hazard rules,
+/* Hourly route/time consent and itinerary search. Explicit road/hour consent, hazards that cross a time out,
  * and exhaustive verified itinerary search. */
 (function(root){
   'use strict';
@@ -27,13 +27,19 @@
   function screeningIssues(reading){return coverageIssues(reading).filter(function(x){return x.code==='rating'||x.code==='area';});}
   function dataNotices(legs){var missing=[],weather=[];(legs||[]).forEach(function(t,i){var c=coverageIssues(t.reading).map(function(x){return x.code;});if(c.indexOf('air')>=0||t.reading&&t.reading.stats&&t.reading.stats.airErrors)missing.push(i+1);if(c.indexOf('weather')>=0||c.indexOf('unavailable')>=0||c.indexOf('errors')>=0&&!(t.reading.stats&&t.reading.stats.errors<=(t.reading.stats.airErrors||0)))weather.push(i+1);});var out=[];if(weather.length)out.push('Weather forecasts don’t cover all of leg'+(weather.length>1?'s ':' ')+weather.join(', ')+' (past the forecast range, or a source didn’t answer). Hazards there could not be checked; look again closer to departure.');if(missing.length)out.push('Air-quality forecast unavailable for part of leg'+(missing.length>1?'s ':' ')+missing.join(', ')+'. Smoke and unhealthy air could not be checked everywhere.');return out;}
   function weatherScore(reading){var weights={tornado:10,tropical:8,flood:10,alert:7,storm:5,ice:6,snow:5,rain:3,fog:3,wind:4,heat:3,cold:3,air:3};return (reading&&reading.hazards||[]).reduce(function(n,h){return n+(weights[h.kind]||5)*(h.level>=2?2:1)*Math.max(1,(h.toMi||0)-(h.fromMi||0));},0)+(screeningIssues(reading).length?100000:0);}
-  function approvalRules(value){var v=value&&value.version===2?value:{},list=function(x){return Array.isArray(x)?Array.from(new Set(x.filter(function(k){return typeof k==='string';}))):[];},allow=list(v.allow),endpointAllow=list(v.endpointAllow),n=v.endpointMiles==null?50:Number(v.endpointMiles),endpointMiles=Number.isFinite(n)&&n>=0?n:0;return {version:2,allow:allow,endpointAllow:endpointAllow,endpointMiles:endpointMiles,enabled:allow.length>0||endpointAllow.length>0&&endpointMiles>0};}
+  // Automatic hazard decline: the picked kinds, and how near a leg's ends one is ignored (0: nowhere). Only this version
+  // counts, so the older setting (kinds to let through, the opposite) can never be read as kinds to decline.
+  function declineRules(value){var v=value&&value.version===1?value:{},n=Number(v.endMiles);return {version:1,kinds:Array.isArray(v.kinds)?Array.from(new Set(v.kinds.filter(function(k){return typeof k==='string';}))):[],endMiles:Number.isFinite(n)&&n>0?n:0};}
   function nearEndpoints(h,total,miles){if(!Number.isFinite(total)||total<=0||!(miles>0)||!Number.isFinite(h.fromMi)||!Number.isFinite(h.toMi)||h.fromMi<0||h.toMi<h.fromMi||h.toMi>total)return false;return miles*2>=total||h.toMi<=miles||h.fromMi>=total-miles;}
-  function autoReasons(reading,rules,kinds,totalMi){
-    var out=screeningIssues(reading);rules=approvalRules(rules);if(!rules.enabled)return out.concat([{code:'disabled',text:'Automatic approval is off.'}]);
-    (reading&&reading.hazards||[]).forEach(function(h){if(!kinds[h.kind])out.push({code:'unknown',text:'An unrecognized hazard needs review.'});else if(rules.allow.indexOf(h.kind)<0&&!(rules.endpointAllow.indexOf(h.kind)>=0&&nearEndpoints(h,totalMi,rules.endpointMiles)))out.push({code:'rule',text:(Array.isArray(kinds[h.kind])?kinds[h.kind][0]:h.kind)+' needs your approval.'});});
-    return out;
+  // The hazards that cross this time out. An unknown kind counts as an alert, as it is shown. Not rated yet, or in an
+  // area that couldn't be placed, still counts. No forecast gives none: that isn't clear either (coverageIssues).
+  function declinedHazards(reading,rules,totalMi,kinds){
+    rules=declineRules(rules);if(!rules.kinds.length||!reading||!Array.isArray(reading.hazards))return [];
+    return reading.hazards.map(function(h){return kinds&&!kinds[h.kind]?Object.assign({},h,{kind:'alert'}):h;}).filter(function(h){return rules.kinds.indexOf(h.kind)>=0&&(h.areaUncertain||!nearEndpoints(h,totalMi,rules.endMiles));});
   }
+  // Nothing is let through automatically any more. tripui.js restCommit still asks; these always answer no.
+  function approvalRules(){return {enabled:false};}
+  function autoAllowed(){return false;}
   function signature(reading){
     if(!reading||reading.error)return stable({unknown:true,error:reading&&reading.error||'Forecast unavailable'});
     return stable({coverage:screeningIssues(reading).map(function(x){return x.code;}),hazards:(reading.hazards||[]).map(function(h){return {kind:h.kind,level:h.level,event:h.event||'',id:h.id||'',source:h.src||'',from:Math.round((+h.fromMi||0)*10)/10,to:Math.round((+h.toMi||0)*10)/10};}).sort(function(a,b){return stable(a).localeCompare(stable(b));})});
@@ -45,10 +51,6 @@
     });return groups;
   }
   function groupDecision(g,consent){var answers=g.rows.map(function(r){return consent.decision(r,g.signature);});return answers.some(function(a){return a===false;})?false:answers.every(function(a){return a===true;})?true:undefined;}
-  // User opt-in only. Incomplete forecasts and new/unclassified hazards always need review.
-  function autoAllowed(reading,rules,kinds,totalMi){
-    return !!reading&&Array.isArray(reading.hazards)&&autoReasons(reading,rules,kinds,totalMi).length===0;
-  }
   // A no-stop timeline is a lower bound. Reject only missed upper deadlines;
   // early arrivals and long apparent waits may still be made valid by real stops/charging.
   function canFit(earliest,path,arrivals){
@@ -158,6 +160,6 @@
     var match=noLeaveOccurrences(wall,list).find(function(x){return !excluded||!excluded.includes(x.key);});
     return match?match.rule:null;
   }
-  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,approvalRules:approvalRules,autoReasons:autoReasons,autoAllowed:autoAllowed,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
+  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,declinedHazards:declinedHazards,approvalRules:approvalRules,autoAllowed:autoAllowed,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TimeWindows=api;
 })(typeof window==='undefined'?globalThis:window);
