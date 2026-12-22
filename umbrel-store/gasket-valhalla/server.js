@@ -29,8 +29,9 @@ const AREAS = [
   { id: 'north-america', name: 'North America', path: 'north-america', bytes: 19602529847 }
 ];
 
-// Rough. See docs/VALHALLA_UMBREL.md for what these came from.
-const DISK_FACTOR = 6, DISK_BASE = 1 * GB, HILL_FACTOR = 5, HILL_BASE = 2 * GB;
+// Rough. Disk from a measured US Northeast install (13.2 GB for a 1.8 GB download, no hills); hills and memory are guesses
+// from there and from published figures. See docs/VALHALLA_UMBREL.md.
+const DISK_FACTOR = 7, DISK_BASE = 1 * GB, HILL_FACTOR = 5, HILL_BASE = 2 * GB;
 const MEM_LOW = 1.5, MEM_GOOD = 3, MEM_BASE = 1 * GB;
 
 function estimate(area, hills) {

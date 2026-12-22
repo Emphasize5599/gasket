@@ -1,0 +1,73 @@
+# Truck routes on your Umbrel (Gasket Truck Routes)
+
+A separate Umbrel app that runs [Valhalla](https://github.com/valhalla/valhalla), an open-source routing engine, so Gasket can ask for routes that fit your truck. It is separate from Gasket Companion, so its large map files and long installs can't disturb price reads. For testing.
+
+## Install
+
+1. Update **Gasket Companion** to 0.1.21 or later. Your phone reaches truck routes through it.
+2. In the Umbrel app store, open the Gasket community store and install **Gasket Truck Routes**.
+3. Open it. **This Umbrel** shows its memory, processor and free disk.
+4. Pick **Arkansas** and tap **Install**. This is a quick check. You can close the page while it works.
+5. When it says truck routes are ready, install the area you need. A new area replaces the old one, which keeps working until the new one is ready.
+
+Nothing is set up on the phone beyond the companion address and token you already use.
+
+Pick one area that covers the whole trip. Areas can't be combined, so a trip from Arkansas to Pennsylvania needs **Whole US**. The page warns when an area looks too big for the Umbrel's memory or disk.
+
+The app uses half the processor cores at low priority. It stops an install when the disk is nearly full or memory stays nearly used up for a minute. Map files are left out of Umbrel backups because they can be downloaded again. **Hill data** stores each road's steepness; the heights themselves are deleted afterwards.
+
+## Measured
+
+On 2026-12-22, on GitHub's test machines (4 cores, 16 GB of memory, fast disk), using 2 cores. Memory and disk were sampled every 5 seconds, so short peaks can be missed.
+
+| Area | Download | Time, all steps | Extra memory at most | Disk at most | Finished map | Memory when idle |
+| --- | --- | --- | --- | --- | --- | --- |
+| Arkansas, hill data | 0.1 GB | 1 min 36 s | about 0.5 GB | 1.9 GB | 0.23 GB | 135 MB |
+| US Northeast, no hill data | 1.8 GB | 19 min (7 of them downloading) | about 2.9 GB | 13.2 GB | 2.8 GB | 249 MB |
+
+Truck routes through the companion: Little Rock to Fayetteville, 192 miles, in 0.10 s; Harrisburg to Newark, 161 miles, in 0.14 s. `trace_attributes` along each whole route gave a speed limit for 99% and 98% of the distance.
+
+Larger areas haven't been measured, nor has a real Umbrel, an ARM machine, or hill data for anything larger than Arkansas. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building, more with hills. Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
+
+## Request and answer format
+
+Same address and `Authorization: Bearer <token>` as `/v1/read`. Exact paths only, no query string.
+
+| Request | Body |
+| --- | --- |
+| `POST /v1/valhalla/route` | Valhalla's own `/route` JSON, unchanged |
+| `POST /v1/valhalla/trace_attributes` | Valhalla's own `/trace_attributes` JSON, unchanged |
+| `GET /v1/valhalla/status` | none |
+
+A good answer is HTTP 200 with Valhalla's JSON, byte for byte. Valhalla's own errors also pass unchanged, with a number in `error_code`. Our errors are `{"error": "a sentence to show", "code": "..."}`:
+
+| HTTP | `code` | Meaning |
+| --- | --- | --- |
+| 401 | `auth` | Wrong token |
+| 400 / 413 | `bad_request` / `too_large` | Not a JSON object / over 2 MB |
+| 502 | `answer_too_large` | Over 8 MB: use `filters` |
+| 503 | `valhalla_not_installed` | The app isn't installed or isn't running |
+| 503 | `valhalla_no_map` | No area picked yet |
+| 503 | `valhalla_building` | First area still installing; adds `progress` `{step, percent, area}` |
+| 503 | `valhalla_failed` / `valhalla_starting` | The install failed / Valhalla is starting |
+| 422 | `valhalla_area` | Points off the installed map; adds `area` and `outside` (their indexes) |
+| 429 / 504 | `valhalla_busy` / `valhalla_timeout` | Eight requests at once / over 60 seconds |
+
+`/route` is checked against the map's outline before Valhalla runs. `/trace_attributes` is checked only after Valhalla fails.
+
+Status is always 200 with a good token: `{state, message, area: {id, name}, mapDate, elevation, valhalla, progress}`. `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
+
+On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/companion.js`. It never rejects.
+
+## How it is put together
+
+- **Image:** `ghcr.io/emphasize5599/gasket-valhalla`, the official `valhalla-scripted` 3.9.3 (amd64 and arm64) pinned by digest, plus Node and `server.js`. Nothing is compiled.
+- **Install:** `server.js` downloads the area from Geofabrik (resumes, checks the MD5), runs Valhalla's own build scripts, and swaps to the new map only when the build succeeds.
+- **Ports:** 3000 is the page, behind the Umbrel login. 8002 is the gateway, which accepts only the three requests above. It isn't published on the Umbrel's address. Valhalla itself listens only inside its container.
+- **Between apps:** umbrelOS puts every app on one Docker network and names containers `<app>_<service>_1` (checked in its source, `docker-compose.common.yml` and `app.ts`), so the companion uses `gasket-valhalla_web_1:8002`. Other apps on the Umbrel could reach that gateway too; it can only answer routes.
+- **Trace limits** are raised from Valhalla's defaults (200 km, 16,000 points) to 5,000 km and 200,000 points, so a whole trip fits in one request.
+- **Also downloaded during an install:** time zone outlines (77 MB) and default speeds from GitHub, and hill data if chosen.
+
+## Testing
+
+`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
