@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.659 — 2026-12-22
+
+- Towing? A new Stations step after Stops lets you look at each planned fuel stop from above and from the street, and rule out the ones your rig won't fit. Gasket plans around them, shows the change in cost and time, and remembers your answers for that rig.
+- Love's, Pilot, Flying J, TA and Petro are assumed good for a rig; you can change that. Stations you haven't checked stay labeled "Layout not reviewed".
+- Not towing? Turn the step on for a trip in Parameters → Fuel stops.
+- Fuel use and range still don't include towing, and the step says so.
+
 ## 0.0.658 — 2026-12-21
 
 - Taps are no longer lost when the status bar appears or goes away under your finger, on any screen.
