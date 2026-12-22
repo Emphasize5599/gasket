@@ -24,7 +24,8 @@ const ui=require('./onboarding-ui'),out=process.env.SHOTS;
  await p.fill('#ttHeightIn','5.5');await p.press('#ttHeightIn','Tab');assert.equal((await tr()).heightIn,162,'a part inch rounds up');
  assert.deepEqual(await state(),{now:'13 ft 6 in to the highest point',ft:'13',inch:'6',value:'162',text:'13 ft 6 in',dashed:false,steps:[false,false]});
  let d=await inStep('13 ft 6 in');assert(Math.abs(d.tall-13.5*d.scale)<2.5,'drawn at 13.5 ft on the same scale '+JSON.stringify(d));
- await p.fill('#ttHeightIn','14');await p.press('#ttHeightIn','Tab');assert.match(await p.textContent('#ttHeightErr'),/0 to 11.*Not saved/);assert.equal((await tr()).heightIn,162);await p.fill('#ttHeightIn','6');await p.press('#ttHeightIn','Tab');assert.equal(await p.textContent('#ttHeightErr'),'');
+ await p.fill('#ttHeightIn','14');await p.evaluate(()=>Tires.replyRedraw());await p.press('#ttHeightIn','Tab');await p.waitForTimeout(80);   // a lookup's reply redraws the page as you leave the box: the reason and what you typed stay
+ assert.equal(await p.inputValue('#ttHeightIn'),'14');assert.match(await p.textContent('#ttHeightErr'),/0 to 11.*Not saved/);assert.equal((await tr()).heightIn,162);await p.fill('#ttHeightIn','6');await p.press('#ttHeightIn','Tab');assert.equal(await p.textContent('#ttHeightErr'),'');
  // steps and keyboard
  await p.click('#ttHeightUp');assert.equal((await tr()).heightIn,163);await p.click('#ttHeightDown');await p.click('#ttHeightDown');assert.equal((await tr()).heightIn,161);
  await p.focus('#ttHeightHandle');await p.keyboard.press('ArrowUp');assert.equal((await tr()).heightIn,162);assert.equal((await state()).text,'13 ft 6 in');assert.equal(await p.evaluate(()=>document.activeElement.id),'ttHeightHandle');
@@ -60,8 +61,8 @@ const ui=require('./onboarding-ui'),out=process.env.SHOTS;
  const full=await rig();await p.click('.trailer-page .sub-back');await p.waitForSelector('.trailer-page',{state:'detached'});assert.match(await p.textContent('[data-sub="tr:van"]'),/13 ft 6 in tall/);await open();assert.equal((await state()).now,'13 ft 6 in to the highest point');assert.equal(await p.inputValue('#ttVehIn'),'8');
  // Discard puts everything back as it was when the page opened
  await p.click('#ttHeightUp');await p.click('#ttRig>summary');await p.fill('#ttRigLength','80');await p.press('#ttRigLength','Tab');await p.fill('#ttVehIn','0');await p.press('#ttVehIn','Tab');await p.click('#ttDiscard');await p.waitForSelector('#cfm.on #cfmYes');await p.click('#cfmYes');await p.waitForSelector('.trailer-page',{state:'detached'});assert.deepEqual(await rig(),full);
- // export and import carry it: cars go through JSON whole
- assert.deepEqual(await p.evaluate(()=>{const s=JSON.parse(JSON.stringify(__app.S));return Rig.of(s.cars.find(c=>c.id===s.carId));}),full);
+ // the app's own export, imported where the car isn't in the garage
+ assert.deepEqual(await p.evaluate(()=>{const N=__app.N,S=__app.S,save=N.saveDownload,share=N.shareText;let text='';N.saveDownload=(n,m,t)=>{text=t;return 'x';};N.shareText=()=>{};__data.exportData('all');N.saveDownload=save;N.shareText=share;const id=S.carId,keep=S.cars;S.cars=[];__data.mergeData(JSON.parse(text),'all');const c=S.cars.find(x=>x.id===id),r=Rig.of(c),h=c.tires.trailers[0].heightIn;S.cars=keep;return [h,r];}),[162,full]);
  // delete takes the trailer and its rig answers
  await open();await p.click('#ttDel');await p.waitForSelector('#cfm.on #cfmYes');await p.click('#cfmYes');await p.waitForSelector('.trailer-page',{state:'detached'});assert.deepEqual(await p.evaluate(()=>{const t=Garage.car().tires;return [t.trailers.map(x=>x.id),'rigs' in t];}),[['util'],false]);
  assert.deepEqual(errors,[]);await p.close();

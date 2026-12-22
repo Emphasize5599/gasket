@@ -1423,7 +1423,7 @@
     var hitch = Math.min(deck + 6, ground - 6), out = '<path data-side-ground d="M0 ' + ground + ' H' + v.width + '" class="tz-axle"/><path d="M' + x + ' ' + hitch + ' H4" class="tz-hitch"/>' +
       '<rect data-side-body x="' + x + '" y="' + roof + '" width="' + len + '" height="' + (deck - roof) + '" rx="3" class="il-body' + (set == null ? ' tz-unset' : '') + '"/>';
     g.centers.forEach(function (c, i) { var r = g.axles[i].diameter * s / 2; out += '<circle data-side-wheel="' + i + '" cx="' + (x + c * s) + '" cy="' + (ground - r) + '" r="' + r + '" class="tz-side-wheel"/>'; });
-    out += '<g class="tz-ruler"><path d="M' + (x + 8) + ' ' + ground + ' V' + roof + ' M' + (x + 4) + ' ' + roof + ' H' + (x + 12) + '"/></g><text x="' + x + '" y="' + (roof - 8) + '" class="tz-side-label">' + (set == null ? 'Not entered' : Rig.feet(set)) + '</text>';
+    out += '<g class="tz-side-ruler"><path d="M' + (x + 8) + ' ' + ground + ' V' + roof + ' M' + (x + 4) + ' ' + roof + ' H' + (x + 12) + '"/></g><text x="' + x + '" y="' + (roof - 8) + '" class="tz-side-label">' + (set == null ? 'Not entered' : Rig.feet(set)) + '</text>';
     svg.innerHTML = out;
     var handle = b.querySelector('#ttHeightHandle'); handle.style.left = (x + Math.max(len * .62, 66) - 22) + 'px'; handle.style.top = (roof - 22) + 'px';
     if (set == null) handle.removeAttribute('aria-valuenow'); else handle.setAttribute('aria-valuenow', set);
@@ -1451,14 +1451,16 @@
       $q('ttVehNote').textContent = top ? 'Count everything on its roof. The taller of the two decides which bridges fit.' : (list.length > 1 ? 'Enter every hooked-up trailer’s height first.' : 'Enter the trailer’s height first.');
       $q('ttVehRow').classList.toggle('hidden', !yes);
       b.querySelectorAll('[data-rig-yn]').forEach(function (x) { var on = c[x.dataset.rigYn] === (x.dataset.v === 'true'); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
-      $q('ttRigLengthErr').textContent = c.lengthFt != null && r.lengthFt == null ? 'That’s no longer than the trailer’s body. Check both.' : '';
-      $q('ttRigWeightErr').textContent = c.weightLb != null && r.weightLb == null ? 'That’s no more than the trailer alone. Check both.' : '';
-      $q('ttRigWidthErr').textContent = c.widthIn != null && r.widthIn == null ? 'That’s narrower than the trailer’s body. Check both.' : '';
+      if (!edit.bad || !edit.bad.ttRigLength) $q('ttRigLengthErr').textContent = c.lengthFt != null && r.lengthFt == null ? 'That’s no longer than the trailer’s body. Check both.' : '';
+      if (!edit.bad || !edit.bad.ttRigWeight) $q('ttRigWeightErr').textContent = c.weightLb != null && r.weightLb == null ? 'That’s no more than the trailer alone. Check both.' : '';
+      if (!edit.bad || !edit.bad.ttRigWidth) $q('ttRigWidthErr').textContent = c.widthIn != null && r.widthIn == null ? 'That’s narrower than the trailer’s body. Check both.' : '';
     };
     var changed = function () { save(); rig(); done(); };
-    var setHeight = function (v, undo) { if (v == null) delete tr.heightIn; else tr.heightIn = v; visual.heightIn = tr.heightIn; edit.undo = undo || null; $q('ttHeightErr').textContent = ''; show(); changed(); };
+    var setHeight = function (v, undo) { if (v == null) delete tr.heightIn; else tr.heightIn = v; visual.heightIn = tr.heightIn; edit.undo = undo || null; problem('ttHeight', [], ''); show(); changed(); };
+    // An entry that wasn't saved stays in its box with the reason, also when a lookup's reply redraws the page.
+    var bad = edit.bad = edit.bad || {}, problem = function (id, boxes, text) { $q(id + 'Err').textContent = text; if (text) bad[id] = { text: text, boxes: boxes.map(function (x) { return [x, $q(x).value]; }) }; else delete bad[id]; };
     // two boxes, one height: nothing is saved until both are filled, so "13" on the way to 13 ft 6 in never counts as 13 ft
-    var typed = function (id, apply) { ['Ft', 'In'].forEach(function (k) { $q(id + k).onchange = function () { var ft = $q(id + 'Ft'), inch = $q(id + 'In'), r = Rig.parse(ft.value, inch.value), err = $q(id + 'Err'); if (r.error) { err.textContent = r.error + (inch.value.trim() || !ft.value.trim() ? ' Not saved.' : ''); return; } err.textContent = ''; apply(r.empty ? null : r['in']); if (!r.empty) { ft.value = Math.floor(r['in'] / 12); inch.value = r['in'] % 12; } }; }); };
+    var typed = function (id, apply) { ['Ft', 'In'].forEach(function (k) { $q(id + k).onchange = function () { var ft = $q(id + 'Ft'), inch = $q(id + 'In'), r = Rig.parse(ft.value, inch.value), both = [id + 'Ft', id + 'In']; if (r.error) { problem(id, both, r.error + (inch.value.trim() || !ft.value.trim() ? ' Not saved.' : '')); return; } problem(id, both, ''); apply(r.empty ? null : r['in']); if (!r.empty) { ft.value = Math.floor(r['in'] / 12); inch.value = r['in'] % 12; } }; }); };
     typed('ttHeight', function (v) { setHeight(v); });
     typed('ttVeh', function (v) { if (v == null) delete t.vehicleHeightIn; else t.vehicleHeightIn = v; edit.vehicle = true; changed(); });
     var step = function (by) { var h = Rig.valid('heightIn', tr.heightIn), v = Rig.valid('heightIn', (h == null ? STAND_IN : h) + by); if (v != null) setHeight(v); };
@@ -1485,18 +1487,19 @@
     handle.onkeydown = function (e) { var by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 12, PageDown: -12 }[e.key]; if (!by || drag) return; e.preventDefault(); step(by); };
     // the rest of the rig
     $q('ttRig').ontoggle = function () { edit.rigOpen = this.open; };
-    var number = function (id, field, put, whole) { $q(id).onchange = function () { var raw = this.value.trim(), v = raw === '' ? null : Rig.valid(field, whole ? Math.ceil(+raw) : +raw), l = Rig.LIMITS[field]; if ((raw !== '' || this.validity.badInput) && v == null) { $q(id + 'Err').textContent = 'Enter a number between ' + l[0] + ' and ' + l[1].toLocaleString('en-US') + '. Not saved.'; return; } $q(id + 'Err').textContent = ''; put(v); if (v != null) this.value = v; changed(); }; };
+    var number = function (id, field, put, whole) { $q(id).onchange = function () { var raw = this.value.trim(), v = raw === '' ? null : Rig.valid(field, whole ? Math.ceil(+raw) : +raw), l = Rig.LIMITS[field]; if ((raw !== '' || this.validity.badInput) && v == null) { problem(id, [id], 'Enter a number between ' + l[0] + ' and ' + l[1].toLocaleString('en-US') + '. Not saved.'); return; } problem(id, [id], ''); put(v); if (v != null) this.value = v; changed(); }; };
     number('ttWeight', 'weightLb', function (v) { if (v == null) delete tr.weightLb; else tr.weightLb = v; }, true);
     number('ttRigLength', 'lengthFt', function (v) { Rig.setCombo(carLike, list, 'lengthFt', v); });
     number('ttRigWeight', 'weightLb', function (v) { Rig.setCombo(carLike, list, 'weightLb', v); }, true);
     number('ttRigWidth', 'widthIn', function (v) { Rig.setCombo(carLike, list, 'widthIn', v); }, true);
     b.querySelectorAll('[data-rig-yn]').forEach(function (x) { x.onclick = function () { var k = x.dataset.rigYn, v = x.dataset.v === 'true'; Rig.setCombo(carLike, list, k, Rig.combo(carLike, list)[k] === v ? null : v); changed(); }; });   // the chosen one again = not answered
     b.querySelectorAll('[data-rig-veh]').forEach(function (x) { x.onclick = function () {
-      if (x.dataset.rigVeh === 'no') { edit.vehicle = false; delete t.vehicleHeightIn; Rig.setCombo(carLike, list, 'vehicleUnderIn', Math.max.apply(null, list.map(function (y) { return y.heightIn; }))); $q('ttVehFt').value = $q('ttVehIn').value = ''; $q('ttVehErr').textContent = ''; }
+      if (x.dataset.rigVeh === 'no') { edit.vehicle = false; delete t.vehicleHeightIn; Rig.setCombo(carLike, list, 'vehicleUnderIn', Math.max.apply(null, list.map(function (y) { return y.heightIn; }))); $q('ttVehFt').value = $q('ttVehIn').value = ''; problem('ttVeh', [], ''); }
       else { edit.vehicle = true; Rig.setCombo(carLike, list, 'vehicleUnderIn', null); }
       changed(); if (x.dataset.rigVeh === 'yes') $q('ttVehFt').focus({ preventScroll: true });
     }; });
     show(); rig();
+    Object.keys(bad).forEach(function (id) { $q(id + 'Err').textContent = bad[id].text; bad[id].boxes.forEach(function (x) { $q(x[0]).value = x[1]; }); });
     return function () { if (frame) cancelAnimationFrame(frame); drag = null; };
   }
   function trailerForm(tr,edit) {

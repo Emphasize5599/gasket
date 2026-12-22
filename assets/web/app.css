@@ -1691,7 +1691,9 @@ details.card > summary { position:sticky !important; top:var(--tile-top,0px); z-
 .tz-height-row { display:flex; align-items:flex-end; gap:8px; }
 .tz-height-row .nf { flex:1 1 0; min-width:0; }
 .tz-height-row .btn { flex:none; width:auto; min-height:44px; margin:0 0 2px; padding:8px 10px; white-space:nowrap; }
-.tz-side > p.lead { margin:8px 0 0; }
+.tz-side-ruler { opacity:.55; }
+.tz-side-ruler path { fill:none; stroke:var(--ink-2); stroke-width:1; }
+.tz-side > .tz-height-row { margin-bottom:10px; }
 .tz-rig > summary small { display:block; margin-top:2px; font-weight:400; color:var(--ink-2); }
 .tz-rig .nf.wide { padding-top:14px; }
 .tz-rig .tz-height-row { margin-top:8px; }
