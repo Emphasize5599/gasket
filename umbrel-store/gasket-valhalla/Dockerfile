@@ -1,10 +1,10 @@
 # The official Valhalla image (amd64 and arm64), pinned by digest, plus this app's small manager.
 FROM node:22-bookworm-slim AS node
 
-# Country and state borders, complete (tools/valhalla-borders.sh). One area's download only holds part of its country's
+# Country and state borders, complete (tools/valhalla-borders, passed as the build context "borderfile"). One area's download only holds part of its country's
 # border, and Valhalla drops a country it can't close, along with all its states. The database is the same on any processor.
 FROM --platform=$BUILDPLATFORM ghcr.io/valhalla/valhalla-scripted:3.9.3@sha256:d438516425e785442562852d2f38d048478b6895bb15850491b81332f85bc4be AS borders
-COPY borders.osm.pbf /b/
+COPY --from=borderfile borders.osm.pbf /b/
 RUN valhalla_build_config --mjolnir-admin /b/borders.sqlite --mjolnir-tile-dir /b/tiles > /b/c.json \
     && valhalla_build_admins -c /b/c.json /b/borders.osm.pbf > /b/log 2>&1 \
     && spatialite /b/borders.sqlite "SELECT c.iso_code || ' ' || count(*) FROM admins s JOIN admins c ON c.rowid = s.parent_admin WHERE s.admin_level = 4 AND c.admin_level = 2 AND s.iso_code IS NOT NULL GROUP BY c.iso_code ORDER BY 1" > /b/count \

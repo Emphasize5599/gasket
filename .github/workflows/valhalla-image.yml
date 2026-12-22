@@ -10,6 +10,7 @@ on:
       - umbrel-store/gasket-valhalla/**
       - umbrel-store/gasket-companion/valhalla.js
       - tools/valhalla-smoke.sh
+      - tools/valhalla-borders/borders.osm.pbf
       - tools/valhalla-planner-check.js
       - assets/web/truckroute.js
       - tests/valhalla-*.test.js
@@ -45,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: docker build -t gasket-valhalla:test umbrel-store/gasket-valhalla
+        run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
       - name: Install ${{ matrix.area }} and route a truck
         run: tools/valhalla-smoke.sh gasket-valhalla:test '${{ matrix.area }}' '${{ matrix.hills }}' '${{ matrix.from }}' '${{ matrix.to }}' '${{ matrix.minutes }}' '${{ matrix.states }}'
 
@@ -93,6 +94,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./umbrel-store/gasket-valhalla
+          build-contexts: borderfile=./tools/valhalla-borders
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ghcr.io/emphasize5599/gasket-valhalla:${{ steps.version.outputs.version }}

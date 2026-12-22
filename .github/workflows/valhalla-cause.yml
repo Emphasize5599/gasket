@@ -1,39 +1,23 @@
-# Temporary, this branch only: which map downloads hold complete borders, and the borders themselves as an artifact.
-# Removed before merging.
+# Temporary, this branch only: makes tools/valhalla-borders/borders.osm.pbf. Removed before merging.
 name: Valhalla border cause
 on:
   push:
     branches: [companion/valhalla-speeds]
-    paths: [.github/workflows/valhalla-cause.yml]
-permissions: { contents: read }
+    paths: [.github/workflows/valhalla-cause.yml, tools/valhalla-borders/make.sh]
+permissions: { contents: read, actions: read }
 jobs:
   borders:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
-    strategy: { fail-fast: false, matrix: { area: [north-america/mexico, north-america/greenland, north-america] } }
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
       - run: |
           sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null
-          mkdir m && cd m && df -h . | tail -1
-          for i in $(seq 20); do curl -sSfL -C - -A gasket-valhalla -o a.osm.pbf https://download.geofabrik.de/${{ matrix.area }}-latest.osm.pbf && break; sleep 30; done
-          ls -la a.osm.pbf; osmium fileinfo a.osm.pbf | grep -i timestamp
-          # countries and states only, with everything they refer to
-          osmium tags-filter a.osm.pbf r/admin_level=2,3,4 -o level.osm.pbf
-          osmium tags-filter level.osm.pbf r/boundary=administrative,territorial -o borders.osm.pbf
-          ls -la level.osm.pbf borders.osm.pbf
-          osmium tags-filter -R borders.osm.pbf r/ISO3166-1=US,CA,MX,GL -f opl -o c.opl --overwrite
-          cut -d' ' -f1 c.opl
-          osmium cat borders.osm.pbf -t way -f opl | cut -d' ' -f1 | sort -u > have
-          while read -r l; do r=${l%% *}; grep -o ' M.*' <<<"$l" | tr ',' '\n' | grep -o 'w[0-9]*@' | tr -d @ | sort -u > want
-            echo "$r $(grep -o 'ISO3166-1=[A-Z]*' <<<"$l" | head -1): border ways listed $(wc -l < want), present $(comm -12 want have | wc -l)"; done < c.opl
-          IMG=ghcr.io/valhalla/valhalla-scripted:3.9.3@sha256:d438516425e785442562852d2f38d048478b6895bb15850491b81332f85bc4be
-          cat > in.sh <<'E'
-          valhalla_build_config --mjolnir-admin /m/admins.sqlite --mjolnir-tile-dir /m/t > /m/c.json
-          valhalla_build_admins -c /m/c.json /m/borders.osm.pbf > /m/log 2>&1
-          grep -E "will be skipped|Inserted|Finished" /m/log
-          spatialite /m/admins.sqlite "SELECT rowid, admin_level, iso_code, name, parent_admin FROM admins WHERE admin_level<=4 ORDER BY admin_level, name;"
-          E
-          docker run --rm -v "$PWD:/m" --entrypoint bash $IMG /m/in.sh; ls -la admins.sqlite
-          echo "name=borders-$(tr / - <<<'${{ matrix.area }}')" >> "$GITHUB_ENV"
+          gh run download 51144546230 -n borders-north-america -D na
+          tools/valhalla-borders/make.sh na/borders.osm.pbf
+          docker build --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla
+          docker run --rm --entrypoint bash t -c 'ls -la /app; spatialite /app/borders.sqlite "SELECT admin_level, iso_code, name, parent_admin, round(ST_MinX(geom),1), round(ST_MinY(geom),1), round(ST_MaxX(geom),1), round(ST_MaxY(geom),1) FROM admins ORDER BY admin_level, name;"'
+        env: { GH_TOKEN: '${{ github.token }}' }
       - uses: actions/upload-artifact@v4
-        with: { name: '${{ env.name }}', path: m/borders.osm.pbf, retention-days: 7 }
+        if: always()
+        with: { name: borders, path: tools/valhalla-borders/borders.osm.pbf, retention-days: 7 }
