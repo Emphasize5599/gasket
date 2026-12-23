@@ -29,7 +29,38 @@
   function weatherScore(reading){var weights={tornado:10,tropical:8,flood:10,alert:7,storm:5,ice:6,snow:5,rain:3,fog:3,wind:4,heat:3,cold:3,air:3};return (reading&&reading.hazards||[]).reduce(function(n,h){return n+(weights[h.kind]||5)*(h.level>=2?2:1)*Math.max(1,(h.toMi||0)-(h.fromMi||0));},0)+(screeningIssues(reading).length?100000:0);}
   // Automatic hazard decline: the picked kinds, and how near a leg's ends one is ignored (0: nowhere). Only this version
   // counts, so the older setting (kinds to let through, the opposite) can never be read as kinds to decline.
-  function declineRules(value){var v=value&&value.version===1?value:{},n=Number(v.endMiles);return {version:1,kinds:Array.isArray(v.kinds)?Array.from(new Set(v.kinds.filter(function(k){return typeof k==='string';}))):[],endMiles:Number.isFinite(n)&&n>0?n:0};}
+  function declineRules(value){var v=value&&value.version===1?value:{},n=Number(v.endMiles),out={version:1,kinds:Array.isArray(v.kinds)?Array.from(new Set(v.kinds.filter(function(k){return typeof k==='string';}))):[],endMiles:Number.isFinite(n)&&n>0?n:0},ac=noAcRules(v);
+    // kept only once it was touched, so a setting from before it existed reads (and compares) as it did
+    if(ac.on||ac.maxF!==AC_LIMIT||ac.kinds.length)out.noAc=ac;return out;}
+  // "No working A/C": extra reasons to cross a time out, only for a vehicle without working A/C. Off until turned on.
+  // maxF: the highest feels-like temperature you accept (null: no limit). kinds: 'wet' and 'fog' (no A/C to dry the glass).
+  // The suggested limit and what counts as wet are explained in docs/HAZARD_DECLINE.md.
+  var AC_LIMIT=85,WET=['rain','storm','flood','tropical'];
+  function noAcRules(value){var v=value&&value.version===1&&value.noAc||{},n=v.maxF==null||v.maxF===''?NaN:Number(v.maxF);return {on:v.on===true,maxF:v.maxF===undefined?AC_LIMIT:Number.isFinite(n)?Math.max(50,Math.min(120,Math.round(n))):null,kinds:Array.isArray(v.kinds)?['wet','fog'].filter(function(k){return v.kinds.indexOf(k)>=0;}):[]};}
+  /** Stretches of consecutive forecast points that test() picks, each reaching halfway to its neighbors like a hazard. */
+  function tempRuns(temps,test){var out=[],run=null;temps.forEach(function(p,i){if(!test(p)){run=null;return;}var a=temps[i-1],b=temps[i+1];if(!run)out.push(run={fromMi:a?(a.mi+p.mi)/2:p.mi,toMi:p.mi,top:p});run.toMi=b?(p.mi+b.mi)/2:p.mi;if(p.feelsF>run.top.feelsF)run.top=p;});return out;}
+  /** What the A/C part adds for a vehicle without A/C: the hottest stretch over your limit, and wet weather or fog. */
+  function noAcHits(reading,rules,totalMi){
+    var ac=noAcRules(rules),all=declineRules(rules),ends=all.endMiles,out=[];if(!ac.on||!reading)return out;
+    if(ac.maxF!=null&&Array.isArray(reading.temps)){var best=null;tempRuns(reading.temps,function(p){return p.feelsF!=null&&p.feelsF>ac.maxF;}).forEach(function(r){if(!nearEndpoints(r,totalMi,ends)&&(!best||r.top.feelsF>best.top.feelsF))best=r;});
+      if(best)out.push({kind:'noac',level:1,fromMi:best.fromMi,toMi:best.toMi,noAc:true,tF:best.top.tF,feelsF:best.top.feelsF,near:best.top.near||'',mi:best.top.mi});}
+    (reading.hazards||[]).forEach(function(h){if(all.kinds.indexOf(h.kind)<0&&(ac.kinds.indexOf('wet')>=0&&WET.indexOf(h.kind)>=0||ac.kinds.indexOf('fog')>=0&&h.kind==='fog')&&(h.areaUncertain||!nearEndpoints(h,totalMi,ends)))out.push(Object.assign({},h,{noAc:true}));});
+    return out;
+  }
+  /** The temperature limit couldn't be checked everywhere: a point has no temperature, or no humidity where that could matter. */
+  function noAcGap(reading,rules,totalMi){
+    var ac=noAcRules(rules),ends=declineRules(rules).endMiles;if(!ac.on||ac.maxF==null)return false;
+    if(!reading||!Array.isArray(reading.temps)||!reading.temps.length)return true;
+    return tempRuns(reading.temps,function(p){return p.feelsF==null||p.dry&&p.tF>=80&&p.tF<=ac.maxF;}).some(function(r){return !nearEndpoints(r,totalMi,ends);});
+  }
+  /** "No A/C: feels like 101°F near Amarillo" (just the temperature when the air itself is that hot). */
+  function noAcText(h,name){return 'No A/C: '+(h.kind!=='noac'?name:(h.feelsF!==h.tF?'feels like ':'')+h.feelsF+'°F '+(h.near?'near '+h.near:h.mi<1?'at the start':'at mile '+Math.round(h.mi)));}
+  /** One leg's temperatures out of a whole trip's. The nearest forecast point stands in at each end. */
+  function legTemps(temps,from,to){
+    if(!Array.isArray(temps)||!temps.length)return temps;
+    var near=function(mi){return temps.reduce(function(a,b){return Math.abs(b.mi-mi)<Math.abs(a.mi-mi)?b:a;});},at=function(p,mi){return Object.assign({},p,{mi:mi-from});};
+    return [at(near(from),from)].concat(temps.filter(function(p){return p.mi>from&&p.mi<to;}).map(function(p){return at(p,p.mi);}),[at(near(to),to)]);
+  }
   function nearEndpoints(h,total,miles){if(!Number.isFinite(total)||total<=0||!(miles>0)||!Number.isFinite(h.fromMi)||!Number.isFinite(h.toMi)||h.fromMi<0||h.toMi<h.fromMi||h.toMi>total)return false;return miles*2>=total||h.toMi<=miles||h.fromMi>=total-miles;}
   // The hazards that cross this time out. An unknown kind counts as an alert, as it is shown. Not rated yet, or in an
   // area that couldn't be placed, still counts. No forecast gives none: that isn't clear either (coverageIssues).
@@ -157,6 +188,6 @@
     var match=noLeaveOccurrences(wall,list).find(function(x){return !excluded||!excluded.includes(x.key);});
     return match?match.rule:null;
   }
-  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,declinedHazards:declinedHazards,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
+  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,AC_LIMIT:AC_LIMIT,noAcRules:noAcRules,noAcHits:noAcHits,noAcGap:noAcGap,noAcText:noAcText,legTemps:legTemps,declinedHazards:declinedHazards,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TimeWindows=api;
 })(typeof window==='undefined'?globalThis:window);

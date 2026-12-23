@@ -20,17 +20,24 @@
   function answers(){var keys=A.S.trip.hazardExclusions;return Array.isArray(keys)?keys:[];}
   function baseRow(row){return current().rows.find(function(r){return r.leg===row.leg&&r.routeKey===row.routeKey&&row.depart>=r.depart&&row.depart<r.depart+TimeWindows.slotWidth(r);});}
   function restored(row){var keys=answers();if(!keys.length)return false;if(keys.includes(RESTORED+exclusionKey(row)))return true;var base=baseRow(row);return !!base&&keys.includes(RESTORED+exclusionKey(base));}
+  // "No working A/C" (hazarddecline.js) counts only when it is on and the trip's vehicle has none, asked each time: another
+  // vehicle, or A/C marked broken or fixed, changes the answer without reading the weather again.
+  function brokenAc(){return !!(C.noAc&&C.noAc());}
+  function acOn(){return TimeWindows.noAcRules(A.S.hazardDecline).on&&brokenAc();}
+  /** The temperature limit is on, and part of this road has no temperature: neither too hot nor clear. */
+  function acGap(row){return acOn()&&TimeWindows.noAcGap(row.exactPreview||row.reading,A.S.hazardDecline,row.model&&row.model.totalMi);}
   /** The picked hazards a time meets. An exact forecast replaces the hourly one, unless it is incomplete: then both count. */
   function hazardHits(row,reading){
-   var rules=A.S.hazardDecline;if(!rules||!rules.kinds||!rules.kinds.length)return [];
-   var total=row.model&&row.model.totalMi,find=function(r){return TimeWindows.declinedHazards(r,rules,total,root.RouteWx&&RouteWx.KINDS);};
+   var rules=A.S.hazardDecline,ac=acOn();if(!ac&&(!rules||!rules.kinds||!rules.kinds.length))return [];
+   var total=row.model&&row.model.totalMi,find=function(r){var hits=TimeWindows.declinedHazards(r,rules,total,root.RouteWx&&RouteWx.KINDS);return ac?hits.concat(TimeWindows.noAcHits(r,rules,total)):hits;};
    if(reading)return find(reading);
    var exact=row.exactPreview,hits=exact?find(exact):[];
-   return !exact||TimeWindows.coverageIssues(exact).length?hits.concat(find(row.reading)):hits;
+   return !exact||TimeWindows.coverageIssues(exact).length||ac&&TimeWindows.noAcGap(exact,rules,total)?hits.concat(find(row.reading)):hits;
   }
   /** What crosses this time out automatically: [] for a time you restored. */
   function declines(row,reading){var hits=hazardHits(row,reading);return hits.length&&restored(row)?[]:hits;}
-  function hitNames(hits){return Array.from(new Set(hits.map(function(h){return root.RouteWx&&RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:h.kind;}))).join(', ');}
+  // brief: for many times together, where each one's own temperature would be a long list.
+  function hitNames(hits,brief){return Array.from(new Set(hits.map(function(h){var name=root.RouteWx&&RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:h.kind;return brief&&h.kind==='noac'?'too hot without A/C':h.noAc?TimeWindows.noAcText(h,name):name;}))).join(', ');}
   // Asked for every row during a search, so it looks only at the row's own key; excluded() also finds its slot.
   function isExcluded(row){var keys=answers(),key=exclusionKey(row);return keys.includes(key)||hazardHits(row).length>0&&!keys.includes(RESTORED+key);}
   function excluded(row){return answers().includes(exclusionKey(row))||declines(row).length>0||current().rows.some(function(r){return r.leg===row.leg&&r.routeKey===row.routeKey&&row.depart>=r.depart&&row.depart<r.depart+TimeWindows.slotWidth(r)&&isExcluded(r);});}
@@ -253,7 +260,8 @@
    if(!roads.length){A.toast('Get routes before reviewing the forecast.');return;}
    var excludedKey=function(row){if(!changedRows)return exclusionKey(row);var t=row.actualDepart||row.depart,base=s.rows.find(function(r){return r.routeKey===row.routeKey&&r.leg===row.leg&&t>=r.depart&&t<r.depart+TimeWindows.slotWidth(r);});return exclusionKey(base||row);};
    // Why a time is crossed out by the setting (names), '' when it isn't or you restored it.
-   var declinedFor=function(row){var hits=hazardHits(row);return hits.length&&!exclusions.has(RESTORED+excludedKey(row))?hitNames(hits):'';};
+   var declinedHits=function(row){var hits=hazardHits(row);return hits.length&&!exclusions.has(RESTORED+excludedKey(row))?hits:[];};
+   var declinedFor=function(row){return hitNames(declinedHits(row));};
    var allowed=function(row){return !exclusions.has(excludedKey(row))&&!declinedFor(row);};
    var rows=changedRows||s.rows, legs=lists.map(function(_,i){return i;}).filter(function(i){return !changedRows||changedRows.some(function(row){return row.leg===i;});});
    var legIndex=Math.max(0,legs.indexOf(requestedLeg)), position=0, selected=new Set(), map=null;
@@ -330,6 +338,7 @@
       if(!times.length){panel.innerHTML='<p class="warn">No departure times fit this leg’s windows.</p>';return;}
       position=Math.min(position,times.length-1);
       panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3><p id="twDeclined" class="lead small keep" hidden></p>'+
+       (brokenAc()&&!acOn()?'<p id="twNoAc" class="lead small keep">This vehicle has no working A/C. To cross out hot times, see Settings → Trip defaults → Automatic hazard decline.</p>':'')+
        '<div class="hazard-time-frame"><div id="twSlots" class="hazard-time-grid" tabindex="0" aria-label="Scroll to preview departure times">'+options.map(function(r,i){
         return '<div class="hazard-time-row" data-tw-road="'+i+'"><div class="hazard-route-label"><h4>'+A.esc(r.name)+'</h4><button type="button" class="hazard-select-all" data-tw-all="'+i+'" aria-label="'+A.esc('Select all times for '+r.name)+'" aria-pressed="false" title="Select all times"><span>Select<br>all</span><span aria-hidden="true">☑</span></button></div>'+
          '<div class="hazard-time-slots" role="group" aria-label="'+A.esc(r.name+' departure times')+'">'+times.map(function(t,j){
@@ -353,16 +362,16 @@
       }
       function clearTime(row){
        var reading=row.exactPreview||row.reading;
-       return allowed(row)&&reading&&!(reading.hazards||[]).length&&!TimeWindows.coverageIssues(reading).length;
+       return allowed(row)&&reading&&!(reading.hazards||[]).length&&!TimeWindows.coverageIssues(reading).length&&!acGap(row);
       }
       // Rest, sunset and sunrise markers stay off the map for a time you've checked or marked Don't leave.
       function quietMarks(){if(map&&map.quiet)map.quiet(byRoute.map(function(index){var row=index.get(times[position]);return !!row&&(selected.has(row)||!allowed(row));}));}
       function paintSelection(){
        var available=0,blocked=0,reasons=new Set();
        buttons.forEach(function(button,k){
-        var row=slotRows[k],why=declinedFor(row),excluded=!allowed(row),clear=!!clearTime(row);
+        var row=slotRows[k],hits=declinedHits(row),why=hitNames(hits),excluded=!allowed(row),clear=!!clearTime(row);
         var marked=selected.has(row),look=[why,excluded,clear,marked].join('|');
-        if(why)why.split(', ').forEach(function(n){reasons.add(n);});
+        if(why)hitNames(hits,true).split(', ').forEach(function(n){reasons.add(n);});
         if(marked){if(excluded)blocked++;else available++;}
         if(looks[k]===look)return;
         looks[k]=look;
@@ -424,9 +433,9 @@
         readingBox.onclick=function(e){var b=e.target.closest('[data-tw-sandwich]');if(b&&map)map.openComprehensive(+b.dataset.twSandwich);};
        }
        options.forEach(function(r,i){
-        var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length,why=row?declinedFor(row):'';
-        var hazardNames=C.hazardNames?C.hazardNames(reading):[],others=hazardNames.filter(function(n){return why.split(', ').indexOf(n)<0;});
-        var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):why?'Crossed out: '+why+(others.length?' · Also '+others.join(', '):''):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':'No hazards found';
+        var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length,why=row?declinedFor(row):'',noTemp=!!row&&acGap(row);
+        var hazardNames=C.hazardNames?C.hazardNames(reading):[],others=hazardNames.filter(function(n){var w=why.split(', ');return w.indexOf(n)<0&&w.indexOf('No A/C: '+n)<0;});
+        var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):why?'Crossed out: '+why+(others.length?' · Also '+others.join(', '):''):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':noTemp?'Temperature not checked':'No hazards found';
         var overlap=!!(map&&map.overlaps&&map.overlaps(i)),tile=tiles[i];
         // The hazard list is built only for an open tile: it is long, and most stay closed.
         var html='<summary>'+A.esc(r.name)+' · '+A.esc(summary)+(overlap?'<span class="tw-overlap-mark" role="img" aria-label="Notice: overlapping hazards">!</span>':'')+'</summary>'+
@@ -434,6 +443,7 @@
           (why?'<p class="lead small keep">Your automatic hazard decline crossed this time out. To use it anyway, check it and tap Restore times.</p>':'')+
           (waiting(row)?'<p class="lead small keep">Checking this departure…</p>':'')+
           (incomplete?'<p class="warn tw-partial">Forecast coverage is incomplete for this departure.</p>':'')+
+          (noTemp?'<p class="warn" data-tw-notemp>No A/C: part of this road has no full temperature forecast, so your limit couldn’t be checked there.</p>':'')+
           (row&&C.conditions&&tile.el.open?C.conditions(reading):'');
         tile.el.classList.toggle('tw-has-overlap',overlap);
         if(tile.html!==html)tile.el.innerHTML=tile.html=html;
@@ -562,7 +572,7 @@
        if(gesture&&gesture.armed&&event.cancelable)event.preventDefault();
       },{passive:false});
       function apply(restore){
-       var marks=TimeWindows.declineRules(A.S.hazardDecline).kinds.length>0;
+       var marks=acOn()||TimeWindows.declineRules(A.S.hazardDecline).kinds.length>0;
        selected.forEach(function(row){var key=excludedKey(row);exclusions.delete(RESTORED+key);if(!restore)exclusions.add(key);else{exclusions.delete(key);if(marks)exclusions.add(RESTORED+key);}});
        trip.hazardExclusions=Array.from(exclusions);A.save();
        if(!changedRows)s.reviewed=false;
@@ -632,7 +642,7 @@
   }
 
 
-  function acceptRest(timeline,reading){var s=current(),lists=C.routes();s.rows=timeline.map(function(t,i){var route=lists[i].find(function(r){return C.selected?C.selected(i)===r.index:r.index===0;})||lists[i][0],local=Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row=Object.assign({},route,{leg:i,routeKey:route.key,depart:t.depart,reading:local});row.signature=TimeWindows.signature(local);s.consent.road(i,row.routeKey,true);s.consent.answer({rows:[row],signature:row.signature},true);return row;});
+  function acceptRest(timeline,reading){var s=current(),lists=C.routes();s.rows=timeline.map(function(t,i){var route=lists[i].find(function(r){return C.selected?C.selected(i)===r.index:r.index===0;})||lists[i][0],local=Object.assign({},reading,{temps:TimeWindows.legTemps(reading.temps,t.from,t.to),hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row=Object.assign({},route,{leg:i,routeKey:route.key,depart:t.depart,reading:local});row.signature=TimeWindows.signature(local);s.consent.road(i,row.routeKey,true);s.consent.answer({rows:[row],signature:row.signature},true);return row;});
    // You accepted these conditions, so automatic decline doesn't cross the planned times out afterwards.
    var kept=s.rows.filter(function(row){return declines(row).length;}).map(function(row){return RESTORED+exclusionKey(row);});if(kept.length){A.S.trip.hazardExclusions=answers().concat(kept);A.save();}
    s.groups=TimeWindows.group(s.rows);s.reviewed=true;s.createdAt=Date.now();s.phase='hours';s.groupIndex=0;}
