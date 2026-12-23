@@ -976,6 +976,7 @@
       if (selectedId && !$('detail').classList.contains('hidden')) openDetail(selectedId);
       if (window.__trip && window.__trip.blChanged) window.__trip.blChanged();
       if (!$('blPage').classList.contains('hidden')) drawBlPage();
+      [['blCount', BL], ['blCountSav', BL], ['igCount', IG]].forEach(function (x) { if ($(x[0])) $(x[0]).textContent = countOf(x[1]); });
     }
   };
   // ---------- stations you don't want Gasket to use ----------
@@ -996,6 +997,7 @@
       S.ignoredStations = IG.list().filter(function (x) { return gone.indexOf(x) < 0; }); save(); BL.changed();
     }
   };
+  function countOf(l) { var n = l.list().length; return n + ' station' + (n === 1 ? '' : 's'); }
   /** A message with an Undo button for a few seconds. */
   var undoT;
   function undoToast(msg, undo) {
@@ -1027,20 +1029,25 @@
     if ($(idp + 'BlRisk')) $(idp + 'BlRisk').onchange = function () { BL.dieselRisk(st, this.checked); };
   }
   /** Settings → Bad CITGO stations: each one opens on the map; ✕ takes it off the list. */
-  function openBlPage() { drawBlPage(); $('blPage').classList.remove('hidden'); $('blPage').scrollTop = 0; }
+  function openBlPage(at) { drawBlPage(); $('blPage').classList.remove('hidden'); $('blPage').scrollTop = 0; if (at && $(at)) $(at).scrollIntoView(); }
   function drawBlPage() {
     var l = BL.list().filter(function(st){return !IG.has(st);}).sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
     var h = '<div class="pg-head"><button class="x" id="blBack" aria-label="Back">←</button><h1>Station lists</h1></div>';
     var il = IG.list().slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
-    h += '<div class="card"><h3>Stations Gasket won\'t use</h3><p class="lead small keep">Hidden stations are omitted from maps, lists and trip choices. Use again restores one.</p>' + (il.length ? '<div class="bl-list">' + il.map(function (e, i) {
-      return '<div class="bl-row"><span class="bl-go"><b>Hidden station ' + (i+1) + '</b><small>Station details hidden</small></span>' +
-        '<button class="btn tonal sm" data-igrm="' + i + '">Use again</button></div>';
+    h += '<div class="card"><h3>Hidden stations</h3><p class="lead small keep">Hidden stations are omitted from maps, lists and trip choices. Use again restores one.</p>' + (il.length ? '<div class="bl-list">' + il.map(function (e, i) {
+      return '<div class="bl-row"><span class="bl-go"><b>' + esc(e.name || (P.BRANDS[e.brand] || {}).name || 'Station') + '</b><small>' + esc([shortAddr(e.address || ''), e.t ? 'hidden ' + new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : ''].filter(Boolean).join(' \u00b7 ')) + '</small></span>' +
+        '<button class="btn tonal sm" data-igrm="' + i + '" aria-label="Use ' + esc(e.name || 'this station') + ' again">Use again</button></div>';
     }).join('') + '</div>' : '<p class="small keep">None yet. Open a station\'s details or a trip stop and tap Don\'t use this station.</p>') + '</div>';
-    h += '<h3 class="sec">Bad CITGO stations</h3><p class="lead">CITGOs where Walmart+ didn\'t work. They don\'t get the 10¢ in prices or trip plans. Tap one to see it on the map.</p>';
+    h += '<h3 class="sec" id="blBad">Bad CITGO stations</h3><p class="lead">CITGOs where Walmart+ didn\'t work. They don\'t get the 10¢ in prices or trip plans. Tap one to see it on the map.</p>';
     h += l.length ? '<div class="card bl-list">' + l.map(function (e, i) {
       return '<div class="bl-row"><button class="bl-go" data-bl="' + i + '"><b>' + esc(e.name || 'CITGO') + '</b><small>' + esc(shortAddr(e.address || '')) + (e.t ? ' · added ' + new Date(e.t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '') + '</small></button>' +
         '<button class="x sm" data-blrm="' + i + '" aria-label="Remove from the list">✕</button></div>';
     }).join('') + '</div>' : '<div class="card empty-res">No bad stations yet. Mark one from a CITGO\'s details if Walmart+ doesn\'t work there.</div>';
+    var risk = Object.keys(S.dieselRisk || {});
+    if (risk.length) h += '<h3 class="sec">CITGO diesel at your own risk</h3><p class="lead">You chose to count Walmart+ on diesel at these stations.</p><div class="card bl-list">' + risk.map(function (id) {
+      var st = stations.filter(function (x) { return x.id === id; })[0];
+      return '<div class="bl-row"><span class="bl-go"><b>' + esc(st && st.name || 'CITGO') + '</b><small>' + (st ? esc(shortAddr(st.address || '')) : 'Not on the map right now, so its address isn\u2019t known here') + '</small></span><button class="btn tonal sm" data-riskrm="' + esc(id) + '">Stop</button></div>';
+    }).join('') + '</div>';
     h += '<div class="card"><h3>Share the list ' + qBtn('Export saves the list to Downloads/Gasket and opens the share sheet. Importing only adds stations you don\'t already have — it never removes or changes yours.') + '</h3><div class="btns wrap bl-share"><button class="btn tonal sm" id="blExp">Export list</button><button class="btn tonal sm" id="blImp">Import a list</button>' + (l.length ? '<button class="btn tonal sm danger-sm" id="blDel">Delete all</button>' : '') + '</div></div>';
     var pg = $('blPage'); pg.innerHTML = h;
     $('blBack').onclick = function () { pg.classList.add('hidden'); };
@@ -1048,6 +1055,7 @@
     $('blImp').onclick = function () { importData('blacklist'); };
     if ($('blDel')) $('blDel').onclick = function () { askDeleteBl(); };
     pg.querySelectorAll('[data-ig]').forEach(function (b) { b.onclick = function () { showBad(il[+b.dataset.ig]); }; });
+    pg.querySelectorAll('[data-riskrm]').forEach(function (b) { b.onclick = function () { BL.dieselRisk({ id: b.dataset.riskrm }, false); }; });
     pg.querySelectorAll('[data-igrm]').forEach(function (b) { b.onclick = function () { IG.remove(il[+b.dataset.igrm]); }; });
     pg.querySelectorAll('[data-bl]').forEach(function (b) { b.onclick = function () { showBad(l[+b.dataset.bl]); }; });
     pg.querySelectorAll('[data-blrm]').forEach(function (b) { b.onclick = function () { var e = l[+b.dataset.blrm]; confirmDel({ title: 'Take this CITGO off your bad list?', body: esc(e.name || 'This station') + ' will get the Walmart+ discount again.', action: 'Remove' }).then(function (ok) { if (ok) BL.remove(e); }); }; });
@@ -1580,8 +1588,9 @@
         '<div class="chips mini" id="citgoUsed"><button data-cu="tuesday" class="' + (used('tuesday') ? 'on' : '') + '">Tue</button><button data-cu="friday" class="' + (used('friday') ? 'on' : '') + '">Fri</button></div></div>' +
       '<div class="field"><div class="lbl">Sam\'s Club price<small>Google normally shows Sam\'s member price, which Walmart+ gets you.</small></div><select id="samsMode">' +
       opt('member', 'Use as member price', S.samsMode) + opt('minus10', 'Take 10¢ off too', S.samsMode) + '</select></div>' +
+      '<div class="field"><div class="lbl">CITGOs where Walmart+ didn\'t work<small class="keep" id="blCountSav">' + countOf(BL) + '</small></div><button class="btn tonal sm" id="blOpenSav">Manage</button></div>' +
       '<div class="field"><div class="lbl">Card cash back %<small>Optional; shown as its own line in the breakdown.</small></div><input type="number" id="cashbackPct" min="0" max="10" step="0.5" value="' + (S.cashbackPct || 0) + '"></div></div>';
-    h += '<div class="card"><h3>Home charging</h3>' +
+    h += '<div class="card"><h3>Energy prices</h3>' +
       '<div class="field"><div class="lbl">Home electricity rate ($/kWh)<small>What you pay per kWh at home: your electric bill\u2019s total ÷ its kWh (delivery and taxes included). Trips use it for a plug-in hybrid\u2019s electric miles. Default ' + P.DEFAULTS.homeKwhPrice.toFixed(2) + ', about the U.S. average (EIA).</small></div><input type="number" id="homeKwhPrice" inputmode="decimal" min="0" max="2" step="0.01" value="' + homeRate().toFixed(2) + '"></div></div>';
 
     h += '<div class="card"><h3>Official price sources</h3>' +
@@ -1618,7 +1627,8 @@
       '<div class="field"><div class="lbl">HERE routing lookups this month<small class="keep">' + (N.hereCallsThisMonth ? N.hereCallsThisMonth() : 0) + ' used. Stops at this many (0 = no limit); traffic forecasts and toll lookups share this cap. Check your HERE account allowance.</small></div><input type="number" id="hereMonthlyCap" min="0" max="100000" step="100" value="' + (S.hereMonthlyCap == null ? 2000 : S.hereMonthlyCap) + '"></div>' +
       '<div class="field col"><div class="lbl">Car pictures key (optional)<small>Fuel API: pick one of your trim\'s factory colors under Edit and see your car in it. Demo keys show a large FUEL watermark on every picture (kept as is). Get one: <a href="#" data-url="https://fuelapi.com/demo">fuelapi.com</a>. Never logged or exported.</small></div><input type="password" id="fuelKey" autocomplete="off" spellcheck="false" value="' + esc(S.fuelKey || '') + '"></div>'  + '</div>';
     h += '<div class="card"><h3>Station lists</h3>' +
-      '<div class="field"><div class="lbl">Where Walmart+ didn\'t work<small class="keep" id="blCount">' + BL.list().length + ' station' + (BL.list().length === 1 ? '' : 's') + '</small></div><button class="btn tonal sm" id="blOpen">Manage</button></div><div class="field"><div class="lbl">Stations Gasket won\'t use<small class="keep" id="igCount">' + IG.list().length + ' station' + (IG.list().length === 1 ? '' : 's') + '</small></div><button class="btn tonal sm" id="igOpen">Manage</button></div></div>';
+      '<div class="field"><div class="lbl">Hidden stations<small class="keep" id="igCount">' + countOf(IG) + '</small></div><button class="btn tonal sm" id="igOpen">Manage</button></div>' +
+      '<div class="field"><div class="lbl">Bad CITGO stations<small class="keep" id="blCount">' + countOf(BL) + '</small></div><button class="btn tonal sm" id="blOpen">Manage</button></div></div>';
     h += '<div class="card"><h3>Your data</h3>' +
       '<div class="field"><div class="lbl">Remembered stations & price history<small>Station locations, completed scan areas and price observations are shared across trips and map searches in app storage. Full backups include them. Clear cache keeps them; Rediscover checks an area again, while Update prices only checks known stations. To forget them all, use Delete selected data → Station locations and prices.</small></div></div>' +
       '<details class="disclosure-tile" id="portableExport"><summary>Export</summary>'+portableChecklist('export',Object.keys(portableTypes))+'<button class="btn tonal" id="exAll">Choose a folder…</button></details>' +
@@ -1667,8 +1677,8 @@
         if (window.FLog) FLog.info('companion', 'Home companion test', { step: p.step, host: p.host || null, httpStatus: p.httpStatus || null });
       }).catch(function (e) { out.textContent = 'Check failed: ' + (e && e.message || e); }).then(function () { b.disabled = false; });
     };
-    $('blOpen').onclick = openBlPage;
-    if ($('igOpen')) $('igOpen').onclick = openBlPage;
+    $('blOpen').onclick = $('blOpenSav').onclick = function () { openBlPage('blBad'); };
+    $('igOpen').onclick = function () { openBlPage(); };
     $('licOpen').onclick = openLicPage;
     bindPortable($('portableExport'),$('exAll'),exportPortable);
     bindPortable($('portableDelete'),$('blDelAll'),deletePortable);

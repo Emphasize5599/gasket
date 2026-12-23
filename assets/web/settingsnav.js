@@ -1,6 +1,6 @@
 /* Keep live settings controls in the DOM: submenu navigation never discards a draft. */
 (function(root){'use strict';
- var groups=[['downloads','Data downloads','Chargers, campgrounds, AI model and EPA vehicle list'],['map','Map & stations','Display, discovery and refresh'],['rest','Rest stops','Sources and source-specific filters'],['trip','Trip defaults','Routes, speed limits and energy prices'],['savings','Savings','Memberships and rewards'],['ai','Local AI','AI model settings and processor'],['connections','Connections & usage','Optional keys and API budgets'],['data','Your data','Backups, exports and deletion'],['help','Help & troubleshooting','Setup guide, logs and app information']];
+ var groups=[['downloads','Data downloads','Chargers, campgrounds, AI model and EPA vehicle list'],['map','Map & stations','Hidden stations, bad CITGOs, brands and search'],['rest','Rest stops','Sources and source-specific filters'],['trip','Trip defaults','Templates, timing, hazards and energy prices'],['savings','Savings','Memberships and rewards'],['ai','Local AI','AI model settings and processor'],['connections','Connections & usage','Optional keys and API budgets'],['data','Your data','Backups, exports and deletion'],['help','Help & troubleshooting','Setup guide, logs and app information']];
  var current='',page=null;
  /** Settings → Trip defaults: your trip templates (the trip steps in template mode), New template and Reset. */
  // Setup's "Trip defaults" shortcut (onboarding.js configure) removes the walkthrough page while Settings is open and sets
@@ -50,7 +50,7 @@
   page=pg;current='';var body=pg.querySelector('.settings-body'),bar=pg.querySelector('.settings-bar'),views={};
   var home=document.createElement('div');home.className='settings-home';home.innerHTML=groups.map(function(g){return '<button type="button" class="settings-link" data-settings-group="'+g[0]+'"><span><b>'+A.esc(g[1])+'</b><small>'+A.esc(g[2])+'</small></span><span aria-hidden="true">›</span></button>';}).join('');
   groups.forEach(function(g){var e=document.createElement('div');e.className='settings-group hidden';e.dataset.settingsView=g[0];views[g[0]]=e;});
-  var buckets={'Station discovery':'map','Website readers':'map','Traffic readers':'map','Website workers':'map','Official price sources':'map','Prices':'map','Search':'map','Trip planner':'trip','EV & hydrogen':'trip','Discounts':'savings','Station lists':'savings','Bad CITGO stations':'savings','Home charging':'savings','Google API key · recommended':'connections','Routes API — separate budget':'connections','Home companion':'connections','Local AI explanations · optional':'ai','General':'data','Your data':'data','Debugging':'help','About':'help'};
+  var buckets={'Station discovery':'map','Website readers':'map','Traffic readers':'map','Website workers':'map','Official price sources':'map','Prices':'map','Search':'map','Trip planner':'trip','EV & hydrogen':'trip','Discounts':'savings','Station lists':'map','Energy prices':'savings','Google API key · recommended':'connections','Routes API — separate budget':'connections','Home companion':'connections','Local AI explanations · optional':'ai','General':'data','Your data':'data','Debugging':'help','About':'help'};
   buckets['Visual diagnostics']='help';
   Array.from(body.children).forEach(function(e){if(e.id==='sDone')return;var title=e.querySelector('h3'),key=e.id==='gemmaSettings'?'ai':buckets[title&&title.textContent.replace(/\s*\?$/,'').trim()]||'help';views[key].appendChild(e);});
   function section(tag,title,destination){var el=document.createElement(tag);el.className='card';var head=document.createElement(tag==='details'?'summary':'h3');head.textContent=title;el.appendChild(head);destination.appendChild(el);return el;}
@@ -95,9 +95,16 @@
   ['earlyDepartOn','earlyDepartMin','earlyDepartAutoRaise','trafficEnergy','limitLookup'].forEach(function(id){var field=trip&&trip.querySelector('#'+id+',[data-k="'+id+'"]');if(field)defaults.appendChild(field.closest('.field'));});
   var prices=section('div','Trip prices and discovery',views.trip);
   ['xomCheck','priceRefreshMode','alwaysRefresh'].forEach(function(id){var field=views.trip.querySelector('#'+id+',[data-k="'+id+'"]');if(field)prices.appendChild(field.closest('.field'));});
+  var energy=views.savings.querySelector('#homeKwhPrice');energy=energy&&energy.closest('.card');
+  if(energy){
+   views.trip.appendChild(energy);var age=ev&&ev.querySelector('#evPriceAgeHours'),unknown=ev&&ev.querySelector('#evAllowUnknownPrices');
+   if(age&&unknown){var evp=document.createElement('div');evp.className='field col';evp.id='evPricePrefs';evp.append(ev.querySelector('label[for="evPriceAgeHours"]'),age);if(unknown.closest('label').previousElementSibling&&unknown.closest('label').previousElementSibling.tagName==='SMALL')evp.append(unknown.closest('label').previousElementSibling);evp.append(unknown.closest('label'));energy.appendChild(evp);}
+  }
   var history=section('div','Saved trips',views.data);move('histClear',history,'.field');
   var behavior=trip&&trip.querySelector('h3');if(behavior)behavior.textContent='Route display';
   var mapSettings=views.map.querySelector('h3');if(mapSettings){var refresh=views.trip.querySelector('[data-k="autoRefresh"]');if(refresh)views.map.querySelector('.card').appendChild(refresh.closest('.field'));}
+  // Lists first: they were the last card of Savings, where nobody looked for hidden stations.
+  var lists=views.map.querySelector('#igOpen');if(lists)views.map.prepend(lists.closest('.card'));
   var hazard=document.createElement('details'),rules=TimeWindows.declineRules(A.S.hazardDecline);hazard.className='disclosure-tile';hazard.id='hazardPrefs';hazard.innerHTML='<summary>Automatic hazard decline</summary>'+HazardDecline.html(rules,RouteWx.KINDS,A.esc,'pref');hazard.onchange=function(){A.S.hazardDecline=HazardDecline.read(hazard,'pref');A.save();};views.trip.appendChild(hazard);
   var timeFormat=document.createElement('label');timeFormat.className='nf chk';timeFormat.innerHTML='<span>Use 24-hour time</span><input type="checkbox" id="prefClock24"'+(A.S.clock24?' checked':'')+'>';timeFormat.onchange=function(){A.S.clock24=timeFormat.querySelector('input').checked;A.save();};views.trip.prepend(timeFormat);
   var tour=document.createElement('button');tour.type='button';tour.className='btn tonal';tour.id='settingsTour';tour.textContent='Show setup walkthrough';tour.onclick=function(){A.$('sDone').click();if(root.Onboarding)Onboarding.start(true);};views.help.prepend(tour);

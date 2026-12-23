@@ -1044,7 +1044,8 @@ details.g-obs[open] { padding-bottom: 12px; }
 .bl-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
 .bl-row:first-child { border-top: 0; }
 .bl-go { flex: 1; min-width: 0; text-align: left; padding: 12px 2px; }
-.bl-go b { display: block; }
+.bl-row > .btn { width: auto; flex: none; margin: 0; }
+.bl-go b { display: block; overflow-wrap: anywhere; }
 .bl-go small { display: block; color: var(--ink-2); font-size: 12.5px; }
 .btns.wrap { flex-wrap: wrap; }
 .pin-in.bad { background: var(--surface); color: var(--warn); border-color: var(--warn); }

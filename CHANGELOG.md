@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.676 — 2026-12-23
+
+- Hidden stations and bad CITGO stations are now at the top of Settings → Map & stations. Hidden stations are listed by name and address again, so you can tell which one to use again. Savings links to the bad CITGO list too.
+- The same page now lists CITGOs where you chose to count Walmart+ on diesel, which no menu showed.
+- Settings → Trip defaults has an Energy prices card: your home electricity rate (was under Savings), how recent EV prices should be, and whether to allow chargers without a price (both were inside a closed tile under Connections & usage).
+- Demo vehicles are redone: fifteen in four sets (Everyday, Towing, Semis and box trucks, Buses and motorhomes), with sourced sizes, weights and mileage where they exist. Add or remove a set at a time in Settings → Help & troubleshooting. Demo vehicles nobody edited are updated.
+- Fixed: adding or choosing a demo vehicle no longer changes your trip settings.
+- Fixed: a lookup could wipe a mileage log entry or a charging curve number you hadn't added yet, and the climate page ignored the first tap after typing.
+
 ## 0.0.675 — 2026-12-23
 
 - Includes 0.0.674 (the lost tank size fix), which never shipped.

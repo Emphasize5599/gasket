@@ -21,7 +21,7 @@ const ui=require('./onboarding-ui');
  });
  // Settings → Savings → Home charging: the home electricity rate (default 0.18 $/kWh)
  assert.equal(await p.evaluate(()=>__app.S.homeKwhPrice),0.18,'default');
- await require('./settings-ui')(p,'savings');await p.waitForSelector('#homeKwhPrice');
+ await require('./settings-ui')(p,'trip');await p.waitForSelector('#homeKwhPrice');
  assert.equal(await p.inputValue('#homeKwhPrice'),'0.18');assert.equal(await p.evaluate(()=>{const r=document.getElementById('homeKwhPrice').getBoundingClientRect();return r.width>0&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth;}),true,'the field fits');
  await p.fill('#homeKwhPrice','0.135');await p.click('#sDone');await p.waitForFunction(()=>__app.S.homeKwhPrice===0.135);
  assert.equal(await p.evaluate(()=>JSON.parse(__app.N.loadSettings()).homeKwhPrice),0.135,'saved');

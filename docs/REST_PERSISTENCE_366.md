@@ -24,7 +24,7 @@ Rest recommendations no longer depend on the entire route signature or leg numbe
 
 ## Hidden gas stations
 
-“Don't use this station” also hides it from operational map/list/detail views, visible inventory, trip candidates, markers, stop cards, alternatives and top-ups. Previously saved comparison results are checked before display; a plan requiring a hidden station is marked for replanning instead of silently dropping a needed refueling stop. The existing station data remains in storage. Hidden-list management exposes anonymous entries with Use again; names, addresses and map-jump links remain hidden there too. Bad-CITGO discount eligibility is separate from hiding a station. Undo/restoring an entry allows it to appear again.
+“Don't use this station” also hides it from operational map/list/detail views, visible inventory, trip candidates, markers, stop cards, alternatives and top-ups. Previously saved comparison results are checked before display; a plan requiring a hidden station is marked for replanning instead of silently dropping a needed refueling stop. The existing station data remains in storage. Since 0.0.676 the list in Settings → Map & stations → Station lists names each hidden station (it was anonymous, so there was no telling which to use again). Bad-CITGO discount eligibility is separate from hiding a station. Undo/restoring an entry allows it to appear again.
 
 ## Incremental initial traffic analysis
 

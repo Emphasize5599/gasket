@@ -117,7 +117,7 @@ City mileage of every commercial vehicle except `demo-artic` is **I**: no source
 
 Expected results are for the demo as added. **Checked** says what ran on 2026-12-23: *router* = `tools/demo-fleet-check.js` on the public Valhalla test server;
 *app* = automated test or the same calculation outside the app; *no* = nobody has run it. The router trips and their expected results are in
-`tests/fixtures/demo-trips.json`. **The owner's Umbrel: not checked yet, for every row.** Nothing here has run on a phone.
+`tests/fixtures/demo-trips.json`. **The owner's Umbrel (Truck Routes 0.1.2), same day, read-only from a PC: every trip in that file came back as expected except the CA 175 gap**, with the CA 152 and Albuquerque limits a plain Valhalla misses. Rows without a router trip weren't run there. Nothing here has run on a phone.
 
 | Capability | Demo and trip | Right result | Checked |
 |---|---|---|---|
@@ -128,7 +128,7 @@ Expected results are for the demo as added. **Checked** says what ran on 2026-12
 | Truck ban | `demo-semi`, Robbinsville NC to Maryville TN | Cherohala Skyway, 92 mi. A car takes US 129, 57 mi | router |
 | Length limit (45 ft) | CA 152 over Hecker Pass, Watsonville to Gilroy | `demo-semi`, `demo-coach`, `demo-artic` go around. `demo-npr`, `demo-classc` drive it | router, and it misses this limit as expected. Only the Umbrel's map has it |
 | Length limit OpenStreetMap lacks (39 ft) | `demo-semi`, CA 175, Hopland to Lakeport | Should go around. `demo-npr` may drive it | **Known gap, fails everywhere**: the router sends the semi over it. T1 in TODO.md |
-| Weight limit for trucks | Albuquerque NM, Paseo del Norte | `demo-semi`, `demo-npr` stay off NM 423 | same |
+| Weight limit for trucks | Albuquerque NM, Paseo del Norte | `demo-semi`, `demo-npr` leave Paseo del Norte (NM 423) at Coors Boulevard, before the limit, and cross the river on Alameda | same |
 | Hazardous load | Silverthorne to Georgetown CO | `demo-tanker` takes US 6 over Loveland Pass, 33 mi. `demo-semi` takes I-70's tunnel, 23.5 mi | router |
 | Propane | `demo-classc`, Baltimore MD through the Fort McHenry tunnel | Only a "Watch for" line about propane: Gasket doesn't route around it | no |
 | Railroad bridges | `demo-semi`, any trip through an old downtown | Listed or unknown heights shown; never "clear" | no |
