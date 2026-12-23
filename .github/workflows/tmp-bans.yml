@@ -8,12 +8,12 @@ jobs:
   list:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, max-parallel: 2, matrix: { area: [us-midwest, us-northeast] } }
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { area: [us-midwest], try: [1, 2, 3] } }
     steps:
       - run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null
+          curl -sfIL --connect-timeout 10 -A gasket-valhalla https://download.geofabrik.de/north-america/us-midwest-latest.osm.pbf >/dev/null || { echo refused; exit 1; }; sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null
           for n in 1 2 3 4 5 6 7 8; do curl -fL --connect-timeout 30 --speed-limit 50000 --speed-time 60 -C - -sS -A gasket-valhalla -w '%{size_download} bytes at %{speed_download}/s\n' -o a.osm.pbf https://download.geofabrik.de/north-america/${{ matrix.area }}-latest.osm.pbf && break; sleep $((n*20)); done
           osmium tags-filter a.osm.pbf w/maxweight:hgv w/maxweight:hgv:forward w/maxweight:hgv:backward w/maxweightrating:hgv w/maxweightrating:hgv:forward w/maxweightrating:hgv:backward w/maxweightrating w/maxweightrating:forward w/maxweightrating:backward w/maxlength:hgv w/maxlength:hgv:forward w/maxlength:hgv:backward w/hgv:conditional -o t.osm.pbf
           osmium tags-filter t.osm.pbf w/highway -o ${{ matrix.area }}.osm.pbf; osmium fileinfo -e ${{ matrix.area }}.osm.pbf | grep -i "number of ways"
       - uses: actions/upload-artifact@v4
-        with: { name: 'list-${{ matrix.area }}', path: '${{ matrix.area }}.osm.pbf', retention-days: 7 }
+        with: { name: 'list-${{ matrix.area }}-${{ matrix.try }}', path: '${{ matrix.area }}.osm.pbf', retention-days: 7 }
