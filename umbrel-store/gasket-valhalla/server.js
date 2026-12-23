@@ -149,7 +149,7 @@ function createApp(options) {
   }, options);
   const MAPS = path.join(o.data, 'maps'), DOWNLOADS = path.join(o.data, 'download');
   const CURRENT = path.join(o.data, 'current.json'), JOB = path.join(o.data, 'job.json');
-  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null };
+  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null, adding: false };
 
   const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
   const writeJson = (f, v) => { fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
@@ -236,7 +236,7 @@ function createApp(options) {
     if (!c) return null;
     if (c.truckLimits >= TRUCK_LIMITS) return { state: 'checked', date: (c.mapDate || c.builtAt || '').slice(0, 10) || null, message: null };
     if (b && b.version) return { state: 'checked', date: b.version, message: null };
-    return { state: s.patch ? 'adding' : 'not_checked', date: null, message: s.patch ? 'Adding the roads closed to trucks to your map. This takes a minute or so.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
+    return { state: s.adding ? 'adding' : 'not_checked', date: null, message: s.adding ? 'Adding the roads closed to trucks to your map. This takes a minute or so.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
   }
   const patcher = (map, undoOnly) => new Promise((resolve, reject) => {
     const file = path.join(map, 'valhalla_tiles.tar');
@@ -261,13 +261,13 @@ function createApp(options) {
   async function addBans() {
     const c = s.current;
     if (!c || c.truckLimits >= TRUCK_LIMITS) { serve(); return; }
-    const map = path.join(MAPS, c.dir), save = (bans) => { if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
+    const map = path.join(MAPS, c.dir), save = (bans) => { s.adding = false; if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
     let want = null;
     try { want = JSON.parse(fs.readFileSync(o.bans, 'utf8')).version; } catch (e) { /* the patcher says so */ }
     if (want && c.bans && c.bans.version === want) { serve(); return; }
     try {
       // While this runs nothing is recorded: if it is cut short, the next start begins again from the original map.
-      c.bans = null; writeJson(CURRENT, c);
+      s.adding = true; c.bans = null; writeJson(CURRENT, c);
       const r = await patcher(map);
       if (s.closing || s.current !== c) return;
       serve();
@@ -545,7 +545,7 @@ function createApp(options) {
     const c = s.current, p = progress();
     let state, message;
     if (c && s.ready) { state = 'ready'; message = `Truck routes are ready for ${c.name}.`; }
-    else if (c && s.patch) { state = 'starting'; message = truckBans().message; }
+    else if (c && s.adding) { state = 'starting'; message = truckBans().message; }
     else if (c) { state = 'starting'; message = 'The truck route server is starting. Try again in a moment.'; }
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }
     else if (s.job && s.job.state === 'failed' && !s.job.stopped) { state = 'failed'; message = `Building the ${s.job.name} map failed: ${s.job.error}`; }

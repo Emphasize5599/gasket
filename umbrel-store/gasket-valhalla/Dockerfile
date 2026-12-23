@@ -29,7 +29,7 @@ RUN rm -rf /custom_files && ln -s /data/maps /custom_files \
 COPY --chmod=755 entrypoint.sh ./
 COPY --from=borders /b/borders.sqlite ./
 COPY --from=rules /r/graph.lua ./
-COPY server.js ./
+COPY server.js bans.js bans.json ./
 COPY public ./public
 COPY net/sitecustomize.py ./net/
 COPY net/curlrc ./net/.curlrc

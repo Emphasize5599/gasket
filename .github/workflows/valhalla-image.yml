@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/valhalla-app.test.js
+      - run: node tests/valhalla-bans.test.js
       - run: node tests/valhalla-companion.test.js
       - name: Truck-only limits, with Valhalla's own rules
         run: |
@@ -77,6 +78,8 @@ jobs:
       - run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
       - name: Truck bans by time of day, on a made-up map
         run: tools/valhalla-truck-hours.sh gasket-valhalla:test
+      - name: The same on a map installed with 0.1.1, after updating the app
+        run: UPGRADE_FROM=ghcr.io/emphasize5599/gasket-valhalla:0.1.1 tools/valhalla-truck-hours.sh gasket-valhalla:test
 
   publish:
     needs: [unit, test, bans, hours]

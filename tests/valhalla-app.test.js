@@ -78,6 +78,7 @@ if(mode==='oom'){console.error('line 12: 77 Killed valhalla_build_tiles');proces
 if(mode==='hang')setInterval(()=>{},1000);
 else setTimeout(()=>{fs.mkdirSync(path.join(d,'valhalla_tiles'));fs.writeFileSync(path.join(d,'valhalla_tiles.tar'),'tar');fs.writeFileSync(path.join(d,'valhalla.json'),JSON.stringify({mjolnir:mode==='nolimits'?{}:JSON.parse(fs.readFileSync(path.join(d,'valhalla.json'),'utf8')).mjolnir,loki:{service:{proxy:'ipc:///tmp/loki'}},httpd:{service:{listen:'tcp://*:8002',loopback:'ipc:///tmp/loopback'}},service_limits:{trace:{max_distance:200000,max_shape:16000,max_alternates:3}}}));},150);`);
 const NO_PATH = '{"error_code":442,"error":"No path could be found for input","status_code":400,"status":"Bad Request"}';
+const SAID = '{"gasket":{"truckBans":{"state":"checked","date":"2026-12-21","message":null}},"trip":{"status":0,"summary":{"length":137.10}}}';
 const ANSWER = '{"trip":{"status":0,"summary":{"length":137.10}}}';
 fs.writeFileSync(serviceJs, `const http=require('http'),fs=require('fs'),checking=process.argv[2].endsWith('.check'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8'),STATE={'35.146':mode==='oneside'?'US-AR':'US-TN'};let last='';
 if(checking)fs.writeFileSync(${JSON.stringify(checkFile)},fs.readFileSync(process.argv[2],'utf8'));
@@ -176,7 +177,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   assert.equal(r.json.warning, null); assert.equal(page.els.old.hidden, true);
 
   // the gateway: Valhalla's answers and errors unchanged, only three requests, clear limits
-  r = await ask(gw, 'POST', '/route', route); assert.equal(r.status, 200); assert.equal(r.text, ANSWER, 'byte for byte');
+  r = await ask(gw, 'POST', '/route', route); assert.equal(r.status, 200); assert.equal(r.text, SAID, 'Valhalla\'s own answer, with the truck bans said in front');
   r = await ask(gw, 'POST', '/route', JSON.stringify({ fail: 1, locations: [{ lat: 34.7, lon: -92.3 }] })); assert.equal(r.status, 400); assert.equal(r.text, NO_PATH);
   assert.equal((await ask(gw, 'POST', '/trace_attributes', '{"shape":[{"lat":34.7,"lon":-92.3}]}')).json.got, '/trace_attributes');
   for (const [m, u] of [['GET', '/route?json={}'], ['POST', '/route?x=1'], ['POST', '/sources_to_targets'], ['GET', '/tile/1/2/3'], ['POST', '/status'], ['GET', '/local/status'], ['POST', '/route/../status'], ['GET', '/']]) assert.equal((await ask(gw, m, u, m === 'POST' ? '{}' : null)).status, 404, m + ' ' + u);
@@ -200,7 +201,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   app = make(); app.boot(); ui = await listen(app.ui); gw = await listen(app.gateway); await until(() => app.state.ready, 'ready after restart');
   local = (await ask(ui, 'GET', '/local/status')).json; assert.match(local.failed.error, /restarted during the build/);
   page = await drawPage(local); assert.match(page.els.detail.textContent, /Installing US South failed/);
-  assert.equal((await ask(gw, 'POST', '/route', route)).text, ANSWER);
+  assert.equal((await ask(gw, 'POST', '/route', route)).text, SAID);
   // a map installed by 0.1.0 has no borders: it keeps working, says so, and nothing starts by itself
   await app.close(); app.ui.close(); app.gateway.close();
   const cur = path.join(data, 'current.json'), old = JSON.parse(fs.readFileSync(cur, 'utf8')); delete old.borders; fs.writeFileSync(cur, JSON.stringify(old)); fs.rmSync(path.join(data, 'job.json'), { force: true });
@@ -209,13 +210,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   page = await drawPage((await ask(ui, 'GET', '/local/status')).json); assert.equal(page.els.old.hidden, false); assert.match(page.els.oldText.textContent, /downloads the map again \(about 101 MB\)/);
   page.els.again.onclick(); assert.equal(page.posts.length, 0, 'choosing it starts nothing'); assert.equal(page.els.hills.checked, true); assert.equal(page.els.install.disabled, false); assert.equal(page.els.install.textContent, 'Install Arkansas');
   await sleep(100); assert.equal(seen.length, asked, 'no download by itself'); assert.equal(app.state.job, null);
-  // a map installed by 0.1.1 has borders but not the truck-only limits: same notice, its own reason
-  await app.close(); app.ui.close(); app.gateway.close();
-  old.borders = 1; delete old.truckLimits; fs.writeFileSync(cur, JSON.stringify(old));
-  app = make(); app.boot(); ui = await listen(app.ui); gw = await listen(app.gateway); await until(() => app.state.ready, 'ready with the 0.1.1 map');
-  r = await ask(gw, 'GET', '/status'); assert.equal(r.json.state, 'ready'); assert.match(r.json.warning, /missed some roads closed to trucks.*Install it again/);
-  page = await drawPage((await ask(ui, 'GET', '/local/status')).json); assert.equal(page.els.old.hidden, false); assert.match(page.els.oldText.textContent, /closed to trucks.*downloads the map again/);
-  await sleep(100); assert.equal(seen.length, asked, 'no download by itself'); assert.equal(app.state.job, null);
+  // a map installed by 0.1.1 gets the truck bans without a new install: tests/valhalla-bans.test.js
   // and a replacement swaps the map
   mode('ok'); await post('start', { area: 'us-south' }); await until(() => app.state.ready && app.state.current.area === 'us-south', 'swapped'); assert.equal(fs.readdirSync(path.join(data, 'maps')).length, 1);
   assert.equal((await ask(gw, 'GET', '/status')).json.warning, null, 'the notice goes away');
