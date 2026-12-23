@@ -19,7 +19,7 @@
     r.fills.forEach(function (f, i) {
       var by = Math.floor(f.byMi); out.lines.push(by <= 0 ? 'DEF is already low. Fill it before you leave.' : (i ? 'Then fill it again by mile ' : 'Fill DEF by mile ') + by + '.');
       var maybe = f.unknown.map(function (k) { return { s: o.stops[k], n: k + 1 }; }).filter(function (x) { return x.s.truckStop && by > 0; });
-      if (maybe.length) out.lines.push('Stop ' + maybe[maybe.length - 1].n + ', ' + maybe[maybe.length - 1].s.name + ' (mile ' + Math.round(maybe[maybe.length - 1].s.mi) + '), may sell it. Check first.');
+      if (maybe.length) out.lines.push('Stop ' + maybe[maybe.length - 1].n + ', ' + maybe[maybe.length - 1].s.name + ' (mile ' + Math.round(maybe[maybe.length - 1].s.mi) + '), probably has it. Check first.');
       else if (by > 0) out.lines.push('Gasket doesn’t know of a planned stop before then that sells it. Look for a truck stop.');
     });
     return out;
