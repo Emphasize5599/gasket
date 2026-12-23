@@ -319,9 +319,10 @@
     [host, ed && ed.body].forEach(function (box) { if (box) box.querySelectorAll('input[id]').forEach(function (el) {
       var on = document.activeElement === el; if (!el.__typing && !on || el.id === 'gVin' || !/^(text|number)$/.test(el.type)) return;
       el.__held = true; var a = null, b = null; try { a = el.selectionStart; b = el.selectionEnd; } catch (e) { }
-      list.push({ id: el.id, v: el.value, typed: el.__typing, on: on, a: a, b: b });
+      list.push({ el: el, id: el.id, v: el.value, typed: el.__typing, on: on, a: a, b: b });
     }); });
     return function () {
+      list.forEach(function (x) { if (x.el.isConnected) x.el.__held = false; });   // a box the redraw didn't replace saves again
       if (S.carId === id) list.forEach(function (x) {
         var el = $(x.id); if (!el || el.disabled || el.readOnly) return;
         // the browser only reports a change typed into this very box: say it on leaving
