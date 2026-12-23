@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.666 — 2026-12-22
+
+- Truck routes are now chosen on the Route step. For a rig that needs one, weather, fuel stops, range, rest stops and arrival times all follow the truck's own roads. Up to three routes for each stretch come from your Umbrel.
+- Hazards has a new card for your rig: possible low bridges, low bridges the route was kept away from, and truck bans at the hour you leave.
+- On the Departure step, the Google Maps links follow the planned roads. If their miles differ in a way that matters, Gasket shows both numbers and offers to update the plan.
+- If there is no truck route, Gasket says why. Car routes are your choice only, and are marked as not checked for your rig.
+- Truck tolls show as not known instead of using the car price.
+- Trips you saved before still open with their old plan, marked as planned on car roads.
+- Garage: a car that becomes a different vehicle no longer keeps the old one's DEF entry, size or towing mileage. Trailers stay.
+- Garage: a typed VIN no longer disappears when the page updates before you tap Look up.
+
 ## 0.0.665 — 2026-12-22
 
 - Towing: gas and diesel trips now plan fuel stops for your trailer. Enter your own towing mpg on the trailer's page, or let Gasket estimate it from the trailer's shape, size and weight and your speed. Fuel stops are planned with extra to spare (15% with your own number, 30% with an estimate); trip cost uses the expected mileage.
