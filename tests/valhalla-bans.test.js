@@ -20,7 +20,25 @@ B.undo(at('a.tar'), at('undo')); assert(fs.readFileSync(at('a.tar')).equals(OLD)
 const refused = (list, room, why, change) => { const m = Buffer.from(OLD); if (change) change(m); fs.writeFileSync(at('b.tar'), m); assert.throws(() => B.apply(at('b.tar'), list, at('undo'), room), why); assert(fs.readFileSync(at('b.tar')).equals(m)); fs.rmSync(at('undo'), { force: true }); };
 refused(LIST, 100, /disk space/); refused({ version: 'x', tiles: [], ways: {} }, 1e9, /could not be read/);
 const tile = Number(OLD.readBigUInt64LE([...Array(3).keys()].map((k) => 512 + k * 16).find((p) => OLD.readUInt32LE(p + 8) === LIST.tiles[0])));
-refused(LIST, 1e9, /another version of Valhalla/, (m) => { m[tile + 16] = 0x34; }); refused(LIST, 1e9, /unexpected size/, (m) => { m[tile + 224] ^= 1; }); refused(LIST, 1e9, /no index/, (m) => { m[0] = 0x78; });
+refused(LIST, 1e9, /another version of Valhalla/, (m) => { m[tile + 16] = 0x34; }); refused(LIST, 1e9, /unexpected size/, (m) => { m[tile + 224] ^= 1; }); refused(LIST, 1e9, /no index/, (m) => { m[0] = 0x78; }); fs.writeFileSync(at('b.tar'), OLD);
+
+// ---- cut short at every write: power cut (half of it written) or full disk ----
+const cli = (...a) => spawnSync(process.execPath, ['umbrel-store/gasket-valhalla/bans.js', at('c.tar'), at('list.json'), at('undo'), ...a], { encoding: 'utf8' });
+const good = () => { const fd = fs.openSync(at('c.tar'), 'r'), index = B.readIndex(fd); for (const e of index.at.values()) B.parse(B.readTile(fd, e)); fs.closeSync(fd); };
+fs.writeFileSync(at('list.json'), JSON.stringify(LIST)); B.apply(at('a.tar'), LIST, at('undo'), 1e9); const DONE = fs.readFileSync(at('a.tar')); fs.rmSync(at('undo'));
+const write = fs.writeSync, cuts = (run, whole) => {
+  let n = 0;
+  for (let stopAt = 1; ; stopAt++) {
+    fs.writeFileSync(at('c.tar'), run === 'undo' ? DONE : OLD); fs.rmSync(at('undo'), { force: true }); if (run === 'undo') { fs.copyFileSync(at('keep'), at('undo')); }
+    let k = 0, cut = false;
+    fs.writeSync = (fd, b, off, len, pos) => { if (++k < stopAt) return write(fd, b, off, len, pos); cut = true; if (k === stopAt && !whole) write(fd, b, off, len >> 1, pos); throw Error('cut'); };
+    try { if (run === 'undo') B.undo(at('c.tar'), at('undo')); else B.apply(at('c.tar'), LIST, at('undo'), 1e9); } catch (e) { if (e.message !== 'cut') throw e; } finally { fs.writeSync = write; }
+    if (!cut) return n;
+    n++; if (whole) good(); // stopped between two writes: every index entry points at a complete tile
+    const r = cli(); assert.equal(r.status, 0, r.stderr); assert(fs.readFileSync(at('c.tar')).equals(DONE), 'the next start finishes it');
+  }
+};
+B.apply(at('b.tar'), LIST, at('keep'), 1e9); for (const whole of [true, false]) { assert(cuts('apply', whole) >= 2); assert(cuts('undo', whole) >= 1); } fs.writeFileSync(at('b.tar'), OLD);
 
 // ---- the app on a 0.1.1 state folder ----
 const data = at('data'), map = path.join(data, 'maps/us-1'), tar = path.join(map, 'valhalla_tiles.tar'), cur = path.join(data, 'current.json'), bans = at('bans.json'), modeFile = at('mode');
@@ -55,6 +73,10 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{if(q.url
   reset(); fs.writeFileSync(bans, '{"version":"x","tiles'); await not(/\(.*JSON.*\)/); await stop();
   fs.rmSync(bans); await not(/\(ENOENT.*\)/); await stop();
   fs.writeFileSync(bans, JSON.stringify(LIST)); fs.writeFileSync(modeFile, 'blind'); await not(/Valhalla did not show the added limits/); await stop();
+  // a restore that fails: nothing is answered from a half changed map, and the page says why; the next start repairs it
+  fs.writeFileSync(modeFile, 'ok'); reset(); B.apply(tar, LIST, path.join(map, 'bans.undo.json')); const undoText = fs.readFileSync(path.join(map, 'bans.undo.json')); fs.writeFileSync(path.join(map, 'bans.undo.json'), '{');
+  await start(); await until(() => app.state.broken, 'refused'); s = await status(); assert.equal(s.state, 'failed'); assert.match(s.message, /could not be put back.*Restart the app/); assert.equal((await fetch(gw + '/route', { method: 'POST', body: '{}' })).status, 503); assert.equal(app.state.service, null); await stop();
+  fs.writeFileSync(path.join(map, 'bans.undo.json'), undoText); await start(); await settled(); assert.equal((await status()).truckBans.state, 'checked'); await stop(); reset();
   // and the next start tries again
   fs.writeFileSync(modeFile, 'ok'); await start(); await settled(); assert.equal((await status()).truckBans.state, 'checked'); await stop();
   // a map built with today's rules is left alone

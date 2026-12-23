@@ -149,7 +149,7 @@ function createApp(options) {
   }, options);
   const MAPS = path.join(o.data, 'maps'), DOWNLOADS = path.join(o.data, 'download');
   const CURRENT = path.join(o.data, 'current.json'), JOB = path.join(o.data, 'job.json');
-  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null, adding: false };
+  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null, adding: false, broken: null };
 
   const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
   const writeJson = (f, v) => { fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
@@ -261,6 +261,7 @@ function createApp(options) {
   async function addBans() {
     const c = s.current;
     if (!c || c.truckLimits >= TRUCK_LIMITS) { serve(); return; }
+    s.broken = null;
     const map = path.join(MAPS, c.dir), save = (bans) => { s.adding = false; if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
     let want = null;
     try { want = JSON.parse(fs.readFileSync(o.bans, 'utf8')).version; } catch (e) { /* the patcher says so */ }
@@ -279,7 +280,12 @@ function createApp(options) {
       if (s.closing || s.current !== c) return;
       console.error('Truck bans not added:', e.message);
       await stopService();
-      try { if (fs.existsSync(path.join(map, 'bans.undo.json'))) await patcher(map, true); } catch (x) { console.error('Undo failed:', x.message); }
+      try { if (fs.existsSync(path.join(map, 'bans.undo.json'))) await patcher(map, true); } catch (x) {
+        // Never answer from a map that may be half changed. The next start tries to restore it again.
+        console.error('Undo failed:', x.message);
+        if (!s.closing && s.current === c) { s.adding = false; s.broken = `Your map could not be put back after a stopped update (${x.message}). Restart the app to try again.`; }
+        return;
+      }
       if (s.closing || s.current !== c) return;
       save({ error: e.message }); serve();
     }
@@ -545,6 +551,7 @@ function createApp(options) {
     const c = s.current, p = progress();
     let state, message;
     if (c && s.ready) { state = 'ready'; message = `Truck routes are ready for ${c.name}.`; }
+    else if (c && s.broken) { state = 'failed'; message = s.broken; }
     else if (c && s.adding) { state = 'starting'; message = truckBans().message; }
     else if (c) { state = 'starting'; message = 'The truck route server is starting. Try again in a moment.'; }
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }

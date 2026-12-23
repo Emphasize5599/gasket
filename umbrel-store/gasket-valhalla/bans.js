@@ -155,7 +155,8 @@ function apply(file, list, undoFile, room) {
       entries.push([e.p, at + BLOCK, b.length]); at += piece.length;
     }
     fs.fsyncSync(fd);
-    // Each 16-byte entry points to a good tile before and after, so a power cut in the middle still leaves a working map.
+    // Each 16-byte entry points to a good tile before and after, so stopping between entries leaves a working map. Inside one it
+    // doesn't: the undo file is still there then, and the app restores the map before Valhalla may open it.
     for (const [p, offset, size] of entries) { const e = Buffer.alloc(16); e.writeBigUInt64LE(BigInt(offset)); index.raw.copy(e, 8, p + 8, p + 12); e.writeUInt32LE(size, 12); fs.writeSync(fd, e, 0, 16, BLOCK + p); }
     fs.fsyncSync(fd);
     // Read it all back: a second pass must find nothing left to add.
