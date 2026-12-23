@@ -253,12 +253,13 @@
    * traffic already in it; load: TowRange.load, or nothing. The result burns the cautious (high) figure, so range, reserve and
    * stops all use it; .load has the expected one. .plain and .rig stay on it: whatever changes the road or its traffic
    * (Traffic.slice, Traffic.overlay) works on plain and comes back here, so nothing is applied twice.
+   * plain.cond: the road's hills and this departure's wind (tripconditions.js). Miles without them keep the flat 5% extra.
    */
   function loaded(plain, load) {
     if (!load || load.off || load.missing) return plain;
     var LF = root.LoadFuel || (typeof module !== 'undefined' && module.exports ? require('./loadfuel.js') : null);
     if (plain.segs.some(function (s) { return !(s.mph > 0); })) { var lim = plain._lim; plain = makeModel(Object.assign({}, plain, { segs: plain.segs.map(function (s) { return s.mph > 0 || !(s.t1 > s.t0) ? s : Object.assign({}, s, { mph: (s.to - s.from) / (s.t1 - s.t0) * 3600 }); }) })); if (lim) plain._lim = lim; }
-    var m = LF.high(LF.apply(plain, load)); m.plain = plain; m.rig = load; if (plain._lim) m._lim = plain._lim; return m;
+    var m = LF.high(LF.apply(plain, load, plain.cond)); if (plain.cond && plain.cond.road) m.load.road = plain.cond.road; m.plain = plain; m.rig = load; if (plain._lim) m._lim = plain._lim; return m;
   }
   /** account()'s legs with the fuel a tow is expected to burn instead of the cautious figure the plan uses. Purchases stay. */
   function likely(legs, startGal, load) {
@@ -276,7 +277,7 @@
     return {
       pts: pts, cum: cum, totalMi: totalMi, durationSec: m.durationSec,
       segs: segs, legEnds: m.legEnds, cityGpm: m.cityGpm, hwyGpm: m.hwyGpm, combGpm: m.combGpm, engine: m.engine || null,
-      traffic: m.traffic, trafficUnavailable:m.trafficUnavailable, trafficStops:m.trafficStops, load: m.load, truckRoads: !!m.truckRoads,
+      traffic: m.traffic, trafficUnavailable:m.trafficUnavailable, trafficStops:m.trafficStops, load: m.load, cond: m.cond, truckRoads: !!m.truckRoads,
       /** gallons burned driving the route from mile 0 to mile d */
       galTo: function (d) {
         if (d <= 0) return 0;
@@ -1271,6 +1272,7 @@
       description: list.map(function (r) { return r.description || ''; }).filter(Boolean).join(' / ') };
     if(list.some(function(r){return r.websiteApproximate;}))joined.websiteApproximate=true;
     var truck=joinTruck(list);if(truck)joined.truck=truck;
+    Object.defineProperty(joined,'parts',{value:list.slice()});      // each leg's own route: its heights (tripconditions.js). Not saved
     return joined;
   }
   /**

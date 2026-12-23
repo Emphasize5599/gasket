@@ -15,11 +15,12 @@
   }
   // A model with a trailer in it: work on the road without it, then put it back (Trip.loaded), so it's never counted twice.
   function relay(m,change){var p=T.restoreModel(Object.assign({},m.plain,{legEnds:m.legEnds}));if(m._lim)p._lim=m._lim;return T.loaded(change(p),m.rig);}
+  function conditions(){return root.TripConditions||(typeof module!=='undefined'&&module.exports?require('./tripconditions.js'):null);}
   function slice(m,a,b){
     if(m.plain)return relay(m,function(p){return slice(p,a,b);});
     var pts=[m.pointAt(a)],cum=[0];m.cum.forEach(function(d,i){if(d>a&&d<b){pts.push(m.pts[i]);cum.push(d-a);}});pts.push(m.pointAt(b));cum.push(b-a);
     var secs=m.segs.filter(function(s){return s.to>a&&s.from<b;}).map(function(s){var f=Math.max(a,s.from),t=Math.min(b,s.to),z=(s.t1-s.t0)/(s.to-s.from);return Object.assign({},s,{from:f-a,to:t-a,t0:m.timeTo(f)-m.timeTo(a),t1:m.timeTo(f)-m.timeTo(a)+(t-f)*z});});
-    return T.restoreModel(Object.assign({},m,{pts:pts,cum:cum,segs:secs,totalMi:b-a,legEnds:[b-a],durationSec:m.timeTo(b)-m.timeTo(a)}));
+    return T.restoreModel(Object.assign({},m,{pts:pts,cum:cum,segs:secs,totalMi:b-a,legEnds:[b-a],durationSec:m.timeTo(b)-m.timeTo(a)},m.cond?{cond:conditions().slice(m.cond,a,b)}:{}));
   }
   function query(m,depart,stops,avoid){
     if(!(m.totalMi>0)||!Number.isFinite(+depart))throw Error('A route and departure are required');
@@ -96,7 +97,7 @@
         // the forecast is a car's: on truck roads (truckroads.js) a stretch takes no less than the truck's own empty-road time
         var dt=(end-at)/(r.to-r.from)*r.seconds;if(m.truckRoads)dt=Math.max(dt,(end-at)/Math.max(1e-9,s.to-s.from)*(s.t1-s.t0));var mph=(end-at)/dt*3600,w=Math.max(0,Math.min(1,(mph-25)/30)),gpm=m.cityGpm*(1-w)+m.hwyGpm*w,extra=congestion(m,r,end-at,dt);if(extra){gpm=extra.gpm;stops+=extra.stops;}
       segs.push(Object.assign({},s,{from:at,to:end,t0:time,t1:time+dt,mph:mph,trafficMph:r.forecast===false?null:mph,freeMph:r.forecast===false?null:r.freeMph,gpm:gpm},extra?{stoppedSec:extra.stoppedSec,trafficCat:extra.cat}:{}));time+=dt;at=end;}});
-    var out=T.restoreModel(Object.assign({},m,{segs:segs,durationSec:time,traffic:p,trafficUnavailable:null,trafficStops:stops}));if(m._lim)out._lim=m._lim;return out;
+    var out=T.restoreModel(Object.assign({},m,{segs:segs,durationSec:time,traffic:p,trafficUnavailable:null,trafficStops:stops},m.cond?{cond:conditions().retimed(m.cond)}:{}));if(m._lim)out._lim=m._lim;return out;
   }
   function cuts(secs,rows){var out=[];(secs||[]).forEach(function(s,i){var points=[s.from,s.to];(rows||[]).forEach(function(r){if(r.from>s.from&&r.from<s.to)points.push(r.from);if(r.to>s.from&&r.to<s.to)points.push(r.to);});points.sort(function(a,b){return a-b;});for(var k=1;k<points.length;k++)if(points[k]>points[k-1]){var mid=(points[k]+points[k-1])/2,r=(rows||[]).filter(function(r){return mid>=r.from&&mid<r.to;})[0];out.push(Object.assign({},s,{from:points[k-1],to:points[k],index:i,trafficMph:r&&r.trafficMph}));}});return out;}
   function times(start,end,stepMinutes){if(!Number.isFinite(start)||!Number.isFinite(end)||end<start||end-start>48*3600000)throw Error('Choose a window of up to 48 hours');var n=Math.ceil((end-start)/(stepMinutes*60000));if(!(stepMinutes>=15)||n>24)throw Error('Choose a wider sampling interval (maximum 25 times)');var out=[];for(var t=start;t<end;t+=stepMinutes*60000)out.push(t);out.push(end);return out;}

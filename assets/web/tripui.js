@@ -5164,12 +5164,45 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var context={departAt:opts.rewardDepartAt,waits:opts.waits,returnAt:S.trip.returnTrip&&(!windows||!windows.enabled())&&!backAuto()&&S.trip.backAt?new Date(S.trip.backAt).getTime():null,grade:gradeOf(),discounts:discounts,now:Date.now(),valid:valid,priority:priority};
     async function forecast(stops){var raw=opts._trafficRaw,old=opts.model,base=T.buildRoute(raw,carModel()),m=await trafficPrepare(raw,base,opts.rewardDepartAt,{stops:stops,waits:opts.waits,waitAt:trafficWait(base),phase:stops.length?'fuel-stops':'route',valid:valid||function(){return !jobCancel;}});if(old._lim)m._lim=old._lim;if(raw===rawRoute)model=m;opts.model=m;if(opts.propulsionContext)opts.propulsionContext=opts._priceOriginal?Object.assign({},opts.propulsionContext,{limits:flatSecs(m),waits:opts.waits||[]}):Object.assign(propulsionContext(m,raw),{waits:opts.waits||[]});else{var secs=flatSecs(m),sf=speedFn();if(sf&&secs.length){var state=result&&result.speedState&&result.speedState.offsets||{};opts.model=T.withSpeeds(m,T.speedRates(secs,secs.map(function(s,i){return state[i]==null?Garage.ruleOff(s.limit):state[i];}),sf.f,sf.lo,sf.hi));}}}
     if(traffic&&traffic.enabled()&&opts._trafficRaw&&!opts._trafficExternal&&!opts.lite&&!opts.legDepartures)await forecast([]);
+    await roadFuel(opts,null);
     var p=await Planner.run(opts,context),tm=opts._plannerTiming;
     // One stop-aware refinement uses existing candidates/prices. Slider sweeps never issue provider requests.
-    if(traffic&&traffic.enabled()&&opts._trafficRaw&&!opts._trafficExternal&&!opts.lite&&!opts.legDepartures&&p.ok&&(!valid||valid())){var stops=trafficStops(p,opts);if(stops.length){await forecast(stops);p=await Planner.run(opts,context);}}
+    if(traffic&&traffic.enabled()&&opts._trafficRaw&&!opts._trafficExternal&&!opts.lite&&!opts.legDepartures&&p.ok&&(!valid||valid())){var stops=trafficStops(p,opts);if(stops.length){await forecast(stops);await roadFuel(opts,p);p=await Planner.run(opts,context);}}
+    // The same once for the wind: fuel stops and rests change the hours you're on the road after them.
+    else if(opts.model.rig&&opts.model.load&&!opts.lite&&p.ok&&(p.stops||[]).length&&(!valid||valid())){await roadFuel(opts,p);p=await Planner.run(opts,context);}
     // Detached original-route comparisons use priceWindowsFit's mapped destination constraints, not current rest indices.
     if(p.ok&&!opts._priceOriginal){var ri=restPlanIssues(opts,p);if(ri.length){p.ok=false;p.restTimingInvalid=true;p.propulsionReason=ri.join(' ');}}
     if(tm)eta.observe('kernel|'+(opts.propulsion&&opts.propulsion.kind||'gas'),TripETA.work(opts),tm.runMs);return p;
+  }
+  // ---------- hills and wind while towing (tripconditions.js, docs/TOWING_RANGE.md) ----------
+  var roadBusy=0,roadConditions=window.TripConditions&&TripConditions.create({weather:wxGet,
+    bytes:tileBytes,get:function(k){var r=A.KV.get('wx',k,180*864e5);return r&&r.v;},put:function(k,v){A.KV.put('wx',k,v);},
+    busy:function(on){roadBusy+=on?1:-1;if(!window.Tasks)return;if(roadBusy>0)Tasks.upsert('road-conditions',{text:'Reading hills and wind for your trailer',priority:25});else Tasks.remove('road-conditions');}});
+  // Height tiles: the last ones stay in memory, because route options share most of their roads. After six failures in a row
+  // the rest aren't tried for a few minutes, so a phone with no signal isn't kept waiting.
+  var heightTiles=new Map(),tileFails=0,tileFailAt=0;
+  function tileBytes(url){
+    var hit=heightTiles.get(url);if(hit){heightTiles.delete(url);heightTiles.set(url,hit);return hit;}
+    if(tileFails>=6&&Date.now()-tileFailAt<5*60e3)return Promise.reject(Error('Height tiles unavailable'));
+    var stop=new AbortController(),timer=setTimeout(function(){stop.abort();},15000),run=fetch(url,{credentials:'omit',signal:stop.signal}).then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer();}).then(function(b){tileFails=0;return b;},function(e){tileFails++;tileFailAt=Date.now();heightTiles.delete(url);throw e;}).finally(function(){clearTimeout(timer);});
+    heightTiles.set(url,run);while(heightTiles.size>60)heightTiles.delete(heightTiles.keys().next().value);return run;
+  }
+  window.addEventListener('cacheclear',function(){heightTiles.clear();tileFails=0;if(roadConditions)roadConditions.clear();});
+  /** Before a plan with a trailer: this road's hills and the wind for this plan's own hours go into its fuel use. p: the plan so far,
+   *  whose stops move the clock. The model is replaced, never changed; the hours it was read for before don't stay in it. */
+  async function roadFuel(opts,p,valid){
+    var m=opts.model;if(!roadConditions||!m||!m.load||opts._priceOriginal&&!m.rig)return;
+    var rates=Object.prototype.hasOwnProperty.call(m,'speedRates')?m.speedRates:null,raw=opts._trafficRaw||(opts._priceOriginal?null:rawRoute);
+    if(!m.rig&&raw){      // a saved plan's model: build the road again, with the traffic it was planned with
+      var again=T.buildRoute(raw,carModel());if(!again.rig||Math.abs(again.totalMi-m.totalMi)>0.5)return;if(m.traffic&&m.traffic.rows)again=Traffic.overlay(again,m.traffic);if(m._lim)again._lim=m._lim;m=again;
+    }
+    var o=Object.assign({},opts,{model:m}),plan=p||{stops:[]},rows,until=0;if(!Number.isFinite(o.rewardDepartAt))o.rewardDepartAt=departAt().getTime();
+    try{rows=windows&&windows.enabled()?windowTimeline(o,plan):T.scheduleTimeline(o,plan);}catch(e){LG.warn('plan','No times for the wind',{error:String(e.message||e)});rows=[];}
+    if(windows&&windows.enabled()){var end=windows.config().end;until=end?+new Date(end)||0:0;}
+    var stops=(plan.stops||[]).map(function(s){return {d:s.c.d,minutes:T.stopDelay(o,s)};});rows.forEach(function(t){(t.estimatedRestStops||[]).forEach(function(r){stops.push({d:r.d,minutes:r.minutes});});});
+    try{var made=await roadConditions.apply(m,{raw:raw,timeline:rows,stops:stops,until:until});if(made!==m||m!==opts.model)opts.model=rates?T.withSpeeds(made,rates):made;}
+    catch(e){LG.warn('plan','Hills and wind not counted',{error:String(e.message||e)});opts.model=m.plain.cond?T.withSpeeds(T.loaded(T.restoreModel(Object.assign({},m.plain,{cond:null})),m.rig),rates):opts.model;}
+    if(!opts.lite&&opts.model.load.road)LG.debug('plan','Hills and wind',Object.assign({hillsGal:+opts.model.load.parts.hills.toFixed(2),windGal:+opts.model.load.parts.wind.toFixed(2)},opts.model.load.road));
   }
   var finding = null;   // the stop search under way (a step jump waits for it rather than stopping)
   function findStops(force) {
@@ -7568,7 +7601,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     compareEntries.delete(key);if(compareOwner===key)compareOwner=baseId(key);if(planKey===key)planKey=null;if(queueEngine)queueEngine.select(queueEngine.state().jobs.map(function(j){return j.id;}).filter(function(x){return x!==key;}));
     comparePersist();queueEstimateMemo=null;step=ST_COMPARE;renderStep();
   }
-  window.__trip = { tripData: tripData, truckTrip: truckTrip, truckTolls: truckTolls, tripSummary: function () { return model && result ? tripSummary() : null; }, timesNeed: timesNeed, holdCompareLock:function(on){compareCalculating=!!on;}, call: call, callP: callP, open: openTrip, steps:{ROUTE:ST_ROUTE,TIMING:ST_TIMING,PARAMS:ST_PARAMS,HAZ:ST_HAZ,COMPARE:ST_COMPARE,DEPART:ST_DEPART,SCOUT:ST_SCOUT}, comparison:function(){compareCapture();return {selected:activeKey(),rows:compareRows(),view:compareView};},addMode:function(id){return compareAddMode(id);},removeMode:function(id){compareRemoveMode(id);}, relogo: function () {
+  window.__trip = { roadFuel: roadFuel, tripData: tripData, truckTrip: truckTrip, truckTolls: truckTolls, tripSummary: function () { return model && result ? tripSummary() : null; }, timesNeed: timesNeed, holdCompareLock:function(on){compareCalculating=!!on;}, call: call, callP: callP, open: openTrip, steps:{ROUTE:ST_ROUTE,TIMING:ST_TIMING,PARAMS:ST_PARAMS,HAZ:ST_HAZ,COMPARE:ST_COMPARE,DEPART:ST_DEPART,SCOUT:ST_SCOUT}, comparison:function(){compareCapture();return {selected:activeKey(),rows:compareRows(),view:compareView};},addMode:function(id){return compareAddMode(id);},removeMode:function(id){compareRemoveMode(id);}, relogo: function () {
       drawn = {};
       if (result && onPlan(step)) keepScroll(renderResults);
       if (model && ord(step) >= ST_ADJ && map.hasLayer(layer)) drawRoute();

@@ -53,12 +53,35 @@
     return known === 'own' ? 'Based on your ' + one(o.ownMpg) + ' mpg' + (o.ownMph ? ' at ' + Math.round(o.ownMph) + ' mph' : '') + ' with ' + o.name + '.'
       : 'This is an estimate for ' + o.name + ', from your vehicle’s own mileage and the trailer’s shape, size and weight. For a more accurate plan, enter your own mpg while towing.';
   }
-  function rangeText(share, own) { return 'Range and fuel stops count on ' + Math.round(share * 100) + '% more fuel than expected, ' + (own ? 'because wind and hills aren’t counted and trips vary.' : 'because this is an estimate and wind and hills aren’t counted.'); }
+  /** What hills and wind did on this trip, and what couldn't be read. l.road: tripconditions.js. */
+  function roadText(l) {
+    var r = l.road, out = [], all = r && r.miles, some = function (mi) { return mi > all - 0.5 ? 'this trip' : Math.max(1, Math.round(mi)) + ' of ' + Math.round(all) + ' miles'; }; if (!r) return out;
+    function gal(name, one, g) { return Math.abs(g) < 0.05 ? name + (one ? ' makes' : ' make') + ' almost no difference.' : name + (g > 0 ? one ? ' adds' : ' add' : one ? ' saves' : ' save') + ' about ' + Math.abs(g).toFixed(1) + ' gal.'; }
+    function feet(x) { return (Math.round(x / 100) * 100).toLocaleString('en-US') + ' ft'; }
+    if (r.hillsMi > 0.5) out.push(gal('Hills', false, l.parts.hills) + ' The road climbs ' + feet(r.climbFt) + ' and drops ' + feet(r.dropFt) + '. Heights come from map data (Terrain Tiles, USGS) and are estimates.');
+    if (r.windMi > 0.5) out.push(gal('Wind', true, l.parts.wind) + ' It comes from the forecast for the hours you’re on each stretch. Real wind can differ.');
+    if (r.windFarMi > 0.5) out.push('Wind isn’t counted on ' + some(r.windFarMi) + ': the forecast doesn’t reach that far ahead (about 16 days). Plan again closer to the day.');
+    if (r.windLostMi > 0.5) out.push('Wind couldn’t be read for ' + some(r.windLostMi) + '. Find stops again to retry.');
+    if (r.hillsLostMi > 0.5) out.push('Hills couldn’t be read for ' + some(r.hillsLostMi) + '. Find stops again to retry.');
+    return out;
+  }
+  /** The same in a few words, for the closed card. */
+  function roadShort(l) {
+    var r = l.road; if (!r) return ''; var bits = [], lost = l.unknownMi > 0.5;
+    if (r.hillsMi > 0.5) bits.push('hills ' + signed(l.parts.hills)); if (r.windMi > 0.5) bits.push('wind ' + signed(l.parts.wind));
+    return (bits.length ? 'Estimated: ' + bits.join(', ') : '') + (lost ? (bits.length ? '. ' : '') + (r.windFarMi > 0.5 ? 'No wind forecast that far ahead' + (r.windFarMi > r.miles - 0.5 ? '' : ' for part of it') : bits.length ? 'Not read everywhere' : 'Hills and wind weren’t read') : '');
+  }
+  function signed(g) { return Math.abs(g) < 0.05 ? '0 gal' : (g > 0 ? '+' : '−') + Math.abs(g).toFixed(1) + ' gal'; }
+  function rangeText(share, own, road, lost) {
+    if (road) return 'Range and fuel stops count on ' + Math.round(share * 100) + '% more fuel than expected, because ' + (own ? 'trips vary' : 'this is an estimate') + (lost ? '. Miles without hills or wind get 5% extra' : '') + '.';
+    return rangeBefore(share, own);
+  }
+  function rangeBefore(share, own) { return 'Range and fuel stops count on ' + Math.round(share * 100) + '% more fuel than expected, ' + (own ? 'because wind and hills aren’t counted yet and trips vary.' : 'because this is an estimate and wind and hills aren’t counted yet.'); }
   /** A finished trip in words. l = model.load. -> {mpg, rangeMpg, alone, why: [], effects: [], range} */
   function words(l, m, o) {
     var mi = m.totalMi, effects = [];
-    EFFECTS.forEach(function (x) { var g = l.parts[x[0]]; if (Math.abs(g) >= 0.05) effects.push(x[1] + ': ' + (g > 0 ? '+' : '−') + Math.abs(g).toFixed(1) + ' gal'); });
-    return { mpg: one(mi / l.midGal), rangeMpg: one(mi / l.highGal), alone: o.alone ? one(o.alone) : null, why: [source(l.known, o)].concat(notes(l)), effects: effects, range: rangeText(l.highGal / l.midGal - 1, l.known === 'own') };
+    EFFECTS.forEach(function (x) { if (l.road && (x[0] === 'wind' || x[0] === 'hills')) return; var g = l.parts[x[0]]; if (Math.abs(g) >= 0.05) effects.push(x[1] + ': ' + (g > 0 ? '+' : '−') + Math.abs(g).toFixed(1) + ' gal'); });
+    return { mpg: one(mi / l.midGal), rangeMpg: one(mi / l.highGal), alone: o.alone ? one(o.alone) : null, why: [source(l.known, o)].concat(notes(l)), effects: effects, road: roadText(l), short: roadShort(l), range: rangeText(l.highGal / l.midGal - 1, l.known === 'own', l.road, l.unknownMi > 0.5) };
   }
 
   // ---------- cards ----------
@@ -69,20 +92,20 @@
     if (p.missing) return needHtml(p.missing, esc);
     var h = highway(p), k = p.margin + LF().CONSTANTS.MARGIN.v.unknown;
     return '<div class="card tow-card" data-tow-card><h3>Towing ' + esc(o.name) + '</h3>' + tiles([['~' + one(h.mid), 'mpg highway'], ['~' + Math.round(o.tankGal * h.high), 'miles on a full tank']]) +
-      '<p class="lead small keep">' + esc(source(p.known, o)) + (o.alone ? ' Without a trailer: about ' + one(o.alone) + ' mpg.' : '') + '</p><p class="lead small keep">' + esc(rangeText(k, p.known === 'own')) + ' Your buffer is kept on top.</p>' +
+      '<p class="lead small keep">' + esc(source(p.known, o)) + (o.alone ? ' Without a trailer: about ' + one(o.alone) + ' mpg.' : '') + '</p><p class="lead small keep">' + esc(rangeText(k, p.known === 'own')) + ' Your buffer is kept on top.</p><p class="lead small keep" data-tow-road>When you find stops, Gasket reads the hills on your route and the wind forecast for when you’re there. Where it has both, it counts them instead of 5% extra. On car routes, hills use about 2–3 MB of data per 100 miles the first time.</p>' +
       '<p class="lead small keep"' + (o.miles ? '' : ' hidden') + ' data-tow-miles>Miles left are read as miles without the trailer. The gauge is more reliable while towing.</p>' +
       '<button type="button" class="btn tonal sm" data-tow-edit>Change towing mileage</button></div>';
   }
   /** On a finished plan. */
   function tripHtml(l, m, o, esc) {
     var w = words(l, m, o);
-    return '<details class="card tow-card" data-tow-trip><summary><b>Towing: about ' + w.mpg + ' mpg</b><small>Stops are planned at ' + w.rangeMpg + ' mpg' + (w.alone ? '. Without a trailer: about ' + w.alone + ' on the highway' : '') + '</small></summary>' +
+    return '<details class="card tow-card" data-tow-trip><summary><b>Towing: about ' + w.mpg + ' mpg</b><small>Stops are planned at ' + w.rangeMpg + ' mpg' + (w.alone ? '. Without a trailer: about ' + w.alone + ' on the highway' : '') + '</small>' + (w.short ? '<small data-tow-road-short>' + esc(w.short) + '</small>' : '') + '</summary>' + (w.road.length ? '<div data-tow-road>' + w.road.map(function (t) { return '<p class="lead small keep">' + esc(t) + '</p>'; }).join('') + '</div>' : '') +
       w.why.concat([w.range]).map(function (t) { return '<p class="lead small keep">' + esc(t) + '</p>'; }).join('') +
       (w.effects.length ? '<p class="lead small keep">' + (l.known === 'own' ? 'Compared with that mileage: ' : 'What changes your fuel use: ') + esc(w.effects.join(' · ')) + '</p>' : '') + '</details>';
   }
   /** One line for the truck route page and the station check. */
   function line(l, m) { return 'Range counts your trailer: these stops are planned at about ' + one(m.totalMi / l.highGal) + ' mpg.'; }
 
-  var api = { load: load, needText: needText, speedFn: speedFn, highway: highway, words: words, carHtml: carHtml, tripHtml: tripHtml, needHtml: needHtml, line: line, MISSING: MISSING };
+  var api = { load: load, needText: needText, speedFn: speedFn, highway: highway, words: words, roadText: roadText, carHtml: carHtml, tripHtml: tripHtml, needHtml: needHtml, line: line, MISSING: MISSING };
   if (node) module.exports = api; else root.TowRange = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -39,6 +39,8 @@
   /** Points every `every` miles along model.pts, in one pass. */
   function walk(model, every) { var P = model.pts, K = model.cum, L = model.totalMi, n = Math.max(2, Math.ceil(L / every)), j = 1, out = []; for (var i = 0; i <= n; i++) { var d = L * i / n; while (j < K.length - 1 && K[j] < d) j++; var t = K[j] > K[j - 1] ? Math.max(0, Math.min(1, (d - K[j - 1]) / (K[j] - K[j - 1]))) : 0; out.push({ mi: d, lat: P[j - 1].lat + (P[j].lat - P[j - 1].lat) * t, lng: P[j - 1].lng + (P[j].lng - P[j - 1].lng) * t }); } return out; }
   function hash(pts) { var a = 2166136261, b = 5381; pts.forEach(function (p) { [Math.round(p.lat * 1e5), Math.round(p.lng * 1e5)].forEach(function (v) { a = Math.imul(a ^ v, 16777619); b = Math.imul(b, 33) ^ v; }); }); return pts.length + '-' + (a >>> 0).toString(36) + (b >>> 0).toString(36); }
+  /** Days of forecast to ask for, to reach `until`. */
+  function days(until, now) { var need = Math.ceil((until - now) / 864e5) + 1; return need <= 3 ? 3 : need <= 7 ? 7 : 16; }
   function create(io) {
     var heights = new Map();
     async function pool(list, n, f) { var i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async function () { while (i < list.length) await f(list[i++]); })); }
@@ -58,11 +60,11 @@
       for (var i = 0; i < pts.length; i++) if (got[i] === 4 && acc[i] > -500 && acc[i] < 9000) H[i] = Math.round(acc[i] * 10) / 10;
       return { H: H, stats: stats };
     }
-    /** Hills of a trip model: {rows: [{from, to, grade, elevFt, known}], climbFt, dropFt, maxUp, maxDown, unknownMi, stats, credit}. */
+    /** Hills of a trip model. o.heights: meters at even steps along it, when the router gave them (no tiles are read then). {rows: [{from, to, grade, elevFt, known}], climbFt, dropFt, maxUp, maxDown, unknownMi, stats, credit}. */
     async function elevation(model, o) {
-      o = o || {}; var D = mod('TruckDrive', './truckdrive.js'), key = 'route-heights-v1|' + hash(model.pts), run = heights.get(key), shared = !!run, lengthM = model.totalMi * MI;
-      if (!run) { run = (async function () { var saved = io.get && await io.get(key); return saved && saved.H ? { H: saved.H, stats: { tiles: 0, failed: 0, bytes: 0, saved: true } } : sample(model, o.valid); })(); run.then(function (r) { if (r.stats.failed) heights.delete(key); else if (io.put && !r.stats.saved) io.put(key, { H: r.H }); }, function () { heights.delete(key); }); }
-      heights.set(key, run); while (heights.size > 6) heights.delete(heights.keys().next().value);
+      o = o || {}; var D = mod('TruckDrive', './truckdrive.js'), key = 'route-heights-v1|' + hash(model.pts) + (o.heights ? '|given' : ''), run = heights.get(key), shared = !!run, lengthM = model.totalMi * MI;
+      if (!run) { run = (async function () { if (o.heights) return { H: o.heights, stats: { tiles: 0, failed: 0, bytes: 0, saved: true } }; var saved = io.get && await io.get(key); return saved && saved.H ? { H: saved.H, stats: { tiles: 0, failed: 0, bytes: 0, saved: true } } : sample(model, o.valid); })(); run.then(function (r) { if (r.stats.failed) heights.delete(key); else if (io.put && !r.stats.saved) io.put(key, { H: r.H }); }, function () { heights.delete(key); }); }
+      heights.set(key, run); while (heights.size > 24) heights.delete(heights.keys().next().value);
       var got; try { got = await run; } catch (e) { if (shared && (!o.valid || o.valid())) return elevation(model, o); throw e; }   // someone else's cancelled read isn't this one's
       var H = got.H, every = lengthM / (H.length - 1), pieces = o.pieces || model.segs.map(function (s) { return { from: s.from * MI, to: s.to * MI, use: 'road', cls: C.CLASS_MPH.v.find(function (c) { return (s.freeMph || s.mph || 55) >= c[0]; })[1] }; });
       var h = H.some(function (x) { return x != null; }) && D.hills(H, every, lengthM, pieces); if (!h) return { rows: [{ from: 0, to: model.totalMi, grade: 0, elevFt: 0, known: false }], climbFt: null, dropFt: null, maxUp: null, maxDown: null, unknownMi: model.totalMi, stats: got.stats, credit: CREDIT };
@@ -71,24 +73,24 @@
     }
     /** Hourly forecasts beside the route, fetched once; wind() then places them for any departure. o: {until (ms), valid}. */
     async function forecast(model, o) {
-      o = o || {}; var W = mod('RouteWx', './routewx.js'), now = io.now ? io.now() : Date.now(), pts = W.samples(model, { depart: 1, everyMi: C.WIND_EVERY_MI.v }).map(function (p) { return { mi: p.mi, lat: p.lat, lng: p.lng, hours: null }; }), need = Math.ceil(((o.until || now + model.durationSec * 1000) - now) / 864e5) + 1, days = need <= 3 ? 3 : need <= 7 ? 7 : 16, errors = 0;
+      o = o || {}; var W = mod('RouteWx', './routewx.js'), now = io.now ? io.now() : Date.now(), pts = W.samples(model, { depart: 1, everyMi: C.WIND_EVERY_MI.v }).map(function (p) { return { mi: p.mi, lat: p.lat, lng: p.lng, hours: null }; }), span = days(o.until || now + model.durationSec * 1000, now), errors = 0;
       for (var g = 0; g < pts.length; g += 50) {
         if (o.valid && !o.valid()) throw Error('Road conditions cancelled'); var part = pts.slice(g, g + 50), r = null;
-        try { r = await io.weather('https://api.open-meteo.com/v1/forecast?latitude=' + part.map(function (p) { return p.lat.toFixed(2); }).join(',') + '&longitude=' + part.map(function (p) { return p.lng.toFixed(2); }).join(',') + '&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=GMT&forecast_days=' + days);
+        try { r = await io.weather('https://api.open-meteo.com/v1/forecast?latitude=' + part.map(function (p) { return p.lat.toFixed(2); }).join(',') + '&longitude=' + part.map(function (p) { return p.lng.toFixed(2); }).join(',') + '&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=GMT&forecast_days=' + span); if (!r || !r.body || r.partialError) errors++;
           var body = typeof r.body === 'string' ? JSON.parse(r.body) : r.body; (Array.isArray(body) ? body : [body]).forEach(function (x, i) { var h = x && x.hourly; if (h && h.time && h.wind_speed_10m && h.wind_direction_10m && part[i]) part[i].hours = { t0: Date.parse(h.time[0] + 'Z'), n: h.time.length, s: h.wind_speed_10m, d: h.wind_direction_10m, t: h.temperature_2m || [] }; });
         } catch (e) { errors++; }
       }
-      return { points: pts, at: now, errors: errors };
+      return { points: pts, at: now, errors: errors, days: span };
     }
     return { elevation: elevation, forecast: forecast, wind: wind };
   }
   function at(p, ms) { var h = p && p.hours, i = h ? Math.floor((ms - h.t0) / HOUR) : -1; if (!h || i < 0 || i >= h.n || h.s[i] == null || h.d[i] == null) return null; var a = h.d[i] * Math.PI / 180; return { n: h.s[i] * Math.cos(a), e: h.s[i] * Math.sin(a), t: h.t[i] == null ? null : h.t[i] }; }
   /**
    * Wind against the road for one departure. o: {depart (ms), stops: [{mi, min}]}. -> {rows: [{from, to, headMph, crossMph, tempF,
-   * known}], unknownMi}. Pure and quick: window planning calls it for each departure with one forecast.
+   * known}], unknownMi, farMi: how much of that is past the end of the forecast}. Pure and quick: window planning calls it for each departure with one forecast.
    */
   function wind(model, fc, o) {
-    o = o || {}; var P = fc && fc.points || [], pts = walk(model, C.BEARING_MI.v), rows = [], unknown = 0, stops = (o.stops || []).slice().sort(function (a, b) { return a.mi - b.mi; }), wait = 0, si = 0, j = 0;
+    o = o || {}; var P = fc && fc.points || [], pts = walk(model, C.BEARING_MI.v), rows = [], unknown = 0, far = 0, stops = (o.stops || []).slice().sort(function (a, b) { return a.mi - b.mi; }), wait = 0, si = 0, j = 0;
     for (var i = 1; i < pts.length; i++) {
       var a = pts[i - 1], b = pts[i], mid = (a.mi + b.mi) / 2; while (si < stops.length && stops[si].mi < mid) wait += (stops[si++].min || 0) * 60e3; while (j < P.length - 2 && P[j + 1].mi < mid) j++;
       var ms = o.depart + model.timeTo(mid) * 1000 + wait, x = at(P[j], ms), y = at(P[j + 1], ms), u = P[j + 1] && x && y ? Math.max(0, Math.min(1, (mid - P[j].mi) / (P[j + 1].mi - P[j].mi))) : x ? 0 : 1, one = x || y, row = { from: a.mi, to: b.mi, headMph: 0, crossMph: 0, tempF: null, known: false };
@@ -97,11 +99,12 @@
         var dn = b.lat - a.lat, de = (b.lng - a.lng) * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180), l = Math.sqrt(dn * dn + de * de) || 1; dn /= l; de /= l;
         // Forecast direction is where the wind comes from, so driving toward it is a headwind.
         row = { from: a.mi, to: b.mi, headMph: one.n * dn + one.e * de, crossMph: Math.abs(one.n * de - one.e * dn), tempF: one.t, known: true };
-      } else unknown += b.mi - a.mi;
+      } else { unknown += b.mi - a.mi; if (past(P[j], ms) || past(P[j + 1], ms)) far += b.mi - a.mi; }
       rows.push(row);
     }
-    return { rows: rows, unknownMi: unknown };
+    return { rows: rows, unknownMi: unknown, farMi: far };
   }
-  var api = { create: create, wind: wind, decode: decode, walk: walk, CONSTANTS: C, CREDIT: CREDIT };
+  function past(p, ms) { var h = p && p.hours; return !!h && ms >= h.t0 + h.n * HOUR; }
+  var api = { create: create, wind: wind, decode: decode, walk: walk, hash: hash, days: days, CONSTANTS: C, CREDIT: CREDIT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RoadConditions = api;
 })(typeof window === 'undefined' ? globalThis : window);
