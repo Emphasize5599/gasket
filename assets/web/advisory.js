@@ -22,6 +22,8 @@
   /** The names to ask NHTSA by: the model, then shorter and shorter ("Model 3 Long Range" -> "Model 3 Long" -> "Model 3"
    * -> "Model"; EPA names carry trims and ranges NHTSA's don't). */
   function nhtsaModels(c) {
+    // picked from NHTSA's recall names (vehicleuse.js): that name is exact; a shorter one would be another vehicle
+    if (window.VehicleUse && VehicleUse.recallAs(c).exact) return [c.model];
     var w = String(c.vpicModel || c.model || '').replace(/\s+(2WD|4WD|FWD|AWD|RWD|4x4|4x2)$/i, '').trim().split(/\s+/).filter(Boolean), out = [];
     for (var n = w.length; n >= 1; n--) out.push(w.slice(0, n).join(' '));
     return out;
@@ -35,7 +37,7 @@
     try {
       var list = [], tried = nhtsaModels(c);
       for (var i = 0; i < tried.length && !list.length; i++) {
-        var r = await call('fetchJson', RECALLS + '?make=' + encodeURIComponent(c.make) + '&model=' + encodeURIComponent(tried[i]) + '&modelYear=' + c.year);
+        var r = await call('fetchJson', RECALLS + '?make=' + encodeURIComponent(window.VehicleUse ? VehicleUse.recallAs(c).make : c.make) + '&model=' + encodeURIComponent(tried[i]) + '&modelYear=' + c.year);
         // NHTSA answers 400 ("Count": 0, "Results returned successfully") when it has no recalls under that name
         if (r.error && /\b400\b/.test(r.error)) { list = []; continue; }
         if (r.error) throw new Error(r.error);
