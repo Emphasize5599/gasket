@@ -165,6 +165,7 @@
     var match=noLeaveOccurrences(wall,list).find(function(x){return !excluded||!excluded.includes(x.key);});
     return match?match.rule:null;
   }
-  var api={QUARTER:QUARTER,slotWidth:slotWidth,inSlot:inSlot,keepsDeparture:keepsDeparture,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,declinedHazards:declinedHazards,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
+  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,declinedHazards:declinedHazards,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TimeWindows=api;
+  api.inSlot=inSlot;api.keepsDeparture=keepsDeparture;
 })(typeof window==='undefined'?globalThis:window);
