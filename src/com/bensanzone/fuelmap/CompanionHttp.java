@@ -100,7 +100,7 @@ final class CompanionHttp {
         h.append(t.method).append(' ').append(t.path).append(" HTTP/1.1\r\n")
          .append("Host: ").append(t.hostHeader).append("\r\n")
          .append("Authorization: Bearer ").append(token).append("\r\n")
-         .append("Accept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n");
+         .append("Accept: application/json\r\nAccept-Encoding: gzip\r\nConnection: close\r\n");
         if (payload != null) h.append("Content-Type: application/json\r\nContent-Length: ").append(payload.length).append("\r\n");
         h.append("\r\n");
         timeout(s, deadline);
@@ -114,7 +114,7 @@ final class CompanionHttp {
         if (status == null || !status.matches("HTTP/1\\.[01] [0-9]{3}( .*)?")) throw new IOException("Not an http answer");
         Result r = new Result();
         r.status = Integer.parseInt(status.substring(9, 12));
-        long length = -1; boolean chunked = false;
+        long length = -1; boolean chunked = false, gzip = false;
         for (int n = 0; ; n++) {
             if (n > MAX_HEADERS) throw new IOException("Too many headers");
             String l = line(in, s, deadline);
@@ -124,6 +124,10 @@ final class CompanionHttp {
             String k = l.substring(0, c).trim().toLowerCase(Locale.US), v = l.substring(c + 1).trim();
             if ("content-length".equals(k)) { try { length = Long.parseLong(v); } catch (NumberFormatException e) { throw new IOException("Bad length"); } }
             else if ("transfer-encoding".equals(k) && v.toLowerCase(Locale.US).contains("chunked")) chunked = true;
+            else if ("content-encoding".equals(k)) {
+                if ("gzip".equalsIgnoreCase(v)) gzip = true;
+                else if (!"identity".equalsIgnoreCase(v)) throw new IOException("Unknown answer encoding");
+            }
         }
         if (length > MAX_BODY) throw new IOException("Answer too large");
         ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -141,8 +145,21 @@ final class CompanionHttp {
             }
         } else if (length >= 0) copy(in, b, length, s, deadline);
         else copy(in, b, -1, s, deadline);
-        r.body = new String(b.toByteArray(), StandardCharsets.UTF_8);
+        r.body = new String(gzip ? unzip(b.toByteArray()) : b.toByteArray(), StandardCharsets.UTF_8);
         return r;
+    }
+
+    /** Road lookups are up to 1.8 MB and shrink about 30 times (companion 0.1.22). The limit holds for the unpacked size too. */
+    private static byte[] unzip(byte[] packed) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(Math.min(MAX_BODY, packed.length * 8));
+        try (InputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(packed))) {
+            byte[] buf = new byte[16384];
+            for (int k; (k = in.read(buf)) >= 0; ) {
+                if (o.size() + k > MAX_BODY) throw new IOException("Answer too large");
+                o.write(buf, 0, k);
+            }
+        }
+        return o.toByteArray();
     }
 
     private static void timeout(Socket s, long deadline) throws IOException {

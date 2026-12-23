@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.0.670 — 2026-12-22
+## 0.0.670 — 2026-12-23
 
+- Truck routes: much less data between your Umbrel and your phone, which made long trips take many minutes to route away from home. Update Gasket Companion on your Umbrel to 0.1.22 for this.
 - Towing and big-rig trips now count the hills on your route and the wind forecast for the hours you're on each stretch, in fuel use, range and fuel stops.
 - They replace the flat 5% extra fuel. Miles where either one can't be read keep the 5%.
 - The towing card says how much fuel hills and wind add or save, and what couldn't be read. These are estimates.

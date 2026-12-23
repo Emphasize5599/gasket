@@ -103,6 +103,9 @@ import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;
 public class CompanionHttpTest {
  static void ok(boolean b,String m){if(!b)throw new AssertionError(m);}
  static void bad(String method,String url){try{CompanionHttp.target(method,url);}catch(IllegalArgumentException e){return;}throw new AssertionError("accepted "+method+" "+url);}
+ static byte[] zip(String s) throws Exception {ByteArrayOutputStream b=new ByteArrayOutputStream();try(java.util.zip.GZIPOutputStream z=new java.util.zip.GZIPOutputStream(b)){z.write(s.getBytes(StandardCharsets.UTF_8));}return b.toByteArray();}
+ static String packed(byte[] z,String enc,String[] seen) throws Exception {return serve("HTTP/1.1 200 OK\\r\\nContent-Encoding: "+enc+"\\r\\nContent-Length: "+z.length+"\\r\\n\\r\\n"+new String(z,StandardCharsets.ISO_8859_1),seen);}
+ static void refused(byte[] z,String enc,String[] seen) throws Exception {try{packed(z,enc,seen);}catch(IOException e){return;}throw new AssertionError("accepted "+enc);}
  static String serve(String answer,String[] seen) throws Exception {
   ServerSocket ss=new ServerSocket(0,1,InetAddress.getLoopbackAddress());
   Thread th=new Thread(()->{try(Socket c=ss.accept()){BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.ISO_8859_1));StringBuilder h=new StringBuilder();String l;int len=0;
@@ -129,6 +132,10 @@ public class CompanionHttpTest {
   ok(r.equals("200|{\\"stores\\":[]}"),"length body: "+r);ok(seen[0].startsWith("POST /v1/read HTTP/1.1\\nHost: 100.101.102.103:8421\\nAuthorization: Bearer ${tok}\\n"),"request: "+seen[0]);ok(seen[1].equals("{\\"key\\":\\"gasweb\\"}"),"body sent");
   r=serve("HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n5\\r\\n{\\"a\\":\\r\\n2\\r\\n1}\\r\\n0\\r\\n\\r\\n",seen);ok(r.equals("200|{\\"a\\":1}"),"chunked: "+r);
   r=serve("HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\nno",seen);ok(r.equals("401|no"),"to close: "+r);
+  ok(seen[0].contains("\\nAccept-Encoding: gzip\\n"),"asks for gzip: "+seen[0]);
+  StringBuilder big=new StringBuilder();for(int i=0;i<200000;i++)big.append("\\u00d1 I 40,");String json=big.toString();r=packed(zip(json),"gzip",seen);ok(r.equals("200|"+json),"unzipped the same");
+  refused(zip("{}"),"br",seen);refused(new byte[]{1,2,3,4},"gzip",seen);byte[] cut=java.util.Arrays.copyOf(zip(json),200);refused(cut,"gzip",seen);
+  char[] bomb=new char[CompanionHttp.MAX_BODY+1];java.util.Arrays.fill(bomb,'a');refused(zip(new String(bomb)),"gzip",seen);
   try{CompanionHttp.exchange(new Socket(),t,"bad\\r\\ntoken-xxxxxxxx","",System.currentTimeMillis()+1000);throw new AssertionError("header injection");}catch(IllegalArgumentException e){}
  }
 }`);

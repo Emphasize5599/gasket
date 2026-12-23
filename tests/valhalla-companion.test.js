@@ -26,6 +26,12 @@ const TOKEN = 't'.repeat(32), body = '{"costing":"truck", "locations":[]}';
   assert.equal((await fetch(base + '/v1/valhalla/route', { method: 'OPTIONS' })).status, 204);
   assert.equal(up.hits.length, n);
   assert.equal(S.matchRoute('/v1/read', 'POST'), 'read'); assert.equal(S.matchRoute('/v1/status', 'GET'), 'v1-status');
+  // compressed only for a phone that asks, and the same JSON once unpacked
+  const zlib = require('node:zlib'), raw = (enc) => new Promise((ok, no) => { const q = http.request(base + '/v1/valhalla/trace_attributes', { method: 'POST', headers: Object.assign({ Authorization: 'Bearer ' + TOKEN }, enc ? { 'Accept-Encoding': enc } : {}) }, (x) => { const c = []; x.on('data', (d) => c.push(d)); x.on('end', () => ok({ h: x.headers, b: Buffer.concat(c) })); }); q.on('error', no); q.end(body); });
+  up.body = JSON.stringify({ edges: Array.from({ length: 4000 }, (_, i) => ({ length: i / 100, names: ['I 40 – Ñ'], use: 'road' })) }); const full = Buffer.byteLength(up.body);
+  for (const e of ['gzip', 'gzip, deflate, br', 'br;q=1.0, gzip;q=0.8']) { const z = await raw(e); assert.equal(z.h['content-encoding'], 'gzip', e); assert.equal(+z.h['content-length'], z.b.length); assert(z.b.length < full / 8, z.b.length + ' of ' + full); assert.equal(zlib.gunzipSync(z.b).toString('utf8'), up.body); }
+  for (const e of [null, 'identity', 'gzip;q=0', 'br', 'xgzip']) { const z = await raw(e); assert.equal(z.h['content-encoding'], undefined, String(e)); assert.equal(z.b.toString('utf8'), up.body); }
+  up.body = '{"trip":{}}'; assert.equal((await raw('gzip')).h['content-encoding'], undefined, 'a short answer stays as it is');
   // too large, too slow, starting, not installed
   const code = (x) => [x.status, JSON.parse(x.body).code], req = Buffer.from(body);
   up.body = 'x'.repeat(8100000); assert.deepEqual(code(await V.call('route', req)), [502, 'answer_too_large']); up.body = '{}';

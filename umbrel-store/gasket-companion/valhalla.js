@@ -2,6 +2,7 @@
 // Truck routes (0.1.21): passes the phone's /v1/valhalla requests to the Gasket Truck Routes app, whose container is on
 // the same Umbrel network. That app has no login, so server.js checks the phone's token before calling this.
 const http = require('http');
+const zlib = require('zlib');
 
 const MAX_REQUEST = 2 * 1024 * 1024;
 const MAX_ANSWER = 8 * 1000 * 1000 + 1000;
@@ -44,4 +45,10 @@ function call(what, body, options) {
   });
 }
 
-module.exports = { action, call, MAX_REQUEST };
+/** The answer gzipped when the phone takes that and it is worth it; as it was otherwise. */
+function pack(body, accepts) {
+  if (body.length < 2000 || !/(^|,)\s*gzip\s*(;\s*q=(1|0\.0*[1-9])[\d.]*\s*)?(,|$)/i.test(String(accepts || ''))) return Promise.resolve({ body, gzip: false });
+  return new Promise((resolve) => zlib.gzip(body, { level: 5 }, (e, z) => resolve(e ? { body, gzip: false } : { body: z, gzip: true })));
+}
+
+module.exports = { action, call, pack, MAX_REQUEST };

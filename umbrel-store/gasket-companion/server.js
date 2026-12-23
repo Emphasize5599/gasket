@@ -947,8 +947,14 @@ function createServer(token) {
         }
         const r = await valhalla.call(what, body, { client: res });
         if (res.destroyed) return;
-        res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': r.body.length, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
-        res.end(r.body); // Valhalla's own JSON, unchanged
+        const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', Vary: 'Accept-Encoding' };
+        // 0.1.22: road lookups are up to 1.8 MB and shrink about 30 times; away from home the phone waited minutes for them
+        const out = await valhalla.pack(r.body, req.headers['accept-encoding']);
+        if (res.destroyed) return;
+        if (out.gzip) headers['Content-Encoding'] = 'gzip';
+        headers['Content-Length'] = out.body.length;
+        res.writeHead(r.status, headers);
+        res.end(out.body); // Valhalla's own JSON, unchanged
         return;
       }
       if (route === 'v1-status' || route === 'read') {
