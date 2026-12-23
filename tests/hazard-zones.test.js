@@ -30,7 +30,7 @@ const opts={stateAt:()=> 'CA',dense,countyOf:()=>county,counties:async()=>{}};
  const unsafe=W.alertOf({properties:{...feature.properties,geocode:{},affectedZones:['https://example.invalid/zones/forecast/CAZ999']}});assert.equal(unsafe.zones.length,0,'only official zone endpoints accepted');
  // The persistent geometry cache must not keep HTML/errors for 30 days.
  const fs=require('node:fs'),vm=require('node:vm'),src=fs.readFileSync('assets/web/tripui.js','utf8');let saved=0,ttl=0,body='<html>temporary error</html>';
- const transport=require('../assets/web/weathernet');const bridge={WeatherNet:{create:io=>transport.create({...io,sleep:async()=>{}})},window:{addEventListener:()=>{}}};
+ const transport=require('../assets/web/weathernet');const bridge={RouteWx:W,WeatherNet:{create:io=>transport.create({...io,sleep:async()=>{}})},window:{addEventListener:()=>{}}};
  const ctx={...bridge,wxFlight:new Map(),A:{KV:{get:(ns,key,age)=>{if(key===zone)ttl=age;return null;},put:()=>saved++}},call:async()=>({body})};
  vm.runInNewContext(src.slice(src.indexOf('  var weatherTransport='),src.indexOf('  function wxWhen(')),ctx);
  await ctx.wxGet(zone);assert.equal(saved,0);body=JSON.stringify({geometry:mountains});await ctx.wxGet(zone);assert.equal(saved,1);assert.equal(ttl,30*864e5);

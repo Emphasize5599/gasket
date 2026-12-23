@@ -347,7 +347,7 @@
   async function restCommit(){if(restRows().some(function(x){return x.rest.pendingTiming;}))throw Error('Choose a departure time for each rest stop');await afterPaint();await planningPreflight('rest');if(restPlanPromise)await restPlanPromise;var prior=result||restSession&&restSession.owner===route&&restSession.fuel,seed=restSeedRows(prior),planned=await restReplan(seed,prior,false);if(planned&&!planned.plan.ok&&!planned.plan.restTimingInvalid&&!restPlanIssues(planned.opts,planned.plan).length){LG.info('rest','Checking missing station coverage before rejecting rest plan',{candidates:planned.cands.length});planned=await restReplan(seed,planned,false,true);}if(!planned||!planned.plan.ok)throw Error(planned&&planned.plan.propulsionReason||route.restPlanError||'Rest stops are kept. No feasible fuel plan was found after checking remembered stations and missing coverage. Review the range, buffer and stop limits.');var issues=restPlanIssues(planned.opts,planned.plan);if(issues.length)throw Error(issues.join(' '));if(windows&&windows.enabled()){var bounds=windows.arrivals(),timeline=planned.schedule||[],destinations=windows.config().destinations||[];bounds.forEach(function(b,i){if(b&&timeline[i]&&(timeline[i].arrive<b.start||timeline[i].arrive>b.end))throw Error('Arrival at destination '+(i+1)+' misses its time window. Adjust rest times.');});destinations.forEach(function(d,i){if(d.leaveStart&&d.leaveEnd&&timeline[i+1]&&(timeline[i+1].depart<+new Date(d.leaveStart)||timeline[i+1].depart>+new Date(d.leaveEnd)))throw Error('Departure from destination '+(i+1)+' misses its time window. Adjust rest times.');});}var holder=restSession,prior=holder?await holder.baseline:[],baseModel=holder&&holder.baseModel||model,timeline=planned.schedule||T.scheduleTimeline(planned.opts,planned.plan),ends=model.legEnds||[],
       // fuel / charging stops and every rest's wait, so later hazards are read at the hours you'll actually be there
       wxStops=trafficStops(planned.plan,planned.opts).map(function(x){return {mi:x.d,min:x.seconds/60};}).concat(timeline.map(function(t,i){return i&&t.waitMinutes>0&&ends[i-1]!=null?{mi:ends[i-1],min:t.waitMinutes}:null;}).filter(Boolean)),
-      reading=await windowRerate(await RouteWx.forRoute(model,wxGet,{depart:departAt().getTime(),stops:wxStops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];},compare:aiCan()&&Severity.state()==='ready'?Severity.compare:null})),
+      reading=await windowRerate(await wxRoute('departure check',model,wxGet,{depart:departAt().getTime(),stops:wxStops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];},compare:aiCan()&&Severity.state()==='ready'?Severity.compare:null})),
       firstRest=route.stops.findIndex(function(p,i){return i>0&&p.rest;}),afterMi=holder&&Math.abs(departAt().getTime()-holder.baseDepart)>1000?0:firstRest>0&&ends[firstRest-1]!=null?ends[firstRest-1]:Infinity,
       // From the first rest on, the trip runs at new hours: a hazard there is only already reviewed if it was met at about the same time.
       changed=RestPlan.changedHazards(prior,baseModel,reading.hazards||[],model,5,{after:afterMi});
@@ -799,7 +799,7 @@ function hazardOverlap(list){
     // never infer that a different departure has the same forecast.
     var run=schedulePlanning,memo=run&&row.actual&&!control.preview&&(run.readings||(run.readings=new Map())),memoKey=memo&&JSON.stringify([row.routeKey,row.depart,m.totalMi,m.segs.map(function(s){return [s.from,s.to,s.t0,s.t1];}),stops||[]]),prior=memo&&memo.get(memoKey);
     if(prior&&Date.now()-prior.at<600000)return prior.value;
-    var session=windows.current();if(!session.wx)session.wx=new Map();function get(url){var hit=session.wx.get(url);if(!hit||Date.now()-hit.at>600000){var mine={at:Date.now(),value:wxGet(url)};hit=mine;session.wx.set(url,mine);mine.value.then(function(r){if((!(r&&r.body)||r.partialError)&&session.wx.get(url)===mine)session.wx.delete(url);},function(){if(session.wx.get(url)===mine)session.wx.delete(url);});}return hit.value;}
+    var session=windows.current();if(!session.wx)session.wx=new Map();function get(url,note){var hit=session.wx.get(url);if(hit&&Date.now()-hit.at<=600000){if(note)note('saved');}else{var mine={at:Date.now(),value:wxGet(url,note)};hit=mine;session.wx.set(url,mine);mine.value.then(function(r){if((!(r&&r.body)||r.partialError)&&session.wx.get(url)===mine)session.wx.delete(url);},function(){if(session.wx.get(url)===mine)session.wx.delete(url);});}return hit.value;}
     var sourceValid=control.valid||function(){return windows.current()===session;},validatedAt=0,stillValid=true;
     function valid(){var now=Date.now();if(!validatedAt||now-validatedAt>=50){validatedAt=now;stillValid=sourceValid();}return stillValid;}
     if(!session.geometry)session.geometry=new WeakMap();var shape=control.geometryModel||m,geometry=session.geometry.get(shape);
@@ -807,7 +807,7 @@ function hazardOverlap(list){
     var prepared=await geometry;
     var estimates=stops==null&&!row.actual?windowRestPreview(row,m,session):null;
     if(!session.parsed)session.parsed=new Map();
-    async function checkedGet(url){if(!valid())throw Error('Weather reading cancelled');var r=await get(url);if(!valid())throw Error('Weather reading cancelled');return r;}
+    async function checkedGet(url,note){if(!valid())throw Error('Weather reading cancelled');var r=await get(url,note);if(!valid())throw Error('Weather reading cancelled');return r;}
     var r=await RouteWx.forRoute(m,checkedGet,{depart:row.depart,stops:stops||estimates||[],prepared:prepared,parsed:session.parsed,valid:valid,onProg:control.progress,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];},compare:aiCan()&&Severity.state()==='ready'?Severity.compare:null});
     if(!control.preview&&r.temperatures){if(!session.climate)session.climate=new Map();session.climate.set(row.routeKey,r.temperatures);}var reading={hazards:r.hazards,stats:r.stats,error:r.error,restEstimates:estimates,sunsets:RouteDusk.sunsets(m,row.depart,stops||estimates)};if(memo&&!r.error&&!(r.stats&&r.stats.errors)&&!(r.stats&&r.stats.aiPending)){if(memo.size>=16)memo.delete(memo.keys().next().value);memo.set(memoKey,{at:Date.now(),value:reading});}return reading;
   }
@@ -1372,7 +1372,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         if(epoch!==recommendationEpoch||!el.isConnected)return;
         var a=choiceLists()[leg][proposal.sel[leg]];
         if(leg&&S.trip.returnTrip&&!backAuto()&&leg===proposal.sel.length-1&&S.trip.backAt)at=Math.max(at,new Date(S.trip.backAt).getTime());
-        var reading=await RouteWx.forRoute(hzModel(a),wxGet,{depart:at,stops:proposal.delays[leg],stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});
+        var reading=await wxRoute('rest stop',hzModel(a),wxGet,{depart:at,stops:proposal.delays[leg],stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});
         if(epoch!==recommendationEpoch||!el.isConnected)return;
         var stats=reading.stats||{};warnings+=(stats.errors||0)+(stats.beyondWeather||0)+(stats.beyondAir||0);
         reading.hazards.forEach(function(x){var seg=hzSlice(a,x.fromMi,x.toMi);if(seg.length>1)L.polyline(seg,{color:RouteWx.COLORS[x.kind],weight:7,interactive:false}).addTo(mini);});
@@ -1563,7 +1563,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         var inventory={localOnly:true,skipNetworkPrices:true,official:KIND()==='gas'?known:[],google:[{k:altSel,list:known}]},g=KIND()==='gas'?await gatherAll([m],function(){},{},false,inventory,[altSel]):await gatherAlt([m],function(){},{},inventory,[raw]);if(!valid())return false;
         var row=g.per[0],o=makeBaseOpts(m,row.cands,result.startGal,raw);o._priceOriginal=true;o._priceIndices=indices;o._priceHours=base.hours?sel.map(function(k,i){return base.hours.filter(function(h){return h.leg===i&&h.key===RouteChoices.key(i,lists[i][k]);});}):null;o.rewardDepartAt=start;o.waits=waits;o.legDepartures=null;
         if(KIND()==='ev'&&window.EVCharging){var ed=EVCharging.state(S.trip,route.stops),items={};indices.slice(1).forEach(function(old,i){if(ed.items[old-1])items[i]=ed.items[old-1];});var trip=Object.assign({},S.trip,{evDestinations:{signature:EVCharging.signature(base.stops),items:items}});o.destinationCharges=EVCharging.policies(trip,base.stops,Garage.car(),m,Garage.tank(),ChargerData.referencePrice('ev'));}
-        if(o.propulsionContext){o.propulsionContext=Object.assign({},o.propulsionContext,{departAt:start,waits:waits,weather:[]});var wx=await RouteWx.forRoute(m,wxGet,{depart:start});if(!valid())return false;o.propulsionContext.weather=wx.temperatures||[];}
+        if(o.propulsionContext){o.propulsionContext=Object.assign({},o.propulsionContext,{departAt:start,waits:waits,weather:[]});var wx=await wxRoute('energy use',m,wxGet,{depart:start});if(!valid())return false;o.propulsionContext.weather=wx.temperatures||[];}
         var optimum=await optimizeRefreshedOptions(o,valid,false,'cost');if(!valid())return false;if(!optimum||!priceWindowsFit(optimum.opts,optimum.plan,indices)){incomplete++;continue;}
         optimum=Object.assign(optimum,{cost:optimum.cost+toll.cost,sel:sel,raw:raw,candidates:row,baseline:sel.every(function(k,i){return k===selected[i];})});if(optimum.baseline)current=optimum;if(!best||optimum.cost<best.cost-.005)best=optimum;
       }
@@ -5984,21 +5984,25 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(kind==='budget-ready'&&window.Tasks)Tasks.remove('weather-budget');
   }});
   function timezoneFetch(url,cost){return weatherTransport.raw(url,cost||new URL(url).searchParams.get('latitude').split(',').length);}
-  function wxFetch(url){return weatherTransport.get(url);}
+  RouteWx.useRoadPoints({get:function(){var r=A.KV.get('wx','weather-road-points-v1',30*864e5);return r&&r.v;},put:function(rows){A.KV.put('wx','weather-road-points-v1',rows);}});
+  function wxFetch(url,note){return weatherTransport.get(url,note).then(function(r){return r&&typeof r.body==='string'&&/^https:\/\/api\.weather\.gov\//.test(url)?Object.assign({},r,{body:RouteWx.slim(url,r.body)}):r;});}
   window.addEventListener('pagehide',function(){weatherTransport.flush();});
-  window.addEventListener('cacheclear',function(){weatherTransport.clear();wxFailed.clear();wxFlight.clear();});
+  window.addEventListener('cacheclear',function(){weatherTransport.clear();RouteWx.clearRoadPoints();wxFailed.clear();wxFlight.clear();});
   var wxFailed=new Map(),WX_FAIL_MS=3*60e3,wxFailSeen={};
   // host and first path part only (no coordinates), one line per kind a minute
   function wxFailWarn(url,r){var m=/^https?:\/\/([^/?]+)\/?([^/?]*)/.exec(url)||[],kind=(m[1]||'?')+'/'+(m[2]||''),err=String(r&&r.error||'no answer').slice(0,120),k=kind+'|'+err,seen=wxFailSeen[k];if(seen&&Date.now()-seen.t<60e3){seen.n++;return;}LG.warn('weather','Weather request failed',seen&&seen.n?{source:kind,error:err,suppressedBefore:seen.n}:{source:kind,error:err});wxFailSeen[k]={t:Date.now(),n:0};}
-  function wxGet(url) {       // forecasts 45 min, warnings 10 min, NWS grid/zone geography 30 days
-    var o = A.KV.get('wx', url, /weather\.gov\/(?:points|zones)\//.test(url) ? 30 * 864e5 : /weather\.gov\/alerts/.test(url) ? 10 * 60e3 : 45 * 60e3);
-    if (o) {if(weatherTransport.handles(url)){weatherTransport.seed(url,o.v,o.t);return weatherTransport.get(url);}return Promise.resolve(o.v);}
-    if(wxFlight.has(url))return wxFlight.get(url);
+  // note(how), when given, hears where the answer came from: 'sent', 'saved' or 'shared' (another reading was already asking)
+  function wxGet(url,note) {  // forecasts 45 min, warnings 10 min, NWS grid/zone geography 30 days
+    var o = A.KV.get('wx', url, /weather\.gov\/(?:points\/|zones[\/?])/.test(url) ? 30 * 864e5 : /weather\.gov\/alerts/.test(url) ? 10 * 60e3 : 45 * 60e3);
+    if (o) {if(note)note('saved');if(weatherTransport.handles(url)){weatherTransport.seed(url,o.v,o.t);return weatherTransport.get(url);}return Promise.resolve(o.v);}
+    if(wxFlight.has(url)){if(note)note('shared');return wxFlight.get(url);}
     // A request that still fails after its retries is remembered for a few minutes: hourly screening asks the same
     // forecast for every departure hour, and waiting out the retries each time took ~8 s per hour (owner's 10-30 log).
-    var failed=wxFailed.get(url);if(failed&&Date.now()<(failed.r&&failed.r.rateLimited?failed.r.retryAt:failed.t+WX_FAIL_MS))return Promise.resolve(failed.r);
-    var pending=wxFetch(url).then(function (r) { if(r&&r.partialError)wxFailWarn(url,{error:r.partialError});if(!(r&&r.body)){wxFailed.set(url,{t:Date.now(),r:r});if(wxFailed.size>400)wxFailed.delete(wxFailed.keys().next().value);wxFailWarn(url,r);} if (r && r.body) {var valid=true;if(/weather\.gov\/zones\//.test(url))try{var g=JSON.parse(r.body).geometry;valid=!!(g&&/^(?:Multi)?Polygon$/.test(g.type)&&g.coordinates&&g.coordinates.length);}catch(e){valid=false;}if(valid&&!weatherTransport.handles(url))A.KV.put('wx', url, r);} return r; }).finally(function(){wxFlight.delete(url);});wxFlight.set(url,pending);return pending;
+    var failed=wxFailed.get(url);if(failed&&Date.now()<(failed.r&&failed.r.rateLimited?failed.r.retryAt:failed.t+WX_FAIL_MS)){if(note)note('saved');return Promise.resolve(failed.r);}
+    var pending=wxFetch(url,note).then(function (r) { if(r&&r.partialError)wxFailWarn(url,{error:r.partialError});if(!(r&&r.body)){wxFailed.set(url,{t:Date.now(),r:r});if(wxFailed.size>400)wxFailed.delete(wxFailed.keys().next().value);wxFailWarn(url,r);} if (r && r.body) {var valid=true;if(/weather\.gov\/zones\//.test(url))try{var g=JSON.parse(r.body).geometry;valid=!!(g&&(/^(?:Multi)?Polygon$/.test(g.type)&&g.coordinates&&g.coordinates.length||g.type==='GeometryCollection'&&g.geometries&&g.geometries.length));}catch(e){valid=false;}if(valid&&!weatherTransport.handles(url))A.KV.put('wx', url, r);} return r; }).finally(function(){wxFlight.delete(url);});wxFlight.set(url,pending);return pending;
   }
+  /** RouteWx.forRoute, with a line in the log: which check, its requests (sent, saved, shared) and time per source. */
+  async function wxRoute(what,m,get,o){var t=Date.now(),r=await RouteWx.forRoute(m,get,o),s=r.stats||{};LG.info('wx','Weather for '+what+' in '+(Date.now()-t)+' ms',{miles:Math.round(m.totalMi),points:s.points,errors:s.errors,sources:s.sources,hazards:s.hazards});return r;}
   function wxWhen(a, b) {
     if(!Number.isFinite(a)||!Number.isFinite(b))return 'Forecast time unavailable';
     var day = function (t) { return new Date(t).toDateString(); }, multi = day(a) !== day(Date.now()) || day(b) !== day(a);
@@ -6040,10 +6044,10 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   async function hzLoad(a, i) {
     if(windows&&windows.enabled())return {st:'done',hz:[],stats:{},reading:{}};
     var e = hzEntry(a, i); if (e.st) return e.promise || e;
-    e.st = 'loading'; var t0 = Date.now();
+    e.st = 'loading'; var t0 = Date.now(), trafficMs = 0;
     e.promise = (async function () {
     try {
-      if(traffic&&traffic.enabled()){var lo=i&&model.legEnds?model.legEnds[i-1]:0,hi=model.legEnds&&model.legEnds[i]||model.totalMi,ts=a===hzAlts(i)[hzSel(i)]?trafficStops(result&&result.plan,result&&result.opts).filter(function(s){return s.d>lo&&s.d<hi;}).map(function(s){return {d:s.d-lo,seconds:s.seconds};}):[];await trafficPrepare(a,T.buildRoute(a,carModel()),e.d*6e4,{stops:ts,valid:function(){return hzCache.get(a)===e;}});}
+      if(traffic&&traffic.enabled()){var lo=i&&model.legEnds?model.legEnds[i-1]:0,hi=model.legEnds&&model.legEnds[i]||model.totalMi,ts=a===hzAlts(i)[hzSel(i)]?trafficStops(result&&result.plan,result&&result.opts).filter(function(s){return s.d>lo&&s.d<hi;}).map(function(s){return {d:s.d-lo,seconds:s.seconds};}):[];await trafficPrepare(a,T.buildRoute(a,carModel()),e.d*6e4,{stops:ts,valid:function(){return hzCache.get(a)===e;}});trafficMs=Date.now()-t0;}
       var r = await RouteWx.forRoute(hzModel(a,i), wxGet, { depart: e.d * 6e4,stops:KIND()==='ev'&&result&&result.plan.ok?evDelays(result.plan,result.opts.model,result.opts,choiceSelections())[i]:[], stateAt: window.Limits && Limits.stateAt, counties: loadCounties, onProg: function (f) { e.prog = f; hzBars(); },
         countyOf: function (f) { return window.US_COUNTIES && US_COUNTIES[f]; }, compare: window.Severity && Severity.state && Severity.state() === 'ready' ? Severity.compare : null,   // never waits for the model to load
         digestMs: e.aiTry ? 60000 : null });    // the re-read once the model is ready: it may be queued behind recalls, so it gets a minute
@@ -6053,7 +6057,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       // no model coming, or it already had its one re-read: the wording is the answer (never read again and again)
       if (!aiCan() || e.aiTry) { if (e.stats.aiPending) LG.info('wx', 'Warnings kept as read from their wording', { pending: e.stats.aiPending }); e.stats.aiPending = 0; e.hz.forEach(function (x) { x.aiPending = false; }); }
       if (e.stats.aiPending) hzAiWatch(a, i);
-      LG.info('wx', 'Hazards on ' + (a.description ? 'via ' + a.description : 'a route') + ' in ' + (Date.now() - t0) + ' ms', { stats: r.stats, hazards: r.hazards.map(function (x) { return [x.kind, x.level, Math.round(x.fromMi), Math.round(x.toMi), x.event || '', x.by || '',x.areaSource||''].filter(function (v) { return v !== ''; }); }) });
+      LG.info('wx', 'Hazards on ' + (a.description ? 'via ' + a.description : 'a route') + ' in ' + (Date.now() - t0) + ' ms', { trafficMs: trafficMs, stats: r.stats, hazards: r.hazards.map(function (x) { return [x.kind, x.level, Math.round(x.fromMi), Math.round(x.toMi), x.event || '', x.by || '',x.areaSource||''].filter(function (v) { return v !== ''; }); }) });
     } catch (err) { e.st = 'error'; e.err = String(err && err.message || err); LG.warn('wx', 'Hazards along a route failed', e.err); }
     return e;
     })();
@@ -6393,7 +6397,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if(automatic&&(!p.ok||timingError))throw Error(timingError||p.propulsionReason||'Recovered traffic needs different trip parameters.');
       if(!p.ok||timingError){if(timingError){p.ok=false;p.propulsionReason=timingError;}result=next;model=opts.model;recompute();step=timingError?ST_TIMING:ST_STOPS;trafficRefreshError=timingError||p.propulsionReason||'Updated traffic needs different trip parameters.';A.toast(trafficRefreshError);}
       else{
-        var stops=trafficStops(p,opts).map(function(x){return {mi:x.d,min:x.seconds/60};}).concat(timeline.map(function(t,i){return i&&t.waitMinutes>0?{mi:t.from,min:t.waitMinutes}:null;}).filter(Boolean)),reading=await RouteWx.forRoute(opts.model,wxGet,{depart:depart,stops:stops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});if(!valid())return;
+        var stops=trafficStops(p,opts).map(function(x){return {mi:x.d,min:x.seconds/60};}).concat(timeline.map(function(t,i){return i&&t.waitMinutes>0?{mi:t.from,min:t.waitMinutes}:null;}).filter(Boolean)),reading=await wxRoute('traffic review',opts.model,wxGet,{depart:depart,stops:stops,stateAt:window.Limits&&Limits.stateAt,counties:loadCounties,countyOf:function(f){return window.US_COUNTIES&&US_COUNTIES[f];}});if(!valid())return;
         var changed=RestPlan.changedHazards(prior,previous.opts.model,reading.hazards||[],opts.model),issues=TimeWindows.screeningIssues(reading),declined=false;
         if(windows&&windows.enabled()){var session=windows.current();timeline.forEach(function(t,i){session.rows.filter(function(r){return r.leg===i&&r.routeKey===t.routeKey&&t.depart>=r.depart&&t.depart<r.depart+TimeWindows.slotWidth(r);}).forEach(function(r){if(session.consent.decision(r)===false)declined=true;});});}
         var accepted=!issues.length&&!changed.length&&!declined;
