@@ -125,7 +125,8 @@ often its road matches ours within the 3% now required.
 - **tripui.js:** the Roads card, the Hazards card, dropping routes that no longer fit, and the check right before planning.
 - **trip.js, traffic.js, tolls.js:** small changes: joined trips, never quicker than the truck's own time, "Truck toll not known".
 
-Railroad bridges: Hazards' card reads `TruckRoads.bridges(raw)`. Another list joins there, with its own words.
+Railroad bridges joined later the same day: `truck.rail` in the route shape, `TruckRoads.bridges(raw).rail` for the cards. The rule and its
+assumptions are in [RAIL_BRIDGES.md](RAIL_BRIDGES.md).
 
 Tests: truck-roads (no page), truck-roads-ui (320 and 448 px, every failure, Route to links) and truck-roads-trips-ui (several stops, comparison,
 rest stops, time window, new trip). They use a made-up road network and a made-up Umbrel.

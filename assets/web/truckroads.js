@@ -7,7 +7,6 @@
   var MI = 1609.344, VERSION = 1;
   var MOST = 3;                 // routes listed for each stretch between two of the trip's stops
   function R() { return root.TruckRoute || require('./truckroute.js'); }
-  function low() { return root.LowBridges || require('./lowbridges.js'); }
 
   /** Everything that changes which roads the rig gets. rig: Rig.of(); tolls: the app's toll settings. */
   function sig(rig, tolls) {
@@ -43,7 +42,10 @@
     var names = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, 2); if (names.length > 1 && by[names[1]] < 0.15 * by[names[0]]) names.pop();
     return names.join(' and ') || 'Truck route';
   }
-  function bridge(b) { return { id: b.id, over: b.over || '', under: b.under || '', cm: b.cm, lat: b.lat, lng: b.lng }; }
+  function bridge(b) { return { kind: b.kind, id: b.id, over: b.over || '', under: b.under || '', cm: b.cm, lat: b.lat, lng: b.lng }; }
+
+  /** Railroad bridges, kept small: whole records only for what is shown. */
+  function railPart(s) { return s && { checked: s.checked, date: s.date, unknown: s.unknown.map(bridge), near: s.near.map(bridge), avoided: s.avoided.map(bridge), interstate: s.interstate, partial: s.partial, crowded: s.crowded }; }
 
   /** One of tripRoads' answers as a route the planner takes. meta: {sig, local, found: tripRoads' whole answer} */
   function toRaw(r, meta) {
@@ -51,7 +53,7 @@
     (r.low && r.low.unsure || []).forEach(function (h) { var l = h.likely ? likely : unsure; if (!l.some(function (x) { return x.id === h.bridge.id; })) l.push(Object.assign(bridge(h.bridge), { mi: h.d / MI })); });
     return { description: title(r), distanceMeters: r.miles * MI, duration: dur, polyline: { encodedPolyline: F.encode(r.pts, 5) }, legs: [{ distanceMeters: r.miles * MI, duration: dur, steps: st }],
       truck: { v: VERSION, sig: meta.sig, hasToll: !!r.hasToll, local: meta.local || null, topMph: meta.topMph || null, needIn: meta.found && meta.found.rig ? meta.found.rig.heightIn : null, likely: likely, unsure: unsure,
-        avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded),
+        avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded), rail: railPart(r.railSaid),
         knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null } };
   }
   /** The planned roads for TruckRoute.planTrip's guide. raws: each trip leg's chosen route; miles: the plan's own length. */
@@ -63,7 +65,7 @@
       if (pts.length && p.length && F.hav(pts[pts.length - 1], p[0]) < 1) p = p.slice(1); pts = pts.concat(p);
     });
     var line = F.measure(pts);
-    return { pts: pts, line: line, miles: miles, hasToll: raws.some(function (r) { return r.truck.hasToll; }), minutes: raws.reduce(function (n, r) { return n + parseFloat(r.duration) / 60; }, 0), heights: all ? F.even(high, line.length) : null };
+    return { pts: pts, line: line, miles: miles, hasToll: raws.some(function (r) { return r.truck.hasToll; }), rail: raws.every(function (r) { return r.truck.rail && r.truck.rail.checked; }), minutes: raws.reduce(function (n, r) { return n + parseFloat(r.duration) / 60; }, 0), heights: all ? F.even(high, line.length) : null };
   }
 
   /** How far a leg's links are from the plan's miles for it (detours included). It matters over MI, or over SHARE of the leg
@@ -80,11 +82,13 @@
     Object.keys(out).forEach(function (k) { out[k] = Math.max(0, Math.round(out[k] * 100) / 100); }); return out;
   }
 
-  /** For the Hazards card: what is known of low bridges on a route. */
+  /** For the Route and Hazards cards: what is known of low bridges and railroad bridges on a route. */
   function bridges(raw) {
     var t = raw && raw.truck; if (!t) return null;
-    function line(b) { return low().label(b); }
-    return { needIn: t.needIn, checked: t.checked, partial: t.partial, crowded: t.crowded, date: t.listDate, likely: (t.likely || []).map(line), near: (t.unsure || []).map(line), avoided: (t.avoided || []).map(line) };
+    function line(b) { return R().bridgeLabel(b); }
+    // a route saved before railroad bridges were looked at counts as not checked
+    var q = t.rail || { checked: false, unknown: [], near: [], avoided: [], interstate: 0 }, rail = { checked: q.checked, date: q.date || null, unknown: q.unknown.map(line), near: q.near.map(line), avoided: q.avoided.map(line), interstate: q.interstate, partial: !!q.partial, crowded: !!q.crowded };
+    return { rail: rail, needIn: t.needIn, checked: t.checked, partial: t.partial, crowded: t.crowded, date: t.listDate, likely: (t.likely || []).map(line), near: (t.unsure || []).map(line), avoided: (t.avoided || []).map(line) };
   }
 
   var api = { VERSION: VERSION, MOST: MOST, MATTERS: MATTERS, sig: sig, fits: fits, road: road, steps: steps, toRaw: toRaw, guide: guide, against: against, detours: detours, bridges: bridges };
