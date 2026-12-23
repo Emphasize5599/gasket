@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.665 — 2026-12-22
+
+- Towing: gas and diesel trips now plan fuel stops for your trailer. Enter your own towing mpg on the trailer's page, or let Gasket estimate it from the trailer's shape, size and weight and your speed. Fuel stops are planned with extra to spare (15% with your own number, 30% with an estimate); trip cost uses the expected mileage.
+- If something is needed first, such as the loaded weight, Gasket names it and takes you there instead of planning with your mileage without a trailer.
+- Motorhomes, box trucks and semis can have their own size, so they can get a truck route without a trailer.
+- Diesel exhaust fluid (DEF): enter your level and how much you use, and the Departure step shows gallons used and where to refill. Few stations list a DEF pump, so most say "Probably has DEF at the truck pumps; check first". No prices.
+- Hills and wind aren't counted for each trip yet. Electric and hydrogen trips don't count the trailer.
+
 ## 0.0.664 — 2026-12-22
 
 - Automatic hazard decline replaces automatic approval. Pick the hazards you don't want to drive in (Settings, Trip defaults). Departure times that meet one start crossed out on the Summary map, with the reason. Restore any you're okay with, and they stay restored. Nothing is picked at first, and your old approval choices are not carried over.

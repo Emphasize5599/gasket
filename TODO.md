@@ -32,17 +32,17 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 |---|---|---|
 | T1 | Roads closed to trucks | Built, not published. Must work without installing the map again (owner 2026-12-22): Companion writes the ban list into the installed map once; US list and Northeast size test still running |
 | T2 | Truck drive times in cities | Released in 0.0.663. Compared with Google's car times, not real truck drives |
-| T3 | Rig size without a trailer | Trailer size and height shipped 0.0.661; a motorhome or truck without a trailer has nowhere to enter its size, so it can't get a truck route |
-| T4 | Towing mileage: the driver's own mpg with the trailer | Next (Garage). Starting point for all the fuel subjects below |
-| T5 | Range and fuel stops while towing | Not started. Uses the towing mileage |
-| T6 | Trailer width, height and shape as drag | Not started. Needed before speed and wind |
-| T7 | Speed above 55 mph in gas and diesel fuel | Not started |
-| T8 | Headwind and crosswind in fuel | Not started |
-| T9 | Load weight in fuel | Entered, used only for the route. Needed before hills |
-| T10 | Hills in fuel | Heights read and cleaned, not used for fuel |
+| T3 | Rig size without a trailer | Shipped 0.0.665. Needs a phone check |
+| T4 | Towing mileage: the driver's own mpg with the trailer | Shipped 0.0.665 (docs/TOWING_MILEAGE.md). Needs real fill-ups to check |
+| T5 | Range and fuel stops while towing | Shipped 0.0.665 (docs/TOWING_RANGE.md). Needs real fill-ups to check |
+| T6 | Trailer width, height and shape as drag | Shipped 0.0.665 (docs/LOAD_FUEL.md) |
+| T7 | Speed above 55 mph in gas and diesel fuel | Shipped 0.0.665 for towing only. Trips without a trailer are unchanged above 61 mph |
+| T8 | Headwind and crosswind in fuel | Calculation and wind reader built, not connected to trips. Every towed mile gets 5% extra until then |
+| T9 | Load weight in fuel | Shipped 0.0.665 for towing |
+| T10 | Hills in fuel | Calculation and height reader built, not connected to trips. Same 5% extra as T8 |
 | T11 | Engine and gearing efficiency | Dropped by the owner 2026-12-22: average mileage already includes shifting and throttle |
 | T12 | Learning from real fill-ups | Not started. Corrects whatever the subjects above get wrong |
-| T13 | DEF use and cost | No truck stop prices for now (owner 2026-12-22). Calculation and settings built. OpenStreetMap tags a DEF pump at only 20 of 1,820 big-chain stations, so untagged big-chain truck stops count as "probably has DEF, check first" (coordinator decision, easy to change). Trips is adding gallons and refill stops |
+| T13 | DEF use and cost | Shipped 0.0.665: gallons and refill stops, no prices (owner 2026-12-22). Untagged big-chain truck stops count as "probably has DEF, check first" (coordinator decision, docs/DEF.md). Left: clear the DEF entry when a car becomes another vehicle |
 | T14 | Railroad bridges, and all bridges in Canada | US list merged 2026-12-22, not connected: 24,841 bridges, 31% with a height (docs/RAIL_BRIDGES.md). Next: Trips connects it, after T18. Railroad: use posted heights where a source has them; otherwise avoid every railroad bridge over the road except on an interstate (owner 2026-12-22). Canada: look for a dataset, else later |
 | T15 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
 | T16 | Low road bridges, US | Shipped 0.0.661 |
