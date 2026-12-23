@@ -1,8 +1,8 @@
 # Fuel for speed, wind, hills, weight and trailers: what was built
 
 `assets/web/loadfuel.js` does the sums and `assets/web/roadconditions.js` fetches hills and wind. The method is in
-[TOWING_FUEL_DESIGN.md](TOWING_FUEL_DESIGN.md), the evidence in [MILEAGE_VARIABLES.md](MILEAGE_VARIABLES.md). **Neither module is
-connected to the app yet, and nothing here has been checked against the owner's own fill-ups or run on a phone.**
+[TOWING_FUEL_DESIGN.md](TOWING_FUEL_DESIGN.md), the evidence in [MILEAGE_VARIABLES.md](MILEAGE_VARIABLES.md). **loadfuel.js is
+connected for towing ([TOWING_RANGE.md](TOWING_RANGE.md)); roadconditions.js isn’t yet. Nothing here has been checked against the owner's own fill-ups or run on a phone.**
 
 ## How to correct it
 

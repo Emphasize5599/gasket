@@ -244,8 +244,28 @@
     segs.forEach(function (s) { s.from *= ks; s.to *= ks; });
     legEnds = legEnds.map(function (x) { return x * ks; });
     var combGpm = 1 / (car.comb ? car.comb * adj : 1 / (0.55 / city + 0.45 / hwy));
-    return makeModel({ pts: pts, cum: cum, totalMi: totalMi, durationSec: parseDur(r.duration) || (segs.length ? segs[segs.length - 1].t1 : 0),
-      segs: segs, legEnds: legEnds, cityGpm: 1 / city, hwyGpm: 1 / hwy, combGpm: combGpm, engine: car.engine || null });
+    return loaded(makeModel({ pts: pts, cum: cum, totalMi: totalMi, durationSec: parseDur(r.duration) || (segs.length ? segs[segs.length - 1].t1 : 0),
+      segs: segs, legEnds: legEnds, cityGpm: 1 / city, hwyGpm: 1 / hwy, combGpm: combGpm, engine: car.engine || null }), car.load);
+  }
+
+  /**
+   * The one place a trailer changes a trip model (docs/TOWING_RANGE.md). plain: the model at the vehicle's own mileage, with
+   * traffic already in it; load: TowRange.load, or nothing. The result burns the cautious (high) figure, so range, reserve and
+   * stops all use it; .load has the expected one. .plain and .rig stay on it: whatever changes the road or its traffic
+   * (Traffic.slice, Traffic.overlay) works on plain and comes back here, so nothing is applied twice.
+   */
+  function loaded(plain, load) {
+    if (!load || load.off || load.missing) return plain;
+    var LF = root.LoadFuel || (typeof module !== 'undefined' && module.exports ? require('./loadfuel.js') : null);
+    if (plain.segs.some(function (s) { return !(s.mph > 0); })) { var lim = plain._lim; plain = makeModel(Object.assign({}, plain, { segs: plain.segs.map(function (s) { return s.mph > 0 || !(s.t1 > s.t0) ? s : Object.assign({}, s, { mph: (s.to - s.from) / (s.t1 - s.t0) * 3600 }); }) })); if (lim) plain._lim = lim; }
+    var m = LF.high(LF.apply(plain, load)); m.plain = plain; m.rig = load; if (plain._lim) m._lim = plain._lim; return m;
+  }
+  /** account()'s legs with the fuel a tow is expected to burn instead of the cautious figure the plan uses. Purchases stay. */
+  function likely(legs, startGal, load) {
+    if (!load || !(load.highGal > 0)) return legs;
+    var share = load.midGal / load.highGal, plan = startGal, real = startGal;
+    function burn(to) { real -= Math.max(0, plan - to) * share; plan = to; return real; }
+    return legs.map(function (l) { return Object.assign({}, l, { stops: l.stops.map(function (s) { var a = burn(s.arriveGal); plan += s.buyGal; real += s.buyGal; return Object.assign({}, s, { arriveGal: a }); }), arriveGal: burn(l.arriveGal) }); });
   }
 
   function makeModel(m) {
@@ -256,7 +276,7 @@
     return {
       pts: pts, cum: cum, totalMi: totalMi, durationSec: m.durationSec,
       segs: segs, legEnds: m.legEnds, cityGpm: m.cityGpm, hwyGpm: m.hwyGpm, combGpm: m.combGpm, engine: m.engine || null,
-      traffic: m.traffic, trafficUnavailable:m.trafficUnavailable, trafficStops:m.trafficStops,
+      traffic: m.traffic, trafficUnavailable:m.trafficUnavailable, trafficStops:m.trafficStops, load: m.load,
       /** gallons burned driving the route from mile 0 to mile d */
       galTo: function (d) {
         if (d <= 0) return 0;
@@ -1181,6 +1201,7 @@
     if(top)events.push({d:top.c.d,arriveGal:top.arriveGal,buyGal:top.buyGal,price:purchasePrice(top),det:top.c.detourMi||0,minutes:serviceMinutes(top,fuelKind),refuel:!!fuelKind&&fuelKind!=='ev',stop:true});
     events.sort(function(a,b){return a.d-b.d||Number(!!a.destination)-Number(!!b.destination);});
     events.push({d:model.totalMi,arriveGal:top?top.endGal:p.arriveGal,buyGal:0,price:0,det:0,minutes:0});
+    if(model.load)events=likely([{stops:events,arriveGal:0}],startGal,model.load)[0].stops;
     var gas=startGal,value=startGal*startPrice,at=startMi>0?startMi:0,lastDet=0;
     events.forEach(function(e){
       var burn=Math.max(0,gas-e.arriveGal),cost=burn*(gas>0?value/gas:startPrice),weights=rows.map(function(r){return e.d>at?Math.max(0,model.galTo(Math.min(e.d,r.to))-model.galTo(Math.max(at,r.from))):0;});
@@ -1370,7 +1391,7 @@
   }
 
   var api = { minFillMax: minFillMax, withSpeeds: withSpeeds, reachable: reachable, speedRates: speedRates, extraBetween: extraBetween, fuelCheck: fuelCheck, projectLegs: projectLegs, coveredBefore: coveredBefore, legModels: legModels, joinRoutes: joinRoutes, exportLegs: exportLegs, fullAddress: fullAddress, parseData: parseData, shortLabel: shortLabel, extractUrl: extractUrl, isShortLink: isShortLink, parseMapsUrl: parseMapsUrl, decodePolyline: decodePolyline,
-    encodePolyline: encodePolyline, buildRoute: buildRoute, project: project, chunks: chunks, samplePoints: samplePoints,
+    encodePolyline: encodePolyline, buildRoute: buildRoute, loaded: loaded, likely: likely, project: project, chunks: chunks, samplePoints: samplePoints,
     optimize: optimize, preferFree: preferFree, previewCandidates:previewCandidates, nearFill: nearFill, detourOk: detourOk, plan: plan, topUps: topUps, account: account, legSummaries:legSummaries, mirror: mirror, reverseModel: reverseModel, exportUrl: exportUrl, hav: hav, bufferSweep: bufferSweep, marks: marks, idealStart: idealStart };
   /** Absolute stop-aware clock, with destination departure constraints kept out of driving time. */
   function travelClock(m,d,depart,stops,waits,options,charges){

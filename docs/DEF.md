@@ -2,7 +2,9 @@
 
 Written 2026-12-22. Code: `assets/web/def.js` (calculation), `assets/web/defcar.js` (Garage settings). Tests: `tests/def.test.js`, `tests/defcar.test.js`.
 
-**Status:** the calculation and the settings card are done. **No truck stop's prices are read:** three of the four chains found forbid it, and the fourth (Pilot / Flying J) forbids showing its information in another app without written consent. Until a source is allowed, DEF prices are "price unknown" and trips show gallons and mileage but no cost.
+**Status:** the calculation and the settings card are done. **No truck stop's prices are read:** three of the four chains found forbid it, and the fourth (Pilot / Flying J) forbids showing its information in another app without written consent. The owner decided on 2026-12-22 to go without DEF prices for now, so trips show gallons and where to refill, with no cost and no "price unknown".
+
+**Connected on 2026-12-22 (T5):** the Garage card, and a card on Departure (`assets/web/deftrip.js`; see [TOWING_RANGE.md](TOWING_RANGE.md)). Not done: clearing `c.def` when a car's identity changes to another vehicle.
 
 ## Prices: what each chain allows
 
@@ -60,6 +62,8 @@ Assumed constant: the share of diesel (it really varies with load, temperature, 
 No manufacturer figure for a pickup was found.
 
 ## Connecting it
+
+Done, except where the status above says otherwise. Kept as the contract.
 
 **Garage (`garage.js`, one line).** In `infoPanel(c)`, right after `if (fuel) h += '<div class="grid2">' + fuel + '</div>';`:
 

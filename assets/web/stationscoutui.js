@@ -48,7 +48,7 @@
     function html(d) {
       var open = d.stops.filter(function (x) { return x.status.v === 'none'; }).length;
       var h = '<div class="card scout-head"><h3>Does your rig fit?</h3><p class="lead keep">Look at each fuel stop from above and from the street, then mark it. Answers are kept for this rig: <b>' + esc(d.rig.name) + '</b>.</p>' +
-        (d.rig.towing ? '<div class="note" data-scout-tow>Range and fuel use don\u2019t include towing yet. Towing uses more fuel, so these stops may be too far apart. Plan to fill up sooner.</div>' : '') + '</div>';
+        (d.fuelLine ? '<p class="lead small keep" data-scout-tow>' + esc(d.fuelLine) + '</p>' : '') + '</div>';
       if (d.busy) h += '<div class="card" role="status" data-scout-busy><b>Planning without that station…</b><p class="lead small keep">Using the stations and prices Gasket already has.</p></div>';
       else if (d.change) h += '<div class="card scout-change" role="status">' + changeText(d.change) + (d.undo ? '<button type="button" class="btn tonal sm" data-scout-undo>Undo</button>' : '') + '</div>';
       if (d.dip && d.ok) h += '<div class="note" data-scout-dip>You\u2019d reach the first stop below your buffer with these stations.</div>';

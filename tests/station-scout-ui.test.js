@@ -30,7 +30,7 @@ const fits = async (p, what) => assert.equal(await p.evaluate(() => document.doc
         const A = __app, T = Trip;
         Object.assign(A.S.trip, { fuel: { mode: 'miles', miles: '150' }, milesLeft: '150', bufferMi: 15, bufferFloor: 15, maxDetourMin: 10, altCompare: false, tankPrice: '3.50', departNow: true, fillUp: true, topUpMi: 20, topUpMi20: true, arrivals: {}, restroomPrefer: false });
         A.S.limitLookup = false; Garage.speedFn = () => null; A.S.tripDefaults = TripPrefs.read(A.S);
-        const c = Garage.car(); c.tires = Object.assign({}, c.tires, { towMode: true, trailers: [{ id: 'tr1', name: 'Camper', hooked: true, axles: 2, per: 2 }] }); A.save();
+        const c = Garage.car(); c.obs = { city: 33, hwy: 33 }; c.tires = Object.assign({}, c.tires, { towMode: true, rigs: { tr1: { weightLb: 9000, towMpg: 38, towMph: 65, towCityMpg: 29 } }, trailers: [{ id: 'tr1', name: 'Camper', shape: 'open', hooked: true, axles: 2, per: 2 }] }); A.save();
         const lng = mi => -92 + mi / 56.6, pts = [{ lat: 35, lng: -92 }, { lat: 35, lng: lng(300) }], now = Date.now();
         const raw = { description: 'Highway', distanceMeters: 300 * 1609.344, duration: '16600s', polyline: { encodedPolyline: T.encodePolyline(pts) }, legs: [{ distanceMeters: 300 * 1609.344, duration: '16600s', steps: [] }] };
         const st = (id, mi, price, name, brand) => ({ id, name, address: 'Exit ' + mi + ', Somewhere, AR', brand, lat: 35, lng: lng(mi), prices: { regular: { price, updated: now } } });
@@ -48,7 +48,7 @@ const fits = async (p, what) => assert.equal(await p.evaluate(() => document.doc
       assert.match(await p.locator('#tsResults').innerText(), /Layout not reviewed|1 fuel stop/);
       const searches = await p.evaluate(() => __searches);
       await p.evaluate(() => __trip.step(11));
-      assert.match(await p.innerText('[data-scout-tow]'), /include towing yet/, 'range ignores the trailer, and says so');
+      assert.match(await p.innerText('[data-scout-tow]'), /Range counts your trailer: these stops are planned at about \d/, 'range counts the trailer');
       assert.match(await row(p, 'Corner Exxon').innerText(), /Not reviewed[\s\S]*Route mile\s*100[\s\S]*\$2\.\d\d[\s\S]*On route/);
       await p.waitForSelector('[data-scout-row="0"] .rest-preview img'); await p.waitForSelector('[data-scout-row="0"] .rest-street');
       await fits(p, 'the step');
@@ -114,14 +114,14 @@ const fits = async (p, what) => assert.equal(await p.evaluate(() => document.doc
       assert.match(await row(p, 'Hilltop Shell').innerText(), /You marked it good/); assert.match(await p.locator('.scout-rejected > summary').innerText(), /\(2\)/);
 
       // another rig: unhooked, the step is gone and nothing is ruled out; the trip's own switch brings it back, unreviewed
-      await p.evaluate(() => { Garage.car().tires.towMode = false; __trip.step(4); });
+      await p.evaluate(() => { Garage.car().tires.towMode = false; window.dispatchEvent(new Event('garagechange')); __trip.step(4); });
       assert.equal(await p.locator('#tpSteps [data-step="11"]').count(), 0);
       await p.locator('#tScout').evaluate(e => e.click()); assert.equal(await p.evaluate(() => __app.S.trip.stationScout), true);
       assert.equal(await p.locator('#tpSteps [data-step="11"]').count(), 1);
       await p.evaluate(() => __trip.step(7)); await p.evaluate(() => __trip.find()); await settled(p); assert.deepEqual(await stops(p), ['m100'], 'the vehicle alone has its own answers');
       await p.evaluate(() => __trip.step(11)); assert.equal(await p.locator('[data-scout-tow]').count(), 0); assert.match(await row(p, 'Corner Exxon').innerText(), /Not reviewed/);
       // hooking the camper back up: the plan on screen has a station ruled out for it, so it's planned again
-      await p.evaluate(() => { Garage.car().tires.towMode = true; __trip.step(7); }); await p.waitForFunction(() => __trip.state().result.plan.ok && __trip.state().result.plan.stops[0].c.station.id === 'm110');
+      await p.evaluate(() => { Garage.car().tires.towMode = true; window.dispatchEvent(new Event('garagechange')); __trip.step(7); }); await p.waitForFunction(() => { const r = __trip.state().result; return r && r.plan.ok && r.plan.stops[0].c.station.id === 'm110'; });
       // looking for more is a search, on Stops, and only when asked for
       await p.evaluate(() => __trip.step(11)); await row(p, 'Hilltop Shell').locator('[data-scout-mark="bad"]').click(); await settled(p);
       const before = await p.evaluate(() => FLog.entries().filter(e => e.m === 'Find the best stops pressed').length);

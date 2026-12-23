@@ -1099,7 +1099,7 @@
     upgrade(t);
     if (snaps[c.id] == null) snaps[c.id] = JSON.stringify(t);       // what "Discard tire changes" goes back to
     // tow mode: the car's tire details become "Car tire details", with a tile for each of your trailers below
-    var h = '<div class="field tz-sw tz-tow"><div class="lbl">Tow mode<small>Your trailers, each with its own tires. The ones you hook up count toward your tire warnings (trip plans don\'t include towing yet).</small></div>' +
+    var h = '<div class="field tz-sw tz-tow"><div class="lbl">Tow mode<small>Your trailers, each with its own tires. The ones you hook up count toward your tire warnings and, on gas and diesel trips, your range.</small></div>' +
       '<label class="switch"><input type="checkbox" id="tzTow"' + (t.towMode ? ' checked' : '') + '><span></span></label></div>';
     var carMiss = missing(t).filter(function (p) { return !p.trailer; }).length, noSize = sizeMissing(c);
     h += subRow('tzDet', 'car', t.towMode ? 'Car tire details' : 'Tire details', ([t.size, t.brand ? t.brand + (t.model ? ' ' + t.model : '') : ''].filter(Boolean).join(' · ') || 'Size, type, brand, wear rating, warranty') + (noSize ? ' · tire size needed' : '') + (carMiss ? ' · ' + carMiss + ' tire' + (carMiss === 1 ? ' needs' : 's need') + ' details' : ''), noSize || carMiss || !hasDetails(t));

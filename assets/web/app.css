@@ -2921,3 +2921,7 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .truck-low h3, .truck-low > b { color: var(--danger); margin: 0; }
 .truck-low p { margin: 6px 0 0; }
 .truck-low-note { color: var(--danger); font-weight: 700; margin: 0 0 10px; }
+
+/* towing mileage on a finished trip (towrange.js) */
+.tow-card > summary b, .tow-card > summary small { display: block; }
+.tow-card > summary small { font-weight: 400; color: var(--ink-2); margin-top: 2px; }

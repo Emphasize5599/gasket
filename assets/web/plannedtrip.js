@@ -10,7 +10,7 @@
  // EV energy model revision: a completed EV plan from an older model is rebuilt once (0.0.416: label anchor, EPA road load; 0.0.417: cautious margins)
  var EV_ENERGY='ev-energy-428';
  function changed(saved,s,settings){try{var a=JSON.parse(saved.identity),b=JSON.parse(identity(s,settings)),names=['vehicle','vehicle profile','fuel kind','speed settings','trip timing','route avoidance','rest details','selected road','trip parameters','price/provider settings'];return names.filter(function(n,i){return V.key(a[i])!==V.key(b[i]);});}catch(e){return ['saved format'];}}
- function modelData(m){var out={};for(var k in m)if(typeof m[k]!=='function'&&k!=='_projectionMemo')out[k]=m[k];return clone(out);}
+ function modelData(m){var out={};for(var k in m)if(typeof m[k]!=='function'&&k!=='_projectionMemo'&&k!=='plain'&&k!=='rig')out[k]=m[k];return clone(out);}
  function model(value){if(!value||!value.pts||value.pts.length<2||!value.cum||value.cum.length!==value.pts.length||!value.segs||!value.segs.length||!Number.isFinite(value.totalMi)||!Number.isFinite(value.durationSec)||!value.segs.every(function(s){return [s.from,s.to,s.t0,s.t1,s.gpm].every(Number.isFinite);}))throw Error('Invalid saved route model');var m=T.restoreModel(value);if(value._lim&&value._lim!=='loading')m._lim=value._lim;return value.speedRates?T.withSpeeds(m,value.speedRates):m;}
  // A schedule row keeps its timing, road name and checked hazards. Flexible-time rows also carry the
  // whole leg's route model, Google route and dense weather samples; copying those for every leg made a
