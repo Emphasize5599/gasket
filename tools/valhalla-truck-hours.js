@@ -1,12 +1,13 @@
 'use strict';
-// Truck bans by time of day, on a small made-up map: three straight roads near Montreal, each with a detour beside it.
+// Truck bans by time of day, on a small made-up map: four straight roads near Montreal, each with a detour beside it.
 // usage: node tools/valhalla-truck-hours.js map <folder>      writes the map (OSM XML), its outline and nothing else
 //        node tools/valhalla-truck-hours.js <gateway address> drives it
 const fs = require('fs'), path = require('path');
 const ROADS = [
   { name: 'Delivery Road', lat: 45.50, tag: 'delivery @ (19:00-07:00)', shut: ['01:00', '23:30'], open: ['12:00', '18:30'] },
   { name: 'Axles Road', lat: 45.55, tag: 'delivery @ (axles>=5 AND 07:00-19:00)', shut: ['12:00'], open: ['01:00'] },
-  { name: 'No Road', lat: 45.60, tag: 'no @ (19:00-07:00)', shut: ['01:00'], open: ['12:00'], closed: true }
+  { name: 'No Road', lat: 45.60, tag: 'no @ (19:00-07:00)', shut: ['01:00'], open: ['12:00'], closed: true },
+  { name: 'Weight Road', lat: 45.65, tag: 'maxweight:hgv=5', always: true, shut: ['01:00', '12:00', null], open: [] }
 ];
 const X = { start: -73.600, from: -73.595, middle: -73.575, to: -73.555, end: -73.550 };
 
@@ -16,7 +17,8 @@ function map(dir) {
   const way = (ids, tags) => { ways += `<way id="${++w}" version="1">${ids.map((i) => `<nd ref="${i}"/>`).join('')}${Object.entries(tags).map(([k, v]) => `<tag k="${k}" v="${v.replace(/>/g, '&gt;').replace(/</g, '&lt;')}"/>`).join('')}</way>\n`; };
   for (const r of ROADS) {
     const [a, b, m, c, d] = [X.start, X.from, X.middle, X.to, X.end].map((lon) => node(r.lat, lon)), up = [X.from, X.to].map((lon) => node(r.lat + 0.008, lon));
-    way([a, b], { highway: 'primary', name: 'West' }); way([b, m, c], { highway: 'primary', name: r.name, 'hgv:conditional': r.tag });
+    way([a, b], { highway: 'primary', name: 'West' }); 
+    if (r.always) { way([b, m], { highway: 'primary', name: r.name, 'maxweight:hgv': '5' }); way([m, c], { highway: 'primary', name: r.name }); } else way([b, m, c], { highway: 'primary', name: r.name, 'hgv:conditional': r.tag });
     way([c, d], { highway: 'primary', name: 'East' }); way([b, up[0], up[1], c], { highway: 'secondary', name: 'Detour' });
   }
   fs.writeFileSync(path.join(dir, 'map.osm'), `<?xml version="1.0"?>\n<osm version="0.6">\n${nodes}${ways}</osm>\n`);
@@ -40,9 +42,9 @@ async function drive(base) {
   for (const r of ROADS) {
     for (const t of r.shut) await want(r, 'through, during the ban', X.end - 0.001, t, RIG, false);
     for (const t of r.open) await want(r, 'through, outside the ban', X.end - 0.001, t, RIG, true);
-    if (!r.closed) for (const t of [r.shut[0], r.open[0]]) await want(r, 'a delivery on the road', X.middle, t, RIG, true);
+    if (!r.closed) for (const t of [r.shut[0], r.always ? r.shut[1] : r.open[0]]) await want(r, 'a delivery on the road', X.middle, t, RIG, true);
     await want(r, 'a car, during the ban', X.end - 0.001, r.shut[0], { costing: 'auto' }, true);
-    await want(r, 'through', X.end - 0.001, null, RIG, true);
+    if (!r.always) await want(r, 'through', X.end - 0.001, null, RIG, true);
   }
   if (bad.length) { console.error('FAILED: ' + bad.join('; ')); process.exit(1); }
   console.log('truck hours passed');

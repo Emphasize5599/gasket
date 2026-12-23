@@ -9,7 +9,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 
 const GB = 1e9;
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -20,9 +20,9 @@ const VALHALLA_VERSION = '3.9.3';
 // Valhalla only keeps a state together with its country. Without them it uses slow no-country speeds.
 const BORDERS = 1;
 const OLD_MAP = 'This map was installed by an earlier version that left out country and state borders, so travel times are too long and some routes are worse. Install it again to fix that.';
-// Maps installed before app 0.1.2 don't have the weight and length limits that are only for trucks (truck-limits.lua).
+// Maps installed before app 0.1.2 don't have the weight and length limits that are only for trucks, and have delivery-only
+// hours the wrong way round (truck-limits.lua). bans.js adds them to such a map when the app starts, without a new install.
 const TRUCK_LIMITS = 1;
-const OLD_LIMITS = 'This map was installed by an earlier version that missed some roads closed to trucks, so a truck route can still use them. Install it again to fix that.';
 
 // bytes = size on 2026-12-22, shown as "about" until the live size is read.
 // check = places [lat, lon, country, state] a finished map must know; pairs sit on either side of a border.
@@ -136,9 +136,11 @@ function createApp(options) {
     service: (config, threads) => ['valhalla_service', [config, String(threads)]],
     borders: path.join(__dirname, 'borders.sqlite'),
     lua: path.join(__dirname, 'graph.lua'), // Valhalla's own, with truck-limits.lua added
+    bans: path.join(__dirname, 'bans.json'), // what those rules add in the US and Canada, for maps built without them
     valhalla: { host: '127.0.0.1', port: 8012 },
     checkPort: 8013,
     checkMs: 90000,
+    patchMs: 1800000,
     timeoutMs: 60000,
     watchMs: 5000,
     retryMs: 5000,
@@ -147,7 +149,7 @@ function createApp(options) {
   }, options);
   const MAPS = path.join(o.data, 'maps'), DOWNLOADS = path.join(o.data, 'download');
   const CURRENT = path.join(o.data, 'current.json'), JOB = path.join(o.data, 'job.json');
-  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null };
+  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null };
 
   const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
   const writeJson = (f, v) => { fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
@@ -225,6 +227,62 @@ function createApp(options) {
       req.on('error', (e) => { clearTimeout(t); reject(e); });
       req.end(body == null ? undefined : body);
     });
+  }
+
+  // ---- truck bans on a map installed before 0.1.2 ----
+  /** checked = every route avoids roads closed to this truck. Anything else must be shown with the route. */
+  function truckBans() {
+    const c = s.current, b = c && c.bans;
+    if (!c) return null;
+    if (c.truckLimits >= TRUCK_LIMITS) return { state: 'checked', date: (c.mapDate || c.builtAt || '').slice(0, 10) || null, message: null };
+    if (b && b.version) return { state: 'checked', date: b.version, message: null };
+    return { state: s.patch ? 'adding' : 'not_checked', date: null, message: s.patch ? 'Adding the roads closed to trucks to your map. This takes a minute or so.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
+  }
+  const patcher = (map, undoOnly) => new Promise((resolve, reject) => {
+    const file = path.join(map, 'valhalla_tiles.tar');
+    s.patch = execFile(process.execPath, [path.join(__dirname, 'bans.js'), file, o.bans, path.join(map, 'bans.undo.json')].concat(undoOnly ? ['undo'] : []), { timeout: o.patchMs }, (e, out, err) => {
+      s.patch = null;
+      if (e) reject(new Error((String(err).trim().split('\n')[0] || e.message).replace(/\.$/, ''))); else resolve(JSON.parse(out));
+    });
+  });
+  /** Valhalla opens the changed map, and reports a limit on roads that had none before. */
+  async function checkBans(samples) {
+    for (const end = Date.now() + o.checkMs; !s.ready;) {
+      if (s.closing) return;
+      if (Date.now() > end) throw new Error('the changed map could not be opened');
+      await new Promise((r) => setTimeout(r, o.pollMs));
+    }
+    for (const p of samples) {
+      const r = await callValhalla('POST', '/locate', JSON.stringify({ locations: [{ lat: p.lat, lon: p.lon, radius: 20 }], costing: 'auto', verbose: true }), 20000);
+      const found = r.status === 200 && (JSON.parse(r.body)[0].edges || []).some((e) => e.edge_info && e.edge_info.way_id === p.way && (e.access_restrictions || []).length);
+      if (!found) throw new Error('Valhalla did not show the added limits');
+    }
+  }
+  async function addBans() {
+    const c = s.current;
+    if (!c || c.truckLimits >= TRUCK_LIMITS) { serve(); return; }
+    const map = path.join(MAPS, c.dir), save = (bans) => { if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
+    let want = null;
+    try { want = JSON.parse(fs.readFileSync(o.bans, 'utf8')).version; } catch (e) { /* the patcher says so */ }
+    if (want && c.bans && c.bans.version === want) { serve(); return; }
+    try {
+      // While this runs nothing is recorded: if it is cut short, the next start begins again from the original map.
+      c.bans = null; writeJson(CURRENT, c);
+      const r = await patcher(map);
+      if (s.closing || s.current !== c) return;
+      serve();
+      await checkBans(r.samples);
+      if (s.closing) return;
+      save({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes });
+      console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB`);
+    } catch (e) {
+      if (s.closing || s.current !== c) return;
+      console.error('Truck bans not added:', e.message);
+      await stopService();
+      try { if (fs.existsSync(path.join(map, 'bans.undo.json'))) await patcher(map, true); } catch (x) { console.error('Undo failed:', x.message); }
+      if (s.closing || s.current !== c) return;
+      save({ error: e.message }); serve();
+    }
   }
 
   // ---- building ----
@@ -481,17 +539,18 @@ function createApp(options) {
   }
 
   // ---- answers ----
-  const outdated = () => (!s.current ? null : !(s.current.borders >= BORDERS) ? OLD_MAP : !(s.current.truckLimits >= TRUCK_LIMITS) ? OLD_LIMITS : null);
+  const outdated = () => (s.current && !(s.current.borders >= BORDERS) ? OLD_MAP : null);
   function progress() { return running() ? { step: s.job.step, percent: s.job.percent, area: s.job.name } : null; }
   function publicStatus() {
     const c = s.current, p = progress();
     let state, message;
     if (c && s.ready) { state = 'ready'; message = `Truck routes are ready for ${c.name}.`; }
+    else if (c && s.patch) { state = 'starting'; message = truckBans().message; }
     else if (c) { state = 'starting'; message = 'The truck route server is starting. Try again in a moment.'; }
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }
     else if (s.job && s.job.state === 'failed' && !s.job.stopped) { state = 'failed'; message = `Building the ${s.job.name} map failed: ${s.job.error}`; }
     else { state = 'no_map'; message = 'No map is installed yet. Open Gasket Truck Routes on your Umbrel and pick an area.'; }
-    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, warning: outdated() };
+    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, truckBans: truckBans(), warning: outdated() || (c && truckBans().state === 'not_checked' ? truckBans().message : null) };
   }
   function localStatus() {
     const n = system();
@@ -542,7 +601,9 @@ function createApp(options) {
     try {
       const r = await callValhalla('POST', '/' + action, raw, o.timeoutMs);
       if (r.status !== 200 && action !== 'route' && offMap()) return;
-      send(res, r.status, r.body);
+      // Said in every route, so an app can't miss it. The rest is Valhalla's own answer, unchanged.
+      const mark = action === 'route' && r.status === 200 && r.body[0] === 0x7b ? Buffer.from(`{"gasket":${JSON.stringify({ truckBans: truckBans() })},`) : null;
+      send(res, r.status, mark ? Buffer.concat([mark, r.body.subarray(1)]) : r.body);
     } catch (e) {
       if (e.code === 'valhalla_timeout') send(res, 504, { error: 'The truck route took too long to work out.', code: 'valhalla_timeout' });
       else if (e.code === 'answer_too_large') send(res, 502, { error: 'The truck route answer was too large.', code: 'answer_too_large' });
@@ -578,10 +639,11 @@ function createApp(options) {
     const j = readJson(JOB);
     if (j) s.job = Object.assign({}, j, j.state === 'running' ? { state: 'failed', stopped: false, error: 'The app restarted during the build. Start it again; anything already downloaded is kept.' } : {});
     sweep();
-    serve();
+    addBans();
   }
   async function close() {
     s.closing = true;
+    if (s.patch) s.patch.kill('SIGKILL'); // the next start puts the map back first
     const job = running() ? s.job : null;
     if (job) { job.cancelled = true; if (job.abort) job.abort(); }
     await stopService();

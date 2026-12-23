@@ -86,10 +86,12 @@ const neighbours = (id) => {
   for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y >= 0 && y < rows) out.push((y * cols + (x + cols) % cols) * 8 + level);
   return out;
 };
+/** What has to be added to each tile. Keeps no tiles in memory: a whole country would not fit. */
 function changes(fd, index, list) {
-  const rules = new Map(Object.entries(list.ways).map(([k, v]) => [Number(k), v])), changed = new Map(), closed = [];
-  const stats = { tilesRead: 0, edges: 0, shortcuts: 0 };
-  const open = (id) => { const e = index.at.get(id); if (!e) return null; stats.tilesRead++; const b = readTile(fd, e), t = parse(b); return { id, b, t, list: restrictions(b, t), dirty: false }; };
+  const rules = new Map(Object.entries(list.ways).map(([k, v]) => [Number(k), v])), changed = new Map(), closed = [], seen = new Set(), samples = [];
+  const stats = { edges: 0, shortcuts: 0 };
+  const open = (id) => { const e = index.at.get(id); if (!e) return null; const b = readTile(fd, e), t = parse(b); return { id, b, t, list: changed.get(id) || restrictions(b, t), dirty: false }; };
+  const keep = (x) => { if (x.dirty) changed.set(x.id, x.list); };
   const add = (x, edge, type, modes, except, value) => {
     const same = x.list.filter((r) => r.edge === edge && r.modes === modes && r.value === value);
     if (same.some((r) => r.type === type && r.except === except)) return false;
@@ -101,19 +103,22 @@ function changes(fd, index, list) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (isShortcut(x.b, e)) continue;
-      const i = infoAt(x.b, x.t, e), rule = rules.get(wayId(x.b, i)); if (!rule) continue;
+      const i = infoAt(x.b, x.t, e), w = wayId(x.b, i), rule = rules.get(w); if (!rule) continue;
+      seen.add(w);
       const f = isForward(x.b, e), mine = rule.filter((r) => r[0] === (f ? 1 : 0)); if (!mine.length) continue;
       let any = false; for (const r of mine) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
-      if (any) stats.edges++;
       const lasting = mine.filter((r) => r[1] === LENGTH || r[1] === WEIGHT);
-      if (lasting.length && (id & 7) < 2) { const s = shape(x.b, i, f); closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, id }); }
+      if (!any && !(lasting.length && (id & 7) < 2)) continue;
+      const s = shape(x.b, i, f);
+      if (any) { stats.edges++; if (samples.length < 5) { const [lat, lon] = s[s.length >> 1].split(',').map((v) => v / 1e6); samples.push({ lat, lon, way: w }); } }
+      if (lasting.length && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, id });
     }
-    if (x.dirty) changed.set(id, x);
+    keep(x);
   }
   // Valhalla also stores long hops over several roads. Any that passes a closed road gets the same limits.
   const starts = new Map(); for (const c of closed) { const k = c.level + ' ' + c.from; if (!starts.has(k)) starts.set(k, []); starts.get(k).push(c); }
   for (const id of new Set(closed.flatMap((c) => neighbours(c.id)))) {
-    const x = changed.get(id) || open(id); if (!x) continue;
+    const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
       const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), low = new Map();
@@ -121,35 +126,63 @@ function changes(fd, index, list) {
       let any = false; for (const r of low.values()) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
       if (any) stats.shortcuts++;
     }
-    if (x.dirty) changed.set(id, x);
+    keep(x);
   }
+  stats.roads = seen.size; stats.samples = samples;
   return { changed, stats };
 }
 function tarHead(name, size) {
   const h = Buffer.alloc(BLOCK); h.write(name, 0, 'latin1'); h.write('0000644\0' + '0000000\0' + '0000000\0' + size.toString(8).padStart(11, '0') + '\0' + '00000000000\0' + '        ' + '0', 100, 'latin1'); h.write('ustar\x0000', 257, 'latin1');
   let sum = 0; for (const x of h) sum += x; h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 'latin1'); return h;
 }
-/** Adds the bans. `save(undo)` must store the undo data safely before anything in the map file changes. */
-function apply(file, list, save) {
+/**
+ * Adds the bans. Throws, and leaves the map as it was, if anything is not as expected.
+ * undoFile is written before the map file changes. room = free bytes on the disk.
+ */
+function apply(file, list, undoFile, room) {
+  if (!list || !list.version || !Array.isArray(list.tiles) || !list.ways || !Object.keys(list.ways).length) throw new Error('The list of truck bans could not be read.');
   const fd = fs.openSync(file, 'r+');
   try {
     const index = readIndex(fd), length = fs.fstatSync(fd).size, { changed, stats } = changes(fd, index, list);
-    save({ length, index: index.raw.toString('base64') });
+    let bytes = 0; for (const [id, l] of changed) bytes += index.at.get(id).size + l.length * RESTRICTION + 2 * BLOCK;
+    if (room != null && bytes * 1.1 > room) throw new Error(`Not enough free disk space: ${Math.ceil(bytes * 1.1 / 1e6)} MB needed.`);
+    fs.writeFileSync(undoFile + '.tmp', JSON.stringify({ length, index: index.raw.toString('base64') }), { flush: true }); fs.renameSync(undoFile + '.tmp', undoFile);
     let at = length; const entries = [];
-    for (const [id, x] of changed) {
-      const b = rebuild(x.b, x.t, x.list); parse(b);
+    for (const [id, l] of changed) {
+      const e = index.at.get(id), old = readTile(fd, e), b = rebuild(old, parse(old), l); parse(b);
       const pad = (BLOCK - b.length % BLOCK) % BLOCK, piece = Buffer.concat([tarHead('bans/' + id + '.gph', b.length), b, Buffer.alloc(pad)]);
-      fs.writeSync(fd, piece, 0, piece.length, at); entries.push([index.at.get(id).p, at + BLOCK, b.length]); at += piece.length;
+      for (let p = 0; p < piece.length;) p += fs.writeSync(fd, piece, p, piece.length - p, at + p);
+      entries.push([e.p, at + BLOCK, b.length]); at += piece.length;
     }
     fs.fsyncSync(fd);
     // Each 16-byte entry points to a good tile before and after, so a power cut in the middle still leaves a working map.
     for (const [p, offset, size] of entries) { const e = Buffer.alloc(16); e.writeBigUInt64LE(BigInt(offset)); index.raw.copy(e, 8, p + 8, p + 12); e.writeUInt32LE(size, 12); fs.writeSync(fd, e, 0, 16, BLOCK + p); }
     fs.fsyncSync(fd);
+    // Read it all back: a second pass must find nothing left to add.
+    const again = changes(fd, readIndex(fd), list);
+    if (again.changed.size) throw new Error('Some truck bans were missing after adding them.');
     return Object.assign(stats, { tiles: changed.size, bytes: at - length });
   } finally { fs.closeSync(fd); }
 }
-function undo(file, was) {
+/** Puts the map back exactly as it was before apply(). */
+function undo(file, undoFile) {
+  const was = JSON.parse(fs.readFileSync(undoFile, 'utf8')), raw = Buffer.from(was.index, 'base64');
+  if (!(was.length > 0) || !raw.length || fs.statSync(file).size < was.length) throw new Error('The map file is shorter than it should be.');
   const fd = fs.openSync(file, 'r+');
-  try { const raw = Buffer.from(was.index, 'base64'); fs.writeSync(fd, raw, 0, raw.length, BLOCK); fs.fsyncSync(fd); fs.ftruncateSync(fd, was.length); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.writeSync(fd, raw, 0, raw.length, BLOCK); fs.fsyncSync(fd); fs.ftruncateSync(fd, was.length); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.rmSync(undoFile, { force: true });
 }
+
 module.exports = { readIndex, readTile, parse, restrictions, rebuild, shape, wayId, infoAt, isForward, isShortcut, changes, apply, undo, EDGE };
+
+// Its own program, so the app keeps answering meanwhile: node bans.js <map.tar> <list.json> <undo file> [undo]
+if (require.main === module) {
+  const [file, listFile, undoFile, only] = process.argv.slice(2);
+  try {
+    // An undo file means bans were added before (or that was cut short): start again from the original map.
+    if (fs.existsSync(undoFile)) undo(file, undoFile);
+    if (only === 'undo') { console.log('{}'); process.exit(0); }
+    const d = fs.statfsSync(require('path').dirname(file)), list = JSON.parse(fs.readFileSync(listFile, 'utf8'));
+    try { console.log(JSON.stringify(apply(file, list, undoFile, d.bavail * d.bsize))); } catch (e) { if (fs.existsSync(undoFile)) undo(file, undoFile); throw e; }
+  } catch (e) { console.error(e.message); process.exit(1); }
+}

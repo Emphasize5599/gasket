@@ -19,3 +19,6 @@ jobs:
           node tools/valhalla-bans.js list /tmp/new/valhalla_tiles.tar /tmp/old/valhalla_tiles.tar test /tmp/l.json; cat /tmp/l.json; echo
           cp /tmp/old/valhalla_tiles.tar /tmp/p.tar; node tools/valhalla-bans.js apply /tmp/p.tar /tmp/l.json; node tools/valhalla-bans.js compare /tmp/p.tar /tmp/new/valhalla_tiles.tar || true
           echo "== the same map, patched"; drive /tmp/p.tar
+          mkdir -p /tmp/fx; cp /tmp/old/valhalla_tiles.tar /tmp/fx/map-0.1.1.tar; cp /tmp/l.json /tmp/fx/bans.json; cp /tmp/new/valhalla_tiles.tar /tmp/fx/map-new.tar
+      - uses: actions/upload-artifact@v4
+        with: { name: fx, path: /tmp/fx, retention-days: 7 }

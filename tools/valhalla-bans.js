@@ -36,7 +36,7 @@ if (cmd === 'list') {
   console.log(`${Object.keys(ways).length} roads, ${tiles.size} tiles, ${fs.statSync(d).size} bytes, ${require('zlib').gzipSync(fs.readFileSync(d)).length} compressed`);
 } else if (cmd === 'apply') {
   const t0 = Date.now(), list = JSON.parse(fs.readFileSync(b, 'utf8')), before = fs.statSync(a).size;
-  const r = B.apply(a, list, (u) => fs.writeFileSync(a + '.undo', JSON.stringify(u)));
+  const r = B.apply(a, list, a + '.undo');
   console.log(JSON.stringify(Object.assign(r, { mapBytes: before, ms: Date.now() - t0, peakMemoryMB: Math.round(process.resourceUsage().maxRSS / 1024) })));
 } else if (cmd === 'compare') {
   const sum = (file) => {
