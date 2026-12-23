@@ -1241,6 +1241,8 @@ details.g-obs[open] { padding-bottom: 12px; }
 .vin-row .nf { flex: 1; min-width: 0; }
 .vin-row #gVin { text-transform: uppercase; letter-spacing: .5px; font-family: ui-monospace, monospace; }
 .vin-row .btn { width: auto; height: 44px; margin: 0; flex: none; }
+/* on a phone the VIN gets the whole line (17 characters beside its eye), and the buttons go under it */
+@media (max-width: 480px) { .vin-row { flex-wrap: wrap; } .vin-row .nf { flex: 1 0 100%; } .vin-row #gVinGo { flex: 1; } }
 /* the VIN is recommended: a green outline and a small label; year / make / model below it */
 .epa summary small { display: block; color: var(--ink-2); font-weight: 500; font-size: 12.5px; }
 .rec-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--save-bg); color: var(--save); font-size: 11px; font-weight: 700; vertical-align: 1px; }
@@ -1699,6 +1701,14 @@ details.card > summary { position:sticky !important; top:var(--tile-top,0px); z-
 .tz-rig > summary small { display:block; margin-top:2px; font-weight:400; color:var(--ink-2); }
 .tz-rig .nf.wide { padding-top:14px; }
 .tz-rig .tz-height-row { margin-top:8px; }
+.tow-shapes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.tow-shapes button { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; padding:8px 6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); color:var(--ink); text-align:center; }
+.tow-shapes button.on { border-color:var(--accent); outline:1px solid var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--surface)); }
+.tow-shapes svg { width:72px; height:34px; fill:none; stroke:var(--ink-2); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; }
+.tow-shapes .on svg { stroke:var(--accent); }
+.tow-shapes circle { fill:var(--surface); }
+.tow-shapes b { font-size:13px; }
+#ttMpgNote:empty { display:none; }
 .tz-err { color:var(--danger, #d93025); }
 .tz-err:empty { display:none; }
 .tz-length-lock { position:absolute; top:0; right:0; width:44px; height:44px; border-radius:12px; border:1px solid var(--line); background:var(--surface-2); z-index:4; display:grid; place-items:center; }
@@ -2912,4 +2922,11 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .truck-low { background: var(--danger-bg); border: 2px solid var(--danger); border-radius: 16px; padding: 12px 14px; margin: 0 0 12px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
 .truck-low h3, .truck-low > b { color: var(--danger); margin: 0; }
 .truck-low p { margin: 6px 0 0; }
+.truck-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.truck-acts .btn { flex: 1 1 140px; margin: 0; }
+#tRoadsKind .truck-low, .truck-haz .truck-low { margin: 10px 0; }
 .truck-low-note { color: var(--danger); font-weight: 700; margin: 0 0 10px; }
+
+/* towing mileage on a finished trip (towrange.js) */
+.tow-card > summary b, .tow-card > summary small { display: block; }
+.tow-card > summary small { font-weight: 400; color: var(--ink-2); margin-top: 2px; }

@@ -14,8 +14,26 @@
   // A finished review stays valid until the trip, roads or vehicle change (its key): no clock expiry (0.0.438).
   function fresh(s){return !!s;}
   function exclusionKey(row){return row.routeKey+"|"+row.depart;}
-  function isExcluded(row){var keys=A.S.trip.hazardExclusions;return Array.isArray(keys)&&keys.includes(exclusionKey(row));}
-  function excluded(row){return isExcluded(row)||current().rows.some(function(r){return r.leg===row.leg&&r.routeKey===row.routeKey&&row.depart>=r.depart&&row.depart<r.depart+TimeWindows.slotWidth(r)&&isExcluded(r);});}
+  // trip.hazardExclusions holds your answers per time: its key = Don't leave, 'ok:' + its key = restored, so automatic
+  // decline leaves it alone from then on. One list, so both are saved, copied and cleared with the trip.
+  var RESTORED='ok:';
+  function answers(){var keys=A.S.trip.hazardExclusions;return Array.isArray(keys)?keys:[];}
+  function baseRow(row){return current().rows.find(function(r){return r.leg===row.leg&&r.routeKey===row.routeKey&&row.depart>=r.depart&&row.depart<r.depart+TimeWindows.slotWidth(r);});}
+  function restored(row){var keys=answers();if(!keys.length)return false;if(keys.includes(RESTORED+exclusionKey(row)))return true;var base=baseRow(row);return !!base&&keys.includes(RESTORED+exclusionKey(base));}
+  /** The picked hazards a time meets. An exact forecast replaces the hourly one, unless it is incomplete: then both count. */
+  function hazardHits(row,reading){
+   var rules=A.S.hazardDecline;if(!rules||!rules.kinds||!rules.kinds.length)return [];
+   var total=row.model&&row.model.totalMi,find=function(r){return TimeWindows.declinedHazards(r,rules,total,root.RouteWx&&RouteWx.KINDS);};
+   if(reading)return find(reading);
+   var exact=row.exactPreview,hits=exact?find(exact):[];
+   return !exact||TimeWindows.coverageIssues(exact).length?hits.concat(find(row.reading)):hits;
+  }
+  /** What crosses this time out automatically: [] for a time you restored. */
+  function declines(row,reading){var hits=hazardHits(row,reading);return hits.length&&restored(row)?[]:hits;}
+  function hitNames(hits){return Array.from(new Set(hits.map(function(h){return root.RouteWx&&RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:h.kind;}))).join(', ');}
+  // Asked for every row during a search, so it looks only at the row's own key; excluded() also finds its slot.
+  function isExcluded(row){var keys=answers(),key=exclusionKey(row);return keys.includes(key)||hazardHits(row).length>0&&!keys.includes(RESTORED+key);}
+  function excluded(row){return answers().includes(exclusionKey(row))||declines(row).length>0||current().rows.some(function(r){return r.leg===row.leg&&r.routeKey===row.routeKey&&row.depart>=r.depart&&row.depart<r.depart+TimeWindows.slotWidth(r)&&isExcluded(r);});}
   function current(){var key=C.key(),id=sessionKey(owner(),key),s=sessions.get(id);if(!fresh(s)){sessions.forEach(function(held,k){if(!fresh(held))sessions.delete(k);});s={key:key,createdAt:Date.now(),consent:TimeWindows.create(isExcluded),rows:[],reviewed:false,roads:[],groups:[]};sessions.set(id,s);}return s;}
   function ready(){return !enabled()||current().reviewed;}
   // 0.0.599 (owner): "Allow dates and times in the past" for a hypothetical trip: the earliest a trip may leave is then
@@ -234,10 +252,12 @@
    });
    if(!roads.length){A.toast('Get routes before reviewing the forecast.');return;}
    var excludedKey=function(row){if(!changedRows)return exclusionKey(row);var t=row.actualDepart||row.depart,base=s.rows.find(function(r){return r.routeKey===row.routeKey&&r.leg===row.leg&&t>=r.depart&&t<r.depart+TimeWindows.slotWidth(r);});return exclusionKey(base||row);};
-   var allowed=function(row){return !exclusions.has(excludedKey(row));};
+   // Why a time is crossed out by the setting (names), '' when it isn't or you restored it.
+   var declinedFor=function(row){var hits=hazardHits(row);return hits.length&&!exclusions.has(RESTORED+excludedKey(row))?hitNames(hits):'';};
+   var allowed=function(row){return !exclusions.has(excludedKey(row))&&!declinedFor(row);};
    var rows=changedRows||s.rows, legs=lists.map(function(_,i){return i;}).filter(function(i){return !changedRows||changedRows.some(function(row){return row.leg===i;});});
    var legIndex=Math.max(0,legs.indexOf(requestedLeg)), position=0, selected=new Set(), map=null;
-   var disposed=false, loading=false, previewTimer=0, detailTimer=0, previewToken=0, stopDrag=function(){}, suppressClickUntil=0;
+   var disposed=false, loading=false, previewTimer=0, detailTimer=0, mapTimer=0, exactTimer=0, previewToken=0, stopDrag=function(){}, suppressClickUntil=0;
    open=true;
    return new Promise(function(resolve){
     var close=A.subPage('Summary map',
@@ -284,6 +304,7 @@
      sandwichObs.observe(document.body,{childList:true});
      page.appendChild(footer);
      var valid=function(){return !disposed&&body.isConnected&&current()===s;};
+     function stopTimers(){[previewTimer,detailTimer,mapTimer,exactTimer].forEach(clearTimeout);mapTimer=exactTimer=0;}
      function moveLeg(delta){
       legIndex+=delta;position=0;selected.clear();
       if(map){map.remove();map=null;}
@@ -293,7 +314,7 @@
      function zone(leg){var z=C.pointZone&&C.pointZone(leg);return WindowClock.zone(z)?z:undefined;}
      function clock(row){return changedRows?(row.actualDepart||row.depart):row.depart;}
      function draw(){
-      clearTimeout(previewTimer);clearTimeout(detailTimer);previewToken++;
+      stopTimers();previewToken++;
       stopDrag();
       var leg=legs[legIndex], options=roads.filter(function(r){return r.leg===leg;}), localZone=zone(leg);
       body.querySelector('#twLeg').textContent=(C.legLabel?C.legLabel(leg):'Leg '+(leg+1))+' · '+(legIndex+1)+' of '+legs.length;
@@ -303,11 +324,12 @@
       yes.textContent=legIndex<legs.length-1?'Next leg':'Use these times';
       var section=rows.filter(function(row){return row.leg===leg;}), times=Array.from(new Set(section.map(clock))).sort(function(a,b){return a-b;});
       var timeLabels=times.map(function(t){return label(t,localZone);});
+      var legendHtml=null;
       var byRoute=options.map(function(r){return new Map(section.filter(function(row){return row.routeKey===r.routeKey;}).map(function(row){return [clock(row),row];}));});
       if(!map&&C.map)map=C.map(body.querySelector('#twMap'),options);
       if(!times.length){panel.innerHTML='<p class="warn">No departure times fit this leg’s windows.</p>';return;}
       position=Math.min(position,times.length-1);
-      panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3>'+
+      panel.innerHTML='<h3>'+(changedRows?'Updated departure times':'Departure times')+'</h3><p id="twDeclined" class="lead small keep" hidden></p>'+
        '<div class="hazard-time-frame"><div id="twSlots" class="hazard-time-grid" tabindex="0" aria-label="Scroll to preview departure times">'+options.map(function(r,i){
         return '<div class="hazard-time-row" data-tw-road="'+i+'"><div class="hazard-route-label"><h4>'+A.esc(r.name)+'</h4><button type="button" class="hazard-select-all" data-tw-all="'+i+'" aria-label="'+A.esc('Select all times for '+r.name)+'" aria-pressed="false" title="Select all times"><span>Select<br>all</span><span aria-hidden="true">☑</span></button></div>'+
          '<div class="hazard-time-slots" role="group" aria-label="'+A.esc(r.name+' departure times')+'">'+times.map(function(t,j){
@@ -323,7 +345,8 @@
        (!changedRows&&C.overnightPreview&&C.overnightPreview()?'<p id="twRestEstimate" class="lead small keep"></p>':'')+
        '<p id="twSlotStatus" role="status"></p><div id="twConditions"></div>';
       var grid=panel.querySelector('#twSlots'), buttons=Array.from(grid.querySelectorAll('[data-tw-slot]')),
-          excludeButton=panel.querySelector('#twExclude'),restoreButton=panel.querySelector('#twRestore'),slotStatus=panel.querySelector('#twSlotStatus');
+          excludeButton=panel.querySelector('#twExclude'),restoreButton=panel.querySelector('#twRestore'),slotStatus=panel.querySelector('#twSlotStatus'),declinedNote=panel.querySelector('#twDeclined');
+      var slotRows=buttons.map(rowAt),looks=[],tiles=[];
       var previewed=[],bulk=Array.from(grid.querySelectorAll('[data-tw-all]'));
       function rowAt(button){
        return byRoute[+button.closest('[data-tw-road]').dataset.twRoad].get(times[+button.dataset.twSlot]);
@@ -335,16 +358,19 @@
       // Rest, sunset and sunrise markers stay off the map for a time you've checked or marked Don't leave.
       function quietMarks(){if(map&&map.quiet)map.quiet(byRoute.map(function(index){var row=index.get(times[position]);return !!row&&(selected.has(row)||!allowed(row));}));}
       function paintSelection(){
-       var available=0,blocked=0;
-       buttons.forEach(function(button){
-        var row=rowAt(button),excluded=!allowed(row),clear=!!clearTime(row);
-        var marked=selected.has(row);
+       var available=0,blocked=0,reasons=new Set();
+       buttons.forEach(function(button,k){
+        var row=slotRows[k],why=declinedFor(row),excluded=!allowed(row),clear=!!clearTime(row);
+        var marked=selected.has(row),look=[why,excluded,clear,marked].join('|');
+        if(why)why.split(', ').forEach(function(n){reasons.add(n);});
+        if(marked){if(excluded)blocked++;else available++;}
+        if(looks[k]===look)return;
+        looks[k]=look;
         // 0.0.601 (owner): a time with no hazards stays grayed out but can be checked (Don't leave works on it too)
         button.classList.toggle('clear',clear);
-        if(marked){if(excluded)blocked++;else available++;}
         button.classList.toggle('excluded',excluded);
         button.setAttribute('aria-checked',String(marked));
-        button.setAttribute('aria-label',timeLabels[+button.dataset.twSlot]+(excluded?', excluded':clear?', no hazards found':''));
+        button.setAttribute('aria-label',timeLabels[+button.dataset.twSlot]+(why?', crossed out for '+why:excluded?', excluded':clear?', no hazards found':''));
        });
        bulk.forEach(function(button,i){
         var eligible=Array.from(byRoute[i].values());
@@ -354,61 +380,83 @@
        excludeButton.disabled=!available;
        restoreButton.disabled=!blocked;
        quietMarks();
+       declinedNote.hidden=!reasons.size;
+       declinedNote.textContent=reasons.size?'Crossed out automatically: '+Array.from(reasons).join(', ')+'. If that leaves too few times, scroll through them, check the ones you’re okay with, and tap Restore times.':'';
        // Checked times need an answer before moving on: uncheck them, or choose Don't leave / Restore.
        yes.disabled=!!selected.size;
-       slotStatus.textContent=section.some(allowed)?(selected.size?selected.size+' selected · '+(available&&blocked?'Choose Don’t leave or Restore':available?'Choose Don’t leave':'Choose Restore')+', or uncheck '+(selected.size>1?'them':'it')+', to continue.':''):'No departure times left on this leg.';
+       slotStatus.textContent=section.some(allowed)?(selected.size?selected.size+' selected · '+(available&&blocked?'Choose Don’t leave or Restore':available?'Choose Don’t leave':'Choose Restore')+', or uncheck '+(selected.size>1?'them':'it')+', to continue.':''):'Every departure time on this leg is crossed out, on every route. Check the times you’re okay with and tap Restore times'+(changedRows?'.':', or edit your time windows.');
        slotStatus.classList.toggle('tw-pending-choice',!!selected.size);
       }
-      function paintForecast(alternatives,pending,scrolling){
-       var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
-       if(map){
-        map.forecast(readings);
-        if(map.previewComprehensive)map.previewComprehensive(readings);
-        var legend=body.querySelector('#twLegend'),html=map.legend(readings);
-        if(legend.innerHTML!==html){var scroll=legend.scrollLeft;legend.innerHTML=html;legend.scrollLeft=scroll;}
-       }
-       clearTimeout(detailTimer);
-       if(scrolling){detailTimer=setTimeout(function(){paintDetails(alternatives,pending);},70);return;}
-       paintDetails(alternatives,pending);
+      function shown(){var t=times[position];return byRoute.map(function(index){return index.get(t);});}
+      function waiting(row){return !!row&&row.hourlyEstimate&&!row.exactPreview;}
+      // The map is the slow part with many routes and hazards. While times scroll past it repaints as often as it can
+      // keep up with (its last paint's time decides), always for the time selected when it paints; the last scroll step
+      // always leaves a paint waiting, so it ends on the selected time.
+      var paintCost=0,paintedAt=0;
+      function paintMap(scrolling){
+       clearTimeout(mapTimer);mapTimer=0;
+       if(!map)return;
+       var began=performance.now(),readings=shown().map(function(row){return row&&(row.exactPreview||row.reading);});
+       map.forecast(readings,scrolling);
+       if(map.previewComprehensive)map.previewComprehensive(readings);
+       var legend=body.querySelector('#twLegend'),html=map.legend(readings);
+       if(legendHtml!==html){var scroll=legend.scrollLeft;legend.innerHTML=legendHtml=html;legend.scrollLeft=scroll;}
+       paintedAt=performance.now();paintCost=paintedAt-began;
       }
-      function paintDetails(alternatives,pending){
-       var readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
+      function paintForecast(scrolling){
+       clearTimeout(detailTimer);
+       // Dragging to select shows every time before it is checked, so it isn't thinned out.
+       if(!scrolling||gesture&&gesture.dragged)paintMap(scrolling);
+       else if(!mapTimer)mapTimer=setTimeout(function(){paintMap(true);},Math.max(0,paintedAt+Math.min(300,2*paintCost)-performance.now()));
+       if(scrolling)detailTimer=setTimeout(paintDetails,70);else paintDetails();
+      }
+      function paintDetails(){
+       if(mapTimer)paintMap(true);// the overlap notes below are about what the map shows
+       var alternatives=shown(),readings=alternatives.map(function(row){return row&&(row.exactPreview||row.reading);});
        var restNote=panel.querySelector('#twRestEstimate');
        if(restNote){
         var hasRest=readings.some(function(r){return r&&r.restEstimates&&r.restEstimates.length;});
         restNote.textContent=hasRest?'😴 Weather after each stop includes the estimated rest.':'No overnight rest estimated for this departure.';
        }
-       var readingBox=panel.querySelector('#twConditions');
-       var opened=Array.from(readingBox.querySelectorAll('details')).map(function(d){return d.open;});
-       readingBox.innerHTML=options.map(function(r,i){
-        var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length;
-        var hazardNames=C.hazardNames?C.hazardNames(reading):[];
-        var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':'No hazards found';
-        var overlap=!!(map&&map.overlaps&&map.overlaps(i));
-        return '<details class="card wx-card'+(overlap?' tw-has-overlap':'')+'"'+(opened[i]?' open':'')+'><summary>'+A.esc(r.name)+' · '+summary+(overlap?'<span class="tw-overlap-mark" role="img" aria-label="Notice: overlapping hazards">!</span>':'')+'</summary>'+
+       if(!tiles.length){
+        var readingBox=panel.querySelector('#twConditions');
+        tiles=options.map(function(){var tile=document.createElement('details');tile.className='card wx-card';readingBox.appendChild(tile);tile.addEventListener('toggle',function(e){if(e.target===tile&&tile.open)paintDetails();});return {el:tile,html:''};});
+        readingBox.onclick=function(e){var b=e.target.closest('[data-tw-sandwich]');if(b&&map)map.openComprehensive(+b.dataset.twSandwich);};
+       }
+       options.forEach(function(r,i){
+        var row=alternatives[i],reading=readings[i]||{},incomplete=row&&TimeWindows.coverageIssues(reading).length,why=row?declinedFor(row):'';
+        var hazardNames=C.hazardNames?C.hazardNames(reading):[],others=hazardNames.filter(function(n){return why.split(', ').indexOf(n)<0;});
+        var summary=!row?(changedRows?'No updated forecast':'Outside departure window'):why?'Crossed out: '+why+(others.length?' · Also '+others.join(', '):''):!allowed(row)?'Departure excluded':hazardNames.length?hazardNames.join(', '):incomplete?'Incomplete forecast':'No hazards found';
+        var overlap=!!(map&&map.overlaps&&map.overlaps(i)),tile=tiles[i];
+        // The hazard list is built only for an open tile: it is long, and most stay closed.
+        var html='<summary>'+A.esc(r.name)+' · '+A.esc(summary)+(overlap?'<span class="tw-overlap-mark" role="img" aria-label="Notice: overlapping hazards">!</span>':'')+'</summary>'+
           (overlap?'<div class="tw-overlap-note"><b aria-hidden="true">!</b><div><p>Some hazards overlap on this route. The summary map shows only the most serious one where they do.</p><button type="button" class="btn tonal sm" data-tw-sandwich="'+i+'">View comprehensive map</button></div></div>':'')+
-          (pending&&row&&row.hourlyEstimate&&!row.exactPreview?'<p class="lead small keep">Checking this departure…</p>':'')+
+          (why?'<p class="lead small keep">Your automatic hazard decline crossed this time out. To use it anyway, check it and tap Restore times.</p>':'')+
+          (waiting(row)?'<p class="lead small keep">Checking this departure…</p>':'')+
           (incomplete?'<p class="warn tw-partial">Forecast coverage is incomplete for this departure.</p>':'')+
-          (row&&C.conditions?C.conditions(reading):'')+'</details>';
-       }).join('');
-       readingBox.querySelectorAll('[data-tw-sandwich]').forEach(function(b){b.onclick=function(){if(map)map.openComprehensive(+b.dataset.twSandwich);};});
+          (row&&C.conditions&&tile.el.open?C.conditions(reading):'');
+        tile.el.classList.toggle('tw-has-overlap',overlap);
+        if(tile.html!==html)tile.el.innerHTML=tile.html=html;
+       });
       }
       function preview(scrolling){
-       var token=++previewToken,t=times[position],alternatives=byRoute.map(function(index){return index.get(t);});
+       var token=++previewToken;
        previewed.forEach(function(button){button.classList.remove('current');button.removeAttribute('aria-current');});
        previewed=Array.from(grid.querySelectorAll('[data-tw-slot="'+position+'"]'));
        previewed.forEach(function(button){button.classList.add('current');button.setAttribute('aria-current','time');});
        quietMarks();
-       clearTimeout(previewTimer);
-       var pending=alternatives.filter(function(row){return row&&row.hourlyEstimate&&!row.exactPreview;});
-       paintForecast(alternatives,!!pending.length,scrolling);
+       clearTimeout(previewTimer);clearTimeout(exactTimer);exactTimer=0;
+       var pending=shown().filter(waiting);
+       paintForecast(scrolling);
        if(pending.length)previewTimer=setTimeout(async function(){
         var active=function(){return valid()&&token===previewToken;};
         await Promise.all(pending.map(async function(row){
-         try{var reading=await C.read(row,{valid:active,progress:function(){}});if(active()){row.exactPreview=reading;paintForecast(alternatives,true,true);}}
+         try{var reading=await C.read(row,{valid:active,progress:function(){}});if(active()){row.exactPreview=reading;
+          // Routes answer moments apart: show those that did together, not one repaint each.
+          if(!exactTimer)exactTimer=setTimeout(function(){exactTimer=0;if(active()){paintSelection();paintForecast(true);}},250);}}
          catch(e){if(active())row.exactPreview={error:e.message};}
         }));
-        if(active()){paintSelection();paintForecast(alternatives,false);}
+        if(active()){clearTimeout(exactTimer);exactTimer=0;paintSelection();paintForecast();}
        },65);
       }
       grid.style.setProperty('--hazard-grid-width',grid.clientWidth+'px');
@@ -514,7 +562,8 @@
        if(gesture&&gesture.armed&&event.cancelable)event.preventDefault();
       },{passive:false});
       function apply(restore){
-       selected.forEach(function(row){var key=excludedKey(row);if(restore)exclusions.delete(key);else exclusions.add(key);});
+       var marks=TimeWindows.declineRules(A.S.hazardDecline).kinds.length>0;
+       selected.forEach(function(row){var key=excludedKey(row);exclusions.delete(RESTORED+key);if(!restore)exclusions.add(key);else{exclusions.delete(key);if(marks)exclusions.add(RESTORED+key);}});
        trip.hazardExclusions=Array.from(exclusions);A.save();
        if(!changedRows)s.reviewed=false;
        selected.clear();paintSelection();preview();
@@ -568,6 +617,8 @@
         if(!valid())return;
        }
       }
+      // After planning, a time left crossed out stays out: its hourly forecast alone wouldn't say so.
+      if(changedRows&&changedRows.some(function(row){return !allowed(row);})){changedRows.filter(function(row){return !allowed(row);}).forEach(function(row){exclusions.add(excludedKey(row));});trip.hazardExclusions=Array.from(exclusions);A.save();}
       if(!changedRows)s.rows.forEach(function(row){s.consent.answer({rows:[row],signature:row.signature},allowed(row));});
       if(changedRows)changedRows.forEach(function(row){s.consent.answer({rows:[row],signature:row.signature||TimeWindows.signature(row.reading)},allowed(row));});
       if(!changedRows)s.reviewed=true;
@@ -575,13 +626,16 @@
       if(!changedRows)C.reviewed(s);
      };
      if(rows.length)draw();else load();
-     return function(){disposed=true;open=false;if(end){end();end=null;}clearTimeout(previewTimer);clearTimeout(detailTimer);stopDrag();if(map)map.remove();resolve(false);};
+     return function(){disposed=true;open=false;if(end){end();end=null;}stopTimers();stopDrag();if(map)map.remove();resolve(false);};
     }
    });
   }
 
 
-  function acceptRest(timeline,reading){var s=current(),lists=C.routes();s.rows=timeline.map(function(t,i){var route=lists[i].find(function(r){return C.selected?C.selected(i)===r.index:r.index===0;})||lists[i][0],local=Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row=Object.assign({},route,{leg:i,routeKey:route.key,depart:t.depart,reading:local});row.signature=TimeWindows.signature(local);s.consent.road(i,row.routeKey,true);s.consent.answer({rows:[row],signature:row.signature},true);return row;});s.groups=TimeWindows.group(s.rows);s.reviewed=true;s.createdAt=Date.now();s.phase='hours';s.groupIndex=0;}
+  function acceptRest(timeline,reading){var s=current(),lists=C.routes();s.rows=timeline.map(function(t,i){var route=lists[i].find(function(r){return C.selected?C.selected(i)===r.index:r.index===0;})||lists[i][0],local=Object.assign({},reading,{hazards:(reading.hazards||[]).filter(function(h){return h.toMi>=t.from&&h.fromMi<=t.to;}).map(function(h){return Object.assign({},h,{fromMi:Math.max(0,h.fromMi-t.from),toMi:Math.min(t.to-t.from,h.toMi-t.from)});})}),row=Object.assign({},route,{leg:i,routeKey:route.key,depart:t.depart,reading:local});row.signature=TimeWindows.signature(local);s.consent.road(i,row.routeKey,true);s.consent.answer({rows:[row],signature:row.signature},true);return row;});
+   // You accepted these conditions, so automatic decline doesn't cross the planned times out afterwards.
+   var kept=s.rows.filter(function(row){return declines(row).length;}).map(function(row){return RESTORED+exclusionKey(row);});if(kept.length){A.S.trip.hazardExclusions=answers().concat(kept);A.save();}
+   s.groups=TimeWindows.group(s.rows);s.reviewed=true;s.createdAt=Date.now();s.phase='hours';s.groupIndex=0;}
   function arrivals(){var c=config(),out=(c.destinations||[]).map(function(d){return d.arriveStart&&d.arriveEnd?{start:parse(d.arriveStart),end:parse(d.arriveEnd)}:null;});if(c.clockVersion===2)out[C.routes().length-1]=bounds().arrival;else if(c.mode==='arrive')out[C.routes().length-1]=bounds().arrival;else if(c.otherEnabled)out[C.routes().length-1]={start:parse(c.otherStart),end:parse(c.otherEnd)};return out;}
   // 0.0.500: a plan that only ever arrives early can be fixed by widening a window by the time Gasket needs (rounded up
   // to 15 minutes): how = 'arrive' (earliest arrival at destination leg) or 'depart' (latest departure for that leg).
@@ -591,7 +645,7 @@
    if(how==='depart'){if(leg===0){if(!w.depart||!w.depart.end)return null;w.depart.end=shift(w.depart.end,ms);if(w.departInput)delete w.departInput;}else{var e=c.destinations&&c.destinations[leg-1];if(!e||!e.leaveEnd)return null;e.leaveEnd=shift(e.leaveEnd,ms);delete e.leaveInput;}A.save();return 'Latest departure moved '+minutes+' min later';}
    if(how==='rest'&&c.planningMode==='overnight'){c.overnight=Overnight.defaults(c.overnight);c.overnight.preferred=(+c.overnight.preferred||480)+minutes;A.save();return 'Longest nightly rest is now '+Math.round(c.overnight.preferred/6)/10+' h';}
    return null;}
-  return {allowPast:allowPast,bindPast:bindPast,excluded:excluded,earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){return rows.length?review(rows):Promise.resolve(true);},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
+  return {allowPast:allowPast,bindPast:bindPast,excluded:excluded,declines:declines,earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){return rows.length?review(rows):Promise.resolve(true);},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
  }
  root.WindowPlanning={init:init};
 })(window);

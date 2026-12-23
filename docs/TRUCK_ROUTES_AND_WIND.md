@@ -211,6 +211,9 @@ Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
 
 ## Truck route page: bridges, times and hills (2026-12-22)
 
+Since then the trip itself is planned on truck roads from the Route step, and this page makes the links along them:
+[TRUCK_ROUTE_STEP.md](TRUCK_ROUTE_STEP.md).
+
 **Where.** Departure step, on a gas or diesel trip, when `Rig.needsTruckRoute` says so: a trailer hooked up in tow mode, or a
 motorhome, box truck or semi. Nothing is asked until the
 driver taps Find truck route. Files: truckrouteui.js, truckroute.js, lowbridges.js, truckdrive.js; tests truck-route,

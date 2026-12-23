@@ -370,6 +370,7 @@
     if(pending||job)return;
     $('btnArea').classList.add('hidden');
     $('wmCheck').classList.add('hidden');
+    keptStations = false;
     if (demo) { gStations = []; official = {}; receiveGoogle(window.demoPlaces(lat, lng), []); finish(lat, lng); return; }
     var sites = Object.keys(SITES).filter(siteOn);
     var keyless = method!=='api'&&(!S.apiKey||S.keylessRegular||method==='discover')&&window.KeylessGas;
@@ -379,6 +380,8 @@
     var areas;
     if(keyless||cellApi)try{areas=cells&&cells.length?cells:KeylessGas.mapAreas(b,P);}catch(e){status(e.message,true);$('btnArea').classList.remove('hidden');return;}
     var id = ++reqId; pending = id; errs = [];
+    // A search that finds nothing because it failed keeps what was there: saving the empty list wiped the map for good.
+    var before = { g: gStations, o: Object.assign({}, official) }, keep = function () { gStations = before.g; official = before.o; keptStations = true; };
     pendingSources = 0; sitePending = {}; siteOk = {};
     pendingCenter = { lat: lat, lng: lng };
     $('btnRefresh').classList.add('spin');
@@ -396,9 +399,10 @@
         errs=errs.concat(r.errors||[]);
         if(r.blocked)showSiteCheck(r.blockedSite||'gasweb',r.blockedSite==='walmart'?'Walmart':r.blockedSite==='murphy'?'Murphy USA':'Google Maps web');
         if(r.cancelled)errs.push('Discovery cancelled; completed stations kept.');
-        if((r.details||[]).some(function(d){return !d.exhausted;}))errs.push('Website discovery is partial; some lists did not finish.');
+        var partial=(r.details||[]).some(function(d){return !d.exhausted;});if(partial)errs.push('Website discovery is partial; some lists did not finish.');
+        if(!gStations.length&&(partial||r.cancelled||r.blocked||(r.errors||[]).length))keep();
         sourceDone();
-      }).catch(function(e){if(id!==reqId)return;errs.push('Keyless gas: '+e.message);sourceDone();}).finally(function(){jobEnd();});
+      }).catch(function(e){if(id!==reqId)return;errs.push('Keyless gas: '+e.message);keep();sourceDone();}).finally(function(){jobEnd();});
     }
     var radius = Math.min(Math.max(P.haversineMi(lat, lng, b[2], lng), 3), 30);
     (keyless||cellApi?[]:sites).forEach(function (k) {
@@ -408,7 +412,7 @@
     Object.keys(SITES).forEach(function (k) { if (keyless||cellApi||sites.indexOf(k) < 0) official[k] = []; });
     if (!pendingSources) { finish(lat, lng); }
   }
-  var pendingCenter = null;
+  var pendingCenter = null, keptStations = false;
   window.onSearchResult = function (id, res) {
     if (id !== reqId) return;
     receiveGoogle(res.places || [], res.errors || []);
@@ -502,8 +506,8 @@
     stations = P.mergeOfficial(gStations, allOfficial()).filter(function (s) { return S.brands[s.brand]; });
     if(!demo&&window.PriceHistory)PriceHistory.observe(stations);
     if(!demo&&window.StationStore)StationStore.observe(stations,'gas');
-    lastFetch = { ts: Date.now(), lat: lat, lng: lng, demo: demo };
-    if (!demo) N.saveCache(JSON.stringify({ lastFetch: lastFetch, g: gStations, o: official }));
+    if (!keptStations || !lastFetch) lastFetch = { ts: Date.now(), lat: lat, lng: lng, demo: demo };
+    if (!demo && !keptStations) N.saveCache(JSON.stringify({ lastFetch: lastFetch, g: gStations, o: official }));
     movedByUser = false;
     render();
     var capErr = errs.filter(function (e) { return /cap reached/i.test(e); })[0];

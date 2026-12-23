@@ -1,6 +1,6 @@
 // Bounded parallel tests. Failed output is retained and any failure fails the runner.
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
-const release=['rest-access-cancel-ui','tripdates','old-rest-trip-ui','restweather','restweather-ui','saved-rest-review-ui','window-rest-delta-ui','tirerack','keylessgas','keyless-discovery-ui','saved-prices','map-refresh','drawarea','drawarea-ui','best-green-ui','gmap','gmirror-ui','labelanim-ui','map-known-pan','picture-storage','tires','keyless-parallel','gas-batch','gasweb-signedin','companion-server','companion-client','companion-probe','companion-signin','valhalla-app','valhalla-bans','valhalla-companion','companion-tailnet-ip','companion-tabs','companion-taskreset','companion-netwatch','slow-link','map-tiers','map-tiers-ui','tolls','tolls-ui','backup-io','saved-partial-search','vinscan','vinscan-ui','tank-answer-ui','pricehistory','fuel-grades','keyless-discovery','walmart-keyless','climate','pricing','routes-limit','worker-pool','speed-settings','speed','trip','limits','discovery-log','routewx','weathernet','speed-nokey','tile-hazards','vin-trim','oemvin','oemvin-ui','recall-check','background-search'];
+const release=['rest-access-cancel-ui','tripdates','old-rest-trip-ui','restweather','restweather-ui','saved-rest-review-ui','window-rest-delta-ui','tirerack','keylessgas','keyless-discovery-ui','saved-prices','map-refresh','refresh-keeps-stations-ui','drawarea','drawarea-ui','best-green-ui','gmap','gmirror-ui','labelanim-ui','map-known-pan','picture-storage','tires','keyless-parallel','gas-batch','gasweb-signedin','companion-server','companion-client','companion-probe','companion-signin','valhalla-app','valhalla-bans','valhalla-companion','companion-tailnet-ip','companion-tabs','companion-taskreset','companion-netwatch','slow-link','map-tiers','map-tiers-ui','tolls','tolls-ui','backup-io','saved-partial-search','vinscan','vinscan-ui','tank-answer-ui','pricehistory','fuel-grades','keyless-discovery','walmart-keyless','climate','pricing','routes-limit','worker-pool','speed-settings','speed','trip','limits','discovery-log','routewx','weathernet','speed-nokey','tile-hazards','vin-trim','oemvin','oemvin-ui','recall-check','background-search'];
 release.push('nhtsa-reader','editor-tires','hazard-prefetch','styled-tire-flow','trailer-editor','vehicle-catalog','nhtsa-catalog','setup-demo');
 release.push('carpics','carpics-download','car-photo-picker','recalls-nhtsa','car-search-name','fuel-angles','car-rotation-ui','car-photo-fallback','car-photo-fallback-ui','car-photo-samelook','tire-fuel','tire-fuel-ui','tesla-premium','evspecs','dc-charging-ui','charge-curve','dc-curve-ui');
 release.push('citgo-trip','scan-audit','citgo-trip-ui');
@@ -28,8 +28,9 @@ release.push('arrival-choice');
 release.push('cheap-near-ends');
 release.push('trip-file');
 release.push('trip-prefs');
-release.push('minfill');
-release.push('trip-template','trip-template-ui','trip-templates','trip-templates-ui','end-fill-near','end-fill-ui','head-back-ui','share-times-ui','daytimerest','daytime-rests-ui','phev-trip','phev-trip-ui','station-scout','station-scout-ui','truck-route','low-bridges','rail-bridges','truck-drive','truck-route-ui');
+release.push('minfill','def','defcar');
+release.push('trip-template','trip-template-ui','trip-templates','trip-templates-ui','end-fill-near','end-fill-ui','head-back-ui','share-times-ui','daytimerest','daytime-rests-ui','phev-trip','phev-trip-ui','station-scout','station-scout-ui','truck-route','truck-roads','low-bridges','rail-bridges','truck-drive','truck-route-ui','truck-roads-ui','truck-roads-trips-ui');
+release.push('load-fuel','road-conditions');
 release.push('plannedtrip','plannedtrip-ui','routepositions','tripstops','saved-rest-ui','saved-rest-compare-ui','rest-closure-ui');
 release.push('departure-summary','rest-vehicle-ui','rest-chargers-ui','menu-design-ui');
 release.push('evprices-recovery','evprices-ui');
@@ -63,7 +64,7 @@ release.push('energygraph');
 release.push('chargepoint-loading');
 release.push('startup-ui');
 release.push('kv-store','traffic','traffic-ui','timewindows','windowplanning-ui','traffic-energy','traffic-energy-ui','hourly-weather','hourly-approval-ui','basic-trip-ui','window-recommendations','window-performance','window-form-ui','planning-policy','planning-policy-ui');
-release.push('datetimepicker','endpoint-approval');
+release.push('datetimepicker','hazard-decline','hazard-decline-ui','summary-map-scroll-ui');
 release.push('carorder','car-order-ui','trim-before-engine-ui','epa-first-pick-ui','gas-menus-ui','lookup-status-ui','steady-tap-ui');
 release.push('phev','phev-ui','epa-offline-ui');
 release.push('restscreen','rest-tools-ui','no-trim-ui','car-editor-taps-ui','car-editor-picture-error-ui','routedusk','route-dusk-ui','rest-draft-work','offline-timezones','restimagery','restaccess','rest-access-ui','rest-persistence-ui','ignored-stations-ui','traffic-analysis-reuse','rest-render-work','rest-cache-policy','rest-links-prices-ui','userrestprice','userrestprice-ui');
@@ -71,7 +72,7 @@ release.push('campprice','rest-bounds','rest-prices-ui','projection-memo');
 release.push('rest-browse-policy-ui','rest-price-dist','rest-traffic-leg','rest-tolerance-ui','rest-departure-anchors','rest-departure-ui','rest-reco-restart','rest-suggestion-progress','rest-suggestion-budget','rest-forecast-mode-ui','rest-forecast-background-ui');
 release.push('restrooms','restrooms-ui','googletraffic','googletraffic-ui','traffic-approximate','restplaces','restplace','restmaps','restmaps-reader','restmaps-pick','resttiming','stopclock','restui','restplan','window-review-restart','recreation','recreation-ui','trafficflow-cache','traffic-lookahead','rest-leg-choices','campendium-reader','trafficcache','trafficpolicy','traffic-presets-ui','overnight','overnight-ui','window-schedule-touch-ui','window-schedule-follow-ui','window-schedule-sun-ui','window-schedule','window-plan-consistency','window-ev-estimate-ui','window-night-flow-ui','first-night-rests','windowclock','ridb','ridb-ui');
 release.push('fit-padding','fit-padding-ui');
-release.push('rig','trailer-side-ui');
+release.push('rig','trailer-side-ui','towing-mileage-ui','new-vehicle-ui','vin-typed-redraw-ui','towing-range','towing-range-ui');
 const args=process.argv.slice(2),all=args.includes('--all'),names=all?fs.readdirSync(__dirname).filter(f=>f.endsWith('.test.js')).map(f=>f.slice(0,-8)):args.includes('--release')?release:args.filter(a=>!a.startsWith('--'));
 if(!names.length){console.error('Use --release, --all, or test names without .test.js');process.exit(2);}
 for(const name of names)if(!/^[a-z0-9-]+$/.test(name)||!fs.existsSync(path.join(__dirname,name+'.test.js'))){console.error('Unknown test: '+name);process.exit(2);}

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.0.667 — 2026-12-22
+
+- Garage: on phones, the VIN box now has its own line, so a whole VIN fits. Look up and Scan are below it.
+- Includes everything in 0.0.666, which had no APK.
+
+## 0.0.666 — 2026-12-22
+
+- Truck routes are now chosen on the Route step. For a rig that needs one, weather, fuel stops, range, rest stops and arrival times all follow the truck's own roads. Up to three routes for each stretch come from your Umbrel.
+- Hazards has a new card for your rig: possible low bridges, low bridges the route was kept away from, and truck bans at the hour you leave. If the bridge check fails, it says so in red.
+- On the Departure step, the Google Maps links follow the planned roads. If their miles differ in a way that matters, Gasket shows both numbers and offers to update the plan.
+- If there is no truck route, Gasket says why. Car routes are your choice only, and are marked as not checked for your rig.
+- Truck tolls show as not known instead of using the car price.
+- Trips you saved before still open with their old plan, marked as planned on car roads.
+- Garage: a car that becomes a different vehicle no longer keeps the old one's DEF entry, size or towing mileage. Trailers stay.
+- Garage: a typed VIN no longer disappears when the page updates before you tap Look up.
+
+## 0.0.665 — 2026-12-22
+
+- Towing: gas and diesel trips now plan fuel stops for your trailer. Enter your own towing mpg on the trailer's page, or let Gasket estimate it from the trailer's shape, size and weight and your speed. Fuel stops are planned with extra to spare (15% with your own number, 30% with an estimate); trip cost uses the expected mileage.
+- If something is needed first, such as the loaded weight, Gasket names it and takes you there instead of planning with your mileage without a trailer.
+- Motorhomes, box trucks and semis can have their own size, so they can get a truck route without a trailer.
+- Diesel exhaust fluid (DEF): enter your level and how much you use, and the Departure step shows gallons used and where to refill. Few stations list a DEF pump, so most say "Probably has DEF at the truck pumps; check first". No prices.
+- Hills and wind aren't counted for each trip yet. Electric and hydrogen trips don't count the trailer.
+
+## 0.0.664 — 2026-12-22
+
+- Automatic hazard decline replaces automatic approval. Pick the hazards you don't want to drive in (Settings, Trip defaults). Departure times that meet one start crossed out on the Summary map, with the reason. Restore any you're okay with, and they stay restored. Nothing is picked at first, and your old approval choices are not carried over.
+- The Summary map keeps up much better while you scroll through departure times with a lot of weather on the map.
+- A gas search that fails or is cancelled without finding anything no longer clears the stations you already had.
+
 ## 0.0.663 — 2026-12-22
 
 - Much faster traffic checks when comparing many departure times. Quiet roads are read a few times a day instead of every 15 minutes, and Gasket estimates the times in between; busy roads are read more often. The trips it recommends still get a traffic reading for their own departure time.

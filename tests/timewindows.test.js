@@ -29,17 +29,13 @@ const projected=P.project(m,{kind:'ev',capacity:60},{startGal:60,waits:[{d:60,at
  console.log('Hourly consent, grouped hazards, missing data, changed-condition screening, actual timing/arrival constraints, cost/time choice, destination waits and cancellation.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
-// Every supported hazard obeys the user's exclusions; incomplete readings never auto-approve.
+// Which readings need a look: only an unrated or unplaced warning; missing forecast data is a notice (hazard-decline.test
+// covers the kinds that cross a time out).
 {
- const W=require('../assets/web/timewindows.js'),kinds=Object.fromEntries(['alert','tornado','tropical','flood','storm','ice','snow','rain','fog','wind','heat','cold','air'].map(k=>[k,true]));
- const complete=hazards=>({hazards,stats:{points:2,weather:2,errors:0}}),rules={version:2,allow:Object.keys(kinds)};
- assert(W.autoAllowed(complete([]),rules,kinds));
- for(const kind of Object.keys(kinds)){assert(!W.autoAllowed(complete([{kind}]),{version:2,allow:[]},kinds));assert(W.autoAllowed(complete([{kind}]),{version:2,allow:[kind]},kinds));assert(!W.autoAllowed(complete([{kind}]),{enabled:true,ask:[]},kinds));}
- assert(!W.autoAllowed(complete([{kind:'unknown'}]),{version:2,allow:['rain']},kinds));
- for(const flag of ['errors','beyondWeather']){const r=complete([]);r.stats[flag]=1;assert(W.autoAllowed(r,rules,kinds),'missing forecast data ('+flag+') is a notice, not a review');}{const r=complete([]);r.stats.aiPending=1;assert(!W.autoAllowed(r,rules,kinds),'an unrated warning blocks approval');}
- for(const r of [null,complete([{kind:'rain',aiPending:true}]),complete([{kind:'rain',areaUncertain:true}])])assert(!W.autoAllowed(r,{version:2,allow:['rain']},kinds));for(const r of [{hazards:[]},Object.assign(complete([]),{error:'unavailable'}),{hazards:[],stats:{points:2,weather:1}}])assert(W.autoAllowed(r,{version:2,allow:['rain']},kinds),'incomplete forecasts alone do not need a manual review');
- assert(!W.autoAllowed(complete([]),{enabled:false,ask:[]},kinds));
- assert(!W.autoAllowed(complete([{kind:'rain'},{kind:'storm'}]),{version:2,allow:['rain']},kinds));
+ const complete=hazards=>({hazards,stats:{points:2,weather:2,errors:0}});
+ for(const flag of ['errors','beyondWeather']){const r=complete([]);r.stats[flag]=1;assert.equal(W.screeningIssues(r).length,0,'missing forecast data ('+flag+') is a notice, not a review');assert(W.coverageIssues(r).length,'but not a clear time');}
+ {const r=complete([]);r.stats.aiPending=1;assert(W.screeningIssues(r).length,'an unrated warning needs review');}
+ for(const r of [complete([{kind:'rain',aiPending:true}]),complete([{kind:'rain',areaUncertain:true}])])assert(W.screeningIssues(r).length);for(const r of [null,{hazards:[]},Object.assign(complete([]),{error:'unavailable'}),{hazards:[],stats:{points:2,weather:1}}]){assert.equal(W.screeningIssues(r).length,0);assert(W.coverageIssues(r).length);}
 }
 
 {
@@ -52,15 +48,13 @@ const projected=P.project(m,{kind:'ev',capacity:60},{startGal:60,waits:[{d:60,at
 
 {
  const fog={kind:'fog',level:1,fromMi:0,toMi:20},make=extra=>({hazards:[fog],stats:{points:2,weather:2,errors:0,...extra}}),rows=[make({}),make({beyondAir:1}),make({aiPending:1}),make({errors:1}),make({weather:1}),make({})].map((reading,i)=>({leg:0,routeKey:'fog',depart:start+i*h,reading}));
- const rules={version:2,allow:['fog']},kinds={fog:['Fog'],rain:['Rain']};
- assert(W.autoAllowed(rows[0].reading,rules,kinds));assert(W.autoAllowed(rows[5].reading,rules,kinds));
  assert.equal(W.group(rows).length,3,'air and weather gaps do not create new screening questions; rating changes still do');
- assert.equal(W.autoReasons(rows[1].reading,rules,kinds).length,0);assert.match(W.dataNotices([{reading:rows[1].reading}])[0],/Air-quality/);assert.equal(W.autoReasons(rows[2].reading,rules,kinds)[0].code,'rating');
- assert(W.autoAllowed(rows[3].reading,rules,kinds));assert(W.autoAllowed(rows[4].reading,rules,kinds));assert.match(W.dataNotices([{reading:rows[4].reading}])[0],/Weather forecasts don’t cover/);
+ assert.equal(W.screeningIssues(rows[1].reading).length,0);assert.match(W.dataNotices([{reading:rows[1].reading}])[0],/Air-quality/);assert.equal(W.screeningIssues(rows[2].reading)[0].code,'rating');
+ assert.equal(W.screeningIssues(rows[3].reading).length,0);assert.equal(W.screeningIssues(rows[4].reading).length,0);assert.match(W.dataNotices([{reading:rows[4].reading}])[0],/Weather forecasts don’t cover/);
 }
 
 // Missing air-quality requests are reported after planning, not treated as a weather approval.
-{const r={hazards:[],stats:{points:2,weather:2,air:0,errors:1,airErrors:1}};assert.equal(W.screeningIssues(r).length,0);assert(W.autoAllowed(r,{version:2,allow:['rain']},{}));assert.equal(W.dataNotices([{reading:r}]).length,1);}
+{const r={hazards:[],stats:{points:2,weather:2,air:0,errors:1,airErrors:1}};assert.equal(W.screeningIssues(r).length,0);assert.equal(W.dataNotices([{reading:r}]).length,1);}
 
 // "Hours I won't leave": every night across midnight, one night only, a daytime range, bad rules ignored
 {const every=[{from:'22:00',to:'08:00',night:''}],one=[{from:'22:00',to:'08:00',night:'2026-11-12'}],day=[{from:'10:00',to:'14:00',night:''}];
