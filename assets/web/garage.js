@@ -230,9 +230,9 @@
   var epaPicks=new WeakMap();
   function notePicks(c){var v=['eYear','eMake','eModel','eOpt'].map(function(id){var el=$(id);return el?el.value:'';});if(!v[0]){epaPicks.delete(c);return;}var o=$('eOpt');v.push(o&&o.selectedOptions[0]&&o.value?o.selectedOptions[0].text:'');epaPicks.set(c,v);}
   function epaInvalidate(c){epaEpoch.set(c,(epaEpoch.get(c)||0)+1);epaPending.delete(c);if(typeof epaPicks!=='undefined')epaPicks.delete(c);if(epaBusy.delete(c))drawEpaBusy(c);}   // another type / VIN / identity: the kept picks go too
-  function editorOk(c){return !!c&&Number.isFinite(Number(c.tank))&&Number(c.tank)>0&&identityOk(c)&&trimOk(c)&&(!c.addMode||kind(c)!=='ev'||!!ChargeCurve.selected(c));}
+  function editorOk(c){return !!c&&Number.isFinite(Number(c.tank))&&Number(c.tank)>0&&identityOk(c)&&trimOk(c)&&!VehicleUse.missing(c).length&&(!c.addMode||kind(c)!=='ev'||!!ChargeCurve.selected(c));}
   /** Trim is required (it can change the tank size), except for a custom car known only by its name. */
-  function trimNeeded(c){return !!c&&!(c.entryMode==='custom'&&!(c.year&&c.make&&c.model));}
+  function trimNeeded(c){return !!c&&!VehicleUse.commercial(c)&&!(c.entryMode==='custom'&&!(c.year&&c.make&&c.model));}
   function trimOk(c){return !trimNeeded(c)||c.noTrim===true||!!String(c.trim||'').trim();}
   /** 0.0.356 (owner): some cars really have no trim; a checkbox above the trim menu says so (the tank / DC lookups then ask without one). */
   function setNoTrim(c,on){on=!!on;if(!!c.noTrim===on)return;if(on){c.noTrim=true;delete trimOther[c.id];}else delete c.noTrim;var had=String(c.trim||'');c.trim='';LG.info('car','No trim '+(on?'checked':'unchecked'));
@@ -241,6 +241,7 @@
     draw();changed();if(on&&kind(c)==='gas'&&tankKey(c))tankFind(c,false);if(on&&kind(c)==='ev'&&tankKey(c))dcFind(c,false);}
   function identityOk(c){
     if(!c)return false;
+    if(VehicleUse.commercial(c)&&c.useType)return !!(c.year&&c.make&&c.model);
     if(c.entryMode==='custom')return !!(c.year&&c.make&&c.model||String(c.name||'').trim()||String(c.nick||'').trim());
     if(!c.year||!c.make||!c.model||!c.epaId||!hasEpa(c)||epaPending.has(c)||matching)return false;
     if(editing&&ed&&ed.pg.isConnected){var ids=['eYear','eMake','eModel','eOpt'],want=[c.year,c.make,c.model,c.epaId];return ids.every(function(id,i){var el=$(id);return el&&el.value&&String(el.value).toLowerCase()===String(want[i]).toLowerCase();});}
@@ -296,6 +297,7 @@
     var typed = vinTyped();
     try { settle(host); if (ed && ed.body) settle(ed.body); draw0(); } finally { drawing = false; }
     if (typed) typed();
+    if (vinNote && vinNote.id === S.carId && vinNote.vin === car().vin && $('gUse') && !VehicleUse.commercial(car())) vMsg(vinNote.html);
     var fresh = grid && keepFor === S.carId && $('eYear') && $('eYear').closest('.epa-grid');
     if (fresh) fresh.replaceWith(grid);
     if(editing&&!matching)bindEpa(car());
@@ -304,6 +306,7 @@
   }
   /** The VIN box's text is only saved by Look up. A redraw (a photo, a recall or tire answer) keeps what you typed, where you
    *  were in it, and why its lookup failed. Text that was drawn, not typed, isn't kept: that VIN may be off the car by now. */
+  var vinNote = null;   // "this VIN is a semi: choose Commercial", kept through redraws while it's true
   function vinTyped() {
     var el = $('gVin'), id = S.carId; if (!el || !editing || el.value === el.defaultValue) return null;
     var v = el.value, on = document.activeElement === el, a = el.selectionStart, b = el.selectionEnd, m = $('vMsg'), html = m ? m.innerHTML : '', err = !!m && m.classList.contains('err');
@@ -522,7 +525,7 @@
       LG.warn('car', 'Saved tank size from Brave too small for this car: ' + c.tank + ' gal (cleared)');
       c.tankLookup = Object.assign({}, c.tankLookup, { failed: true, odd: true, gal: c.tank }); c.tank = ''; c.tankSrc = ''; save();
     }
-    if (!c || +c.tank > 0 || kind(c) !== 'gas' || !call || !N.siteRead || tankBusy[c.id] || matching) return;
+    if (!c || +c.tank > 0 || kind(c) !== 'gas' || VehicleUse.commercial(c) || !call || !N.siteRead || tankBusy[c.id] || matching) return;   // a commercial truck's tanks are a choice, not a spec
     var key = tankKey(c); if (!key || !trimOk(c)) return;   // the trim can change the tank: wait for it
     var L = c.tankLookup; if (L && L.key === key && (!L.failed || Date.now() - L.t < 6 * 3600e3)) return;   // once per car (a failure: again after 6 h)
     tankFind(c, false);
@@ -654,7 +657,8 @@
       } });
   }
   function shortName(x) {
-    if(x.addMode==='custom')return (x.nick||(x.year&&x.model?autoName(x):x.name)||'New car')+' (Custom)';
+    if(VehicleUse.commercial(x)&&!x.nick&&x.year&&x.model)return [x.year,x.make,x.model].join(' ');
+    if(x.addMode==='custom'&&!VehicleUse.commercial(x))return (x.nick||(x.year&&x.model?autoName(x):x.name)||'New car')+' (Custom)';
     if (x.nick) return x.nick + (x.demoMileage ? ' (demo)' : '');
     if (x.year && x.model) return autoName(x) + (x.demoMileage ? ' (demo)' : '');
     return x.name || 'New car';
@@ -780,13 +784,65 @@
     evNone:'EVs with neither: trip energy and charging times are estimates.',
     custom:'Every EPA vehicle is listed. An EV here uses its EPA efficiency; charging times come from the curve you enter and are estimates.'};
   function evAdd(m){return m==='ev'||m==='evEff'||m==='evNone';}
+  // ---------- the two menus a new vehicle starts with (vehicleuse.js) ----------
+  // Each choice keeps its own answers while the editor is open: a look at another category and back loses nothing. What isn't
+  // tied to a category (name, VIN, picture; tank and mileage in the same units) comes along to a category you haven't been to.
+  var modeDrafts=new WeakMap(),NOT_CUSTOM=['epa','epaId','epaBase','epaOption','dcPack','dcCurve','dcPackName','dcResearchPack'];
+  function switchMode(c,mode){
+    var from=VehicleUse.mode(c);if(from===mode||!editSnap)return;
+    var kept=modeDrafts.get(editSnap)||{},old=JSON.parse(JSON.stringify(c)),vinBox=$('gVin'),vin=vinBox?vinBox.value.trim():'',com=/^c-/.test(mode),wasCom=VehicleUse.commercial(old);
+    kept[from]={car:old,picks:epaPicks.get(c)};modeDrafts.set(editSnap,kept);
+    epaInvalidate(c);vinStates.delete(c);manualPackDrafts.delete(c);VehicleUse.forget(c);
+    if($('eYear')){$('eYear').value='';delete $('eYear').dataset.epaMenu;}   // each type lists its own menus: don't keep the previous type's filled grid
+    var back=kept[mode],next;
+    if(back)next=JSON.parse(JSON.stringify(back.car));
+    else if(mode==='custom'||com){
+      // the same vehicle, described another way: what it is stays. An EPA one isn't a commercial one, unless its VIN said what it is.
+      next=JSON.parse(JSON.stringify(old));NOT_CUSTOM.forEach(function(k){delete next[k];});['use','useType','useKind'].forEach(function(k){if(!com)delete next[k];});
+      if(com&&!wasCom&&!old.vin&&old.epaId){['year','make','model','vpicModel','catalog'].forEach(function(k){delete next[k];});next.name=old.nick||'';next.trim='';next.info={};}
+      if(com){delete next.noTrim;if(!wasCom&&!old.vin)next.power='';}   // "gas" was only where a new car starts: asked, not assumed
+      else if(wasCom&&!next.power)next.power='gas';
+      if(wasCom&&!com){delete next.largeVehicle;delete next.commercialTruck;}
+    }else{
+      next=JSON.parse(editSnap.before);next.power=evAdd(mode)?'ev':mode==='phev'?'phev':'gas';delete next.use;
+      ['nick','pic','picMode','paint','customPic'].forEach(function(k){if(old[k]!=null)next[k]=old[k];});if(!(old.year&&old.model)&&old.name)next.name=old.name;
+      if(kind(old)===kind(next)){if(old.tankSrc==='you entered it'){next.tank=old.tank;next.tankSrc=old.tankSrc;}next.obs=old.obs||{};next.entries=old.entries||[];}
+    }
+    if(old.nick)next.nick=old.nick;else delete next.nick;
+    Object.keys(c).forEach(function(k){delete c[k];});Object.assign(c,next);
+    if(com){c.use='commercial';c.addMode='custom';c.entryMode='custom';c.type='truck';var t=mode.slice(2);if(t==='custom')delete c.useType;else c.useType=t;
+      if(!back){if(t==='ev')useFuel(c,'ev');else if(t==='fuel'&&c.power!=='diesel'&&c.power!=='gas')useFuel(c,'');
+        var seen=c.useKind||VehicleUse.kindOf(c.info&&c.info.body);if(VehicleUse.kindsFor(t).indexOf(seen)<0)seen='';VehicleUse.setKind(c,seen);}
+    }else{c.addMode=mode;if(!back)c.entryMode=mode==='custom'&&wasCom?'custom':'epa';}
+    if(back&&back.picks)epaPicks.set(c,back.picks);
+    draw();changed();
+    if(vin&&$('gVin')&&!$('gVin').value)$('gVin').value=vin;   // typed or looked up before: one tap on Look up reads it for this category
+    if(mode==='phev'&&window.EpaList&&EpaList.supported()&&!EpaList.ready())EpaList.offerDownload('phev').then(function(got){if(!got||car()!==c||c.addMode!=='phev'||!$('eYear'))return;$('eYear').value='';delete $('eYear').dataset.epaMenu;draw();});
+  }
+  /** The fuel of a vehicle no list gives one for. Other units: its tank and mileage don't mean anything now. */
+  function useFuel(c,power){
+    var was=vehicleWas(c),k=kind(c);c.power=power;c.grade=power==='diesel'?'diesel':power==='gas'?(c.grade&&c.grade!=='diesel'?c.grade:'regular'):'';
+    vehicleChanged(c,was,false);if(kind(c)!==k){c.tank='';c.tankSrc='';c.obs={};}
+  }
+  function bindUse(c){
+    if($('gUseKind'))$('gUseKind').onchange=function(){VehicleUse.setKind(c,this.value);VehicleUse.forget(c);changed();draw();};
+    if($('gUseFuel'))$('gUseFuel').onchange=function(){useFuel(c,this.value);changed();draw();};
+    [['gUseCity','city'],['gUseHwy','hwy']].forEach(function(x){var el=$(x[0]);if(el)el.onchange=function(){var v=parseFloat(this.value);if(v>0)c.obs[x[1]]=r2(v);else delete c.obs[x[1]];changed();editorGate(c);};});
+    if($('nYear'))VehicleUse.bindTile(c,{call:call,kv:A.KV,lookBar:A.ldBar,pick:function(p,v){
+      var was=vehicleWas(c);
+      if(!v){if(c.model){['model','catalog','vpicModel'].forEach(function(k){delete c[k];});changed();editorGate(c);}return;}
+      if(p.was&&(p.was.year!==v.year||p.was.make!==v.make||p.was.model!==v.model)){vehicleChanged(c,was,true);detachVin(c);}
+      p.was={year:v.year,make:v.make,model:v.model};Object.assign(c,v,{vpicModel:v.model,name:[v.year,v.make,v.model].join(' ')});LG.info('car','Vehicle picked from NHTSA',{year:v.year,make:v.make,model:v.model,kind:c.useKind});changed();draw();
+    }});
+  }
   function editPanel(c) {
     var k = kind(c), U = units(c);
     var auto = c.typeAuto ? ' (from the EPA: ' + SP.TYPES[c.typeAuto].label.toLowerCase() + ')' : '';
     var h = '<div class="g-edit">';
     var custom=c.entryMode==='custom',adding=editSnap&&editSnap.isNew&&editSnap.id===c.id;
-    if(adding)h+='<label class="nf wide"><span>Vehicle type</span><select id="gAddMode">'+opts({fuel:'Gas / Diesel / E85 / Hydrogen / LNG',phev:'Plug-in hybrid',ev:'EV: charging and efficiency curves',evEff:'EV: efficiency curve only',evNone:'EV: no curves',custom:'Custom'},c.addMode||'fuel')+'</select></label>'+
-      (EV_MODE_NOTE[c.addMode]?'<p class="lead small">'+EV_MODE_NOTE[c.addMode]+'</p>':'');
+    var com=VehicleUse.commercial(c);
+    if(adding)h+=VehicleUse.menus(c,EV_MODE_NOTE);
+    if(com)h+=VehicleUse.kindHtml(c);
     h += '<label class="nf wide"><span>Name<small>what Gasket calls this car · blank = ' + esc(c.year && c.model ? autoName(c) : 'year, make and model') + '</small></span><input type="text" id="gName" maxlength="40" placeholder="' + esc(c.year && c.model ? autoName(c) : 'e.g. My car') + '" value="' + esc(c.nick || (c.year && c.model ? '' : c.name || '')) + '"></label>';
     // one menu: the VIN first (worth the trouble: exact version, open recalls, factory tires; outlined in green until the
     // car has one), then year / make / model, which a VIN lookup fills in
@@ -796,26 +852,29 @@
         '<button type="button" class="vin-eye" id="gVinEye" aria-label="' + (vinShown ? 'Hide' : 'Show') + ' the VIN" aria-pressed="' + vinShown + '">' + (vinShown ? EYE_OFF : EYE) + '</button></span></label>' +
         (window.VinScan ? '<button type="button" class="btn primary sm vin-scan-btn" id="gVinScan" aria-label="Scan the VIN barcode">' + VinScan.icon + '</button>' : '') +
         '<button class="btn primary sm" id="gVinGo">Look up</button></div><div class="epa-msg" id="vMsg"></div>';
-    if(!c.addMode||c.addMode==='custom')h += '<div class="seg2" id="gEntryMode" aria-label="'+(k==='ev'?'Driving efficiency source':'Vehicle data source')+'"><button type="button" data-entry="epa" aria-pressed="'+(!custom)+'" class="'+(!custom?'on':'')+'">'+(k==='ev'&&!c.addMode?'EPA efficiency':'EPA vehicle')+'</button><button type="button" data-entry="custom" aria-pressed="'+custom+'" class="'+(custom?'on':'')+'">'+(k==='ev'&&!c.addMode?'Observed efficiency':'Non-EPA / custom')+'</button></div>';
+    // only where both answers are possible: an EPA vehicle picked under a type, and every commercial one, has just one
+    if(!com&&(!c.addMode||c.addMode==='custom'))h += '<div class="nf wide entry-from"><span>'+(k==='ev'&&!c.addMode?'Mileage comes from':'Details come from')+'</span></div><div class="seg2" id="gEntryMode" aria-label="'+(k==='ev'?'Driving efficiency source':'Vehicle data source')+'"><button type="button" data-entry="epa" aria-pressed="'+(!custom)+'" class="'+(!custom?'on':'')+'">'+(k==='ev'&&!c.addMode?'The EPA':'The EPA\u2019s list')+'</button><button type="button" data-entry="custom" aria-pressed="'+custom+'" class="'+(custom?'on':'')+'">'+(k==='ev'&&!c.addMode?'My own numbers':'My own entries')+'</button></div>';
     // one tile for who the car is, down to the trim (folded once it's all known; never while the required trim is missing)
     var ymmTitle = 'Year / make / model / trim';
     // its toggle event comes a task later: a redraw before it folded the tile you just opened (read it live instead)
     var yOld = $('tEpa'); if (yOld && yOld.isConnected && !yOld.hasAttribute('data-forced')) epaStay = yOld.open ? c.id : (epaStay === c.id ? null : epaStay);
     var yFold = hasEpa(c) && !epaOpen && epaStay !== c.id, yForced = yFold && !trimOk(c);
-    if(!custom)h += '<details class="epa ymm" id="tEpa"' + (yFold && !yForced ? '' : ' open') + (yForced ? ' data-forced' : '') + '><summary>' + ymmTitle + (hasEpa(c) && c.year ? '' : '<small>no VIN? pick your car here</small>') + '</summary>' +
+    if(com&&c.useType)h += VehicleUse.tile(c);
+    else if(!custom)h += '<details class="epa ymm" id="tEpa"' + (yFold && !yForced ? '' : ' open') + (yForced ? ' data-forced' : '') + '><summary>' + ymmTitle + (hasEpa(c) && c.year ? '' : '<small>no VIN? pick your car here</small>') + '</summary>' +
       '<div id="vinLookupLoading" role="status"></div><div class="epa-grid">'+[['eYear','Year'],['eMake','Make'],['eModel','Model'],['eOpt','Engine / transmission']].map(function(x,i){var pk=!(c.epaId&&hasEpa(c))&&epaPicks.get(c),value=c.epaId&&hasEpa(c)?[c.year,c.make,c.model,c.epaId][i]:pk?pk[i]||'':'',label=i===3?(pk?pk[4]:c.epaOption)||'Saved EPA selection':i===2?vehicleLabel(pk?{year:pk[0],make:pk[1],model:value}:c,value):value;return '<label class="nf"><span>'+x[1]+'<span class="req" aria-label="required">*</span></span><select id="'+x[0]+'" aria-label="'+x[1]+'" required'+(x[0]==='eYear'&&value?' data-saved-epa="1"':'')+(x[0]==='eYear'||value?'':' disabled')+'><option value="">'+x[1]+'</option>'+(value?'<option selected value="'+esc(value)+'">'+esc(label)+'</option>':'')+'</select></label>';}).join('')+'</div>' +
       '<div id="epaLoading" role="status">' + epaBusyHtml(c) + '</div><div class="epa-msg" id="eMsg"></div>' + trimHtml(c) + '</details>';
-    if(custom)h += '<button type="button" class="btn tonal sm" id="gCatalog">Browse vehicles (NHTSA)</button>';
-    if(custom)h+='<button type="button" class="btn tonal sm" id="gBuildCustom">Build completely custom vehicle</button>';
-    if (custom) h += '<details class="epa ymm" id="gCustom" open><summary>'+ymmTitle+'<small>Changing identity clears the previous EPA match and VIN association.</small></summary>' +
+    if(custom&&!com)h += '<button type="button" class="btn tonal sm" id="gCatalog">Browse vehicles (NHTSA)</button>';
+    if(custom&&!com)h+='<button type="button" class="btn tonal sm" id="gBuildCustom">Build completely custom vehicle</button>';
+    if (custom&&!(com&&c.useType)) h += '<details class="epa ymm" id="gCustom" open><summary>'+(com?'Year / make / model':ymmTitle+'<small>Changing identity clears the previous EPA match and VIN association.</small>')+'</summary>' +
       '<div class="grid2"><label class="nf"><span>Year</span><input id="gCustomYear" type="number" inputmode="numeric" step="1" min="1886" max="9999" value="'+esc(c.year||'')+'"></label>' +
       '<label class="nf"><span>Make</span><input id="gCustomMake" type="text" value="'+esc(c.make||'')+'"></label></div>' +
       '<label class="nf wide"><span>Model</span><input id="gCustomModel" type="text" value="'+esc(c.model||'')+'"></label>' +
-      trimHtml(c) + '<p class="lead small keep">These are your entries, not EPA ratings. Set the vehicle type, tank size and observed city/highway mileage below. You can also use just a name.</p></details>';
+      (com?'<p class="lead small keep">You can also use just a name.</p>':trimHtml(c) + '<p class="lead small keep">These are your entries, not EPA ratings. Set the tank size, speed curve and observed city/highway mileage below. You can also use just a name.</p>')+'</details>';
+    if(com)h+=VehicleUse.mileageHtml(c,U.per);
     h += paintHtml(c);
     h += carousel(c, true);
-    syncUsable(c);var packCap=builtInPack(c),packFixed=!!(packCap&&packCap.usable>0);var tankFindable = k === 'gas' && !!tankKey(c), tankLocked = !trimOk(c);   // the trim can change it: pick that first
-    h += '<div class="grid2 g-pair"><label class="nf"><span>' + U.cap + '<span class="req" aria-label="required">*</span><small>' + esc(tankLocked ? 'choose your trim first' : packFixed ? 'usable capacity of '+packCap.label : packCap ? 'no published usable capacity for this pack: enter yours' : c.tankSrc || (k === 'ev' ? 'what the car can use, not the gross pack' : 'from your owner\'s manual')) + '</small></span>' +
+    syncUsable(c);var packCap=builtInPack(c),packFixed=!!(packCap&&packCap.usable>0);var tankFindable = k === 'gas' && !com && !!tankKey(c), tankLocked = !trimOk(c);   // the trim can change it: pick that first
+    h += '<div class="grid2 g-pair"><label class="nf"><span>' + U.cap + '<span class="req" aria-label="required">*</span><small>' + esc(tankLocked ? 'choose your trim first' : packFixed ? 'usable capacity of '+packCap.label : packCap ? 'no published usable capacity for this pack: enter yours' : com && k !== 'ev' ? 'all the vehicle’s tanks together' : c.tankSrc || (k === 'ev' ? 'what the car can use, not the gross pack' : 'from your owner\'s manual')) + '</small></span>' +
       '<span class="tk-join' + (tankFindable ? ' has-find' : '') + '"><input type="number" inputmode="decimal" step="0.1" min="0.1" required id="gTank" value="' + esc(c.tank || '') + '"' + (tankLocked || packFixed ? ' disabled' : '') + '>' +
       (tankFindable ? '<button type="button" class="btn primary sm tk-find" id="gTankFind" aria-label="Look the tank size up again"' + (tankBusy[c.id] || tankLocked ? ' disabled' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>' : '') + '</span></label>';
     // under the row, so the two boxes stay level
@@ -834,10 +893,11 @@
       (dcFindable ? '<button type="button" class="btn primary sm tk-find" id="gDcFind" aria-label="Look the DC charging rate up again"' + (dcBusy[c.id] || tankLocked ? ' disabled' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>' : '') + '</span></label>':'') + '</div>' +
       '<div class="grid2"><label class="nf"><span>Charge port</span><select id="gPlug">' + opts(PLUGS, c.plug || 'CCS') + '</select></label>' +
       '<label class="nf chk"><span>I carry an adapter<small>' + ((c.plug || 'CCS') === 'NACS' ? 'NACS → CCS: CCS fast chargers too' : (c.plug || 'CCS') === 'CCS' ? 'CCS → NACS: Tesla Superchargers open to other cars too' : 'no common adapter') + '</small></span><input type="checkbox" id="gAdapter"' + (c.adapter ? ' checked' : '') + '></label></div>';
-    else h += '<label class="nf"><span>Vehicle type<small>shapes the cruising-speed curve' + esc(auto) + '</small></span><select id="gType"' + (k === 'h2' ? ' disabled' : '') + '>' + Object.keys(SP.TYPES).map(function (t) {
+    else if(com) h += '</div>';
+    else h += '<label class="nf"><span>Speed curve<small>how its mileage drops at higher speeds' + esc(auto) + '</small></span><select id="gType"' + (k === 'h2' ? ' disabled' : '') + '>' + Object.keys(SP.TYPES).map(function (t) {
       return '<option value="' + t + '"' + ((c.type || 'car') === t ? ' selected' : '') + '>' + SP.TYPES[t].label + '</option>'; }).join('') + '</select></label></div>';
     h += tkExtra;   // 0.0.653 (owner): Brave's tank answer and its buttons right under the tank box, above Commercial truck
-    h += '<label class="nf chk"><span>Commercial truck<small>Include weigh facilities in rest-stop searches.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>' + RigUI.vehicleHtml(c);
+    h += '<label class="nf chk"><span>Weigh stations as rest stops<small>For commercial trucks: include weigh facilities in rest-stop searches.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>' + RigUI.vehicleHtml(c, com);
     // engine, transmission, drive, fuel and features: changed here (the Garage page's About this car only shows them)
     if(k==='ev'){
       var ep=c.propulsion||{};
@@ -1037,7 +1097,7 @@
   function customPanel(c) {
     var i = c.info || {}, k = kind(c), gasLike = k === 'gas';
     return '<div class="lead small keep">A car you built yourself: set each part.</div>' +
-      '<div class="grid2"><label class="nf"><span>Powertrain</span><select id="gPower"'+(c.addMode&&c.addMode!=='custom'?' disabled':'')+'>' + opts(POWER_PLAIN, c.power || 'gas') + '</select></label>' +
+      '<div class="grid2"><label class="nf"><span>Powertrain</span><select id="gPower"'+(c.addMode&&c.addMode!=='custom'||VehicleUse.commercial(c)?' disabled':'')+'>' + opts(POWER_PLAIN, c.power || 'gas') + '</select></label>' +
       '<label class="nf wide"><span>' + (k === 'ev' ? 'Motor(s)' : k === 'h2' ? 'Fuel cell / motor' : 'Engine') + '<small>' + (k === 'ev' ? 'e.g. Dual motor, 250 kW' : k === 'h2' ? 'e.g. 128 kW fuel cell, 134 kW motor' : 'e.g. 2.0L 4-cylinder, 6.0L V8') + '</small></span><input type="text" id="gEngine" maxlength="60" value="' + esc(i.engine || '') + '"></label></div>' +
       '<div class="grid2">' + (gasLike || c.power === 'hybrid' || c.power === 'phev' ? '<label class="nf"><span>Air intake</span><select id="gAsp">' + opts(ASP_PLAIN, i.asp, '—') + '</select></label>' : '') +
       '<label class="nf"><span>Transmission</span><select id="gTrans">' + opts({ auto: 'Automatic', manual: 'Manual', cvt: 'Automatic, no fixed gears (CVT)', ecvt: 'Hybrid automatic (eCVT)', dct: 'Dual-clutch automatic (DCT)', amt: 'Automated manual', single: 'Single speed' }, i.trans, '—') + '</select></label>' +
@@ -1221,10 +1281,10 @@
   function finishExternalEdit(saved,info){var cb=externalEditDone;externalEditDone=null;if(cb)cb(saved,info);}
   function saveEdit(c) {
     if (!editorOk(c)) { var n = !identityOk(c)?$('gName'):!trimOk(c)?$('gTrim'):$('gTank'); if (n) { n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse'); n.focus(); } return; }
-    vinStates.delete(c);editSnap = null; editing = false; LG.info('car', 'Saved ' + shortName(c)); draw(); changed();finishExternalEdit(true);
+    vinStates.delete(c);VehicleUse.forget(c);editSnap = null; editing = false; LG.info('car', 'Saved ' + shortName(c)); draw(); changed();finishExternalEdit(true);
   }
   function discardEdit(c) {
-    A.confirmDiscard().then(function(ok){if(!ok||!editSnap||editSnap.id!==c.id)return;var snap=editSnap;if(snap.isNew){S.cars=S.cars.filter(function(x){return x.id!==c.id;});S.carId=S.cars.some(function(x){return x.id===snap.previous;})?snap.previous:S.cars.length?S.cars[0].id:'';}else{Object.keys(c).forEach(function(k){delete c[k];});Object.assign(c,JSON.parse(snap.before));}vinStates.delete(c);editSnap=null;editing=false;draw();changed();finishExternalEdit(false);});
+    A.confirmDiscard().then(function(ok){if(!ok||!editSnap||editSnap.id!==c.id)return;var snap=editSnap;if(snap.isNew){S.cars=S.cars.filter(function(x){return x.id!==c.id;});S.carId=S.cars.some(function(x){return x.id===snap.previous;})?snap.previous:S.cars.length?S.cars[0].id:'';}else{Object.keys(c).forEach(function(k){delete c[k];});Object.assign(c,JSON.parse(snap.before));}vinStates.delete(c);VehicleUse.forget(c);editSnap=null;editing=false;draw();changed();finishExternalEdit(false);});
   }
   function bind(c) {
     syncVinUi(c);
@@ -1264,23 +1324,13 @@
       }
       if ($('gName')) $('gName').onchange = function () { var v = this.value.trim(); c.nick = v; if (!(c.year && c.model)) c.name = v; if (!v) delete c.nick; draw(); changed(); };
       if($('gCatalog'))$('gCatalog').onclick=function(){openCatalog(c);};
-      if($('gAddMode'))$('gAddMode').onchange=function(){
-        var mode=this.value,initial=JSON.parse(editSnap.before);
-        epaInvalidate(c);vinStates.delete(c);manualPackDrafts.delete(c);
-        if($('eYear')){$('eYear').value='';delete $('eYear').dataset.epaMenu;}   // each type lists its own menus: don't keep the previous type's filled grid
-        if(mode==='custom'){
-          ['epa','epaId','epaBase','epaOption','dcPack','dcCurve','dcPackName','dcResearchPack'].forEach(function(key){delete c[key];});
-          c.addMode=mode;c.entryMode='epa';draw();changed();return;
-        }
-        Object.keys(c).forEach(function(key){delete c[key];});
-        Object.assign(c,initial,{addMode:mode,entryMode:'epa',power:evAdd(mode)?'ev':mode==='phev'?'phev':'gas'});
-        draw();changed();
-        if(mode==='phev'&&window.EpaList&&EpaList.supported()&&!EpaList.ready())EpaList.offerDownload('phev').then(function(got){if(!got||car()!==c||c.addMode!=='phev'||!$('eYear'))return;$('eYear').value='';delete $('eYear').dataset.epaMenu;draw();});
-      };
+      if($('gUse'))$('gUse').onchange=function(){switchMode(c,this.value==='commercial'?'c-fuel':'fuel');};
+      if($('gAddMode'))$('gAddMode').onchange=function(){switchMode(c,this.value);};
+      if(VehicleUse.commercial(c))bindUse(c);
       if($('gBuildCustom'))$('gBuildCustom').onclick=function(){openCustom(c);};
       document.querySelectorAll('[data-entry]').forEach(function(b){b.onclick=function(){c.entryMode=b.dataset.entry;draw();save();};});
       if($('gName'))$('gName').oninput=function(){if($('gSave'))$('gSave').disabled=!editorOk(Object.assign({},c,{nick:this.value.trim(),name:this.value.trim()||c.name}));};
-      ['Year','Make','Model'].forEach(function(part){var el=$('gCustom'+part);if(!el)return;el.onchange=function(){var v=this.value.trim(),key=part.toLowerCase();if(part==='Year'){var n=Number(v);v=v&&Number.isInteger(n)&&n>=1886&&n<=9999?n:'';}if(c[key]!==v){var was=vehicleWas(c),old=String(c[key]||'').toLowerCase();if(old&&old!==String(v).toLowerCase())vehicleChanged(c,was,true);epaInvalidate(c);detachVin(c);delete c.epaId;delete c.epaBase;delete c.epa;delete c.vpicModel;delete c.catalog;}c[key]=v;draw();if($('gCustom'))$('gCustom').open=true;changed();};});
+      ['Year','Make','Model'].forEach(function(part){var el=$('gCustom'+part);if(!el)return;el.onchange=function(){var v=this.value.trim(),key=part.toLowerCase();if(part==='Year'){var n=Number(v);v=v&&Number.isInteger(n)&&n>=1886&&n<=9999?n:'';}if(c[key]!==v){var was=vehicleWas(c),old=String(c[key]||'').toLowerCase();if(old&&old!==String(v).toLowerCase())vehicleChanged(c,was,true);epaInvalidate(c);detachVin(c);delete c.epaId;delete c.epaBase;delete c.epa;delete c.vpicModel;delete c.catalog;}c[key]=v;if(VehicleUse.commercial(c)&&c.year&&c.make&&c.model)c.name=[c.year,c.make,c.model].join(' ');draw();if($('gCustom'))$('gCustom').open=true;changed();};});
       if ($('gTrim')) {
         $('gTrim').oninput = function () { if ($('gSave')) $('gSave').disabled = !editorOk(Object.assign({}, c, { trim: this.value.trim() })); };
         $('gTrim').onchange = function () { setTrim(c, this.value); };
@@ -1290,7 +1340,7 @@
         if (this.value === '__other') { trimOther[c.id] = true; draw(); if ($('gTrim')) $('gTrim').focus(); return; }
         delete trimOther[c.id]; setTrim(c, this.value);
       };
-      if (!c.noTrim && trimKey(trimCar(c)) && !trimState(trimCar(c))) trimFind(trimCar(c));
+      if (!c.noTrim && !VehicleUse.commercial(c) && trimKey(trimCar(c)) && !trimState(trimCar(c))) trimFind(trimCar(c));
       if($('gTrimRetry'))$('gTrimRetry').onclick=function(){var key=trimKey(trimCar(c));delete trimMem[key];A.KV.put('trims',TRIM_V+key,null);trimFind(trimCar(c));};
       $('gTank').onchange = function () { var v = parseFloat(this.value); c.tank = v > 0 ? r2(v) : ''; c.tankSrc = v > 0 ? 'you entered it' : ''; changed(); draw(); };
       if ($('gTankFind')) $('gTankFind').onclick = function () { if (c.tankSrc === 'you entered it') c.tankSrc = ''; tankFind(c, false); };
@@ -1444,7 +1494,7 @@
     var draft=JSON.parse(JSON.stringify(c)),close;
     close=A.subPage('Completely custom vehicle','<p class="lead small keep">No EPA or NHTSA lookup is needed. Use a name, or enter year, make and model. Save applies these entries; Back leaves them unchanged.</p>'+
       '<label class="nf wide"><span>Name</span><input id="cbName" value="'+esc(c.name||'')+'"></label><div class="grid2"><label class="nf"><span>Year</span><input id="cbYear" type="number" min="1886" max="9999" step="1" value="'+esc(c.year||'')+'"></label><label class="nf"><span>Make</span><input id="cbMake" value="'+esc(c.make||'')+'"></label></div><label class="nf wide"><span>Model</span><input id="cbModel" value="'+esc(c.model||'')+'"></label>'+
-      '<div class="grid2"><label class="nf"><span>Powertrain</span><select id="cbPower">'+opts(POWER,c.power||'gas')+'</select></label><label class="nf"><span>Vehicle type</span><select id="cbType">'+Object.keys(SP.TYPES).map(function(k){return '<option value="'+k+'"'+(k===(c.type||'car')?' selected':'')+'>'+esc(SP.TYPES[k].label)+'</option>';}).join('')+'</select></label></div>'+
+      '<div class="grid2"><label class="nf"><span>Powertrain</span><select id="cbPower">'+opts(POWER,c.power||'gas')+'</select></label><label class="nf"><span>Speed curve</span><select id="cbType">'+Object.keys(SP.TYPES).map(function(k){return '<option value="'+k+'"'+(k===(c.type||'car')?' selected':'')+'>'+esc(SP.TYPES[k].label)+'</option>';}).join('')+'</select></label></div>'+
       '<p class="lead small keep">After saving, use the normal vehicle menus for tank/battery capacity, observed mileage, engine, climate, tires and trailers.</p><div id="cbMsg" class="epa-msg" role="status"></div><button id="cbSave" class="btn primary" disabled>Save custom vehicle</button><button id="cbDiscard" class="btn tonal caution">Discard changes</button>',function(b){
       var field=function(id){return b.querySelector('#'+id);};function read(){draft.name=field('cbName').value.trim();draft.year=+field('cbYear').value||'';draft.make=field('cbMake').value.trim();draft.model=field('cbModel').value.trim();draft.power=field('cbPower').value;draft.type=field('cbType').value;field('cbSave').disabled=!identityOk(draft)||draft.year&&!Number.isInteger(draft.year)||draft.year&&(draft.year<1886||draft.year>9999);}
       b.querySelectorAll('input,select').forEach(function(el){el.addEventListener('input',read);el.addEventListener('change',read);});read();
@@ -1456,7 +1506,7 @@
   function openCatalog(c){
     var C=window.VehicleCatalog,api=C.create(call,A.KV),alive=true,revision=0;
     var close=A.subPage('More vehicles (NHTSA)','<p class="lead small keep">Cars, trucks, SUVs and minivans from 1996 onward. NHTSA supplies identity, not MPG, trim or tire fitment. EPA-rated vehicles remain available in the main picker.</p>'+
-      '<div class="grid2"><label class="nf"><span>Vehicle type</span><select id="vcType">'+C.TYPES.map(function(t){return '<option value="'+t.id+'">'+esc(t.label)+'</option>';}).join('')+'</select></label>'+
+      '<div class="grid2"><label class="nf"><span>Body</span><select id="vcType">'+C.TYPES.map(function(t){return '<option value="'+t.id+'">'+esc(t.label)+'</option>';}).join('')+'</select></label>'+
       '<label class="nf"><span>Year</span><select id="vcYear"></select></label></div><label class="nf wide"><span>Make</span><select id="vcMake" disabled></select></label><label class="nf wide"><span>Model</span><select id="vcModel" disabled></select></label>'+
       '<div id="vcMsg" class="epa-msg" role="status"></div><button class="btn tonal sm" id="vcRetry" hidden>Retry NHTSA</button><button class="btn primary" id="vcUse" disabled>Use this vehicle</button>',function(b){
       var el=function(id){return b.querySelector('#'+id);},busy=false;
@@ -1576,7 +1626,7 @@
   // Each EV type lists only years / makes / models in its category, wherever the menu is filled: established charging
   // curve (ev); EPA road-load test but no charging curve (evEff); neither (evNone).
   function evCategory(q){if(ChargeCurve.packs(q,true).length)return 'ev';var r=window.RoadLoad&&RoadLoad.of(q);return !r?null:r.coef?'evEff':'evNone';}
-  /** A battery EV listed by the EPA (any test data); Gas / Diesel / E85 / Hydrogen / LNG menus leave these out. */
+  /** A battery EV listed by the EPA (any test data); the gas category's menus leave these out. */
   function isBev(q){return !!(window.RoadLoad&&RoadLoad.of(q));}
   var fuelModelsMem={};
   /** Gas-type menus: drop makes whose every EPA model that year is a battery EV (Tesla, Rivian…). Only makes with EV
@@ -1683,7 +1733,7 @@
   function vehicleChanged(c,was,other){
     var now=vehicleWas(c),fuel=was.fuel!==now.fuel;
     if(other||fuel||was.epaId&&now.epaId&&was.epaId!==now.epaId)delete c.def;   // another version can have another engine
-    if(other){Rig.newVehicle(c);if(c.info)delete c.info.body;}else if(fuel)Rig.forgetMileage(c);
+    if(other){Rig.newVehicle(c);VehicleUse.keepKind(c);if(c.info)delete c.info.body;}else if(fuel)Rig.forgetMileage(c);
   }
   function detachVin(c){if(!c.vin)return;['vin','vinDecodeRev','vinHints','vpicModel','recalls','recallCheck','trimSrc','trimBy'].forEach(function(k){delete c[k];});var i=c.info||{},src=i.src||{},fs=i.featSrc||{};Object.keys(src).forEach(function(k){if(src[k]==='vin'){delete i[k];delete src[k];}});i.features=(i.features||[]).filter(function(k){if(fs[k]==='vin'){delete fs[k];return false;}return true;});}
   /** Take a fueleconomy.gov vehicle record: mileage (or efficiency), powertrain, and any details you haven't filled in. */
@@ -1693,9 +1743,9 @@
     var atv = String(v.atvType || ''), fuel = String(v.fuelType1 || v.fuelType || '');
     var ev = /^EV$/i.test(atv) || /^electricity$/i.test(fuel), fc = /FCV/i.test(atv) || /hydrogen/i.test(fuel);
     if(c.addMode==='fuel'&&ev)return {error:'This is an EV: choose one of the EV vehicle types, or Custom.'};
-    if(c.addMode==='phev'&&!PHEV.isPhev(v))return {error:'This version isn\u2019t a plug-in hybrid: pick its plug-in version, or choose Gas / Diesel / E85 / Hydrogen / LNG.'};
+    if(c.addMode==='phev'&&!PHEV.isPhev(v))return {error:'This version isn\u2019t a plug-in hybrid: pick its plug-in version, or choose '+VehicleUse.fuelLabel('consumer')+'.'};
     if(evAdd(c.addMode)){var cat=ev?evCategory({year:v.year,make:v.make,model:v.model}):null;
-      if(!ev)return {error:'This vehicle isn\u2019t an EV: choose Gas / Diesel / E85 / Hydrogen / LNG, or Custom.'};
+      if(!ev)return {error:'This vehicle isn\u2019t an EV: choose '+VehicleUse.fuelLabel('consumer')+', or Custom.'};
       if(c.addMode==='ev'&&cat!=='ev')return {error:'This vehicle has no established charging curve. Add it under EV: '+(cat==='evEff'?'efficiency curve only':'no curves')+'.'};}
     var city = +v.city08, hwy = +v.highway08, comb = +v.comb08;
     if (!(city > 0 && hwy > 0)) return { error: 'The EPA has no mileage numbers for that one.' };
@@ -1840,6 +1890,12 @@
       if(!another)vehicleChanged(c,was,false);
       c.vinHints = { two: !!d.twoWheel, flex: !!d.flex, diesel: !!d.diesel };   // for matching the EPA's versions (not shown)
       if (c.power === 'hybrid') c.type = 'hybrid';
+      var com=VehicleUse.commercial(c),bodyKind=VehicleUse.kindOf(d.body);
+      if(com){
+        c.make=VehicleUse.nice(c.make);c.type='truck';if(c.power==='hybrid'||c.power==='phev')c.power=d.diesel?'diesel':'gas';VehicleUse.forget(c);
+        if(c.useType&&(c.useType==='ev')!==(c.power==='ev')){if(c.power==='ev')c.useType='ev';else if(c.power==='h2')delete c.useType;else c.useType='fuel';}
+        if(!c.useKind&&VehicleUse.kindsFor(c.useType).indexOf(bodyKind)>=0)VehicleUse.setKind(c,bodyKind);
+      }
       var i = c.info = c.info || {}, src = i.src = Object.assign({}, i.src), fsrc = i.featSrc = Object.assign({}, i.featSrc);
       Object.keys(d.info).forEach(function (k) {      // what the VIN says is what the car is
         if (k === 'features') {
@@ -1857,9 +1913,9 @@
       LG.info('car', 'VIN decoded', { year: c.year, make: c.make, model: c.model, power: c.power,engineDecoded:!!d.info.engine,transmissionDecoded:!!d.info.trans,driveDecoded:!!d.info.drive,engineKnown:!!i.engine,transmissionKnown:!!i.trans,driveKnown:!!i.drive,sourceWarning:!!d.warn });
       changed();
       var note = d.warn && /check digit/i.test(d.warn) ? ' <b>Note:</b> the VIN\'s check digit doesn\'t add up — double-check you typed it right.' : '';
-      var hint = !d.trim ? (oemBrand(c) ? 'Asking ' + OEM[oemBrand(c)].label + '\'s parts catalog for the trim…' : 'Trim not identified by NHTSA; optional.') : '';
+      var hint = com ? '' : bodyKind && $('gUse') ? 'This VIN is a '+VehicleUse.KINDS[bodyKind].label.toLowerCase()+'. If the EPA doesn\u2019t list it, choose Commercial at the top.' : !d.trim ? (oemBrand(c) ? 'Asking ' + OEM[oemBrand(c)].label + '\'s parts catalog for the trim…' : 'Trim not identified by NHTSA; optional.') : '';
       if (!d.trim) oemTrim(c, vin);
-      vMsg(hint+note);
+      vMsg(hint+note);vinNote=!com&&bodyKind?{id:c.id,vin:vin,html:hint+note}:null;
       // now the EPA's mileage for it: same year, make and model, then the engine / transmission
       editing = true; epaOpen = true; draw(); epaOpen = false;
       eMsg('');
