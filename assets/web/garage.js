@@ -304,9 +304,9 @@
     // again one by one (each step waits on the EPA, so the boxes flickered and could end up half-filled)
     // (also a filled year list with nothing picked yet: rebuilding it emptied the menu and asked the EPA again)
     var grid = $('eYear') && ($('eYear').value || $('eYear').dataset.epaMenu === '1') && $('eYear').closest('.epa-grid'), keepFor = S.carId;
-    var typed = vinTyped();
+    var typed = vinTyped(), half = halfTyped();
     try { settle(host); if (ed && ed.body) settle(ed.body); draw0(); } finally { drawing = false; }
-    if (typed) typed();
+    if (typed) typed(); half();
     if (vinNote && vinNote.id === S.carId && vinNote.vin === car().vin && $('gUse') && !VehicleUse.commercial(car())) vMsg(vinNote.html);
     var fresh = grid && keepFor === S.carId && $('eYear') && $('eYear').closest('.epa-grid');
     if (fresh) fresh.replaceWith(grid);
@@ -316,6 +316,31 @@
   }
   /** The VIN box's text is only saved by Look up. A redraw (a photo, a recall or tire answer) keeps what you typed, where you
    *  were in it, and why its lookup failed. Text that was drawn, not typed, isn't kept: that VIN may be off the car by now. */
+  /** Every other box: what you're in the middle of typing isn't saved until you leave the box, and a lookup's answer redraws
+   *  the editor whenever it lands. The text, the cursor and the saving on leaving are kept. (0.0.674: a tank size typed while
+   *  Brave was still asked about it was lost, and Save stayed off.) */
+  if (typeof document !== 'undefined') {
+    document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'INPUT') e.target.__typing = true; }, true);
+    // a redraw takes the focus out of the box, which would save the half-typed text ("1" of 18.5): not that change
+    document.addEventListener('change', function (e) { if (!e.target) return; if (e.target.__held) { e.stopImmediatePropagation(); return; } e.target.__typing = false; }, true);
+  }
+  function halfTyped() {
+    var id = S.carId, list = [];
+    [host, ed && ed.body].forEach(function (box) { if (box) box.querySelectorAll('input[id]').forEach(function (el) {
+      var on = document.activeElement === el; if (!el.__typing && !on || el.id === 'gVin' || !/^(text|number)$/.test(el.type)) return;
+      el.__held = true; var a = null, b = null; try { a = el.selectionStart; b = el.selectionEnd; } catch (e) { }
+      list.push({ el: el, id: el.id, v: el.value, typed: el.__typing, on: on, a: a, b: b });
+    }); });
+    return function () {
+      list.forEach(function (x) { if (x.el.isConnected) x.el.__held = false; });   // a box the redraw didn't replace saves again
+      if (S.carId === id) list.forEach(function (x) {
+        var el = $(x.id); if (!el || el.disabled || el.readOnly) return;
+        // the browser only reports a change typed into this very box: say it on leaving
+        if (x.typed) { el.value = x.v; el.__typing = true; el.addEventListener('blur', function () { if (el.__typing && el.isConnected) el.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); }
+        if (x.on) { el.focus({ preventScroll: true }); if (x.a != null) try { el.setSelectionRange(x.a, x.b); } catch (e) { } }
+      });
+    };
+  }
   var vinNote = null;   // "this VIN is a semi: choose Commercial", kept through redraws while it's true
   function vinTyped() {
     var el = $('gVin'), id = S.carId; if (!el || !editing || el.value === el.defaultValue) return null;

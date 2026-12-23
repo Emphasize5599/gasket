@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.674 — 2026-12-23
+
+- Fixed: a tank size (or a name, mileage or other number) you were still typing for a car could disappear when a lookup finished, leaving Save greyed out. The text and cursor now stay, and it saves when you leave the box.
+
 ## 0.0.673 — 2026-12-23
 
 - Commercial vehicles now come from NHTSA's full VIN database and recall records, stored in the app, so the menus also work offline.
