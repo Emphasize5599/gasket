@@ -143,10 +143,12 @@
       if(db!==d)return;if(root.FLog)root.FLog.info('history','Known stations read in the background',{read:n,of:d.known(),ms:Date.now()-at});
       root.__stationRev=(root.__stationRev||0)+1;root.dispatchEvent(new Event('stationhistory'));
     }finally{filling=null;}})();}
-  async function observeSlowly(d,rows,at){for(var i=0;i<rows.length;){if(db!==d)return false;var end=Date.now()+SLICE;do{d.observe(rows.slice(i,i+5),at);i+=5;}while(i<rows.length&&Date.now()<end);await pause();}return db===d;}
+  async function observeSlowly(d,rows,at,current){for(var i=0;i<rows.length;){if(db!==d)return false;if(current&&!current())break;var end=Date.now()+SLICE;do{d.observe(rows.slice(i,i+5),at);i+=5;}while(i<rows.length&&Date.now()<end);await pause();}return db===d;}
   root.PriceHistoryRecovery=function(stations){return current().recover(stations);};
   root.PriceHistory={stamp:stamp,observe:function(s,t){root.__stationRev=(root.__stationRev||0)+1;if(root.__app)try{current().observe(s,t);}catch(e){if(root.FLog)root.FLog.error('history',e.message);root.__app.status(e.message,true);}},stations:function(){return current().stations();},near:function(b,quick){var out=current().near(b,quick);if(quick&&current().pending())fill();return out;},history:function(s,o){return current().history(s,o);},reset:function(){db=null;},seed:async function(){
-    var A=root.__app;if(!A)return;var d=current();await fill();if(db!==d||!await observeSlowly(d,A.stations().slice(),null))return;
+    var A=root.__app;if(!A)return;var d=current();await fill();if(db!==d)return;
+    // new prices recorded meanwhile (a refresh): the rest of the old list would only add outdated rows, so it stops
+    var rev=root.__stationRev;if(!await observeSlowly(d,A.stations(),null,function(){return root.__stationRev===rev;}))return;
     var idx=(A.KV.get('trips','index')||{}).v||[];
     for(var i=0;i<idx.length;i++){
       // the list has the trip's save time: a trip already recorded isn't opened again (one can be 16 million characters)

@@ -25,5 +25,13 @@ const assert=require('node:assert/strict'),path=require('node:path'),{pathToFile
  // stations forgotten while that work runs stay forgotten
  p=await open(false,'new');await p.evaluate(async()=>{const slow=PriceHistory.seed();__kv['pricehistory|index']='';Object.keys(__kv).filter(k=>k.startsWith('pricehistory|')).forEach(k=>delete __kv[k]);PriceHistory.reset();await slow;});
  assert.equal(await p.evaluate(()=>Object.keys(__kv).filter(k=>k.startsWith('pricehistory|station|')).length),0);await p.close();
+ // the map's stored prices are recorded after opening, but not on top of newer ones a refresh has just recorded
+ for(const refreshed of [false,true]){p=await b.newPage();p.on('pageerror',e=>errors.push(e.message));await p.route(/^https?:\/\//,r=>r.abort());
+  await p.addInitScript(()=>sessionStorage.setItem('standinRestored',JSON.stringify({s:JSON.stringify({setupDone:true,brands:{exxon:true},autoRefresh:false}),c:JSON.stringify({lastFetch:{lat:34.745,lng:-92.29,ts:Date.now()},g:Array.from({length:400},(_,i)=>({id:'M'+i,brand:'exxon',name:'Exxon',lat:34.5+i*.001,lng:-92.3,google:true,prices:{regular:{price:3.99,updated:null}}})),o:{}})})));
+  await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
+  const n=await p.evaluate(async refreshed=>{PriceHistory.reset();Object.keys(__kv).filter(k=>k.startsWith('pricehistory|')).forEach(k=>delete __kv[k]);const list=__app.stations(),work=PriceHistory.seed();
+   if(refreshed){const wait=()=>new Promise(r=>setTimeout(r,0));while(!__kv['pricehistory|index'])await wait();PriceHistory.observe([{...list[399],prices:{regular:{price:3.1,source:'Google Maps web',observedAt:Date.now()}}}]);}
+   await work;return {all:list.filter(s=>PriceHistory.history(s).length).length,last:PriceHistory.history(list[399]).map(r=>r.price)};},refreshed);
+  if(refreshed)assert.deepEqual(n.last,[3.1],'no outdated price after a new one');else assert.equal(n.all,400);await p.close();}
  assert.deepEqual(errors,[]);console.log('Slow start: only stations in view are read, places are saved once in the background, recorded trips stay closed.');
 }finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
