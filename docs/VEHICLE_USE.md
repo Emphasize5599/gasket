@@ -39,7 +39,8 @@ Code: `assets/web/vehicleuse.js`, `switchMode` in `garage.js`. Tests: `vehicle-u
 | Motorhome | motorhome | off |
 
 The size section opens up for it, but no size is guessed. Changing the kind changes these, except a weigh-station answer you
-changed yourself. A bus counts as a straight truck, so its routes also keep off roads closed to trucks that allow buses.
+changed yourself. A bus gets bus routes (docs/BUS_ROUTES.md); its mileage is still
+worked out as a straight truck.
 
 City and highway mileage are required: without an EPA rating a trip would otherwise use 25 / 33 mpg. Brave isn't asked for a
 trim or a tank size, because on these the buyer chooses the tanks.
