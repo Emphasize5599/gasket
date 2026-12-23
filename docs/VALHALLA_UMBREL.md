@@ -27,11 +27,12 @@ A map from 0.1.0 gets the same, but its travel times stay too long because it do
 ### How the bans are added (`bans.js`)
 
 - **The map file:** one tar with an index (which tile sits where) followed by the tiles. Valhalla 3.9 finds tiles only through the index. Changed copies of the affected tiles are added at the end of the file, then the index is pointed at them. The original tiles are never touched. A running Valhalla doesn't notice the added tiles, so it only has to stop for the last step, the index.
-- **The list:** `bans.json` holds what `truck-limits.lua` adds, by OpenStreetMap way and direction. It is made by building the US and Canada's tagged roads twice, with and without our rules, and keeping the difference (`tools/valhalla-bans.js list`). So both ways follow the same rules.
+- **The list:** `bans.json` holds what `truck-limits.lua` adds, by OpenStreetMap way and direction. It is made by building the US and Canada's tagged roads twice, with and without our rules, and keeping the difference (`tools/valhalla-bans.sh`). The list of 2026-12-23 has 26,958 roads in 527 map tiles (1.4 MB). So both ways follow the same rules.
 - **Long hops:** Valhalla also stores shortcuts over several roads. One that passes a banned road gets the same limits.
 - **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Before the switch everything is read back. After it, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it before Valhalla may open it, and begins again. If even that fails, no routes are given and the page says so. A newer list also starts from the original.
 - **Refused:** another Valhalla version's map, an unexpected tile layout, an unreadable list, or less free disk space than the changed tiles of this map need (worked out before anything is written).
-- **Canada maps without the bans** (0.1.1, or when adding them failed) and the public server read `delivery @ (hours)` backwards. With a departure time, a truck may use such a road during its delivery-only hours, is kept off it when it is open, and finds no route to a stop on it then. This affects about 300 main road segments, nearly all around Montreal, and no main road in the US.
+- **Canada maps without the bans** (0.1.1, or when adding them failed) and the public server read `delivery @ (hours)` backwards. With a departure time, a truck may use such a road during its delivery-only hours, is kept off it when it is open, and finds no route to a stop on it then. This affects about 300 main road segments, nearly all around Montreal, and no road of any size in the US.
+- **Other delivery rules are ignored everywhere:** `delivery @ (axles>2)` or `(weight>32000lbs)`, without hours, isn't read by Valhalla or by our rules. About 700 US road segments have one, most of them in Delaware.
 - **Limit:** the list goes by way number. A road that was split or redrawn in OpenStreetMap after your map's date can be missed until the next install.
 
 Measured on GitHub's test machines (fast disk), maps installed with the published 0.1.1:
@@ -40,6 +41,8 @@ Measured on GitHub's test machines (fast disk), maps installed with the publishe
 | --- | --- | --- | --- | --- |
 | New Mexico, 0.24 GB | 422 | 0.06 GB | under 2 s | not measured |
 | US Northeast with hill data, 2.87 GB | 1,367 | 1.27 GB | 15 to 19 s | 7 s |
+
+**Whole US with hill data (estimate, not measured):** about 5 to 6 GB added, from the 490 or so US tiles on the list at the 11 MB each that the Northeast's took. One to two minutes on a fast disk, about 5 on a slow one, with routes off for some seconds at the end.
 
 Compared with a map built new with today's rules: the same limits on every road (4,883 and 143,795 roads with limits, 0 different) and on every long hop, and the same route for 448 and 912 test trips (through, delivery, pickup, at 08:00, long and by car). Six kills while the Northeast map was being written all ended in the same file after the next start.
 

@@ -70,6 +70,8 @@ jobs:
       - run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
       - name: Install New Mexico and drive around roads closed to trucks
         run: tools/valhalla-truck-bans.sh gasket-valhalla:test
+      - name: The same on a map installed with 0.1.1, after updating the app
+        run: UPGRADE_FROM=ghcr.io/emphasize5599/gasket-valhalla:0.1.1 tools/valhalla-truck-bans.sh gasket-valhalla:test
 
   hours:
     runs-on: ubuntu-latest
