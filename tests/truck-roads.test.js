@@ -63,6 +63,15 @@ const RIG = { heightIn: 162, widthIn: 102, lengthFt: 70, weightLb: 80000, hazmat
   const H = h => F.hours({ route: f.routes[0], stops: [from, to], rig: RIG, local: '2027-01-13T' + h + ':00' }, io(W)); W.bodies.length = 0; assert.equal((await H('12')).open, true); assert.equal(W.bodies.length, 1, 'one question when nothing is shut'); assert.equal((await H('08')).open, false);
   const alt = f.routes.find(r => r.pts.some(p => p[0] < from.lat - 0.1)); assert.equal((await F.hours({ route: alt, stops: [from, to], rig: RIG, local: '2027-01-13T08:00' }, io(W))).open, true, 'another route isn’t shut by it'); assert.equal((await F.hours({ route: alt, stops: [from, to], rig: RIG, local: '2027-01-13T08:00' }, io(W, { route: async () => { throw Error('off'); } }))).open, null, 'no answer isn’t an all-clear');
 
+  // ---- many legs at once: three questions at a time, and a busy or restarting router is waited out, not taken for an answer ----
+  { let now = 0, most = 0, waited = 0, busy = 4; W = net();
+    const call = async (kind, body) => { now++; most = Math.max(most, now); await new Promise(r => setTimeout(r, 2)); now--; if (busy > 0) { busy--; return { ok: false, code: busy % 2 ? 'valhalla_busy' : 'valhalla_starting' }; } return { ok: true, data: await (kind === 'route' ? W.route(body) : W.trace(body)) }; };
+    const got = await Promise.all(Array.from({ length: 12 }, () => F.tripRoads({ stops: [from, to], rig: RIG }, { ...F.companionIo(call, async s => { waited += s; }), bridges: listed })));
+    assert.ok(got.every(g => g.ok && g.routes.every(r => r.pieces)), 'every leg found, every road read'); assert.equal(most, 3); assert.ok(waited >= 4);
+    let asked = 0; const never = F.companionIo(async () => { asked++; return { ok: false, code: 'valhalla_busy', error: 'Busy' }; }, async () => {}); await assert.rejects(never.route({}), e => e.code === 'valhalla_busy'); assert.equal(asked, 7, 'gives up');
+    asked = 0; const off = F.companionIo(async () => { asked++; return { ok: false, code: 'network' }; }, async () => {}); await assert.rejects(off.route({}), e => e.code === 'network'); assert.equal(asked, 1, 'any other failure is said at once');
+    const boom = F.companionIo(async () => { throw Error('x'); }); for (let i = 0; i < 5; i++) await assert.rejects(boom.route({})); assert.ok((await F.companionIo(call).route(W.bodies[0])).trip, 'a failure gives its place back'); }
+
   // ---- traffic: a truck is never quicker than its own empty-road time ----
   const slow = Traffic.overlay(m, { rows: [{ from: 0, to: m.totalMi, seconds: m.durationSec * 0.8 }] }), jam = Traffic.overlay(m, { rows: [{ from: 0, to: m.totalMi, seconds: m.durationSec * 1.5 }] }); near(slow.durationSec, m.durationSec, 2); near(jam.durationSec, m.durationSec * 1.5, 2); assert.ok(slow.truckRoads);
   const cm = T.buildRoute({ ...raw, truck: undefined }, CAR); near(Traffic.overlay(cm, { rows: [{ from: 0, to: cm.totalMi, seconds: cm.durationSec * 0.8 }] }).durationSec, cm.durationSec * 0.8, 2, 'a car’s forecast is used as it is');

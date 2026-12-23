@@ -809,10 +809,19 @@
    * io.route and io.trace through the home companion. call(kind, body) is Companion.valhalla with its settings filled in:
    * {ok, data} or {ok:false, code, error, data}. Valhalla's own errors pass through as its JSON; the companion's (map
    * still building, trip off the installed map, no VPN) are thrown with their code and a sentence to show.
+   * Every leg of a trip shares one line of at most ATONCE questions: a trip with many stops would otherwise be refused as
+   * too busy, or time out. Busy, or starting again (a few seconds, after the truck bans are added), is waited out.
    */
-  function companionIo(call) {
+  var ATONCE = 3, WAITS = [1, 2, 3, 4, 5, 5], line = { active: 0, next: [] };      // seconds
+  async function turn(job) {
+    if (line.active >= ATONCE) await new Promise(function (ok) { line.next.push(ok); }); else line.active++;      // a place is handed on, so nobody can slip in between
+    try { return await job(); } finally { var n = line.next.shift(); if (n) n(); else line.active--; }
+  }
+  function companionIo(call, wait) {
+    wait = wait || function (s) { return new Promise(function (ok) { setTimeout(ok, s * 1000); }); };
     async function ask(kind, body) {
-      var r = await call(kind, body); if (r && r.ok) return r.data; if (r && r.code === 'valhalla_error' && r.data) return r.data;
+      var r; for (var i = 0; ; i++) { r = await turn(function () { return call(kind, body); }); if (!r || r.ok || !/^valhalla_(busy|starting)$/.test(r.code) || i >= WAITS.length) break; await wait(WAITS[i]); }
+      if (r && r.ok) return r.data; if (r && r.code === 'valhalla_error' && r.data) return r.data;
       var e = Error(r && r.error || 'The home companion didn’t answer.'); e.code = r && r.code || 'network'; throw e;
     }
     return { route: function (b) { return ask('route', b); }, trace: function (b) { return ask('trace_attributes', b); } };

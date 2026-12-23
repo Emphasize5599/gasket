@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.669 — 2026-12-22
+
+- Truck trips with many stops no longer ask your Umbrel for everything at once, which could make it refuse some legs or skip their bridge checks.
+- If the truck router is busy, or restarting for a few seconds, Gasket now waits and tries again.
+
 ## 0.0.668 — 2026-12-22
 
 - Truck routes now stay off railroad bridges listed too low for your rig. They also go around railroad bridges with no known height, except over interstates.

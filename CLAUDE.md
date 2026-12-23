@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.669 - truck questions wait their turn
+
+The Route step asks for every leg at once and Gasket Truck Routes refuses a ninth question at a time (MAX_ACTIVE 8, valhalla_busy). companionIo in truckroute.js now lets 3 through at a time across all legs and waits out valhalla_busy and valhalla_starting (six more tries, 20 s in all). Checked on the owner's Umbrel (whole US with hills, Truck Routes 0.1.2): nine legs at once, 117 questions, 17 s, every road read; Chicago - Cleveland 60 questions, 54 s; Dallas - Denver 31, 32 s. The bans went into that map in about 2 minutes and the Albuquerque test (tools/valhalla-truck-bans.js) passes on it. A delivery on Tramway still drove 10.8 miles on banned road: see T1's known gaps.
+
 ## 0.0.668 - railroad bridges and truck bans on truck routes (T14, T1)
 
 Merged trips/rail-bridges (a982c17) and trips/truck-bans-state (d05e34b). The owner's rule lives in inspect/offRail in truckroute.js: too low is never offered, interstates included; unknown height is avoided off interstates however long the detour, all of a route's at once and then one at a time; if none works, the route with the fewest is shown with a red warning. Too-low bridges get the router's 50 spots first. truck.rail and truck.bans keep what was checked; anything unread, missing or older counts as not checked. Real roads took 5 to 60 router questions a trip (docs/RAIL_BRIDGES.md); the time on an Umbrel isn't measured. Assumptions: docs/RAIL_BRIDGES.md A-J, docs/TRUCK_ROUTE_STEP.md 16-23.
