@@ -19,10 +19,10 @@
     var tires=math.positions(t).map(function(p){
       var unit=p.unit||{}, split=p.trailer?!!unit.split:!!C.split, e=split?C[p.k]||{}:{}, tread=p.trailer?{}:t.tread||{};
       var own=!!(e.type||e.model);
-      var measured=split?!p.trailer&&C.mode==='depth':tread.mode==='measure';
+      var measured=split?(p.trailer?unit.mode==='depth':C.mode==='depth'):tread.mode==='measure';
       var depth=math.depthAt(t,p,drive);
       if(measured){var entered=split?e.depth:tread.depth;if(entered!==''&&entered!=null&&Number.isFinite(+entered)&&+entered>=0)depth=+entered;}
-      var size=p.trailer?unit.size:(t.multiSize&&/^(lr|rr|lri|rri)$/.test(p.k)?t.sizeRear:unit.size);
+      var size=p.trailer?unit.size:(t.multiSize&&/^(lr|rr|lri|rri|r[23][a-z]+)$/.test(p.k)?t.sizeRear:unit.size);
       var type=text(e.type||unit.type), miles=number(split?e.miles:tread.miles), rotated=text(split?e.rotated:tread.rotated);
       var warranty=math.warrantyOf(e,unit)||(!split&&!p.trailer?+t.warrantyMi||0:0)||null;
       var dot=text(split?e.dot:p.trailer?unit.dot:tread.dot), age=math.dotOk(dot,now)?math.ageYears(dot,now):null;
@@ -36,7 +36,7 @@
     });
     var sp=t.spare||{}, kind=text(sp.kind), spDot=null, assumed=false;
     if(kind==='full'||kind==='compact'){spDot=math.dotOk(sp.dot,now)?sp.dot:null;if(!spDot){spDot=math.spareDot(car.year)||null;assumed=!!spDot;}}
-    return {drive:drive,dually:!!C.dually,year:number(car.year),tires:tires,
+    return {drive:drive,dually:!!C.dually,heavy:!!car.largeVehicle,pairs:math.dualPairs?math.dualPairs(t):[],year:number(car.year),tires:tires,
       spare:{kind:kind,location:text(sp.location),made:spDot,madeAssumed:assumed,ageYears:spDot?math.ageYears(spDot,now):null}};
   }
   var COND={good:'Plenty of tread left.',ok:'Plan new tires: wet and snow grip fade below 4/32 in.',low:'Replace soon: below 4/32 in, wet stopping distances grow quickly.',worn:'Worn to 2/32 in or less (the legal minimum in most states): replace before driving.'};
@@ -52,10 +52,16 @@
       if(whole.length&&covered===n)return unit.trailer+', axle'+(whole.length>1?'s '+whole.slice(0,-1).join(', ')+' and '+whole[whole.length-1]:' '+whole[0]);
       return group.map(function(t){return t.position;}).join('; ');
     }
-    var word={2:'two',4:'four',6:'six'}[n]||String(n);
+    var word={2:'two',4:'four',6:'six',8:'eight',10:'ten'}[n]||String(n);
     if(n===all.length&&n>1)return 'All '+word+' tires';
     if(n===all.length-1&&n>1){var out=all.filter(function(t){return ids.indexOf(t.id)<0;})[0];return 'All tires but the '+out.position.charAt(0).toLowerCase()+out.position.slice(1);}
     var has=function(k){return ids.indexOf(k)>=0;};
+    if(all.some(function(t){return /^r[23]/.test(t.id);})){      // more than one rear axle: whole axles by name
+      var names=[];all.forEach(function(t){if(names.indexOf(t.axle)<0)names.push(t.axle);});
+      var full=names.filter(function(a){return all.every(function(t){return t.axle!==a||has(t.id);});}),held=all.filter(function(t){return full.indexOf(t.axle)>=0;}).length;
+      if(full.length&&held===n)return full.length===1?(full[0]==='Front'?'Front tires':full[0]+' tires'):full.length===names.length-1&&full.indexOf('Front')<0?'All rear tires':full.join(' and ')+' tires';
+      return group.map(function(t){return t.position;}).join('; ');
+    }
     if(n===2&&has('lf')&&has('rf'))return 'Front tires';
     if(n===2&&has('lr')&&has('rr'))return dually?'Rear outer tires':'Rear tires';
     if(n===2&&has('lri')&&has('rri'))return 'Rear inner tires';
@@ -113,7 +119,12 @@
     if(setup.tires.some(function(t){return t.depth!=null&&!t.measured;}))add('estimate','Estimates','info','Estimated depths come from miles, warranty and rotation, not a gauge. A tread depth gauge gives the real depth.',[],'inspect');
     var car=setup.tires.filter(function(t){return t.unit==='car';}), known=car.filter(function(t){return t.depth!=null;});
     if(setup.drive==='unknown'||!math.TD_LIMIT[setup.drive])add('drive','Drivetrain','info','The drivetrain isn’t known, so tread differences between tires can’t be judged. Add it under About this car.',[],'inspect');
-    if(known.length===car.length&&car.length>=4){
+    if(setup.heavy)(setup.pairs||[]).forEach(function(p){
+      var a=car.filter(function(t){return t.id===p.outer;})[0],b=car.filter(function(t){return t.id===p.inner;})[0];
+      if(a&&b&&a.depth!=null&&b.depth!=null&&Math.abs(a.depth-b.depth)>4)add('dual-match:'+slug(p.side+' '+p.axle),'Dual pair','warn','The '+p.side+'-side duals on '+(p.axle==='rear'?'the rear':p.axle)+' differ by '+Math.abs(a.depth-b.depth)+'/32 in ('+a.depth+' and '+b.depth+'). Keep a pair within about 4/32 in: the deeper one carries more of the load and wears faster.',[a.id,b.id],'inspect');
+    });
+    // moving the better pair to the rear is a car's rule: a truck's or bus's best tires steer
+    if(!setup.heavy&&known.length===car.length&&car.length>=4){
       var d={};car.forEach(function(t){d[t.id]=Math.max(t.depth,0.5);});   // treadDiff skips a tire at 0 (an estimate can reach it)
       math.treadDiff(d,setup.drive).forEach(function(x,i){
         var depths=car.map(function(t){return t.depth;});

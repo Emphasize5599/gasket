@@ -3501,7 +3501,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   var hereBusy = false, hereSeen = new WeakSet();
   function hereVehicle() {
     var t = (Garage.car() || {}).tires || {}, hooked = t.towMode ? (t.trailers || []).filter(function (x) { return x.hooked; }) : [];
-    return { axles: 2, trailers: hooked.length, trailerAxles: hooked.reduce(function (n, x) { return n + Math.max(1, Math.min(3, +x.axles || 1)); }, 0) };
+    return { axles: 2 + (window.TireMath ? TireMath.extraAxles(t).length : 0), trailers: hooked.length, trailerAxles: hooked.reduce(function (n, x) { return n + Math.max(1, Math.min(3, +x.axles || 1)); }, 0) };
   }
   // tolls of no known amount, or an option nobody has said anything about (a route saved before tolls were checked:
   // HERE answers $0 for a toll-free road, so that's still one request, kept like any other)
@@ -3517,7 +3517,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (hereBusy || !S.hereKey || !tollPricing() || !window.Tolls || !model) return;
     var todo = []; choiceLists().forEach(function (l) { l.forEach(function (a) { if (hereWanted(a) && todo.indexOf(a) < 0) todo.push(a); }); });
     if (!todo.length) return;
-    hereBusy = true; var owner = route, veh = hereVehicle(), vk = veh.trailers + 't' + veh.trailerAxles, cached = 0, asked = 0;
+    hereBusy = true; var owner = route, veh = hereVehicle(), vk = veh.trailers + 't' + veh.trailerAxles + (veh.trailers && veh.axles > 2 ? 'a' + veh.axles : ''), cached = 0, asked = 0;
     var end = window.Tasks ? Tasks.begin('here-tolls', { text: 'Getting toll prices from HERE' }) : function () { };
     try {
       for (var i = 0; i < todo.length && route === owner; i++) {
