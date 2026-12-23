@@ -51,7 +51,8 @@ says "truck toll not known", is refused when a limit is set, and no car price is
 
 **Hazards.** Weather and departure times follow from the route's shape. Above the weather is a card for the chosen route: bridges listed too
 low that it probably goes under, bridges near it, bridges it was kept off, and bans by hour. The list takes any kind of bridge, so railroad bridges of
-unknown height can be added without a new place for them.
+unknown height can be added without a new place for them. If the roads can't be read back (asked twice), a bridge the route goes under can't be told from one
+beside it, so the card says in red that low bridges weren't checked.
 
 **Stops.** No change: stations, detours, fuel and range read the route's model.
 

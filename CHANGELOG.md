@@ -3,7 +3,7 @@
 ## 0.0.666 — 2026-12-22
 
 - Truck routes are now chosen on the Route step. For a rig that needs one, weather, fuel stops, range, rest stops and arrival times all follow the truck's own roads. Up to three routes for each stretch come from your Umbrel.
-- Hazards has a new card for your rig: possible low bridges, low bridges the route was kept away from, and truck bans at the hour you leave.
+- Hazards has a new card for your rig: possible low bridges, low bridges the route was kept away from, and truck bans at the hour you leave. If the bridge check fails, it says so in red.
 - On the Departure step, the Google Maps links follow the planned roads. If their miles differ in a way that matters, Gasket shows both numbers and offers to update the plan.
 - If there is no truck route, Gasket says why. Car routes are your choice only, and are marked as not checked for your rig.
 - Truck tolls show as not known instead of using the car price.

@@ -344,7 +344,8 @@
       route: async function (body, anyTime) { live(); count.valhalla++; var j; try { j = await io.route(kept(local && !anyTime ? Object.assign({}, body, { date_time: { type: 3, value: local } }) : body)); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
         // 442 no path, 170 not connected, 171 no usable road nearby: real answers. Any other error says nothing about the roads.
         if (j && (j.trip || [442, 170, 171].indexOf(j.error_code) >= 0)) return j; throw new Stop('router-unavailable', { detail: j && j.error || 'no answer', code: j && j.error_code || null }); },
-      trace: async function (route, options) { live(); if (!io.trace) return null; count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); return roads(route, j); } catch (e) { if (e instanceof Stop) throw e; return null; } },
+      // asked twice: without the road names a bridge the route goes under can't be told from one beside it
+      trace: async function (route, options) { if (!io.trace) return null; for (var n = 0; n < 2; n++) { live(); count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); var p = roads(route, j); if (p) return p; } catch (e) { if (e instanceof Stop) throw e; live(); } } return null; },
       /** The roads a piece of Google's line runs on. */
       snap: async function (pts, options) { live(); if (!io.trace) return null; count.valhalla++; try { var b = traceRequest(pts, options); b.shape_match = 'map_snap'; b.costing = 'auto'; delete b.costing_options; var j = await io.trace(b); live(); return roads({ line: measure(pts) }, j); } catch (e) { if (e instanceof Stop) throw e; return null; } }
     };

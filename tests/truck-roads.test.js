@@ -42,6 +42,9 @@ const RIG = { heightIn: 162, widthIn: 102, lengthFt: 70, weightLb: 80000, hazmat
   W = net(); const db = { date: '2026-12', maxCm: 500 }, spot = W.at(45, 10), b = { id: 'b1', lat: spot.lat, lng: spot.lng, cm: 380, over: 'Rail', under: 'US 67', lenM: 10 };
   const listed = { ...db, grid: { get: () => [b] } };
   f = await F.tripRoads({ stops: [from, to], rig: RIG }, io(W, { bridges: listed })); assert.ok(f.ok, JSON.stringify(f)); assert.ok(f.routes.every(r => !r.pts.some(p => F.hav(p, [b.lat, b.lng]) < 100)), 'no route goes under it'); const low = R.bridges(R.toRaw(f.routes[0], { sig, found: f })); assert.match(low.avoided.join(), /Rail over US 67, listed 12 ft 5 in/); assert.ok(low.checked);
+  // the road lookup fails once: asked again, and still kept off. Fails for good: not called checked
+  let fails = 1; W = net(); f = await F.tripRoads({ stops: [from, to], rig: RIG }, io(W, { bridges: listed, trace: b => fails-- > 0 ? Promise.reject(Error('busy')) : W.trace(b) })); assert.ok(f.ok && f.routes.every(r => !r.pts.some(p => F.hav(p, [b.lat, b.lng]) < 100)), 'one failed lookup changes nothing');
+  W = net(); f = await F.tripRoads({ stops: [from, to], rig: RIG }, io(W, { bridges: listed, trace: async () => { throw Error('busy'); } })); assert.ok(f.ok); assert.ok(f.routes.map(r => R.bridges(R.toRaw(r, { sig, found: f }))).every(x => !x.checked), 'never called checked');
 
   // ---- fuel legs run on the planned roads; only the ends are asked for ----
   W = net(); f = await F.tripRoads({ stops: [from, to], rig: RIG }, io(W)); const south = f.routes.find(r => r.pts.some(p => p[0] < from.lat - 0.1)), north = f.routes[0]; assert.ok(south, 'the southern way is an alternative');

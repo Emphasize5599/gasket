@@ -5692,9 +5692,10 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var b=TruckRoads.bridges(raw),li=function(list){return '<ul class="truck-list">'+list.slice(0,8).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+(list.length>8?'<li>and '+(list.length-8)+' more</li>':'')+'</ul>';},h='';
     if(b.likely.length)h+='<div class="truck-low" role="alert" data-truck-likely><b>Probably goes under '+(b.likely.length===1?'a low bridge':b.likely.length+' low bridges')+'</b>'+li(b.likely)+'<p>Check the height before you drive.</p></div>';
     h+='<div class="card truck-haz" data-truck-haz><h3>For your rig</h3>';
-    if(b.near.length)h+='<p><b>Low bridges near this route.</b> It may not go under them:</p>'+li(b.near);
+    if(!b.checked)h+='<div class="truck-low" role="alert" data-truck-unchecked><b>Low bridges weren’t checked on this route</b><p>'+(b.near.length?'Gasket couldn’t tell whether it goes under these:':'Gasket couldn’t read its roads.')+'</p>'+(b.near.length?li(b.near):'')+'<p>To check again, refresh the routes on the Route step.</p></div>';
+    else if(b.near.length)h+='<p><b>Low bridges near this route.</b> It may not go under them:</p>'+li(b.near);
     if(b.avoided.length)h+='<p><b>Kept off these low bridges:</b></p>'+li(b.avoided);
-    if(!b.near.length&&!b.avoided.length&&!b.likely.length)h+='<p>'+(b.checked?'No listed low bridge was found on it.':'Listed low bridges couldn’t be checked.')+'</p>';
+    if(b.checked&&!b.near.length&&!b.avoided.length&&!b.likely.length)h+='<p>No listed low bridge was found on it.</p>';
     h+='<p class="small">The list doesn’t have every bridge'+(b.partial?', and leaves out heights near yours':'')+'. Watch for signs.</p><div data-truck-hours>'+truckHoursHtml(raw,leg)+'</div></div>';return h;
   }
   function truckHour(raw,leg){if(!(S.trip.departNow||futureDepart())||!raw||!raw.truck||!route||!route.stops[leg])return null;var at=hzDepart(leg),p=route.stops[leg].current?A.me():route.stops[leg];if(!p||p.lat==null||!Number.isFinite(at))return null;var l=truckUI.localAt(at,p);return {at:at,local:l,key:new Date(l+':00Z').getUTCDay()+l.slice(10,13),text:TruckRoute.hour(l)};}
@@ -6172,7 +6173,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       else if (e.st === 'error') chips = '<span class="hz-ld">couldn\'t check</span>';
       else { var ks = hzKinds(e.hz); chips = ks.length ? ks.map(hzDot).join('') + '<span class="hz-n">' + e.hz.length + ' hazard' + (e.hz.length === 1 ? '' : 's') + '</span>' : '<span class="hz-ok">✓ nothing found</span>'; if(e.aiRating||e.stats.aiPending)chips+='<span class="hz-ai-note">⚠ AI still rating warnings…</span>'; }
       // which one Google Maps had (your link), as before
-      var note = a.truck ? (a.truck.likely && a.truck.likely.length ? 'possible low bridge' : 'truck route') : truckOn() ? 'car route, not checked for your rig' : list.length === 1 ? 'Google\'s only route' : legsMode() ? '' : k === altSel && pickedRoute(route) ? (altSure ? '✓ same as in Google Maps' : 'closest to what you picked') : (!pickedRoute(route) && route && route.routeIndex === k ? 'matches your link' : '');
+      var note = a.truck ? (a.truck.likely && a.truck.likely.length ? 'possible low bridge' : a.truck.checked ? 'truck route' : 'low bridges not checked') : truckOn() ? 'car route, not checked for your rig' : list.length === 1 ? 'Google\'s only route' : legsMode() ? '' : k === altSel && pickedRoute(route) ? (altSure ? '✓ same as in Google Maps' : 'closest to what you picked') : (!pickedRoute(route) && route && route.routeIndex === k ? 'matches your link' : '');
       return '<button class="hz-opt' + (k === sel ? ' on' : '') + '" data-hzk="' + k + '"><span class="hz-o1"><b>' + (a.description ? 'via ' + esc(a.description) : 'Route ' + (k + 1)) + '</b><span>' + mi.toLocaleString() + ' mi · ' + fmtDur(sec) + (tollTag(a) ? ' · ' + esc(tollTag(a)) : '') + '</span></span>' +
         (note ? '<span class="hz-note">' + esc(note) + '</span>' : '') + '<span class="hz-o2">' + chips + '</span><span class="hz-fit"><strong>'+(fit.complete?'Vehicle fit '+fit.rows[k].rank+' of '+list.length:'Not ranked — comparison incomplete')+'</strong>'+(e&&e.st==='done'?'<span>'+esc(fit.rows[k].fit.reasons.join(' · '))+'</span>':'')+'</span></button>';
     }).join('') + '</div>';
