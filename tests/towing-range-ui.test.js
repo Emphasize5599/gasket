@@ -48,7 +48,7 @@ const SHOTS = process.env.TOW_SHOTS;
       const facts = await p.evaluate(() => { const r = __trip.state().result; return { burn: r.acc.legs[0].burnGal, mid: r.opts.model.load.midGal }; }); assert.ok(Math.abs(facts.burn - facts.mid) < 0.5, 'the cost uses the expected fuel: ' + JSON.stringify(facts));
 
       // DEF: gallons and where to refill, no price
-      const def = await p.innerText('[data-def-trip]'); assert.match(def, /DEF: about 1\.5 gal[\s\S]*Fill DEF by mile \d+/); assert.ok(!/price|\$|cost/i.test(def), def); await shot('[data-def-trip]', 'def');
+      const def = await p.innerText('[data-def-trip]'); assert.match(def, /DEF: about 1\.5 gal[\s\S]*Fill DEF at [\s\S]*Love's Travel Stop \(mile \d+\)\. It gets low by mile \d+\.[\s\S]*Probably has DEF at the truck pumps; check first/); assert.ok(!/price|\$|cost/i.test(def), def); await shot('[data-def-trip]', 'def');
       await p.evaluate(() => { Garage.car().def.levelPct = 100; window.dispatchEvent(new CustomEvent('defchange')); }); await p.waitForFunction(() => /Enough for the trip/.test(document.querySelector('[data-def-trip]').innerText));
       assert.ok(await p.evaluate(() => __trip.state().result.plan.ok), 'a DEF level doesn’t undo the plan');
 

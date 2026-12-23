@@ -13,6 +13,7 @@ assert.match(decodeURIComponent(K.osmUrl(a)),/nwr\["amenity"="fuel"\]/);
 const element=(type,id,lat,lon,brand)=>({type,id,lat,lon,tags:{amenity:'fuel',brand}});
 const open=K.normalizeOsm({elements:[element('node',1,34.745,-92.29,'Exxon'),{...element('way',2,undefined,undefined,'Exxon'),center:{lat:34.74501,lon:-92.29001}},element('node',3,40,-92,'Exxon'),element('node',4,34.74,-92.3,'Unknown Brand')]},a,P);
 assert.equal(open.length,1,'deduplicate node/way, reject outside area and unsupported brands');
+{const el=(id,lat,tags)=>({type:'node',id,lat,lon:-92.29,tags:{amenity:'fuel',brand:'Exxon',...tags}}),rows=K.normalizeOsm({elements:[el(1,34.745,{}),el(2,34.7451,{hgv:'yes','fuel:adblue':'yes'}),el(3,34.76,{'fuel:adblue':'no'}),el(4,34.77,{})]},a,P);assert.equal(rows.length,3);assert.deepEqual([rows[0].truck,rows[0].def],[true,{pump:true}],'truck pumps mapped apart keep their tags');assert.deepEqual([rows[1].truck,rows[1].def],[undefined,{pump:false}]);assert.ok(!('def' in rows[2]),'not tagged is not "no"');}
 assert.equal(open[0].google,false);assert.deepEqual(open[0].prices,{});
 const w={id:'web:0x1:0x2',name:'Exxon',lat:34.745,lng:-92.29,prices:{regular:{price:3.123,updated:null}},source:'Google Maps web',mapsUri:'https://www.google.com/maps/place/Exxon',google:true};
 const merged=K.merge(open,[w],a,P);

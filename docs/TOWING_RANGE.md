@@ -55,8 +55,8 @@ Ours unless a source is named. Correct them here and in the named place.
 13. Without wind and hills nothing else changes for trips without a trailer, even though loadfuel.js could count speeds over 61 mph.
 14. Electric and hydrogen trips don't count the trailer. The page says so and suggests shorter stretches.
 15. DEF gallons shown use the expected diesel; the refill mile uses the cautious one, so it comes a little early.
-16. No station is known to sell DEF. A planned Love's, Pilot, Flying J, TA or Petro is named as "probably has it. Check first."
-    (coordinator's rule in TODO.md, T13)
+16. Which stops probably have DEF, and which one is picked, is a rule and not a fact: see "The rule for a station with no tag" in
+    [DEF.md](DEF.md).
 17. After a DEF refill the tank is taken as full.
 
 18. Miles whose hills and wind aren't known are never guessed from the area or season.
@@ -65,7 +65,8 @@ Not changed: range shown on the Garage page is without a trailer.
 
 ## DEF on a trip
 
-deftrip.js, on Departure for diesels from 2009. Gallons and where to refill; no prices or cost, by the owner's decision of 2026-12-22.
+deftrip.js, on Departure for diesels from 2009. Gallons and where to refill, by the rule in [DEF.md](DEF.md); no prices or cost
+(owner, 2026-12-22).
 Changing the DEF level doesn't throw away the plan.
 
 ## If it looks wrong

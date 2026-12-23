@@ -24,6 +24,7 @@ set('levelPct', '0'); assert.equal(d.def.levelPct, 0, 'empty tank is kept');
 set('levelPct', ''); assert.ok(!('levelPct' in d.def) && !('levelAt' in d.def));
 set('useMode', 'mpg'); assert.match(box.innerHTML, /data-def="useMpg" value=""/); assert.equal(d.def.usePct, 2.5, 'the other way of entering it is kept');
 set('uses', ''); assert.ok(!('uses' in d.def)); set('uses', 'no'); assert.equal(d.def.uses, false); assert.doesNotMatch(box.innerHTML, /tankGal/);
+assert.doesNotMatch(fs.readFileSync('assets/web/defcar.js', 'utf8'), /price|cost/i, 'no prices are read, so the card promises none (docs/DEF.md)');
 assert.ok(saves > 5); assert.ok(events.length > 5 && events.every((t) => t === 'defchange'), 'never garagechange: a finished plan stays');
 onChange({ target: { dataset: {} } });   // anything else on the page is left alone
 console.log('defcar: ok');

@@ -63,4 +63,16 @@ assert.equal(run({ settings: S({ levelPct: 30 }), stops: [pump(660, 4, { detourG
 assert.deepEqual(Def.fromOsm({ 'fuel:adblue': 'yes' }), { pump: true, jug: null });
 assert.deepEqual(Def.fromOsm({ 'fuel:adblue:canister': 'yes', 'fuel:adblue': 'no' }), { pump: false, jug: true });
 assert.deepEqual(Def.fromOsm(null), { pump: null, jug: null });
+// likely: a big chain AND a truck sign; the brand alone, small stores and other brands aren't
+for (const [name, chain, want, truck] of [['Pilot Travel Center', 'pilot', true], ["Love's Travel Stop", 'loves', true], ['Petro Stopping Center', 'ta', true], ['Flying J Travel Plaza', 'pilot', true], ['Pilot', 'pilot', false], ["Love's", 'loves', false], ['Pilot', 'pilot', true, true],
+  ["Love's Country Store", 'loves', false], ['TA Express Travel Center', 'ta', false], ['TA Express', 'ta', true, true], ["Joe's Truck Stop", '', false], ["Joe's Truck Stop", '', false, true], ["Buc-ee's Travel Center", 'bucees', false]]) assert.equal(Def.likely({ name, chain, truck }), want, name + ' ' + !!truck);
+{ const low = S({ levelPct: 30 }), L = (mi, x) => Object.assign({ mi, name: 'l' + mi, def: { pump: null, likely: true } }, x), first = (stops, nearby) => run({ settings: low, stops, nearby }).fills[0];   // gets low at mile 667
+  let f = first([L(200), L(400), L(600)]); assert.equal(f.stop, 1, 'one with another likely one after it'); assert.deepEqual(f.spare, { stop: 2 }); assert.equal(f.likely, true);
+  f = first([L(200), L(600)], [L(640)]); assert.equal(f.stop, 1); assert.deepEqual(f.spare, { near: 0 }, 'a truck stop on the way is something to fall back on');
+  f = first([L(600), L(800)]); assert.equal(f.stop, 0); assert.equal(f.spare, null, 'the next one is after it gets low');
+  f = first([L(600)], [L(600.3)]); assert.equal(f.spare, null, 'the same place listed twice is no spare');
+  f = first([pump(100), L(400), L(600)]); assert.equal(f.stop, 0, 'a listed pump goes first, though it is earlier'); assert.equal(f.likely, false);
+  f = first([L(600)], [pump(300)]); assert.equal(f.stop, null); assert.equal(f.near, 0, 'and before a likely one on its own');
+  f = first([L(400, { def: { pump: false, likely: true } }), { mi: 500 }]); assert.equal(f.stop, null, 'tagged no, and unknown elsewhere, never count'); assert.equal(f.near, null);
+  const r = run({ settings: low, stops: [{ mi: 500 }], nearby: [L(300), L(450), L(900)] }); assert.equal(r.fills[0].near, 0); assert.deepEqual(r.fills[0].spare, { near: 1 }); assert.equal(r.needsTruckStop, false); near(r.usedGal, 1.5); assert.equal(r.cost, null); }
 console.log('def: ok');

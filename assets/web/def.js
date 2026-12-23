@@ -53,9 +53,21 @@
     return { pump: yn(tags && tags['fuel:adblue']), jug: yn(tags && tags['fuel:adblue:canister']) };
   }
 
+  var CHAIN = /^(pilot|loves|ta)$/;   // Restrooms.chainOf: Pilot and Flying J, Love's, TA and Petro
+  var TRUCK_NAME = /\b(travel ?(stop|plaza|cent(er|re))s?|truck ?(stop|plaza|cent(er|re))s?|stopping cent(er|re)s?)\b/i, SMALL = /\b(convenience|country store|express)\b/i;
+  /** Whether a station probably has DEF though no tag says (docs/DEF.md, "The rule"): one of the big chains AND a sign it serves trucks.
+   *  s: {chain, name, truck: true when it's tagged for trucks}. The brand alone isn't enough. */
+  var SPARE_MI = 1;   // the next one to try is at least this much farther on: the same truck stop can be in the list twice
+  function likely(s) {
+    if (!s || !CHAIN.test(s.chain || '')) return false;
+    return s.truck === true || TRUCK_NAME.test(s.name || '') && !SMALL.test(s.name || '');
+  }
+
   /**
    * stops: the planned stops in route order: [{mi, name, detourGal, def: {pump: true|false|null, jug, price, at}}]
    *   detourGal = diesel burned going to the stop and back to the route; pump null = nobody says whether it has a DEF pump.
+   *   def.likely = no tag says, but it probably has one (likely() above). It can cover a refill; a pump listed as having DEF goes first.
+   * nearby: other stations on the route, same shape. They're used only when no planned stop will do, and as the next one to try.
    * dieselTo(mi) = gallons of diesel burned from the start to mile mi (trip.js model.galTo), without detours.
    *
    * -> {ok: false, reason: 'notUsed' | 'missing' | 'route', missing}
@@ -64,6 +76,8 @@
    *   fills   what covers the trip: [{fromMi, byMi, stop, sellers, unknown, buyGal, price, cost}]
    *           byMi = last mile to have bought DEF; stop = index of the planned stop to buy at, or null: a truck stop has to be
    *           added between fromMi and byMi. sellers / unknown = planned stops in that stretch with a DEF pump / that might.
+   *           near = index into nearby when the refill is there instead; likely = nobody says for sure that the chosen one has DEF;
+   *           spare = {stop} or {near}: another one after it, still before byMi, or null: call ahead or carry a jug
    *   cost    {gal, perGal, total, basis: 'fills' | 'planned'} for the DEF used, or null: no published price to go by
    */
   function trip(o) {
@@ -75,10 +89,13 @@
     var r = ratio(s, o.dieselMpg), tank = valid('tankGal', s.tankGal), level = tank * valid('levelPct', s.levelPct) / 100, lowGal = tank * lowPct(s) / 100;
     var stops = (o.stops || []).map(function (x, i) { return { i: i, mi: Math.min(total, Math.max(0, +x.mi || 0)), det: Math.max(0, +x.detourGal || 0), def: x.def || null }; })
       .sort(function (a, b) { return a.mi - b.mi || a.i - b.i; });
+    var nearby = (o.nearby || []).map(function (x, i) { return { near: i, i: -1, mi: +x.mi, det: Math.max(0, +x.detourGal || 0), def: x.def || null }; }).filter(function (x) { return x.mi >= 0 && x.mi <= total; }).sort(function (a, b) { return a.mi - b.mi; });
+    function isKnown(x) { return !!x.def && x.def.pump === true; }
+    function isLikely(x) { return !!x.def && x.def.pump == null && x.def.likely === true; }
     // DEF used by the time the truck is at mile mi: a stop passed on the way costs its whole detour
     function usedAt(mi) { var g = to(mi); stops.forEach(function (x) { if (x.mi < mi) g += x.det; }); return g * r; }
     // ... and on arriving at a stop: half its own detour, and all of the ones before it
-    function usedAtStop(x) { var g = to(x.mi); stops.forEach(function (y) { if (y === x) g += y.det / 2; else if (y.mi < x.mi || y.mi === x.mi && y.i < x.i) g += y.det; }); return g * r; }
+    function usedAtStop(x) { var g = to(x.mi); stops.forEach(function (y) { if (y === x) g += y.det / 2; else if (y.mi < x.mi || y.mi === x.mi && y.i < x.i) g += y.det; }); if (x.near != null) g += x.det / 2; return g * r; }
     var allDet = stops.reduce(function (n, x) { return n + x.det; }, 0), used = (to(total) + allDet) * r, EPS = 1e-9;
     // the last mile (from `from`) by which at most `gal` has been used, or null when that's not before the end
     function mileAt(gal, from) {
@@ -89,18 +106,25 @@
       return lo;
     }
     var lowMi = mileAt(level - lowGal, 0), fills = [];
-    // walk the trip: buy at the last planned DEF pump before it gets low (fewest stops), filling the tank each time
+    // walk the trip: buy at the last DEF pump before it gets low (fewest stops), filling the tank each time. Order: a planned stop
+    // listed as having DEF; a likely planned one with another after it; a listed one on the way (an extra stop); a likely planned one
+    // on its own; then likely ones on the way.
     var from = 0, have = level, usedBefore = 0, done = {};
     for (var guard = 0; guard < 500; guard++) {
       var by = mileAt(usedBefore + have - lowGal, from); if (by == null) break;
-      var reach = stops.filter(function (x) { return !done[x.i] && x.mi >= from - EPS && usedAtStop(x) >= usedBefore - EPS && usedAtStop(x) <= usedBefore + have - lowGal + EPS; });
-      var sell = reach.filter(function (x) { return x.def && x.def.pump === true; }), maybe = reach.filter(function (x) { return !x.def || x.def.pump == null; }), at = sell[sell.length - 1] || null;
+      var inReach = function (x) { return x.mi >= from - EPS && usedAtStop(x) >= usedBefore - EPS && usedAtStop(x) <= usedBefore + have - lowGal + EPS; };
+      var reach = stops.filter(function (x) { return !done[x.i] && inReach(x); }), way = nearby.filter(function (x) { return inReach(x) && (isKnown(x) || isLikely(x)); });
+      var sell = reach.filter(function (x) { return x.def && x.def.pump === true; }), maybe = reach.filter(function (x) { return !x.def || x.def.pump == null; }), at = null;
+      var ok = reach.filter(function (x) { return isKnown(x) || isLikely(x); }), spareOf = function (x) { return ok.concat(way).filter(function (y) { return y !== x && y.mi > x.mi + SPARE_MI; }).sort(function (a, b) { return isKnown(b) - isKnown(a) || a.mi - b.mi; })[0] || null; };
+      var backed = function (x) { return !!spareOf(x); };
+      [[ok, isKnown], [ok, backed], [way, isKnown], [ok, isLikely], [way, backed], [way, isLikely]].forEach(function (q) { if (!at) at = q[0].filter(q[1]).pop() || null; });
+      var spare = at && spareOf(at), planned = at && at.near == null;
       var usedHere = at ? usedAtStop(at) : Math.max(usedBefore, Math.min(usedAt(by), usedBefore + Math.max(0, have - lowGal)));
       var buy = Math.max(0, tank - (have - (usedHere - usedBefore))), price = at ? pumpPrice(at.def, o.now, o.maxAgeMs) : null;
-      fills.push({ fromMi: from, byMi: by, stop: at ? at.i : null, sellers: sell.map(function (x) { return x.i; }), unknown: maybe.map(function (x) { return x.i; }),
+      fills.push({ fromMi: from, byMi: by, stop: planned ? at.i : null, near: at && !planned ? at.near : null, likely: !!at && !isKnown(at), spare: !spare ? null : spare.near == null ? { stop: spare.i } : { near: spare.near }, sellers: sell.map(function (x) { return x.i; }), unknown: maybe.map(function (x) { return x.i; }),
         buyGal: buy, price: price, cost: price == null ? null : price * buy });
-      if (at) stops.forEach(function (x) { if (x.mi < at.mi || x === at) done[x.i] = true; });
-      from = at ? at.mi : by; have = tank; usedBefore = usedHere;
+      if (planned) stops.forEach(function (x) { if (x.mi < at.mi || x === at) done[x.i] = true; });
+      from = at ? at.mi : by; if (at && !planned) nearby = nearby.filter(function (x) { return x.mi > at.mi; }); have = tank; usedBefore = usedHere;
     }
     // cost of the DEF this trip uses: at the price of the stops it's bought at; with none needed, the lowest one published on the way
     var cost = null;
@@ -116,9 +140,9 @@
     var end = level - used;
     return { ok: true, dieselGal: to(total) + allDet, usedGal: used, endGal: Math.max(0, end), endPct: Math.max(0, end) / tank * 100,
       runsLow: lowMi != null, low: lowMi == null ? null : { mi: lowMi, emptyMi: mileAt(level, 0) },
-      fills: fills, needsTruckStop: fills.some(function (f) { return f.stop == null; }), cost: cost };
+      fills: fills, needsTruckStop: fills.some(function (f) { return f.stop == null && f.near == null; }), cost: cost };
   }
 
-  var api = { LOW_PCT: LOW_PCT, LIMITS: LIMITS, HINT: HINT, valid: valid, ratio: ratio, missing: missing, lowPct: lowPct, pumpPrice: pumpPrice, fromOsm: fromOsm, trip: trip };
+  var api = { LOW_PCT: LOW_PCT, LIMITS: LIMITS, HINT: HINT, valid: valid, ratio: ratio, missing: missing, lowPct: lowPct, pumpPrice: pumpPrice, fromOsm: fromOsm, likely: likely, trip: trip };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Def = api;
 })(typeof window !== 'undefined' ? window : globalThis);

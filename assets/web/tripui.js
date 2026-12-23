@@ -3354,7 +3354,13 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   function bindTow(el){(el||document).querySelectorAll('[data-tow-edit]').forEach(function(b){b.onclick=editTow;});}
   /** Garage's mpg-by-speed curve, with the trailer in it while towing. */
   function speedFn(){var sf=Garage.speedFn&&Garage.speedFn(),l=sf&&carModel().load;return sf&&l&&!l.missing?Object.assign({},sf,{f:TowRange.speedFn(l)}):sf||null;}
-  function defTripHtml(r){var c=Garage.car();if(!window.DefTrip||!window.DefCar||KIND()!=='gas'||!DefCar.applies(c)||!r.plan.ok)return '';return DefTrip.html({settings:c.def,dieselMpg:ownMpg(),model:r.opts.model,stops:scoutStops(r).map(function(x){return {mi:x.c.d,name:x.c.station.name||'Fuel stop',detourMi:x.c.detourMi,truckStop:/^(loves|pilot|ta)$/.test(x.c.chain||window.Restrooms&&Restrooms.chainOf(x.c.station.name,x.c.station.website)||'')};})},esc);}
+  function defStation(c){var s=c.station;return {mi:c.d,name:s.name||'Fuel stop',detourMi:c.detourMi,chain:c.chain||window.Restrooms&&Restrooms.chainOf(s.name,s.website)||'',truck:s.truck===true,def:s.def||null};}
+  /** The DEF card (deftrip.js; the rule is in docs/DEF.md). Nearby = the plan's stations within the detour limit, without the ones ruled out for this rig. */
+  function defTripHtml(r){
+    var c=Garage.car();if(!window.DefTrip||!window.DefCar||KIND()!=='gas'||!DefCar.applies(c)||!r.plan.ok)return '';
+    var stops=scoutStops(r).map(function(x){return x.c;}),off={},near=r.plan.cands||[];stops.forEach(function(x){off[x.station.id]=1;});scoutSkip(near).forEach(function(id){off[id]=1;});
+    return DefTrip.html({settings:c.def,dieselMpg:ownMpg(),model:r.opts.model,stops:stops.map(defStation),nearby:near.filter(function(x){return x&&x.station&&!off[x.station.id];}).map(defStation)},esc);
+  }
   function carModel() { var m=Garage.carModel();var pc=phevCfg();if(pc)m=PhevTrip.gasModel(m,pc);if(S.trafficEnergy){var e=engineFacts(Garage.car());if(e)m=Object.assign({},m,{engine:e});}var tow=towLoad(Garage.car(),m);if(tow)m=Object.assign({},m,{load:tow});return m; }
 
   // ---------- every route option Google Maps shows ----------

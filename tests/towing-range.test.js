@@ -75,8 +75,12 @@ assert.ok(!/T\.buildRoute\([^;]{0,60}Garage\.carModel/.test(src) && !/\bT\.plan\
 assert.equal((src.match(/Planner\.run\(/g) || []).length, (src.slice(from, to).match(/Planner\.run\(/g) || []).length, 'nothing plans around planAsync'); assert.ok(src.indexOf('towNeed()', from) < src.indexOf('Planner.run(', from) && src.indexOf('towStale(', from) < src.indexOf('Planner.run(', from));
 
 // DEF: expected gallons, refills by the cautious figure, no price
-const Dt = require('../assets/web/deftrip.js'), def = { uses: true, usePct: 3, tankGal: 5, levelPct: 25 }, at5 = [{ mi: 60, name: 'Exxon', detourMi: 0 }, { mi: 100, name: 'Pilot', detourMi: 0, truckStop: true }];
-const d1 = Dt.plan({ settings: def, dieselMpg: 17, model: mt, stops: at5 }); near(d1.gal, mt.load.midGal * 0.03, 0.001, 'expected'); assert.match(d1.lines.join(' '), /^Fill DEF by mile 21\d\. Stop 2, Pilot \(mile 100\), probably has it/);
+const Dt = require('../assets/web/deftrip.js'), def = { uses: true, usePct: 3, tankGal: 5, levelPct: 25 }, at5 = [{ mi: 60, name: 'Exxon', detourMi: 0 }, { mi: 100, name: 'Pilot Travel Center', chain: 'pilot', detourMi: 0 }], loves = mi => ({ mi, name: "Love's Travel Stop", chain: 'loves', detourMi: 1 });
+const d1 = Dt.plan({ settings: def, dieselMpg: 17, model: mt, stops: at5 }); near(d1.gal, mt.load.midGal * 0.03, 0.001, 'expected'); assert.match(d1.lines.join(' '), /^Fill DEF at Stop 2, Pilot Travel Center \(mile 100\)\. It gets low by mile 21\d\. Probably has DEF at the truck pumps; check first\. It’s the only likely one before mile 21\d, so call ahead or carry a jug\.$/);
+const say = (stops, nearby) => Dt.plan({ settings: def, dieselMpg: 17, model: mt, stops, nearby }).lines.join(' ');
+assert.match(say(at5, [loves(180)]), /Next one to try: Love's Travel Stop \(mile 180\)\.$/); assert.match(say(at5.slice(0, 1), [loves(180)]), /^Fill DEF at Love's Travel Stop \(mile 180\)[^]*This is an extra stop/);
+assert.match(say(at5.slice(0, 1)), /^DEF gets low by mile 21\d, and no likely place[^]*Call ahead to a truck stop or carry a jug\.$/); assert.match(say([Object.assign({ def: { pump: true } }, at5[0])]), /Exxon \(mile 60\)[^]*Listed as having DEF at the pump\.$/);
+assert.match(say([Object.assign({ def: { pump: false } }, at5[1])]), /no likely place/);
 assert.match(Dt.plan({ settings: Object.assign({}, def, { levelPct: 100 }), dieselMpg: 17, model: mt, stops: at5 }).lines[0], /Enough for the trip/); assert.match(Dt.plan({ settings: Object.assign({}, def, { levelPct: 5 }), dieselMpg: 17, model: mt, stops: [] }).lines[0], /already low/);
 assert.equal(Dt.plan({ settings: { uses: false }, dieselMpg: 17, model: mt, stops: [] }), null); assert.ok(Dt.plan({ settings: null, dieselMpg: 17, model: mt, stops: [] }).need); assert.ok(!/\$|price/i.test(Dt.html({ settings: def, dieselMpg: 17, model: mt, stops: at5 }, String)));
 

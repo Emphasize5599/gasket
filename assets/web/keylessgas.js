@@ -39,10 +39,14 @@
       var name=t.brand||t.name||t.operator||'',brand=P.detectBrand([t.brand,t.name,t.operator].filter(Boolean).join(' '),t.website);
       if(!brand||typeof c.lat!=='number'||typeof c.lon!=='number')return;
       var s={id:'osm:'+e.type+':'+e.id,name:name,brand:brand,lat:c.lat,lng:c.lon,address:[t['addr:housenumber'],t['addr:street'],t['addr:city'],t['addr:state']].filter(Boolean).join(' '),state:t['addr:state']||'',prices:{},source:'OpenStreetMap',google:false,osm:true};
+      // for DEF (docs/DEF.md): kept only when the map says
+      if(t['fuel:HGV_diesel']==='yes'||/^(yes|designated|only)$/.test(t.hgv||''))s.truck=true;
+      if(/^(yes|no)$/.test(t['fuel:adblue']||''))s.def={pump:t['fuel:adblue']==='yes'};
       if(!contains(s,a,P)||seen[s.id])return;
       seen[s.id]=true;
       // Collapse duplicated node/way representations only within the same brand's forecourt.
-      if(rows.some(function(r){return r.brand===s.brand&&P.haversineMi(r.lat,r.lng,s.lat,s.lng)<0.025;}))return;
+      var twin=rows.find(function(r){return r.brand===s.brand&&P.haversineMi(r.lat,r.lng,s.lat,s.lng)<0.025;});
+      if(twin){if(s.truck)twin.truck=true;if(s.def&&(!twin.def||s.def.pump))twin.def=s.def;return;}   // car and truck pumps are sometimes mapped apart
       rows.push(s);
     });
     return rows;
