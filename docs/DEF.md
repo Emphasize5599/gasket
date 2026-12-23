@@ -88,7 +88,7 @@ This makes DEF likely at a big chain's truck stop, not certain at a given one. A
 
 The fuel plan itself never changes for DEF. The small detour to an extra DEF stop isn't added to the gallons.
 
-**Limits.** Gasket gets most stations from Google, which has no DEF or truck tags, so the name is nearly always the only sign. OpenStreetMap tags arrive only when stations are searched that way, and that search keeps only brands Gasket knows, which these five chains aren't.
+**Limits.** No station Gasket has today carries a DEF or truck tag: Google doesn't give them, and `keylessgas.js` drops them from OpenStreetMap stations (and that search keeps only brands Gasket knows, which these five chains aren't). So the name is the only sign, and nothing is listed as having or not having a pump yet. The rule reads `station.truck` and `station.def` (`{pump: true | false}`) when a source fills them. A change to `keylessgas.js` must also go into the companion's exact copy.
 
 ## The calculation
 
