@@ -30,7 +30,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 
 | No. | Subject | Status |
 |---|---|---|
-| T1 | Roads closed to trucks | Built, not published. Must work without installing the map again (owner 2026-12-22): Companion writes the ban list into the installed map once; US list and Northeast size test still running |
+| T1 | Roads closed to trucks | Truck Routes 0.1.2 adds the bans to the installed map by itself, no new install (docs/VALHALLA_UMBREL.md); 26,958 roads, US and Canada. Whole US estimate: 5 to 6 GB more disk, 1 to 5 minutes; not measured on the owner's Umbrel. Next: Trips shows when a route wasn't checked (`gasket.truckBans`). Known gaps: Valhalla ignores the limits without saying so when there is no legal route, and may stay on banned roads for miles near a stop. Later: tell the driver the miles on banned roads |
 | T2 | Truck drive times in cities | Released in 0.0.663. Compared with Google's car times, not real truck drives |
 | T3 | Rig size without a trailer | Shipped 0.0.665. Needs a phone check |
 | T4 | Towing mileage: the driver's own mpg with the trailer | Shipped 0.0.665 (docs/TOWING_MILEAGE.md). Needs real fill-ups to check |

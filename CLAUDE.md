@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## Gasket Truck Routes 0.1.2 - truck bans on installed maps (T1)
+
+Merged companion/truck-bans (815b7f8). At start bans.js appends changed copies of the affected tiles to valhalla_tiles.tar and repoints its index; the original tiles stay, bans.undo.json restores the file byte for byte, and an interrupted run starts again from the original. It refuses without enough free disk. New installs get the same rules from truck-limits.lua in graph.lua. Every route answer starts with gasket.truckBans; anything but state 'checked' means not checked. Measured: Northeast with hills +1.27 GB, 15-19 s, routes off 7 s, 0 of 143,795 limited roads differ from a new map. Whole US is an estimate (docs/VALHALLA_UMBREL.md).
+
 ## 0.0.667 - the VIN box on phones
 
 0.0.666's CI failed vin-typed-redraw-ui, so it has no APK: at 320 px with Linux's wider font the VIN box shrank until its eye button covered the middle, and the click never landed. On phones the box shared its row with Scan and Look up. Up to 480 px wide .vin-row now wraps: the box takes the line, the buttons go under it; the test measures it. A new commit can't publish under an already tagged version, hence the bump.
