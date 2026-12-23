@@ -2,7 +2,7 @@
 // The router part of docs/DEMO_FLEET.md: tests/fixtures/demo-trips.json, asked exactly as the phone asks (rig.js, truckroute.js).
 // usage: [TOKEN=…] node tools/demo-fleet-check.js <address> [trip id or its start …]
 //   with TOKEN: the companion (<address>/v1/valhalla/…). Without: a plain Valhalla (<address>/…), under one question a second.
-// ok = as expected, gap = a plain Valhalla is known to miss this one, DIFF = look at it. Never prints the address or the token.
+// ok = as expected, gap = known to go wrong (a plain Valhalla lacks the limit, or OpenStreetMap does), DIFF = look at it. Never prints the address or the token.
 require('../assets/web/democars.js');
 const T = require('../assets/web/truckroute.js'), Rig = require('../assets/web/rig.js'), Low = require('../assets/web/lowbridges.js');
 const trips = require('../tests/fixtures/demo-trips.json').trips, cars = Object.fromEntries(globalThis.DemoCars.create().map((c) => [c.id, c]));
@@ -30,7 +30,7 @@ function compare(e, got) {
   return out;
 }
 async function main() {
-  const [base, ...only] = process.argv.slice(2), token = process.env.TOKEN; let last = 0, bad = 0;
+  const [base, ...only] = process.argv.slice(2), token = process.env.TOKEN; let last = 0, bad = 0, gaps = 0;
   if (!base) throw new Error('Give the address.');
   async function ask(what, body) {
     if (!token) { const wait = last + 1200 - Date.now(); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait)); last = Date.now(); }
@@ -52,10 +52,10 @@ async function main() {
           got.bridges = Low.check(Low.open(require('../assets/web/lowbridges-data.js')), r.line, pieces, (q.heightIn + T.DEFAULTS.bridgeMarginIn) * 2.54).under.map((h) => h.bridge.over);
         }
       }
-      const diff = compare(t.expect, got), known = diff.length && t.needs === 'gasket-map' && !token; if (diff.length && !known) bad++;
+      const diff = compare(t.expect, got), known = diff.length && (!!t.knownGap || t.needs === 'gasket-map' && !token); gaps += known ? 1 : 0; if (t.knownGap && !diff.length) diff.push('this known gap is gone: take knownGap off'); if (diff.length && !known) bad++;
       console.log((!diff.length ? 'ok   ' : known ? 'gap  ' : 'DIFF ') + t.id.padEnd(22) + ' ' + got.mode.padEnd(6) + (r ? r.miles.toFixed(1) + ' mi' : '') + (diff.length ? '  <- ' + diff.join('; ') : '') + '  ' + got.roads.slice(0, 6).join(', '));
     }
-    console.log(bad ? bad + ' to look at' : 'all as expected');
+    console.log(bad ? bad + ' to look at' : 'nothing unexpected' + (gaps ? '; ' + gaps + ' known gaps, which did not pass' : ''));
   } catch (e) { throw new Error(String(e && e.message || e).split(base).join('<address>')); }
 }
 module.exports = { question, compare, trips };

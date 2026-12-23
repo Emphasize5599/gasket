@@ -127,6 +127,7 @@ Expected results are for the demo as added. **Checked** says what ran on 2026-12
 | Bridge only the federal list knows is low (13 ft 9 in) | `demo-semi`, west to south side of South Bend IN, US 20/31 | A low bridge warning for Locust Road, so the app looks for a way around. None for `demo-daycab` | router, plus Gasket's list; the way around: no |
 | Truck ban | `demo-semi`, Robbinsville NC to Maryville TN | Cherohala Skyway, 92 mi. A car takes US 129, 57 mi | router |
 | Length limit (45 ft) | CA 152 over Hecker Pass, Watsonville to Gilroy | `demo-semi`, `demo-coach`, `demo-artic` go around. `demo-npr`, `demo-classc` drive it | router, and it misses this limit as expected. Only the Umbrel's map has it |
+| Length limit OpenStreetMap lacks (39 ft) | `demo-semi`, CA 175, Hopland to Lakeport | Should go around. `demo-npr` may drive it | **Known gap, fails everywhere**: the router sends the semi over it. T1 in TODO.md |
 | Weight limit for trucks | Albuquerque NM, Paseo del Norte | `demo-semi`, `demo-npr` stay off NM 423 | same |
 | Hazardous load | Silverthorne to Georgetown CO | `demo-tanker` takes US 6 over Loveland Pass, 33 mi. `demo-semi` takes I-70's tunnel, 23.5 mi | router |
 | Propane | `demo-classc`, Baltimore MD through the Fort McHenry tunnel | Only a "Watch for" line about propane: Gasket doesn't route around it | no |
@@ -146,7 +147,6 @@ Expected results are for the demo as added. **Checked** says what ran on 2026-12
 | Charging, hydrogen, plug-in | `demo-tesla`, `demo-mirai`, `demo-prime` | As before | app |
 
 `demo-artic` is let onto US 129 through the Smokies in bus mode, because OpenStreetMap bans only trucks there. The posted limit is about truck length. A real 60 ft bus shouldn't use it.
-CA 175 (39 ft limit) isn't marked in OpenStreetMap at all, so no router built on it can know.
 
 ### Running the router check
 
@@ -155,7 +155,7 @@ node tools/demo-fleet-check.js https://valhalla1.openstreetmap.de
 TOKEN=... node tools/demo-fleet-check.js <companion address>
 ```
 
-It prints `gap` for the length and weight trips a plain Valhalla is known to miss, `DIFF` for anything else that isn't as expected, and never prints the address or the token. The public server is for testing only: one question a second.
+It prints `gap` for the length and weight trips a plain Valhalla is known to miss and for CA 175 everywhere, `DIFF` for anything else that isn't as expected, and never prints the address or the token. The public server is for testing only: one question a second.
 
 ## Sources
 
