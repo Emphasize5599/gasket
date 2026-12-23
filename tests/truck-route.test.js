@@ -13,7 +13,17 @@ const banned = r => { const d = T.describe(r), s = JSON.stringify(d); assert.ok(
 (async () => {
   // ---- the rig: nothing about height is assumed ----
   const r0 = T.rig({ widthIn: 102 }); assert.equal(r0.ok, false); assert.deepEqual(r0.missing, ['height']); assert.equal(r0.options, null);
-  const r1 = T.rig(RIG); assert.deepEqual(r1.options, { height: 4.12, width: 2.6, length: 21.34, weight: 36.29, hazmat: false }); assert.deepEqual(r1.assumed, []);
+  const r1 = T.rig(RIG); assert.deepEqual(r1.options, { height: 4.12, width: 2.59, length: 21.34, weight: 36.28, hazmat: false }); assert.deepEqual(r1.assumed, []);
+  // a rig exactly at a signed limit passes, one over it doesn't. The signs as Valhalla 3.9.3 stores them (graph.lua, pbfgraphparser.cc, graphenhancer.cc)
+  { const f = Math.fround, cut = v => Math.trunc(f(f(v) * 100)), len = m => cut(Math.round(m * 100) / 100), tons = lb => Math.round(f(cut(Math.floor(lb / 2000 * 100 + 0.5) / 100) * f(0.907))), pass = (v, sign) => f(v) <= f(sign * 0.01);
+    const of = x => T.rig(Object.assign({}, RIG, x)).options;
+    assert.deepEqual([len(102 * 0.0254), len(53 * 0.3048), len(65 * 0.3048), len(39 * 0.3048), tons(80000), tons(50000), tons(60000)], [259, 1615, 1981, 1189, 3628, 2268, 2721]);
+    for (let i = 72; i <= 144; i++) { const s = len(i * 0.0254); assert.ok(pass(of({ widthIn: i }).width, s), 'width ' + i); assert.ok(!pass(of({ widthIn: i + 1 }).width, s), 'width over ' + i); }
+    for (let ft = 20; ft <= 120; ft++) { const s = len(ft * 0.3048); assert.ok(pass(of({ lengthFt: ft }).length, s), 'length ' + ft); assert.ok(!pass(of({ lengthFt: ft + 1 / 12 }).length, s), 'length over ' + ft); }
+    for (let lb = 6000; lb <= 160000; lb += 100) { assert.ok(pass(of({ weightLb: lb }).weight, tons(lb)), 'weight ' + lb); assert.ok(!pass(of({ weightLb: lb + 100 }).weight, tons(lb)), 'weight over ' + lb); }
+    for (const h of [150, 162, 168]) assert.ok(of({ heightIn: h }).height >= h * 0.0254, 'height is never made lower'); }
+  // only a tractor with its trailer says so; everything else is held to the limit for single trucks
+  assert.equal(T.rig(Object.assign({ semi: true }, RIG)).options.axle_count, 5); assert.ok(!('axle_count' in T.rig(Object.assign({ semi: true, bus: true }, RIG)).options));
   assert.deepEqual(T.rig({ heightIn: 156 }).assumed, ['width', 'length', 'weight', 'no hazmat']); assert.equal(T.rig({ heightIn: 156, hazmat: true }).options.hazmat, true);
   for (const h of [0, '', null, 'x', -3]) assert.equal(T.rig({ heightIn: h }).ok, false, String(h));
 

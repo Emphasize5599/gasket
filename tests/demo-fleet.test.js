@@ -50,7 +50,8 @@ for (const t of trips) {
   assert(t.tests && t.expect.mode && [t.from, t.to].every(p => p.length === 2 && p[0] > 24 && p[0] < 50 && p[1] < -66), t.id);
   if (t.car === 'car') continue;
   const q = question(t), r = Rig.of(by[t.car]), o = q.body.costing_options.truck; assert(q.bus === (by[t.car].useKind === 'bus') && o.hazmat === r.hazmat, t.id);
-  for (const [k, v] of [['height', r.heightIn * .0254], ['length', r.lengthFt * .3048], ['weight', r.weightLb * .00045359237], ['width', r.widthIn * .0254]]) assert(o[k] >= v - 1e-9 && o[k] < v + .011, t.id + ' ' + k);
+  for (const [k, v, low] of [['height', r.heightIn * .0254, 0], ['length', r.lengthFt * .3048, .015], ['weight', r.weightLb * .00045359237, .015], ['width', r.widthIn * .0254, .015]]) assert(o[k] >= v - low - 1e-9 && o[k] < v + .011, t.id + ' ' + k);   // rounded as the signs are
+  assert.equal(o.axle_count, r.semi ? 5 : undefined, t.id);
 }
 const got = { mode: 'truck', miles: 25, toll: false, roads: ['I 87 North'], bridges: [], near: () => 5000 }, want = { mode: 'truck', miles: [24, 27], use: ['I 87'], avoid: ['Palisades'], bridgeWarning: false };
 assert.deepEqual(compare(want, got), []); assert.deepEqual(compare({ mode: 'none' }, { mode: 'none' }), []);

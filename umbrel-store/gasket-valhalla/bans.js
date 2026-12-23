@@ -6,7 +6,7 @@
 const fs = require('fs');
 
 const HEADER = 272, NODE = 32, TRANSITION = 8, EDGE = 48, EXT = 8, RESTRICTION = 16, BLOCK = 512;
-const LENGTH = 3, WEIGHT = 4, TIMED_ALLOWED = 6, DESTINATION = 8;
+const LENGTH = 3, WEIGHT = 4, TIMED_ALLOWED = 6, DESTINATION = 8, AXLES = 9, TRUCK = 8;
 const SHIFTED = [96, 100, 104, 108, 216, 220, 224, 228]; // header fields that are offsets to data after the restrictions
 
 // ---- the tar and its index ----
@@ -78,17 +78,48 @@ function rebuild(b, t, list) {
   return out;
 }
 
+// ---- single trucks ----
+// Many bridges have two weight limits: one for single trucks and a higher one for tractor-trailers. Valhalla has one per road.
+// Such a road gets the tractor-trailer limit as its weight limit, and the single-truck limit as a number of axles, which stands
+// for a weight: 5 plus the steps the limit reaches. A single truck is asked about with 6 plus the steps below its weight
+// (server.js), so it is refused over its limit. A tractor-trailer has 5 axles and passes all of these. Real axle limits are 2
+// to 4 axles, below every number here. A limit between two steps counts as the lower one.
+// Valhalla's bus mode knows no axles, so for buses (and everything but trucks) the weight limit stays the one for single trucks.
+/** Hundredths of a short ton to hundredths of a tonne, as Valhalla does it: 0.907, in 32 bits. */
+const metric = (v) => Math.round(Math.fround(v * Math.fround(0.907)));
+const STEPS = [7, 10, 13, 15, 18, 20, 22, 25, 27, 29, 32, 36, 39, 42].map((st) => metric(st * 100)); // short tons
+const roadStep = (limit) => 5 + STEPS.filter((s) => s <= limit).length;
+const truckStep = (tonnes) => 6 + STEPS.filter((s) => s < Math.round(tonnes * 100)).length;
+
 // ---- the bans ----
 // list = { version, tiles: [tile ids], ways: { id: [[direction 1 forward / 0 backward, type, modes, exception, "value"], ...] } }
+// semi = { tiles, ways, raise: { id: [new value, single-truck number of axles, exception, single-truck limit, old value, ...] } }: tractor-trailer limits.
+//   ways as above. raise: a weight limit with one of the old values gets the new one; any other value stays as it is.
+//   On a map built with today's rules nothing is raised; there it only gives buses the lower limit back.
+// sourced = { tiles, ways, roads: where each comes from }: limits OpenStreetMap doesn't have, from official pages.
+// 0.1.2 reads version, tiles and ways, and ignores the rest.
 // A type 8 rule (only trips that end there, at some hours) replaces the type 6 one an older map has for the same hours.
 const neighbours = (id) => {
   const level = id & 7, tile = id >>> 3, size = [4, 1, 0.25][level], cols = 360 / size, rows = 180 / size, c = tile % cols, r = Math.floor(tile / cols), out = [];
   for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y >= 0 && y < rows) out.push((y * cols + (x + cols) % cols) * 8 + level);
   return out;
 };
+/** The part of the list a map needs. all: built without truck-limits.lua. semi: built with its first version (0.1.2).
+ *  sourced: built with today's, which reads everything OpenStreetMap has. */
+function pick(list, parts) {
+  if (!list || !list.version || !Array.isArray(list.tiles) || !list.ways || !Object.keys(list.ways).length) throw new Error('The list of truck bans could not be read.');
+  const use = [parts === 'all' && list, parts !== 'sourced' && list.semi, list.sourced].filter(Boolean), rules = new Map(), raise = new Map();
+  for (const p of use) for (const [w, r] of Object.entries(p.ways || {})) rules.set(Number(w), (rules.get(Number(w)) || []).concat(r));
+  for (const [w, [to, axles, except, single, ...from]] of Object.entries(list.semi && list.semi.raise || {})) {
+    const up = { to: BigInt(to), axles, except, single: BigInt(single), from: new Set((parts === 'sourced' ? [] : from).map(BigInt)) }; raise.set(Number(w), up);
+    const split = (r) => (r[1] === WEIGHT && r[2] & TRUCK && r[2] !== TRUCK && (up.from.has(BigInt(r[4])) || r[4] === to) ? [[r[0], WEIGHT, TRUCK, r[3], to], [r[0], WEIGHT, r[2] & ~TRUCK, r[3], single]] : [r]);
+    if (rules.has(Number(w))) rules.set(Number(w), rules.get(Number(w)).flatMap(split));
+  }
+  return { rules, raise, tiles: [...new Set(use.concat(raise.size ? list.semi : []).flatMap((p) => p.tiles || []))] };
+}
 /** What has to be added to each tile. Keeps no tiles in memory: a whole country would not fit. */
-function changes(fd, index, list) {
-  const rules = new Map(Object.entries(list.ways).map(([k, v]) => [Number(k), v])), changed = new Map(), closed = [], seen = new Set(), samples = [];
+function changes(fd, index, { rules, raise, tiles }) {
+  const changed = new Map(), closed = [], seen = new Set(), samples = [];
   const stats = { edges: 0, shortcuts: 0 };
   const open = (id) => { const e = index.at.get(id); if (!e) return null; const b = readTile(fd, e), t = parse(b); return { id, b, t, list: changed.get(id) || restrictions(b, t), dirty: false }; };
   const keep = (x) => { if (x.dirty) changed.set(x.id, x.list); };
@@ -99,31 +130,61 @@ function changes(fd, index, list) {
     if (old) old.type = DESTINATION; else x.list.push({ edge, type, modes, except, value });
     return x.dirty = true;
   };
-  for (const id of list.tiles) {
+  const lasts = (r) => r[1] === LENGTH || r[1] === WEIGHT || r[1] === AXLES;
+  for (const id of tiles) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (isShortcut(x.b, e)) continue;
-      const i = infoAt(x.b, x.t, e), w = wayId(x.b, i), rule = rules.get(w); if (!rule) continue;
+      const i = infoAt(x.b, x.t, e), w = wayId(x.b, i), rule = rules.get(w), up = raise.get(w); if (!rule && !up) continue;
       seen.add(w);
-      const f = isForward(x.b, e), mine = rule.filter((r) => r[0] === (f ? 1 : 0)); if (!mine.length) continue;
-      let any = false; for (const r of mine) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
-      const lasting = mine.filter((r) => r[1] === LENGTH || r[1] === WEIGHT);
+      const f = isForward(x.b, e), mine = (rule || []).filter((r) => r[0] === (f ? 1 : 0));
+      let any = false, raised = false; for (const r of mine) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
+      if (up) {
+        for (const r of x.list.filter((q) => q.edge === n && q.type === WEIGHT && q.modes & TRUCK)) {
+          if (up.from.has(r.value) || r.value === up.to && r.modes !== TRUCK) {
+            if (r.modes !== TRUCK) x.list.push(Object.assign({}, r, { modes: r.modes & ~TRUCK, value: up.single }));
+            r.modes = TRUCK; r.value = up.to; any = x.dirty = true;
+          }
+          raised = raised || r.value === up.to;
+        }
+        if (raised) { any = add(x, n, AXLES, 8, up.except, BigInt(up.axles)) || any; mine.push([0, AXLES, 8, up.except, String(up.axles)]); }
+      }
+      const lasting = mine.filter(lasts);
       if (!any && !(lasting.length && (id & 7) < 2)) continue;
       const s = shape(x.b, i, f);
       if (any) { stats.edges++; if (samples.length < 5) { const [lat, lon] = s[s.length >> 1].split(',').map((v) => v / 1e6); samples.push({ lat, lon, way: w }); } }
-      if (lasting.length && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, id });
+      if (lasting.length && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, id, from4: raised ? [...up.from, up.to] : null });
     }
     keep(x);
   }
-  // Valhalla also stores long hops over several roads. Any that passes a closed road gets the same limits.
+  // Valhalla also stores long hops over several roads, with the lowest limit of them all. One that passes a raised road gets
+  // the lowest that is left, so every weight limit around it is read.
+  const near = new Map();
+  for (const id of new Set(closed.filter((c) => c.from4).flatMap((c) => neighbours(c.id)).flatMap(neighbours))) {
+    const x = open(id); if (!x) continue;
+    for (const r of x.list) {
+      const e = x.t.edgeAt + r.edge * EDGE; if (r.type !== WEIGHT || isShortcut(x.b, e)) continue;
+      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), k = (id & 7) + ' ' + s[0]; if (!near.has(k)) near.set(k, []); near.get(k).push({ to: s[s.length - 1], r });
+    }
+  }
+  // One that passes a closed road gets the same limits.
   const starts = new Map(); for (const c of closed) { const k = c.level + ' ' + c.from; if (!starts.has(k)) starts.set(k, []); starts.get(k).push(c); }
   for (const id of new Set(closed.flatMap((c) => neighbours(c.id)))) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
-      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), low = new Map();
-      s.forEach((p, k) => { for (const c of starts.get((id & 7) + ' ' + p) || []) if (s.indexOf(c.to, k + 1) > 0) for (const r of c.rules) { const o = low.get(r[1]); if (!o || BigInt(r[4]) < BigInt(o[4])) low.set(r[1], r); } });
-      let any = false; for (const r of low.values()) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
+      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), low = new Map(), was = new Set();
+      s.forEach((p, k) => { for (const c of starts.get((id & 7) + ' ' + p) || []) if (s.indexOf(c.to, k + 1) > 0) { for (const v of c.from4 || []) was.add(v); for (const r of c.rules) { const q = r[1] + ' ' + r[2], o = low.get(q); if (!o || BigInt(r[4]) < BigInt(o[4])) low.set(q, r); } } });
+      let any = false;
+      if (was.size) {
+        const limits = []; s.forEach((p, k) => { for (const w of near.get((id & 7) + ' ' + p) || []) if (s.indexOf(w.to, k + 1) > 0) limits.push(w.r); });
+        const least = (truck) => limits.filter((r) => (truck ? r.modes & TRUCK : r.modes & ~TRUCK)).reduce((a, r) => (!a || r.value < a.value ? r : a), null), truck = least(true), other = least(false);
+        for (const r of x.list.filter((q) => truck && q.edge === n && q.type === WEIGHT && q.modes & TRUCK && q.modes !== TRUCK && was.has(q.value))) {
+          if (other) x.list.push(Object.assign({}, r, { modes: r.modes & ~TRUCK, value: other.value, except: other.except }));
+          r.modes = TRUCK; r.value = truck.value; r.except = truck.except; any = x.dirty = true;
+        }
+      }
+      for (const r of low.values()) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
       if (any) stats.shortcuts++;
     }
     keep(x);
@@ -141,11 +202,12 @@ function tarHead(name, size) {
  * Until beforeSwitch is called, a running Valhalla sees nothing of this and may keep answering. It must be stopped by the
  * time beforeSwitch returns.
  */
-function apply(file, list, undoFile, room, beforeSwitch) {
-  if (!list || !list.version || !Array.isArray(list.tiles) || !list.ways || !Object.keys(list.ways).length) throw new Error('The list of truck bans could not be read.');
+function apply(file, whole, undoFile, room, beforeSwitch, parts = 'all') {
+  const list = pick(whole, parts);
   const fd = fs.openSync(file, 'r+');
   try {
     const index = readIndex(fd), length = fs.fstatSync(fd).size, { changed, stats } = changes(fd, index, list);
+    if (!changed.size) return Object.assign(stats, { tiles: 0, bytes: 0 }); // none of these roads is on this map
     let bytes = 0; for (const [id, l] of changed) bytes += index.at.get(id).size + l.length * RESTRICTION + 2 * BLOCK;
     if (room != null && bytes * 1.1 > room) throw new Error(`Not enough free disk space: ${Math.ceil(bytes * 1.1 / 1e6)} MB needed.`);
     fs.writeFileSync(undoFile + '.tmp', JSON.stringify({ length, index: index.raw.toString('base64') }), { flush: true }); fs.renameSync(undoFile + '.tmp', undoFile);
@@ -178,18 +240,18 @@ function undo(file, undoFile) {
   fs.rmSync(undoFile, { force: true });
 }
 
-module.exports = { readIndex, readTile, parse, restrictions, rebuild, shape, wayId, infoAt, isForward, isShortcut, changes, apply, undo, EDGE };
+module.exports = { readIndex, readTile, parse, restrictions, rebuild, shape, wayId, infoAt, isForward, isShortcut, pick, changes, apply, undo, roadStep, truckStep, metric, EDGE };
 
-// Its own program, so the app keeps answering meanwhile: node bans.js <map.tar> <list.json> <undo file> [undo | wait]
+// Its own program, so the app keeps answering meanwhile: node bans.js <map.tar> <list.json> <undo file> [undo | wait] [all | semi | sourced]
 // wait: says "ready" when everything but the switch is done, and goes on after a line on its input (Valhalla is stopped then).
 if (require.main === module) {
-  const [file, listFile, undoFile, only] = process.argv.slice(2);
+  const [file, listFile, undoFile, only, parts] = process.argv.slice(2);
   try {
     // An undo file means bans were added before (or that was cut short): start again from the original map.
     if (fs.existsSync(undoFile)) undo(file, undoFile);
     if (only === 'undo') { console.log('{}'); process.exit(0); }
     const wait = () => { fs.writeSync(1, 'ready\n'); if (!fs.readSync(0, Buffer.alloc(16), 0, 16, null)) throw new Error('Stopped.'); };
     const d = fs.statfsSync(require('path').dirname(file)), list = JSON.parse(fs.readFileSync(listFile, 'utf8'));
-    try { console.log(JSON.stringify(apply(file, list, undoFile, d.bavail * d.bsize, only === 'wait' ? wait : null))); } catch (e) { if (fs.existsSync(undoFile)) undo(file, undoFile); throw e; }
+    try { console.log(JSON.stringify(apply(file, list, undoFile, d.bavail * d.bsize, only === 'wait' ? wait : null, parts))); } catch (e) { if (fs.existsSync(undoFile)) undo(file, undoFile); throw e; }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

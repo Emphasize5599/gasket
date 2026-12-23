@@ -339,6 +339,23 @@ A light caravan (area facing the wind up from 2.27 to 5.32 m2) raised one car's 
 
 **App gap:** gas and diesel trip plans use the same mpg for every speed above 55 mph (`gpmAt` in trip.js, also traffic.js).
 
+## How rig sizes are rounded
+
+Read in Valhalla 3.9.3 (`graph.lua`, `pbfgraphparser.cc`, `graphenhancer.cc`, `truckcost.cc`), 2026-12-23. A truck passes a limit when its size is equal or
+smaller. Signs are stored in whole centimeters or hundredths of a ton, so the rig has to be rounded the same way:
+
+| Size | How Valhalla stores a sign | Before | Now |
+|---|---|---|---|
+| Width 8 ft 6 in | nearest centimeter, 2.59 | 2.60, refused at every such sign | 2.59 |
+| Length 53 ft, 65 ft | nearest centimeter, 16.15 and 19.81 | 16.16 and 19.82, refused | 16.15 and 19.81 |
+| Weight 80,000 lb or 40 tons | tons times 0.907 (not 0.90718), 36.28 | 36.29, refused | 36.28 |
+| Height 13 ft 6 in | nearest centimeter, 4.11 | 4.12 | 4.12, unchanged |
+
+- A rig exactly at a signed limit passes. One that is an inch or 100 lb over is refused. Tests check every inch of width, every foot of length and every 100 lb.
+- Height stays rounded up. A 13 ft 6 in rig is refused under a sign of exactly 13 ft 6 in: a detour there is better than a strike.
+- Checked on the public server at the George Washington Bridge: width 2.59 gives 2.6 miles, 2.60 gives 40.6; weight 22.68 gives 2.6, 22.69 gives 40.6.
+- Buses use the same sizes.
+
 ## Sources
 
 1. https://comt.ca/english/programs/trucking/Environment/TCNRC%20Aerodynamic%20Efficiency%20Reports.pdf

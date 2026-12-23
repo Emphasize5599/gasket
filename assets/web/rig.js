@@ -1,6 +1,6 @@
 /* The size of the whole rig (towing vehicle and the trailers hooked to it), for truck routes. Pure; also runs in Node.
  *
- *   Rig.of(car, hookedTrailers) -> {heightIn, widthIn, lengthFt, weightLb, hazmat, propane, missing: [...], estimated: [...]}
+ *   Rig.of(car, hookedTrailers) -> {heightIn, widthIn, lengthFt, weightLb, hazmat, propane, missing: [...], estimated: [...], semi}
  *
  * hookedTrailers left out = the ones hooked up in tow mode. null always means unknown: nothing is guessed, and the 12 x 6 ft a
  * new trailer is drawn at is never reported. missing: 'height' (a trailer's isn't entered), 'vehicleHeight' (whether the
@@ -80,6 +80,7 @@
     out.weightLb = weight != null && weight > sum(trailers.map(function (x) { return valid('weightLb', x.weightLb); })) ? weight : null;
     if (out.lengthFt == null) out.missing.push('length');
     if (out.weightLb == null) out.missing.push('weight');
+    if (trailers.length && large(car) === 'semi') out.semi = true;      // a tractor with its trailer: bridges often allow it more weight
     ['hazmat', 'propane'].forEach(function (k) { if (typeof c[k] === 'boolean') out[k] = c[k]; else out.missing.push(k); });
     return out;
   }

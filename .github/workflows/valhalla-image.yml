@@ -84,6 +84,8 @@ jobs:
         run: tools/valhalla-truck-hours.sh gasket-valhalla:test
       - name: The same on a map installed with 0.1.1, after updating the app
         run: UPGRADE_FROM=ghcr.io/emphasize5599/gasket-valhalla:0.1.1 tools/valhalla-truck-hours.sh gasket-valhalla:test
+      - name: The same on a map installed with 0.1.2, which has the truck-only limits but not the ones for tractor-trailers
+        run: UPGRADE_FROM=ghcr.io/emphasize5599/gasket-valhalla:0.1.2 tools/valhalla-truck-hours.sh gasket-valhalla:test
 
   publish:
     needs: [unit, test, bans, hours]
