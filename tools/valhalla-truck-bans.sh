@@ -26,7 +26,8 @@ while :; do
   sleep 2
 done
 jq -c .current <<<"$s"
-docker logs "$WEB" >"$DATA.log" 2>&1; grep -m1 'Using LUA script' "$DATA.log"; rm -f "$DATA.log"
+# 0.1.1 had no rules of ours, so its log doesn't name them.
+[ "${UPGRADE_FROM:-}" ] || { docker logs "$WEB" >"$DATA.log" 2>&1; grep -m1 'Using LUA script' "$DATA.log"; rm -f "$DATA.log"; }
 if [ "${UPGRADE_FROM:-}" ]; then
   docker stop "$WEB" >/dev/null; docker rm "$WEB" >/dev/null; server "$IMAGE"
   for _ in $(seq 120); do s=$(status || echo '{}'); [ "$(jq -r '.state + " " + .truckBans.state' <<<"$s")" = "ready checked" ] && break; sleep 1; done
