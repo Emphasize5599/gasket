@@ -1,0 +1,21 @@
+# Temporary, this branch only. Removed before merging.
+name: Northeast maps
+on:
+  push:
+    branches: [companion/truck-bans]
+    paths: [.github/workflows/tmp-ne.yml]
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { v: [old, new] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h /
+          if [ ${{ matrix.v }} = old ]; then docker pull -q ghcr.io/emphasize5599/gasket-valhalla:0.1.1; docker tag ghcr.io/emphasize5599/gasket-valhalla:0.1.1 t
+          else docker build -q --build-context borderfile=tools/valhalla-borders -t t umbrel-store/gasket-valhalla; fi
+          sed -e "s#us-new-mexico', name: 'New Mexico', path: 'north-america/us/new-mexico', bytes: 137262825, check: .*#us-northeast', name: 'US Northeast', path: 'north-america/us-northeast', bytes: 1820404929, check: [[39.9526, -75.1652, 'US', 'PA'], [39.9445, -75.1100, 'US', 'NJ']] }#" -e 's/"area":"us-new-mexico","hills":false/"area":"us-northeast","hills":true/' -e 's#^docker logs .*#docker stop $WEB >/dev/null; sudo mv "$DATA"/maps/*/valhalla_tiles.tar "$DATA/current.json" "$DATA"/maps/*/valhalla.json "$DATA"/maps/*/area.poly /tmp/out/#' -e '/^node tools/d' tools/valhalla-truck-bans.sh > tools/run.sh
+          sed -n 9,14p tools/run.sh; mkdir -p /tmp/out; bash tools/run.sh t; sudo chmod -R a+r /tmp/out; ls -la /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'ne-${{ matrix.v }}', path: /tmp/out, retention-days: 2, compression-level: 1 }
