@@ -14,12 +14,12 @@
   // before (settings and saved trips) moves to 20 once; topUpMi20 marks it, so a distance you set later stays.
   function topUpDefault(t){if(t&&t.topUpMi20!==true){t.topUpMi=20;t.topUpMi20=true;return true;}return false;}
   topUpDefault(S.trip);
-  // Per-trip preferences (tripprefs.js): S.tripDefaults are yours; outside a trip S holds them. The first run keeps what
-  // S has now as the defaults; later starts put them back (the app may have been closed with a trip open).
-  if(window.TripPrefs){if(S.tripDefaults&&S.tripDefaults.version)TripPrefs.apply(S,S.tripDefaults);else S.tripDefaults=TripPrefs.read(S);window.__tripPrefsReady=true;}
-  // Entering the trip pages: what S holds then is your defaults (Settings may have changed them, or the car you picked).
+  // Per-trip preferences (tripprefs.js): S.tripDefaults is your default template. Outside a trip S has a copy of its settings,
+  // and nothing but your own change goes back into it. The first run makes it from what S has; later starts put its settings
+  // back (the app may have been closed with a trip open) and keep the vehicle you picked last.
+  if(window.TripPrefs){if(S.tripDefaults&&S.tripDefaults.version)defaultsKeepCar();else S.tripDefaults=TripPrefs.read(S);TripPrefs.upgrade(S);window.__tripPrefsReady=true;}
   // window.__tripPrefsHeld: a trip owns S until closeTrip puts the defaults back.
-  function holdDefaults(){if(!window.TripPrefs||window.__tripPrefsHeld)return;S.tripDefaults=TripPrefs.read(S);window.__tripPrefsHeld=true;}
+  function holdDefaults(){if(!window.TripPrefs||window.__tripPrefsHeld)return;window.__tripPrefsHeld=true;}
   function releaseDefaults(){if(!window.TripPrefs||!window.__tripPrefsHeld)return;window.__tripPrefsHeld=false;if(S.tripDefaults)defaultsKeepCar();}
   // Your settings come back, but the vehicle stays the one picked last (0.0.629): the Garage lives only in the trip
   // planner, so putting the car back too meant a car picked there could never become yours. Saved trips still reopen
@@ -43,7 +43,7 @@
     parkedPrefs={route:route,prefs:TripPrefs.read(S)};if(!route.histId)return;
     var o=A.KV.get('trips','trip|'+route.histId);if(!o||!o.v)return;o.v.prefs=parkedPrefs.prefs;A.KV.put('trips','trip|'+route.histId,o.v);}
   /** A trip's own preferences: a saved trip's snapshot, else (saved before 0.0.627) your defaults with the trip's car. */
-  function savedPrefs(v){if(v&&v.prefs&&v.prefs.version)return v.prefs;var d=S.tripDefaults||{};return Object.assign({},d,{carId:v&&v.ownerVehicle||d.carId});}
+  function savedPrefs(v){if(v&&v.prefs&&v.prefs.version)return v.prefs;var d=TripPrefs.prefsFor(S,S.tripTemplateId);return Object.assign(d,{carId:v&&v.ownerVehicle||d.carId});}
   // Consent is session state, never a global default or inferred from a matching route link.
   Object.defineProperty(S.trip,'routeChoices',{value:{},writable:true,configurable:true,enumerable:false});
 
@@ -1694,9 +1694,9 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var t0=S.trip;
     TripPrefs.templates(S);   // (makes your first template from your defaults)
     var tp=TripPrefs.template(S,o.id)||TripPrefs.template(S,S.tripTemplateId);
-    tmpl={id:tp.id,name:tp.name,done:o.done||null,held:!!window.__tripPrefsHeld,trip:JSON.parse(JSON.stringify(t0)),choices:t0.routeChoices,route:route,model:model,rawRoute:rawRoute,result:result,step:step,defaults:S.tripDefaults};
-    TripPrefs.apply(S,TripPrefs.prefsOf(S,tp.id));
-    window.__tripPrefsHeld=true;   // app.js doesn't copy S into your defaults while you edit (Cancel keeps them)
+    tmpl={id:tp.id,name:tp.name,done:o.done||null,held:!!window.__tripPrefsHeld,trip:JSON.parse(JSON.stringify(t0)),choices:t0.routeChoices,route:route,model:model,rawRoute:rawRoute,result:result,step:step,car:S.carId};
+    TripPrefs.apply(S,TripPrefs.prefsFor(S,tp.id));
+    window.__tripPrefsHeld=true;   // S is the template being edited, not Settings
     S.trip=Object.assign({},S.trip,{link:'',from:'',to:'',via:[],arrivals:{},leaveFrom:null,returnTrip:false});
     Object.defineProperty(S.trip,'routeChoices',{value:{},writable:true,configurable:true,enumerable:false});
     route=null;model=null;rawRoute=null;result=null;
@@ -1708,13 +1708,14 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   function closeTemplate(save){
     if(!tmpl)return;var t0=tmpl;
     collectSafe();
-    var edited=TripPrefs.read(S);S.tripDefaults=t0.defaults;if(save)TripPrefs.store(S,t0.id,edited);   // the default's go to S.tripDefaults
+    var edited=TripPrefs.read(S);if(save)TripPrefs.store(S,t0.id,edited);   // the default's go to S.tripDefaults
     closePage();mapLoaded();document.body.classList.remove('trip-on','trip-full','trip-template');
     tmpl=null;resetSteps();
     route=t0.route;model=t0.model;rawRoute=t0.rawRoute;result=t0.result;step=t0.step;
     S.trip=t0.trip;Object.defineProperty(S.trip,'routeChoices',{value:t0.choices||{},writable:true,configurable:true,enumerable:false});
     window.__tripPrefsHeld=t0.held;
-    if(S.tripDefaults)TripPrefs.apply(S,S.tripDefaults);   // whole: the template you saved, or your defaults as before
+    if((S.cars||[]).some(function(c){return c.id===t0.car;})&&!(save&&t0.id===S.tripTemplateId))S.carId=t0.car;   // your vehicle, unless you just gave your default template another
+    defaultsKeepCar();   // the default template's settings: as saved, or as before
     A.save();A.syncMain();
     if(save){LG.info('trip','Trip template saved',{default:t0.id===S.tripTemplateId,trip:Object.keys(edited.trip||{}).length,top:Object.keys(edited.top||{}).length});A.toast(t0.id===S.tripTemplateId?'Template saved. New trips start with it.':'Template \u201c'+t0.name+'\u201d saved.');}
     if(t0.done)t0.done(!!save);
@@ -6757,9 +6758,9 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (jobBlocks()) return;
     keepTripPrefs();
     compareReset();
-    holdDefaults();if(window.TripPrefs&&S.tripDefaults)defaultsKeepCar();   // a new trip starts from your defaults, with the car you have now
-    if(window.TripPrefs&&templateId&&templateId!==S.tripTemplateId&&TripPrefs.template(S,templateId)){   // or from the template you picked, with its car
-      TripPrefs.apply(S,TripPrefs.prefsOf(S,templateId));LG.info('trip','Trip started from a template',{templates:S.tripTemplates.length});
+    holdDefaults();
+    if(window.TripPrefs){   // a new trip starts from the template you picked, else your default, with its vehicle (prefsFor)
+      TripPrefs.apply(S,TripPrefs.prefsFor(S,templateId));LG.info('trip','Trip started from a template',{templates:S.tripTemplates.length,default:!templateId||templateId===S.tripTemplateId,ownVehicle:TripPrefs.own(S,TripPrefs.template(S,templateId||S.tripTemplateId))});
     }
     resetChoices();adjustError='';evRecovery=null;
     resetAdjust();

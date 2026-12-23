@@ -12,7 +12,7 @@ assert.match(ui, /function visibleSteps\(\)\{if\(tmpl\)return TPL_STEPS;/, 'no A
 assert.match(ui, /function stepHtml\(k\) \{ var h = stepHtml0\(k\); return tmpl \? tplHead\(\) \+ h : h; \}/, 'the real step markup, under a Template banner');
 assert.match(ui, /if \(tmpl\) return;   \/\/ the template has no route to read or fetch/, 'Route never looks a route up');
 assert.match(ui, /\(last\?'Save template':'Next'\)/, 'the last step saves the template');
-assert.match(ui, /var edited=TripPrefs\.read\(S\);S\.tripDefaults=t0\.defaults;if\(save\)TripPrefs\.store\(S,t0\.id,edited\);/, 'saving writes the template (the default\'s: your defaults); Cancel keeps them');
+assert.match(ui, /var edited=TripPrefs\.read\(S\);if\(save\)TripPrefs\.store\(S,t0\.id,edited\);/, 'saving writes the template (the default\'s: your defaults); Cancel keeps them');
 assert.match(ui, /if\(tmpl\)\{closeTemplate\(false\);return;\}/, 'closing the template saves nothing');
 // Settings → Trip defaults: the template entry, not a second form that could drift from the trip's own
 ['prefBuffer', 'prefMinSave', 'prefDetour', 'prefAltSave', "'prefRr'", "'prefMf'"].forEach(id => assert.ok(!nav.includes(id), 'Settings no longer has ' + id));

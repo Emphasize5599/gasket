@@ -29,7 +29,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    const t=Date.now(),saved={route,alts,altSel:0,altSure:true,trip:{fuel:S.trip.fuel,altCompare:false,arrive:'buffer',evChargers:S.trip.evChargers},stations:{kind:'ev',official:[],google:[]},savedT:t};
    __app.KV.put('trips','trip|feasibility',saved);__app.KV.put('trips','index',[{id:'feasibility',title:'Generic feasibility fixture',t,mi:600}]);
   },scenario);
-  await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="feasibility"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(4));assert.equal(await p.locator('#tpS4 .spd-off-note').count(),0,'EV cruising speed does not warn about a missing Google key');
+  await require('./onboarding-ui').asTripDefaults(p);await require('./onboarding-ui').openTrip(p);await p.click('[data-hist="feasibility"]');await p.waitForFunction(()=>__trip.state().model&&!__trip.state().busy);await p.evaluate(()=>__trip.step(4));assert.equal(await p.locator('#tpS4 .spd-off-note').count(),0,'EV cruising speed does not warn about a missing Google key');
   if(scenario==='approved-projection')await p.evaluate(()=>{__app.S.trip.altCompare=true;const toggle=document.querySelector('#tAltCmp');if(toggle)toggle.checked=true;__trip.state().route.legs.forEach((l,i)=>l.alts.forEach(a=>__app.S.trip.routeChoices[RouteChoices.key(i,a)]={consider:true}));});
   await p.evaluate(()=>__trip.step(6));
   await p.waitForFunction(()=>__trip.state().evRecovery?.state==='done',null,{timeout:20000});
