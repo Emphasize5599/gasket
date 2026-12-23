@@ -1,9 +1,9 @@
 # Truck routes on the Route step
 
-Design, 2026-12-22, written before the code. Decided by the owner: for a rig that needs a truck route, the whole trip is planned on
+Design, 2026-12-22, written before the code and corrected to match it. Decided by the owner: for a rig that needs a truck route, the whole trip is planned on
 truck roads from the start. Before this, the truck route was made on Departure from a plan that used car roads.
 
-Status: **design; see "What is built" at the end.** Router: Valhalla on the driver's Umbrel ([VALHALLA_UMBREL.md](VALHALLA_UMBREL.md)).
+Status: **built on trips/truck-route-step; see "What is built" at the end.** Router: Valhalla on the driver's Umbrel ([VALHALLA_UMBREL.md](VALHALLA_UMBREL.md)).
 Leg planning, bridges and drive times: [TRUCK_ROUTES_AND_WIND.md](TRUCK_ROUTES_AND_WIND.md). Towing mileage: [TOWING_RANGE.md](TOWING_RANGE.md).
 
 ## In short
@@ -19,11 +19,12 @@ Leg planning, bridges and drive times: [TRUCK_ROUTES_AND_WIND.md](TRUCK_ROUTES_A
 ## The route shape
 
     { description, distanceMeters, duration, polyline:{encodedPolyline}, legs:[{distanceMeters, duration, steps:[…]}],
-      truck: { v, sig, hasToll, low:[…], unsure:[…], avoided:[…], local, hours, accessMi, shape } }
+      truck: { v, sig, hasToll, likely:[…], unsure:[…], avoided:[…], checked, listDate, local, topMph, needIn, accessMi, shape, heights } }
 
 - `duration` is the truck's own time without traffic (posted limits, state truck limits, the driver's top speed; truckdrive.js).
 - `steps` are the roads joined by name and speed, so fuel use and speed limits see each stretch's real speed.
-- `truck.sig` is a fingerprint of everything that changes the roads: height, width, length, weight, hazmat, top speed, toll choice.
+- `truck.sig` is a fingerprint of everything that changes the roads: height, width, length, weight, hazmat, toll choice.
+  The driver's top speed isn't in it: it changes the time, not the roads. `truck.topMph` keeps the one used, and Departure says when it has changed.
 - `truck.shape` keeps the line at the router's own precision for the later checks.
 
 Why this and not a separate truck planner: T.buildRoute and every later step need no special case, and a missed special case can't
@@ -56,7 +57,7 @@ unknown height can be added without a new place for them.
 
 **Departure.** For each fuel leg the line is: a stretch from the last stop back to the planned road, the planned road, a stretch to the fuel stop.
 The router is asked only for the stretches. The leg is then matched in Google Maps as before (9 added stops per link). If Google can't
-be made to follow the planned road, another truck road is tried, and the page says the link leaves the planned route.
+be made to follow the planned road, the page asks the router for another truck road, as before, and says the link leaves the planned route.
 The plan's detour miles are estimates; the links' are measured. When they differ by more than 2 miles or 3% on a leg, or the leg no longer
 fits the range, the page says so with both numbers and offers Update plan, which puts the measured detours in and plans again.
 
@@ -64,14 +65,15 @@ fits the range, the page says so with both numbers and offers Update plan, which
 
 A ban is looked for only by asking the router with a time. Requests are limited like this:
 
-1. Routes are asked for with the departure time set when they're found.
-2. A time window doesn't ask per hour. Its hours are compared on the same roads (weather and traffic only).
-3. When a departure is chosen or changed, the chosen route gets one check per stretch: the router is asked for the same road twice,
-   with and without the time. Different answers mean a ban is in the way. The answer without a time is kept, so another hour costs one request.
-4. Answers are kept by route, weekday and hour. The same hour isn't asked again.
-5. Each fuel leg is checked again at its own start time when the links are made.
+1. Routes are asked for **without** a time: Timing comes after Route, so there is no hour yet.
+2. Hazards checks only the route picked, once a departure is set: for each stretch, its roads are read back and one route is asked for at that hour. If the answer
+   keeps to the route, nothing is shut and that is all. If it differs, a second question without the time tells a ban from the router's own preference.
+3. Answers are kept in memory by route, weekday and hour. The same hour isn't asked again.
+4. A time window asks nothing for its hours. Hazards says the fuel legs are checked on Departure.
+5. Each fuel leg is checked at its own start time when the links are made.
+6. "Find routes for that time" asks for the routes again, that once with the departure time.
 
-A ban found means: the page names the stretch and hour, and offers new routes for that time. It doesn't change the plan by itself.
+A ban found means: the page names the hour (and the stretch, on a longer trip), and offers new routes for that time. It doesn't change the plan by itself.
 
 ## Changes to the rig, and saved trips
 
@@ -95,11 +97,17 @@ Ours unless a source is named. The last column is where to change each.
 | 2 | Any change to a size in the fingerprint needs new routes, even a smaller rig | `sig` in truckroads.js |
 | 3 | At most 3 routes per stretch | `MOST` in truckroads.js |
 | 4 | In traffic, a stretch takes the longer of the truck's own time and Google's forecast for a car. On fast roads that slightly understates delay | `overlay` in traffic.js |
-| 5 | A ban is checked for the start of a stretch, not for each hour along it. Fuel legs are checked again at their own start | `hours` in truckroads.js |
-| 6 | The line joins the planned road up to 3 miles from a fuel stop | `JOIN_MI` in truckroute.js |
-| 7 | A difference under 2 miles and 3% doesn't matter if the leg still fits the range | `MATTERS` in truckroute.js |
+| 5 | A ban is checked for the start of a stretch, not for each hour along it. Fuel legs are checked again at their own start | `hours` in truckroute.js |
+| 6 | The planned road is left and joined again at most 3 miles from a fuel stop | `joinMi` in truckroute.js |
+| 7 | A leg's miles differ in a way that matters when they are over 2 miles apart, or over 3% apart and at least half a mile | `MATTERS` in truckroads.js |
 | 8 | "Avoid highways" and "avoid ferries" are car settings; the truck router isn't given them, and the page says so when they're on | `truckOn` card in tripui.js |
 | 9 | Old trips keep their car roads until planned again | `openSaved` in tripui.js |
+| 10 | A leg's measured extra miles are split evenly between the fuel stops at its two ends | `detours` in truckroads.js |
+| 11 | On truck roads, cruising speed keeps to the state's truck limit. The driver's own "over the limit" setting is added to it, as on any trip | `roadLimit` in tripui.js |
+| 12 | A rest stop's way in and out is always routed for the truck, never pieced together from the car's way in | `restAddDraft` in tripui.js |
+| 13 | "Car routes" is for one trip and one vehicle: not carried to a new trip, a template or another compared vehicle | `newTrip`, `compareSwitch` in tripui.js |
+| 14 | A place known only by its address is looked up through Google's directions page first; its roads aren't used | `truckAlts` in tripui.js |
+| 15 | Stations kept from before are matched to the new roads by where they are | `StationStore.routeRows` |
 
 ## What truck toll prices would need (not built)
 
@@ -107,3 +115,16 @@ HERE's routing takes the axle count, trailer count and trailer axles, and prices
 For trucks it also needs truck mode, gross weight, height, a tax or emission class where a toll road uses one, and the pass (E-ZPass and others change
 the price). Gasket has axles and trailers from Garage, and the weight. Still to find out: whether truck mode is in the free plan, and how
 often its road matches ours within the 3% now required.
+
+## What is built
+
+- **truckroads.js** (new, no page or network): the fingerprint, `fits`, the route shape, the planned roads for Departure, and how links and plan compare.
+- **truckroute.js:** `tripRoads` (Route step), `hours` (one hour's check), and fuel legs that follow the planned roads (`guided`).
+- **truckrouteui.js:** talks to the companion, words for each failure, and links against plan with Update plan.
+- **tripui.js:** the Roads card, the Hazards card, dropping routes that no longer fit, and the check right before planning.
+- **trip.js, traffic.js, tolls.js:** small changes: joined trips, never quicker than the truck's own time, "Truck toll not known".
+
+Railroad bridges: Hazards' card reads `TruckRoads.bridges(raw)`. Another list joins there, with its own words.
+
+Tests: truck-roads (no page), truck-roads-ui (320 and 448 px, every failure, Route to links) and truck-roads-trips-ui (several stops, comparison,
+rest stops, time window, new trip). They use a made-up road network and a made-up Umbrel.
