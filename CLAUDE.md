@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.667 - the VIN box on phones
+
+0.0.666's CI failed vin-typed-redraw-ui, so it has no APK: at 320 px with Linux's wider font the VIN box shrank until its eye button covered the middle, and the click never landed. On phones the box shared its row with Scan and Look up. Up to 480 px wide .vin-row now wraps: the box takes the line, the buttons go under it; the test measures it. A new commit can't publish under an already tagged version, hence the bump.
+
 ## 0.0.666 - truck routes at the Route step (T18), a new vehicle's facts
 
 Merged trips/truck-route-step (bfe16e0) and garage/def-clear (7939f3c). truckroads.js puts a Valhalla route in Google's raw shape with a truck part; TruckRoads.fits(raw, want) is the one check on whether a route may be used, asked again in planAsync. want.sig covers height, width, length, weight, hazmat and toll choice. trip.truckRoads='car' is the driver's own choice for one trip. Hour bans: only the picked route at the picked hour (hours()), kept by weekday and hour; a time window asks nothing. Departure follows the planned roads (guided) and compares its miles (TruckRoads.MATTERS). A failed trace is asked once more; after that truck.checked is false and Hazards says in red that bridges weren't checked (real roads showed a bridge the route goes under listed as only near it). Design and 15 assumptions: docs/TRUCK_ROUTE_STEP.md. Garage: vehicleChanged clears c.def, the vehicle's own size and towing mileage; a redraw keeps a typed VIN and the reason a lookup failed. Not phone-verified.

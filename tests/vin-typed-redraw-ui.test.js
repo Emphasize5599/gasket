@@ -9,6 +9,8 @@ const ui=require('./onboarding-ui'),VIN='1M8GDM9AXKP042788';
   const c=Garage.car();Object.assign(c,{entryMode:'custom',addMode:'custom'});delete c.vin;__app.save();Garage.redraw();});
  const box=()=>p.evaluate(()=>{const e=document.getElementById('gVin');return {v:e.value,focus:document.activeElement===e,at:e.selectionStart,msg:document.getElementById('vMsg').textContent};});
  await ui.openTrip(p);await p.click('#gEdit');await p.waitForSelector('.car-edit #gVin');await p.waitForFunction(()=>!Garage.trimBusy());
+ // room to type: the middle of the box is the box, not the eye, and all 17 characters fit beside it, whatever the font
+ assert.ok(await p.evaluate(()=>{const e=document.getElementById('gVin'),r=e.getBoundingClientRect(),y=document.getElementById('gVinEye').getBoundingClientRect(),g=document.getElementById('gVinGo').getBoundingClientRect();return y.left-r.left>=170&&y.left>r.left+r.width/2+20&&g.right<=innerWidth;}),width+'px: the VIN fits');
  // half typed: the text, the keyboard and the place in it stay
  await p.click('#gVin');await p.keyboard.type(VIN.slice(0,9));await p.keyboard.press('ArrowLeft');await p.evaluate(()=>Garage.redraw());assert.deepEqual(await box(),{v:VIN.slice(0,9),focus:true,at:8,msg:''},width+'px half typed');
  await p.keyboard.press('End');await p.keyboard.type(VIN.slice(9));await p.evaluate(()=>{Garage.redraw();Garage.redraw();});assert.equal((await box()).v,VIN);

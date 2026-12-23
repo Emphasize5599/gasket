@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.667 — 2026-12-22
+
+- Garage: on phones, the VIN box now has its own line, so a whole VIN fits. Look up and Scan are below it.
+- Includes everything in 0.0.666, which had no APK.
+
 ## 0.0.666 — 2026-12-22
 
 - Truck routes are now chosen on the Route step. For a rig that needs one, weather, fuel stops, range, rest stops and arrival times all follow the truck's own roads. Up to three routes for each stretch come from your Umbrel.

@@ -1241,6 +1241,8 @@ details.g-obs[open] { padding-bottom: 12px; }
 .vin-row .nf { flex: 1; min-width: 0; }
 .vin-row #gVin { text-transform: uppercase; letter-spacing: .5px; font-family: ui-monospace, monospace; }
 .vin-row .btn { width: auto; height: 44px; margin: 0; flex: none; }
+/* on a phone the VIN gets the whole line (17 characters beside its eye), and the buttons go under it */
+@media (max-width: 480px) { .vin-row { flex-wrap: wrap; } .vin-row .nf { flex: 1 0 100%; } .vin-row #gVinGo { flex: 1; } }
 /* the VIN is recommended: a green outline and a small label; year / make / model below it */
 .epa summary small { display: block; color: var(--ink-2); font-weight: 500; font-size: 12.5px; }
 .rec-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--save-bg); color: var(--save); font-size: 11px; font-weight: 700; vertical-align: 1px; }
