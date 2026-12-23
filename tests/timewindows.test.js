@@ -26,7 +26,13 @@ const projected=P.project(m,{kind:'ev',capacity:60},{startGal:60,waits:[{d:60,at
  let responsive=true,cachedReads=0,timerRan=false;const cancelTimer=setTimeout(()=>{timerRan=true;responsive=false;},0);
  const interrupted=await W.readings({rows:Array.from({length:100},(_,i)=>({...loaded[0],depart:start+i*h})),consent:state,valid:()=>responsive,read:async()=>{cachedReads++;return clear;}});
  clearTimeout(cancelTimer);assert(timerRan,'cached hourly reads yield to input events');assert.equal(interrupted,null);assert(cachedReads<100,'cancellation stops queued hours');
- console.log('Hourly consent, grouped hazards, missing data, changed-condition screening, actual timing/arrival constraints, cost/time choice, destination waits and cancellation.');
+ // One rule for planning and a traffic refresh: any departure inside the reviewed slot, none outside it.
+{const W=require('../assets/web/timewindows.js'),slot={depart:1e6,slotMs:900000};
+ for(const [t,ok] of [[1e6-1,false],[1e6,true],[1e6+225000,true],[1e6+899999,true],[1e6+900000,false]]){assert.equal(W.inSlot(t,slot),ok);assert.equal(W.keepsDeparture(t,slot,1e6,1e6+225000),ok);}
+ assert.equal(W.inSlot(1e6+3599999,{depart:1e6}),true,'an hourly slot');
+ // no slot kept: what was asked, or what was already accepted
+ assert.equal(W.keepsDeparture(1e6+1000,null,1e6),true);assert.equal(W.keepsDeparture(1e6+1001,null,1e6),false);assert.equal(W.keepsDeparture(1e6+225000,null,1e6,1e6+225000),true);assert.equal(W.keepsDeparture(1e6+300000,undefined,1e6,1e6+225000),false);}
+console.log('Hourly consent, grouped hazards, missing data, changed-condition screening, actual timing/arrival constraints, cost/time choice, destination waits and cancellation.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
 // Which readings need a look: only an unrated or unplaced warning; missing forecast data is a notice (hazard-decline.test

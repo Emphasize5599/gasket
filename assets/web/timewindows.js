@@ -4,6 +4,14 @@
   'use strict';
   var HOUR=3600000, QUARTER=900000;
   function slotWidth(row){return row.slotMs||HOUR;}
+  /** The one rule for "leaves at a reviewed time": anywhere in the slot, as its forecast covers all of it. */
+  function inSlot(t,row){return t>=row.depart&&t<row.depart+slotWidth(row);}
+  /**
+   * After a refresh, does a leg still leave at the time that was planned? slot: the reviewed slot kept with the plan
+   * (opts.legSlots). A plan without one (exact times, after rests, or saved before slots were kept) may leave no later than
+   * it was asked to, or than it already did when it was accepted. One second allows for rounding.
+   */
+  function keepsDeparture(t,slot,asked,accepted){return slot?inSlot(t,slot):t<=Math.max(asked,Number.isFinite(accepted)?accepted:asked)+1000;}
   function hours(start,end,step){
     if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)throw Error('Enter a valid time window');
     if(end-start>14*24*HOUR)throw Error('Choose a window of at most 14 days');
@@ -108,7 +116,7 @@
       if(index===byLeg.length){
         checked++;var result=await c.evaluate(path.slice());if(c.progress)c.progress(checked,best);if(!valid()||!result||c.priority!=='time'&&!Number.isFinite(result.cost)||!Number.isFinite(result.minutes)||!Array.isArray(result.legs)||result.legs.length!==path.length)return;
         var okay=true;if(c.departures&&(result.legs[0].depart<c.departures.start||result.legs[0].depart>c.departures.end))okay=false;
-        result.legs.forEach(function(actual,i){var chosen=path[i],window=c.arrivals&&c.arrivals[i];if(actual.routeKey!==chosen.routeKey||!Number.isFinite(actual.depart)||!Number.isFinite(actual.arrive)||actual.arrive<actual.depart||actual.depart<chosen.depart||actual.depart>=chosen.depart+slotWidth(chosen)){okay=false;return;}if(i){var ready=result.legs[i-1].ready||result.legs[i-1].arrive;var dw=c.departWindows&&c.departWindows[i];if(actual.depart<ready||dw&&(actual.depart<dw.start||actual.depart>dw.end)||!dw&&actual.depart-ready>(c.waits&&c.waits[i-1]||0)*60000+1)okay=false;}if(window&&(actual.arrive<window.start||actual.arrive>window.end))okay=false;
+        result.legs.forEach(function(actual,i){var chosen=path[i],window=c.arrivals&&c.arrivals[i];if(actual.routeKey!==chosen.routeKey||!Number.isFinite(actual.depart)||!Number.isFinite(actual.arrive)||actual.arrive<actual.depart||!inSlot(actual.depart,chosen)){okay=false;return;}if(i){var ready=result.legs[i-1].ready||result.legs[i-1].arrive;var dw=c.departWindows&&c.departWindows[i];if(actual.depart<ready||dw&&(actual.depart<dw.start||actual.depart>dw.end)||!dw&&actual.depart-ready>(c.waits&&c.waits[i-1]||0)*60000+1)okay=false;}if(window&&(actual.arrive<window.start||actual.arrive>window.end))okay=false;
           var decision=c.consent.decision(chosen,actual.signature);if(decision!==true){okay=false;var reviewKey=stable([i,actual.routeKey,chosen.depart,actual.signature]);if(decision==null&&!reviewKeys.has(reviewKey)){reviewKeys.add(reviewKey);review.push(Object.assign({},actual,{leg:i,depart:chosen.depart,actualDepart:actual.depart,reason:'Conditions changed after stops and waits were planned'}));}}
         });
         if(okay&&better(result,best,c.priority,c.earlyEnabled))best=result;return;
@@ -190,4 +198,5 @@
   }
   var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,AC_LIMIT:AC_LIMIT,noAcRules:noAcRules,noAcHits:noAcHits,noAcGap:noAcGap,noAcText:noAcText,legTemps:legTemps,declinedHazards:declinedHazards,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TimeWindows=api;
+  api.inSlot=inSlot;api.keepsDeparture=keepsDeparture;
 })(typeof window==='undefined'?globalThis:window);

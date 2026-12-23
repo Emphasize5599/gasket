@@ -841,6 +841,7 @@ function hazardOverlap(list){
   function windowOptions(bundle,g,path,start){
     var m=bundle.model,o=makeBaseOpts(m,g.cands,startFuel(m),bundle.raw),from=0,temps=[],climate=windows.current().climate;
     o.rewardDepartAt=start||path[0].depart;o.legDepartures=path.map(function(r,i){var d=windowDestination(i-1);return !i?o.rewardDepartAt:d.leaveStart&&d.leaveEnd||(+d.wait||0)>0?r.depart:null;});o.waits=path.slice(1).map(function(r,i){return o.legDepartures[i+1]==null?null:{d:m.legEnds[i],at:o.legDepartures[i+1]};}).filter(Boolean);
+    o.legSlots=path.map(function(r){return {depart:r.depart,slotMs:TimeWindows.slotWidth(r)};});   // kept with the plan: a traffic refresh accepts what planning accepted
     path.forEach(function(row,i){var to=m.legEnds[i]||m.totalMi,scale=(to-from)/row.model.totalMi;((climate&&climate.get(row.routeKey))||[]).forEach(function(p){temps.push({mi:from+p.mi*scale,hours:p.hours});});from=to;});
     if(o.propulsionContext){o.propulsionContext=Object.assign({},o.propulsionContext,{departAt:o.rewardDepartAt,waitAt:null,waits:o.waits,weather:temps});}
     else{var sf=speedFn(),secs=flatSecs(m);if(sf&&secs.length){var offsets=secs.map(function(sc){return Garage.ruleOff(sc.limit);});o.model=T.withSpeeds(m,T.speedRates(secs,offsets,sf.f,sf.lo,sf.hi));o.drivingRates=T.speedRates(secs,offsets,function(v){return v;},sf.lo,sf.hi);}}
@@ -850,7 +851,7 @@ function hazardOverlap(list){
 var timeline=windowTimeline(o,p),cfg=windows.config(),conditions=[];
         for(var i=0;i<timeline.length;i++){
           var t=timeline[i],row=path[i],dest=windowDestination(i-1),leave=i&&dest.leaveStart&&dest.leaveEnd?{start:+new Date(dest.leaveStart),end:+new Date(dest.leaveEnd)}:null,previous=i?timeline[i-1]:null;
-          if(t.depart<row.depart||t.depart>=row.depart+TimeWindows.slotWidth(row)||previous&&(leave?(t.depart<leave.start||t.depart>leave.end):t.waitMinutes>(+dest.wait||0)+1e-7))return null;
+          if(!TimeWindows.inSlot(t.depart,row)||previous&&(leave?(t.depart<leave.start||t.depart>leave.end):t.waitMinutes>(+dest.wait||0)+1e-7))return null;
           var arrival=windows.arrivals()[i];if(arrival&&(t.arrive<arrival.start||t.arrive>arrival.end))return null;
           var lm=Traffic.slice(o.model,t.from,t.to),stops=p.stops.filter(function(s){return (s.c.leg||0)===i;}).map(function(s){return {mi:s.c.d-t.from,min:T.stopDelay(o,s)};}).concat((t.estimatedRestStops||[]).map(function(r){return {mi:r.d-t.from,min:r.minutes};})),reading=await windowRead(Object.assign({},row,{depart:t.depart,model:lm,actual:true}),stops),sig=TimeWindows.signature(reading),decision=windows.current().consent.decision(row,sig);
           conditions.push(Object.assign({},t,{routeKey:row.routeKey,signature:sig,reading:reading,raw:row.raw,model:row.model,index:row.index}));
@@ -914,7 +915,7 @@ return conditions;
       rest=parts.filter(function(p){return p.kind==='rest';}).reduce(function(n,p){return n+p.minutes;},0);
     return {min:rest,max:rest};
   }
-  function windowAlign(path,timeline){var session=windows.current(),rows=session.rows;return path.map(function(r,i){return rows.find(function(x){return x.leg===i&&x.routeKey===r.routeKey&&timeline[i].depart>=x.depart&&timeline[i].depart<x.depart+TimeWindows.slotWidth(x)&&session.consent.allowed(x);});});}
+  function windowAlign(path,timeline){var session=windows.current(),rows=session.rows;return path.map(function(r,i){return rows.find(function(x){return x.leg===i&&x.routeKey===r.routeKey&&TimeWindows.inSlot(timeline[i].depart,x)&&session.consent.allowed(x);});});}
   // Why checked trips were set aside, so a failed search can say which constraint stopped it (and the log can too).
   var windowRejects={},windowMissSeen={};
   // The first trip set aside for each reason, with its times (UTC) and the nights' rest estimate, for the log.
@@ -1542,7 +1543,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return {stops:plain.stops,legs:plain.legs,answers:{},legacy:true};
   }
   function priceWindowsFit(o,p,indices){
-    var timeline=T.scheduleTimeline(o,p);if(o._priceHours&&o._priceHours.some(function(hours,i){return !timeline[i]||!hours.some(function(h){return timeline[i].depart>=h.depart&&timeline[i].depart<h.depart+TimeWindows.slotWidth(h);});}))return false;
+    var timeline=T.scheduleTimeline(o,p);if(o._priceHours&&o._priceHours.some(function(hours,i){return !timeline[i]||!hours.some(function(h){return TimeWindows.inSlot(timeline[i].depart,h);});}))return false;
     if(!windows||!windows.enabled())return true;var bounds=windows.arrivals(),ds=windows.config().destinations||[];
     return indices.slice(1).every(function(old,i){var row=timeline[i],b=bounds[old-1],d=ds[old-1]||{},next=timeline[i+1];return row&&(!b||row.arrive>=b.start-1000&&row.arrive<=b.end+1000)&&(!next||!d.leaveStart||!d.leaveEnd||next.depart>=Date.parse(d.leaveStart)-1000&&next.depart<=Date.parse(d.leaveEnd)+1000);});
   }
@@ -6399,7 +6400,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         forecast:function(stops,o,pass){var waits=(o.waits||[]).slice();(o.legDepartures||[]).slice(1).forEach(function(t,i){waits.push({d:base.legEnds[i],at:t});});return traffic.prepare(raw,base,depart,{force:!automatic&&pass===0,freshAfter:automatic?0:started,stops:stops,waits:waits,waitAt:trafficWait(base),valid:valid});},
         apply:function(o,m){if(base._lim)m._lim=base._lim;o.model=m;if(o.propulsionContext)o.propulsionContext=Object.assign(propulsionContext(m,raw),{departAt:depart,waits:o.waits||[]});else{var secs=flatSecs(m),sf=speedFn();if(sf&&secs.length){var offsets=previous.speedState&&previous.speedState.offsets||{};o.model=T.withSpeeds(m,T.speedRates(secs,secs.map(function(s,i){return offsets[i]==null?Garage.ruleOff(s.limit):offsets[i];}),sf.f,sf.lo,sf.hi));}}return o;},plan:function(o){return planAsync(o,valid,1);}});
       if(!valid())return;var opts=refreshed.opts,p=refreshed.plan,timeline=p.ok?T.scheduleTimeline(opts,p).map(function(t,i){var l=owner.legs&&owner.legs[i],a=l&&l.alts[l.sel||0];return Object.assign({},previous.schedule&&previous.schedule[i]||{},t,{raw:a,index:l&&l.sel||0,routeKey:a&&RouteChoices.key(i,a)});}):[],timingError='';delete opts._trafficExternal;Object.defineProperty(opts,'_trafficRaw',{value:raw,configurable:true});
-      if(p.ok&&windows&&windows.enabled()){var arrivals=windows.arrivals(),ds=windows.config().destinations||[];timeline.forEach(function(t,i){var b=arrivals[i];if(b&&(t.arrive<b.start||t.arrive>b.end))timingError='Updated traffic misses an arrival window. Adjust your time windows.';var d=i&&ds[i-1];if(d&&d.leaveStart&&d.leaveEnd&&(t.depart<+new Date(d.leaveStart)||t.depart>+new Date(d.leaveEnd)))timingError='Updated traffic misses a departure window. Adjust your time windows.';if((opts.legDepartures||[])[i]!=null&&t.depart>(opts.legDepartures[i]+1000))timingError='Updated traffic no longer reaches leg '+(i+1)+' before its chosen departure. Adjust your time windows.';});}
+      if(p.ok&&windows&&windows.enabled()){var arrivals=windows.arrivals(),ds=windows.config().destinations||[];timeline.forEach(function(t,i){var b=arrivals[i];if(b&&(t.arrive<b.start||t.arrive>b.end))timingError='Updated traffic misses an arrival window. Adjust your time windows.';var d=i&&ds[i-1];if(d&&d.leaveStart&&d.leaveEnd&&(t.depart<+new Date(d.leaveStart)||t.depart>+new Date(d.leaveEnd)))timingError='Updated traffic misses a departure window. Adjust your time windows.';if((opts.legDepartures||[])[i]!=null&&!TimeWindows.keepsDeparture(t.depart,(opts.legSlots||[])[i],opts.legDepartures[i],((previous.schedule||[])[i]||{}).depart))timingError='Updated traffic no longer reaches leg '+(i+1)+' before its chosen departure. Adjust your time windows.';});}
       var next=Object.assign({},previous,{opts:opts,plan:p,cands:opts.cands,topSel:-1,sweep:null,dsweep:null,schedule:timeline});
       if(automatic&&(!p.ok||timingError))throw Error(timingError||p.propulsionReason||'Recovered traffic needs different trip parameters.');
       if(!p.ok||timingError){if(timingError){p.ok=false;p.propulsionReason=timingError;}result=next;model=opts.model;recompute();step=timingError?ST_TIMING:ST_STOPS;trafficRefreshError=timingError||p.propulsionReason||'Updated traffic needs different trip parameters.';A.toast(trafficRefreshError);}
