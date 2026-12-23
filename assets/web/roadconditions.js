@@ -11,7 +11,7 @@
     STEP_M: { v: 50, grade: 'B', src: 'spacing used in that test', wrong: 'Tiles are about 30 m a pixel, so finer adds nothing.' },
     // Google's routes don't say what kind of road it is: guessed from its free-flow speed, only to limit impossible grades
     CLASS_MPH: { v: [[62, 'motorway'], [52, 'trunk'], [42, 'primary'], [32, 'secondary'], [0, 'tertiary']], grade: 'X', src: 'ours', wrong: 'Too fast a class flattens a real steep hill; too slow leaves a bridge or cut in.' },
-    WIND_EVERY_MI: { v: 20, grade: 'X', src: 'same spacing as Gasket’s route weather', wrong: 'Local gusts and gaps between hills are missed either way.' },
+    WIND_EVERY_MI: { v: 20, grade: 'X', src: 'the same spots as Gasket’s route weather (RouteWx.roadPoints, GAP_MI in routewx.js); this number only documents it', wrong: 'Local gusts and gaps between hills are missed either way.' },
     BEARING_MI: { v: 0.5, grade: 'X', src: 'ours: the road’s direction is taken over this distance', wrong: 'Small.' },
     TILES_AT_ONCE: { v: 6, grade: 'X', src: 'ours', wrong: 'Speed only.' }
   };
@@ -73,7 +73,7 @@
     }
     /** Hourly forecasts beside the route, fetched once; wind() then places them for any departure. o: {until (ms), valid}. */
     async function forecast(model, o) {
-      o = o || {}; var W = mod('RouteWx', './routewx.js'), now = io.now ? io.now() : Date.now(), pts = W.samples(model, { depart: 1, everyMi: C.WIND_EVERY_MI.v }).map(function (p) { return { mi: p.mi, lat: p.lat, lng: p.lng, hours: null }; }), span = days(o.until || now + model.durationSec * 1000, now), errors = 0;
+      o = o || {}; var W = mod('RouteWx', './routewx.js'), now = io.now ? io.now() : Date.now(), pts = W.roadPoints(model).map(function (p) { return { mi: p.mi, lat: p.lat, lng: p.lng, hours: null }; }), span = days(o.until || now + model.durationSec * 1000, now), errors = 0;
       for (var g = 0; g < pts.length; g += 50) {
         if (o.valid && !o.valid()) throw Error('Road conditions cancelled'); var part = pts.slice(g, g + 50), r = null;
         try { r = await io.weather('https://api.open-meteo.com/v1/forecast?latitude=' + part.map(function (p) { return p.lat.toFixed(2); }).join(',') + '&longitude=' + part.map(function (p) { return p.lng.toFixed(2); }).join(',') + '&hourly=temperature_2m,wind_speed_10m,wind_direction_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=GMT&forecast_days=' + span); if (!r || !r.body || r.partialError) errors++;

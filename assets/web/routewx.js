@@ -45,9 +45,51 @@
     return out;
   }
 
+  /*
+   * Where forecasts are read along a road, shared between roads (docs/WEATHER_REQUEST_REUSE.md, "The same spots").
+   * Route options, the way back and a road planned again share most of their miles, so a spot already read that lies on
+   * this road is used again instead of a new one a few miles away. The forecast is always for this road: a spot counts
+   * only within SPOT_MI of it. Spots are never farther apart than GAP_MI (as before), whatever was read earlier.
+   */
+  var GAP_MI=20,FRESH=0.975,SPOT_MI=0.5,SPOT_KEEP=2000,SPOT_MS=30*864e5,CELL=0.1;
+  var spots=new Map(),spotCells=new Map(),spotStore=null,spotsRead=false,spotTimer=null,roadSpots=new Map();
+  function spotCell(lat,lng){return Math.floor(lat/CELL)+','+Math.floor(lng/CELL);}
+  function dropSpot(id){var s=spots.get(id);if(!s)return;spots.delete(id);var k=spotCell(s.lat,s.lng),c=spotCells.get(k);if(c){c.delete(id);if(!c.size)spotCells.delete(k);}}
+  function addSpot(lat,lng,t){var id=lat.toFixed(4)+','+lng.toFixed(4),s=spots.get(id);dropSpot(id);s={lat:+lat.toFixed(4),lng:+lng.toFixed(4),t:t};spots.set(id,s);var k=spotCell(s.lat,s.lng),c=spotCells.get(k);if(!c)spotCells.set(k,c=new Set());c.add(id);while(spots.size>SPOT_KEEP)dropSpot(spots.keys().next().value);return s;}
+  /** store: {get() -> [[lat, lng, t]], put(rows)}: keeps the spots between runs of the app. */
+  function useRoadPoints(store){spotStore=store||null;spotsRead=false;}
+  function clearRoadPoints(){if(spotTimer)clearTimeout(spotTimer);spotTimer=null;spots.clear();spotCells.clear();roadSpots.clear();spotsRead=true;}
+  function saveSpots(){if(!spotStore||spotTimer)return;spotTimer=setTimeout(function(){spotTimer=null;if(spotStore)spotStore.put(Array.from(spots.values()).map(function(s){return [s.lat,s.lng,s.t];}));},2000);if(spotTimer.unref)spotTimer.unref();}
+  /** Spots already read that lie on this road between two of its points: [{mi, lat, lng}]. */
+  function spotsBeside(a,b){
+    var found=[],k=Math.cos((a.lat+b.lat)/2*Math.PI/180)*69.1,pad=0.01,la=Math.min(a.lat,b.lat)-pad,lb=Math.max(a.lat,b.lat)+pad,ga=Math.min(a.lng,b.lng)-pad,gb=Math.max(a.lng,b.lng)+pad,dx=(b.lng-a.lng)*k,dy=(b.lat-a.lat)*69.1,l2=dx*dx+dy*dy;
+    for(var i=Math.floor(la/CELL);i<=Math.floor(lb/CELL);i++)for(var j=Math.floor(ga/CELL);j<=Math.floor(gb/CELL);j++){var c=spotCells.get(i+','+j);if(c)c.forEach(function(id){
+      var s=spots.get(id),x=(s.lng-a.lng)*k,y=(s.lat-a.lat)*69.1,u=l2?Math.max(0,Math.min(1,(x*dx+y*dy)/l2)):0,ex=x-u*dx,ey=y-u*dy;
+      if(ex*ex+ey*ey<=SPOT_MI*SPOT_MI)found.push({mi:a.mi+(b.mi-a.mi)*u,lat:s.lat,lng:s.lng});});}
+    return found;
+  }
+  /** Forecast points for a road, like samples(): from its start to its end, at most GAP_MI apart (more on very long trips). */
+  function roadPoints(model,dense){
+    var now=Date.now(),total=model.totalMi,gap=Math.max(GAP_MI,total/120);dense=dense||samples(model,{depart:1,everyMi:1,max:4000});
+    if(!spotsRead){spotsRead=true;try{(spotStore&&spotStore.get()||[]).forEach(function(r){if(Number.isFinite(r[0])&&Number.isFinite(r[1])&&now-r[2]<SPOT_MS)addSpot(r[0],r[1],r[2]);});}catch(e){}}
+    // The same road always gets the same spots, or a hazard's edge could move between two readings of it.
+    var key=[total.toFixed(2)].concat(Array.from({length:13},function(_,i){var p=dense[Math.round((dense.length-1)*i/12)];return p.lat.toFixed(4)+','+p.lng.toFixed(4);})).join('|'),plan=roadSpots.get(key);
+    if(plan)roadSpots.delete(key);
+    else{
+      var held=[];for(var i=1;i<dense.length;i++)held=held.concat(spotsBeside(dense[i-1],dense[i]));held.sort(function(a,b){return a.mi-b.mi;});
+      var near=function(mi){var best=null;held.forEach(function(h){if(Math.abs(h.mi-mi)<=SPOT_MI&&(!best||Math.abs(h.mi-mi)<Math.abs(best.mi-mi)))best=h;});var p=best||model.pointAt(mi);return {mi:mi,lat:p.lat,lng:p.lng};};
+      plan=[near(0)];var cur=0;
+      while(total-cur>gap){var next=null;for(var h=0;h<held.length&&held[h].mi<=cur+gap;h++)if(held[h].mi>cur+1&&held[h].mi<total)next=held[h];
+        if(!next){var mi=cur+gap*FRESH,p=model.pointAt(mi);next={mi:mi,lat:p.lat,lng:p.lng};}plan.push(next);cur=next.mi;}
+      plan.push(near(total));plan=plan.map(function(p){var s=addSpot(p.lat,p.lng,now);return {mi:p.mi,lat:s.lat,lng:s.lng};});saveSpots();
+    }
+    roadSpots.set(key,plan);if(roadSpots.size>64)roadSpots.delete(roadSpots.keys().next().value);
+    return plan.map(function(p){return {mi:p.mi,lat:p.lat,lng:p.lng,eta:1+timeAt(model,p.mi)*1000};});
+  }
+
   async function prepare(model,opts){
     opts=opts||{};await cooperate(opts.valid);
-    var pts=samples(model,{depart:1}),dense=samples(model,{depart:1,everyMi:1,max:4000});
+    var dense=samples(model,{depart:1,everyMi:1,max:4000}),pts=roadPoints(model,dense);
     for(var i=0;i<dense.length;i++){await cooperate(opts.valid);if(opts.stateAt)dense[i].state=opts.stateAt(dense[i].lat,dense[i].lng);}
     return {pts:pts,dense:dense,states:!!opts.stateAt};
   }
@@ -309,7 +351,8 @@
   // ---------- where an alert is: its outline, or its counties ----------
   /** GeoJSON Polygon / MultiPolygon -> [[ring [lng, lat, ...], holes...], ...] with a bounding box each. */
   function polysOf(g) {
-    if (!g || !g.coordinates) return null;
+    if (!g || !g.coordinates && g.type!=='GeometryCollection') return null;
+    if(g.type==='GeometryCollection'){var all=[];(g.geometries||[]).forEach(function(x){all=all.concat(polysOf(x)||[]);});return all.length?all:null;}
     var ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : null;
     return ps && ps.map(function (poly) { return poly.map(function (ring) { return [].concat.apply([], ring.map(function (c) { return [c[0], c[1]]; })); }); });
   }
@@ -351,7 +394,7 @@
       var uncertain=!!a.zoneBased&&!(a.polys&&a.polys.length)&&!(a.zonePolys&&a.zonePolys.length);
       var cur = null, gap = 0;
       dense.forEach(function (p) {
-        var hit = p.eta >= a.from - HOUR && p.eta <= a.to + HOUR && inPolys(area, p.lat, p.lng);
+        var hit = during(a,p) && inPolys(area, p.lat, p.lng);
         if (hit) {
           if (!cur) { cur = { kind: uncertain?'alert':a.kind, level: a.level, fromMi: p.mi, toMi: p.mi, from: p.eta, to: p.eta, src: 'nws', event: a.event, label: uncertain?'Nearby '+a.event+' · area unverified':a.label, headline: a.headline, area: a.area, id: a.id, by: a.by, aiPending: !!a.aiPending,areaUncertain:uncertain,areaSource:a.polys&&a.polys.length?'warning polygon':a.zonePolys&&a.zonePolys.length?'NWS zone':uncertain?'unverified county vicinity':'county', events: [a.event], peak: {} }; out.push(cur); }
           cur.toMi = p.mi; cur.to = p.eta; gap = 0;
@@ -359,6 +402,20 @@
       });
     });
     return out;
+  }
+  /**
+   * A weather.gov answer cut down to what Gasket reads, before it's kept: an hourly forecast is about 160 KB and a warning's
+   * outline up to several hundred, and each is written, read back and parsed on the phone. Anything unexpected is kept whole.
+   */
+  function slim(url,body){
+    try{
+      if(/\/forecast\/hourly$/.test(url)){var j=JSON.parse(body),per=j.properties.periods;if(!Array.isArray(per)||!per.length)return body;
+        return JSON.stringify({properties:{periods:per.map(function(p){return {startTime:p.startTime,endTime:p.endTime,temperature:p.temperature,temperatureUnit:p.temperatureUnit,windSpeed:p.windSpeed,windDirection:p.windDirection,shortForecast:p.shortForecast,probabilityOfPrecipitation:p.probabilityOfPrecipitation&&{value:p.probabilityOfPrecipitation.value}};})}});}
+      if(/weather\.gov\/points\//.test(url)){var u=JSON.parse(body).properties.forecastHourly;return u?JSON.stringify({properties:{forecastHourly:u}}):body;}
+      if(/weather\.gov\/zones\?/.test(url))return JSON.stringify({features:JSON.parse(body).features.map(function(f){return {properties:{id:f.properties.id,name:f.properties.name}};})});
+      if(/weather\.gov\/zones\//.test(url)){var g=JSON.parse(body).geometry;if(!polysOf(g))return body;return JSON.stringify({geometry:g},function(k,v){return typeof v==='number'?Math.round(v*1e5)/1e5:v;});}   // 1e5: about 3 feet
+    }catch(e){}
+    return body;
   }
   function hourIdx(times, t) {
     if (!times || !times.length) return -1;
@@ -378,9 +435,9 @@
   /** A point's NWS hourly forecast periods: /points (which grid square, kept 30 days) then that square's hourly forecast. */
   async function nwsHourly(p, getJson, stats, opts) {
     try {
-      var r = await getJson('https://api.weather.gov/points/' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4));
+      var r = await getJson('https://api.weather.gov/points/' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4),opts&&opts.note&&opts.note('nws'));
       var url = r && r.body && decode(r.body,opts).properties.forecastHourly; if (!url) throw new Error('no grid');
-      var h = await getJson(url); if (!h || !h.body) throw new Error('no forecast');
+      var h = await getJson(url,opts&&opts.note&&opts.note('nws')); if (!h || !h.body) throw new Error('no forecast');
       return decode(h.body,opts).properties.periods || null;
     } catch (e) { stats.nwsErrors = (stats.nwsErrors || 0) + 1; return null; }
   }
@@ -405,24 +462,61 @@
   // apart share it no matter how the timing falls. Failures are never kept.
   var zonePending=new Map(),zoneDone=new Map(),ZONE_MS=10*60e3;
   function clearZones(){zonePending.clear();zoneDone.clear();}
+  var COUNTY_PAD=0.1;      // degrees, about 6 miles: the county outlines in counties.js are simplified
+  function during(a,p){return p.eta>=a.from-HOUR&&p.eta<=a.to+HOUR;}
+  /*
+   * Which counties a forecast zone is in, by name: most zones are a county or a named part of one ("Southern Berrien"), and
+   * weather.gov lists both by state in one small request (kept 30 days). It doesn't send outlines in bulk, so this saves
+   * downloading the ones that are nowhere near the road. Checked 2026-12-23 on 295 zones in 17 states: 279 matched, and
+   * none reached over 0.08 degrees past its counties' box. A zone without a match is always downloaded.
+   */
+  var ZONE_PAD=0.15,ZONE_FEW=4;
+  var STATE_FIPS='AL01AK02AZ04AR05CA06CO08CT09DE10DC11FL12GA13HI15ID16IL17IN18IA19KS20KY21LA22ME23MD24MA25MI26MN27MS28MO29MT30NE31NV32NH33NJ34NM35NY36NC37ND38OH39OK40OR41PA42RI44SC45SD46TN47TX48UT49VT50VA51WA53WV54WI55WY56';
+  var ZONE_PART=/^(?:(?:inland|coastal|interior|central|upper|lower|(?:north|south)?(?:east|west)(?:ern)?|(?:north|south)(?:ern)?)\s+)+/i;
+  function zoneName(s){return String(s||'').toLowerCase().replace(/\b(?:city of|county|parish)\b/g,'').replace(/[^a-z]/g,'');}
+  /** weather.gov's list of a state's zones and counties -> {zone id: [county FIPS]}. */
+  function zoneCounties(body){
+    var names={},out={},rows=(JSON.parse(body).features||[]).map(function(f){return f.properties||{};});
+    rows.forEach(function(p){var m=/^([A-Z]{2})C(\d{3})$/.exec(p.id||''),i=m?STATE_FIPS.indexOf(m[1]):-1;if(i<0||i%4)return;var k=zoneName(p.name);(names[k]||(names[k]=[])).push(STATE_FIPS.slice(i+2,i+4)+m[2]);});
+    rows.forEach(function(p){if(!/^[A-Z]{2}Z\d{3}$/.test(p.id||''))return;var f=names[zoneName(p.name)]||names[zoneName(String(p.name||'').replace(ZONE_PART,''))];if(f)out[p.id]=f;});
+    return out;
+  }
   async function locateAlerts(alerts,getJson,stats,opts){
     var todo=alerts.filter(function(a){return !(a.polys&&a.polys.length)&&(a.zoneBased||!a.counties.length)&&a.zones.length;}),urls=new Set(),resolved=new Map();
-    var routeBox=opts.dense&&opts.dense.length?boxOf([].concat.apply([],opts.dense.map(function(p){return [p.lng,p.lat];}))):null;
+    var dense=opts.dense&&opts.dense.length?opts.dense:null,lists={};
+    // does the road pass these counties (or within pad of their boxes) while the warning is on? null: one isn't known
+    function passes(a,fips,pad){
+      var known=fips.length>0,near=false;
+      fips.forEach(function(f){var polys=opts.countyOf(f);if(!polys||!polys.length){known=false;return;}if(!near)near=polys.some(function(poly){var b=poly._b||(poly._b=boxOf(poly[0]));return dense.some(function(p){return during(a,p)&&p.lng>=b[0]-pad&&p.lng<=b[2]+pad&&p.lat>=b[1]-pad&&p.lat<=b[3]+pad;});});});
+      return near?true:known?false:null;
+    }
     todo=todo.filter(function(a){
-      if(routeBox&&a.counties.length&&opts.countyOf){
-        var known=true,overlap=false;
-        a.counties.forEach(function(f){var polys=opts.countyOf(f);if(!polys||!polys.length){known=false;return;}polys.forEach(function(poly){var b=poly._b||(poly._b=boxOf(poly[0]));if(b[0]<=routeBox[2]&&b[2]>=routeBox[0]&&b[1]<=routeBox[3]&&b[3]>=routeBox[1])overlap=true;});});
-        if(known&&!overlap){a.zoneOutsideRoute=true;return false;}
+      // A zone lies inside the warning's own counties. If no mile of this road is in (or within COUNTY_PAD of) any of them
+      // while the warning is on, its outline can't change anything here, so it isn't downloaded.
+      if(dense&&a.counties.length&&opts.countyOf){
+        if(passes(a,a.counties,COUNTY_PAD)===false){a.zoneOutsideRoute=true;return false;}
       }
+      return true;
+    });
+    // a warning often names dozens of zones: only the ones beside this road are needed
+    var many=new Set(),states=new Set();todo.forEach(function(a){a.zones.forEach(function(u){var m=/\/forecast\/(([A-Z]{2})Z\d{3})$/.exec(u);if(m){many.add(u);states.add(m[2]);}});});
+    if(dense&&opts.countyOf&&many.size>=ZONE_FEW*states.size)await pool(Array.from(states),6,async function(st){
+      try{var r=await getJson('https://api.weather.gov/zones?area='+st+'&type=forecast,county',opts.note&&opts.note('zones'));if(r&&r.body)Object.assign(lists,zoneCounties(typeof r.body==='string'?r.body:JSON.stringify(r.body)));}catch(e){if(opts.valid&&!opts.valid())throw e;}
+    });
+    todo=todo.filter(function(a){
+      a.zones=a.zones.filter(function(u){var fips=/\/forecast\//.test(u)&&lists[u.split('/').pop()];
+        // the warning must name the same counties itself, so a zone redrawn or renamed since is downloaded
+        return !(fips&&fips.every(function(f){return a.counties.indexOf(f)>=0;})&&passes(a,fips,ZONE_PAD)===false);});
+      if(!a.zones.length){a.zoneOutsideRoute=true;return false;}
       a.zones.forEach(function(u){urls.add(u);});return true;
     });
     stats.alertZones=urls.size;stats.alertZoneErrors=0;
-    await pool(Array.from(urls),4,async function(url){
+    await pool(Array.from(urls),6,async function(url){
       try{
         var done=zoneDone.get(url);if(done&&Date.now()-done.t<ZONE_MS){resolved.set(url,done.area);return;}
         var job=zonePending.get(url);
-        if(!job){job=(async function(){var r=await getJson(url);if(!r||!r.body)throw new Error('Warning zone unavailable');var area=polysOf(JSON.parse(r.body).geometry);if(!area||!area.length)throw new Error('Warning zone has no geometry');return area;})().finally(function(){zonePending.delete(url);});zonePending.set(url,job);}
-        var area=await job;resolved.set(url,area);zoneDone.delete(url);zoneDone.set(url,{area:area,t:Date.now()});if(zoneDone.size>200)zoneDone.delete(zoneDone.keys().next().value);
+        if(!job){job=(async function(){var r=await getJson(url,opts.note&&opts.note('zones'));if(!r||!r.body)throw new Error('Warning zone unavailable');var area=polysOf(JSON.parse(r.body).geometry);if(!area||!area.length)throw new Error('Warning zone has no geometry');return area;})().finally(function(){zonePending.delete(url);});zonePending.set(url,job);}
+        var area=await job;resolved.set(url,area);zoneDone.delete(url);zoneDone.set(url,{area:area,t:Date.now()});if(zoneDone.size>400)zoneDone.delete(zoneDone.keys().next().value);
       }catch(e){stats.alertZoneErrors++;stats.errors++;}
     });
     todo.forEach(function(a){if(a.zones.every(function(u){return resolved.has(u);}))a.zonePolys=[].concat.apply([],a.zones.map(function(u){return resolved.get(u);}));});
@@ -433,24 +527,30 @@
    * opts.stateAt(lat, lng) -> 'AR' (for the alerts). -> {pts, stats}
    */
   async function lookup(pts, getJson, opts) {
-    opts = opts || {};
+    opts = Object.assign({}, opts);
     var now = Date.now(), last = Math.max.apply(null, pts.map(function (p) { return p.eta; }));
     // Stable horizons (3, 7 or 16 days) so every departure hour of a time-window search asks the same URL and shares one
     // cached answer, instead of one Open-Meteo request per hour (which ran into its request limits).
     var need = Math.ceil((last - now) / 864e5) + 1, days = need <= 3 ? 3 : need <= 7 ? 7 : 16;
     var stats = { points: pts.length, weather: 0, air: 0, alertStates: 0, alertPoints: 0, errors: 0, beyondWeather: 0, beyondAir: 0 };
+    // how long each source took, and what was sent, already saved, or shared with another reading under way (for the log)
+    var sources = stats.sources = {}, source = function (k) { return sources[k] || (sources[k] = { ms: 0, sent: 0, saved: 0, shared: 0 }); }, weatherErrors = 0;
+    opts.note = function (k) { var s = source(k); return function (how) { if (s[how] != null) s[how]++; }; };
+    var timed = async function (k, fn) { var s = source(k), t = Date.now(); try { return await fn(); } finally { s.ms = Date.now() - t; } };
     var r2 = function (v) { return v.toFixed(2); }, groups = [];
     for (var g = 0; g < pts.length; g += 50) groups.push(pts.slice(g, g + 50));
     var coords = function (ps) { return 'latitude=' + ps.map(function (p) { return r2(p.lat); }).join(',') + '&longitude=' + ps.map(function (p) { return r2(p.lng); }).join(','); };
     var done = 0, total = groups.length + 1, tell = function () { if (opts.onProg) opts.onProg(Math.min(0.97, done / total)); };
-    var get = async function (url) { var r;try{r=await getJson(url);}catch(e){if(opts.valid&&!opts.valid())throw e;r={error:String(e.message||e)};}done++; tell();if(r&&r.partialError){stats.errors++;if(/air-quality/.test(url))stats.airErrors=(stats.airErrors||0)+1;} if (!r || !r.body) { stats.errors++;if(/air-quality/.test(url))stats.airErrors=(stats.airErrors||0)+1;else if(/weather\.gov\/alerts/.test(url))stats.alertErrors=(stats.alertErrors||0)+1;return null; } return r.body; };
+    var get = async function (url) { var r,kind=/air-quality/.test(url)?'air':/weather\.gov\/alerts/.test(url)?'alerts':'openMeteo',bad=function(){if(kind==='openMeteo')weatherErrors++;else stats.errors++;};try{r=await getJson(url,opts.note(kind));}catch(e){if(opts.valid&&!opts.valid())throw e;r={error:String(e.message||e)};}done++; tell();if(r&&r.partialError){bad();if(/air-quality/.test(url))stats.airErrors=(stats.airErrors||0)+1;} if (!r || !r.body) { bad();if(/air-quality/.test(url))stats.airErrors=(stats.airErrors||0)+1;else if(/weather\.gov\/alerts/.test(url))stats.alertErrors=(stats.alertErrors||0)+1;return null; } return r.body; };
     tell();
+    // The three sources don't need each other, so they are read at the same time; only the fallback forecast waits, for the NWS.
+    var readWeather = async function () {
     // weather: the National Weather Service's hourly forecast (its forecasters' own, about 6.5 days) at each point;
     // later than that, or where it fails, Open-Meteo: the National Blend of Models (what NWS starts from), else its default
     var nwsEnd = now + 156 * HOUR, near = pts.filter(function (p) { return p.eta < nwsEnd; });
     total += near.length; tell();
     stats.nws = 0;
-    await pool(near, 4, async function (p) {
+    await timed('nws', function () { return pool(near, 8, async function (p) {
       var hourly = await nwsHourly(p, getJson, stats, opts); done++; tell(); if (!hourly) return;
       var per = hourly.filter(function (x) { return Date.parse(x.startTime) <= p.eta && p.eta < Date.parse(x.endTime); })[0];
       if (!per) return;
@@ -458,7 +558,7 @@
       p.wx = { src: 'nws', text: per.shortForecast || '', pop: per.probabilityOfPrecipitation ? per.probabilityOfPrecipitation.value : null,
         tF: per.temperatureUnit === 'C' ? per.temperature * 9 / 5 + 32 : per.temperature, wind: windMph(per.windSpeed) };
       stats.weather++; stats.nws++;
-    });
+    }, opts.valid); });
     var om = async function (ps, model) {
       var gs = []; for (var g2 = 0; g2 < ps.length; g2 += 50) gs.push(ps.slice(g2, g2 + 50));
       var left = [];
@@ -476,22 +576,22 @@
             p.wx = { src: model ? 'nbm' : 'om', code: h.weather_code[i], tF: h.temperature_2m[i], precip: h.precipitation[i], snow: h.snowfall ? h.snowfall[i] : null, visM: h.visibility ? h.visibility[i] : null, gust: h.wind_gusts_10m ? h.wind_gusts_10m[i] : null };
             stats.weather++;
           });
-        } catch (e) { stats.errors++; left = left.concat(qs); }
+        } catch (e) { weatherErrors++; left = left.concat(qs); }
       });
       return left;
     };
     var horizonEnd=Math.floor(now/864e5)*864e5+16*864e5,outside=pts.filter(function(p){return !p.wx&&p.eta>=horizonEnd;}),rest = pts.filter(function (p) { return !p.wx&&p.eta<horizonEnd; });stats.beyondWeather=outside.length;
     if (rest.length) {
       total += Math.ceil(rest.length / 50) * 2; tell();
-      var stillLeft = await om(rest, 'ncep_nbm_conus');
-      if (stillLeft.length) stillLeft = await om(stillLeft, null);
+      var stillLeft = await timed('openMeteo', async function () { var l = await om(rest, 'ncep_nbm_conus'); return l.length ? om(l, null) : l; });
       stats.beyondWeather = stillLeft.length+outside.length;
     }
     // Failed preferred-provider attempts are recovered when fallback covers every point.
     // Keep their diagnostic count without treating complete forecasts as missing data.
-    if(stats.weather===stats.points&&!stats.beyondWeather&&stats.errors){stats.recoveredWeatherErrors=stats.errors;stats.errors=0;}
+    if(stats.weather===stats.points&&!stats.beyondWeather){if(weatherErrors)stats.recoveredWeatherErrors=weatherErrors;}else stats.errors+=weatherErrors;
+    };
     var airDays = 5;
-    await pool(groups, 3, async function (ps) {
+    var readAir = function () { return timed('air', function () { return pool(groups, 3, async function (ps) {
       var airEnd=Math.floor(now/864e5)*864e5+airDays*864e5,eligible=ps.filter(function(p){return p.eta<airEnd;});stats.beyondAir+=ps.length-eligible.length;ps=eligible;if(!ps.length){done++;tell();return;}var body = await get('https://air-quality-api.open-meteo.com/v1/air-quality?' + coords(ps) + '&hourly=us_aqi,us_aqi_pm2_5,us_aqi_ozone,dust&timezone=GMT&forecast_days=' + airDays);
       if (!body) return;
       try {
@@ -503,9 +603,10 @@
           stats.air++;
         });
       } catch (e) { stats.errors++;stats.airErrors=(stats.airErrors||0)+1; }
-    });
+    }); }); };
     // warnings: each state once (from the points every mile), each alert placed by its outline or its counties
     var alerts = [];
+    var readAlerts = async function () {
     if (opts.stateAt && opts.dense) {
       var byState = {};
       for(var di=0;di<opts.dense.length;di++){await cooperate(opts.valid);var p=opts.dense[di],st=opts.prepared&&opts.prepared.states?p.state:opts.stateAt(p.lat,p.lng);if(st)(byState[st]=byState[st]||[]).push(p);}
@@ -520,10 +621,15 @@
       });
       stats.alerts = alerts.length;
       if (alerts.some(function (x) { return !(x.polys && x.polys.length); }) && opts.counties) await opts.counties();   // load the county outlines only when needed
-      await locateAlerts(alerts,getJson,stats,opts);
+      await timed('zones',function(){return locateAlerts(alerts,getJson,stats,opts);});
       total += alerts.length; tell();
-      for (var q = 0; q < alerts.length; q++) { await cooperate(opts.valid); await digest(alerts[q], opts.compare, opts.digestMs); done++; tell(); }
+      for (var q = 0; q < alerts.length; q++) { await cooperate(opts.valid);
+        // the rating model reads only the warnings on this road (another one's wording isn't shown)
+        var area=alerts[q].vague?alertArea(alerts[q],opts.countyOf):[];if(area.length&&opts.dense.some(function(p){return during(alerts[q],p)&&inPolys(area,p.lat,p.lng);}))await digest(alerts[q], opts.compare, opts.digestMs);
+        done++; tell(); }
     }
+    };
+    var began=Date.now();await Promise.all([readWeather(), readAir(), timed('alerts', readAlerts)]);stats.ms=Date.now()-began;
     pts.forEach(function (p) { p.flags = classify(p.wx, p.aq); });
     return { pts: pts, stats: stats, alerts: alerts };
   }
@@ -537,9 +643,10 @@
     opts = opts || {};
     await cooperate(opts.valid);var prepared=opts.prepared||await prepare(model,opts),depart=opts.depart||Date.now();opts=Object.assign({},opts,{prepared:prepared});
     var pts=retime(prepared.pts,model,depart,opts.stops),dense=retime(prepared.dense,model,depart,opts.stops);
-    var half = pts.length > 1 ? (pts[1].mi - pts[0].mi) / 2 : 0;
+    // a stretch reaches halfway to the forecast point before it and after it
+    var reach=function(mi,step){var i=pts.findIndex(function(p){return p.mi===mi;}),q=pts[i+step];return q?(mi+q.mi)/2:mi;};
     var res = await lookup(pts, getJson, Object.assign({}, opts, { dense: dense }));
-    var wx = stretches(res.pts).map(function (x) { x.src = x.kind === 'air' ? 'air' : 'forecast'; x.fromMi = Math.max(0, x.fromMi - half); x.toMi = Math.min(model.totalMi, x.toMi + half); return x; });
+    var wx = stretches(res.pts).map(function (x) { x.src = x.kind === 'air' ? 'air' : 'forecast'; x.fromMi = reach(x.fromMi,-1); x.toMi = reach(x.toMi,1); return x; });
     var al=[];for(var ai=0;ai<(res.alerts||[]).length;ai++){await cooperate(opts.valid);al=al.concat(alertStretches(dense,[res.alerts[ai]],opts.countyOf));}await cooperate(opts.valid);
     var hz = wx.concat(al).sort(function (a, b) { return a.fromMi - b.fromMi || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind); });
     res.stats.hazards = hz.length;
@@ -571,7 +678,7 @@
   function hazardTypes(hazards){return Array.from(new Set((hazards||[]).map(function(h){return h.kind==='alert'?'alert:'+String(h.event||h.title||'unclassified').trim().toLowerCase():h.kind;}).filter(Boolean)));}
   function pendingHazards(car,kinds){var seen=understood.get(String(car));return Array.from(new Set(kinds||[])).filter(function(k){return !seen||!seen.has(k);});}
   function acknowledgeHazards(car,kinds){var key=String(car),seen=understood.get(key);if(!seen){seen=new Set();understood.set(key,seen);}(kinds||[]).forEach(function(k){seen.add(k);});}
-  var api = { clearZones:clearZones, hazardTypes:hazardTypes, pendingHazards:pendingHazards, acknowledgeHazards:acknowledgeHazards, prepare:prepare, vehicleProfile:vehicleProfile,vehicleFit:vehicleFit,rankOptions:rankOptions,tireRisk:tireRisk, timeAt: timeAt, samples: samples, classify: classify, airCause: airCause, stretches: stretches, advice: advice, alertOf: alertOf, hourIdx: hourIdx, lookup: lookup, KINDS: KINDS, ORDER: ORDER, COLORS: COLORS, isSummerTire: isSummerTire, classifyNws: classifyNws, windMph: windMph,
+  var api = { slim:slim, zoneCounties:zoneCounties, roadPoints:roadPoints, useRoadPoints:useRoadPoints, clearRoadPoints:clearRoadPoints, clearZones:clearZones, hazardTypes:hazardTypes, pendingHazards:pendingHazards, acknowledgeHazards:acknowledgeHazards, prepare:prepare, vehicleProfile:vehicleProfile,vehicleFit:vehicleFit,rankOptions:rankOptions,tireRisk:tireRisk, timeAt: timeAt, samples: samples, classify: classify, airCause: airCause, stretches: stretches, advice: advice, alertOf: alertOf, hourIdx: hourIdx, lookup: lookup, KINDS: KINDS, ORDER: ORDER, COLORS: COLORS, isSummerTire: isSummerTire, classifyNws: classifyNws, windMph: windMph,
     forRoute: forRoute, rerate:rerate, verdictCount:verdictCount, title: title, digest: digest, digestKnown: digestKnown, digestWords: digestWords, alertStretches: alertStretches, inPolys: inPolys, polysOf: polysOf, ALERT_EX: ALERT_EX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.RouteWx = api;
