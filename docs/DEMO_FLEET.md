@@ -160,7 +160,7 @@ The other eight are in good shape, to compare with.
 ## Air conditioning
 
 Broken: `demo-tundra`, `demo-npr`, `demo-classc`. Never fitted: `demo-artic` (I: plausible for a Seattle bus of 2004, not looked up).
-Working on every other demo, so each set has both.
+Working on every other demo. So the Towing, Semis and box trucks, and Buses and motorhomes sets have both; in Everyday, all work.
 
 ## Photos
 
