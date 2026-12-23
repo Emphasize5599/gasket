@@ -1,7 +1,7 @@
 /* Settings > Help & troubleshooting > Demo vehicles: the demo cars in sets (democars.js), added and removed a set at a time. */
 (function(root){'use strict';
   function A(){return root.__app;}
-  function name(c){return Garage.shortName(c).replace(/ \(demo\)$/,'');}
+  function name(c){return c.nick||c.name;}
   function has(id){return A().S.cars.some(function(c){return c.id===id&&Garage.isDemo(c);});}
   function html(){
     var esc=A().esc,all=DemoCars.create(),any=A().S.cars.filter(Garage.isDemo).length;

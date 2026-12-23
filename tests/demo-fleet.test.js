@@ -43,6 +43,19 @@ for (const c of cars) for (const x of c.tires.trailers || []) {
   if (rig.hwyMpg) assert(Math.abs(Tow.highway(p).mid - rig.hwyMpg) < .3, x.name + ' at its measured mileage');
 }
 
+// the router trips (tools/demo-fleet-check.js runs them on a real router): each rig comes from its demo, and a wrong answer is noticed
+const { question, compare, trips } = require('../tools/demo-fleet-check.js');
+assert.equal(new Set(trips.map(t => t.id)).size, trips.length);
+for (const t of trips) {
+  assert(t.tests && t.expect.mode && [t.from, t.to].every(p => p.length === 2 && p[0] > 24 && p[0] < 50 && p[1] < -66), t.id);
+  if (t.car === 'car') continue;
+  const q = question(t), r = Rig.of(by[t.car]), o = q.body.costing_options.truck; assert(q.bus === (by[t.car].useKind === 'bus') && o.hazmat === r.hazmat, t.id);
+  for (const [k, v] of [['height', r.heightIn * .0254], ['length', r.lengthFt * .3048], ['weight', r.weightLb * .00045359237], ['width', r.widthIn * .0254]]) assert(o[k] >= v - 1e-9 && o[k] < v + .011, t.id + ' ' + k);
+}
+const got = { mode: 'truck', miles: 25, toll: false, roads: ['I 87 North'], bridges: [], near: () => 5000 }, want = { mode: 'truck', miles: [24, 27], use: ['I 87'], avoid: ['Palisades'], bridgeWarning: false };
+assert.deepEqual(compare(want, got), []); assert.deepEqual(compare({ mode: 'none' }, { mode: 'none' }), []);
+for (const change of [{ mode: 'bus' }, { mode: 'none' }, { miles: 28 }, { roads: ['I 95'] }, { roads: ['I 87', 'Palisades Parkway'] }, { bridges: ['X'] }]) assert.equal(compare(want, Object.assign({}, got, change)).length, 1, JSON.stringify(change));
+
 // ---------- updating ----------
 const old = () => JSON.parse(fs.readFileSync('tests/fixtures/demo-set-2.json', 'utf8'));   // as 0.0.673 saved them, after looking at each one
 {

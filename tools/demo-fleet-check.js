@@ -1,51 +1,62 @@
 'use strict';
-// The router part of docs/DEMO_FLEET.md: the demo vehicles on short real trips, asked exactly as the phone asks (truckroute.js).
-// usage: [TOKEN=…] node tools/demo-fleet-check.js <address> [case …]
-//   with TOKEN: the companion (<address>/v1/valhalla/route). Without: a plain Valhalla (<address>/route), one question a second.
-// Prints miles and the roads that matter, never the address or the token.
+// The router part of docs/DEMO_FLEET.md: tests/fixtures/demo-trips.json, asked exactly as the phone asks (rig.js, truckroute.js).
+// usage: [TOKEN=…] node tools/demo-fleet-check.js <address> [trip id or its start …]
+//   with TOKEN: the companion (<address>/v1/valhalla/…). Without: a plain Valhalla (<address>/…), under one question a second.
+// ok = as expected, gap = a plain Valhalla is known to miss this one, DIFF = look at it. Never prints the address or the token.
 require('../assets/web/democars.js');
-const T = require('../assets/web/truckroute.js'), Rig = require('../assets/web/rig.js');
-const [base, ...only] = process.argv.slice(2), token = process.env.TOKEN, cars = Object.fromEntries(globalThis.DemoCars.create().map((c) => [c.id, c]));
-// ours: needs the truck-only limits Gasket Truck Routes adds to its map (docs/VALHALLA_UMBREL.md); a plain Valhalla misses them
-// miles: a longer trip went another way round
-// want: 'off' = must not use the road, 'on' = should use it, 'none' = no route exists
-const CASES = [
-  { id: 'parkway', from: [40.8509, -73.9701], to: [41.0887, -74.0135], road: /Palisades/, runs: { car: 'on', 'demo-semi': 'off', 'demo-npr': 'off', 'demo-classc': 'off', 'demo-coach': 'off' } },
-  { id: 'open', from: [34.7465, -92.2896], to: [35.1495, -90.0490], road: /I 40/, runs: { car: 'on', 'demo-semi': 'on', 'demo-tanker': 'on', 'demo-coach': 'on', 'demo-artic': 'on' } },
-  { id: 'low-bridge', from: [36.0018, -78.9117], to: [35.9966, -78.9088], road: /Gregson/, spot: [35.99896, -78.91034], runs: { car: 'on', 'demo-npr': 'on', 'demo-f650': 'on', 'demo-semi': 'off', 'demo-daycab': 'on' } },
-  { id: 'length', from: [36.9460, -121.7354], to: [37.0124, -121.6271], road: /CA 152/, miles: 14, ours: true, runs: { car: 'on', 'demo-npr': 'on', 'demo-classc': 'on', 'demo-semi': 'off', 'demo-coach': 'off', 'demo-artic': 'off' } },
-  { id: 'truck-ban', from: [35.3229, -83.8074], to: [35.7565, -83.9705], road: /Cherohala/, runs: { car: 'off', 'demo-semi': 'on' } },
-  { id: 'hazmat', from: [39.6296, -106.0713], to: [39.7061, -105.6975], road: /I 70/, spot: [39.6785, -105.9195], runs: { car: 'on', 'demo-semi': 'on', 'demo-tanker': 'off' } },
-  { id: 'weight', from: [35.1836, -106.6760], to: [35.1745, -106.5860], road: /NM 423|Paseo del Norte/, ours: true, runs: { car: 'on', 'demo-npr': 'off', 'demo-semi': 'off' } },
-  { id: 'tolls', from: [40.2732, -76.8867], to: [40.4406, -79.9959], road: /I 76|Pennsylvania Turnpike/, runs: { 'demo-semi': 'on' }, toll: true }
-];
-let last = 0;
-async function ask(what, body) {
-  if (!token) { const wait = last + 1200 - Date.now(); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait)); last = Date.now(); }
-  const r = await fetch(base.replace(/\/$/, '') + (token ? '/v1/valhalla/' : '/') + what, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', 'User-Agent': 'truck-route-check/1.0' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(body) });
-  const data = await r.json().catch(() => null); if (!data) throw new Error('HTTP ' + r.status);
-  return r.status === 200 ? { ok: true, data } : data.error_code != null ? { ok: false, code: 'valhalla_error', data } : { ok: false, code: data.code, error: data.error };
+const T = require('../assets/web/truckroute.js'), Rig = require('../assets/web/rig.js'), Low = require('../assets/web/lowbridges.js');
+const trips = require('../tests/fixtures/demo-trips.json').trips, cars = Object.fromEntries(globalThis.DemoCars.create().map((c) => [c.id, c]));
+
+/** The question for a trip: {bus, options, body}. */
+function question(t) {
+  const stops = [t.from, t.to].map(([lat, lng]) => ({ lat, lng })), car = cars[t.car];
+  if (t.car === 'car') { const body = T.request(stops, {}, {}); body.costing = 'auto'; delete body.costing_options; return { stops, body }; }
+  const rig = T.rig(Object.assign({}, Rig.of(car), { bus: car.useKind === 'bus' }));
+  return { stops, bus: !!rig.bus, heightIn: rig.heightIn, options: rig.options, body: T.request(stops, rig.options, {}) };
 }
-(async () => {
-  let bad = 0;
-  for (const c of CASES) {
-    if (only.length && !only.includes(c.id)) continue;
-    const stops = [c.from, c.to].map((p) => ({ lat: p[0], lng: p[1] }));
-    for (const [who, want] of Object.entries(c.runs)) {
-      let io = T.companionIo(ask), body, bus = null;
-      if (who === 'car') { body = T.request(stops, {}, {}); body.costing = 'auto'; delete body.costing_options; }
-      else { const car = cars[who], s = Rig.of(car), rig = T.rig(Object.assign({}, s, { bus: car.useKind === 'bus' })); if (rig.bus) io = bus = T.busIo(io); body = T.request(stops, rig.options, { tollFree: false }); }
-      let json, said = '', why = ''; try { json = await io.route(body); } catch (e) { why = e.message || String(e); }
-      const r = json && T.parse(json, stops)[0];
-      if (r) {
-        const names = [...new Set(json.trip.legs.flatMap((l) => l.maneuvers.filter((m) => m.length > .15).flatMap((m) => m.street_names || [])))];
-        const near = c.spot && Math.min(...T.measure(r.pts).pts.map((q) => T.hav(c.spot, q)));
-        said = c.spot ? (near < 120 ? 'on' : 'off') : names.some((n) => c.road.test(n)) && !(r.miles > c.miles) ? 'on' : 'off';
-        why = r.miles.toFixed(1) + ' mi, ' + Math.round(r.minutes) + ' min' + (r.hasToll ? ', toll' : '') + (bus ? ', bus route ' + (bus.busCount.bus ? 'kept' : 'replaced by a truck route') : '') + '; ' + names.slice(0, 7).join(', ');
-      } else said = 'none';
-      const ok = said === want, known = !ok && c.ours && !token && want === 'off'; if (!ok && !known) bad++;
-      console.log((ok ? 'ok   ' : known ? 'gap  ' : 'DIFF ') + (c.id + ' ' + who).padEnd(26) + ' ' + said.padEnd(5) + (ok ? '' : '(wanted ' + want + ') ') + why);
-    }
+/** What came back against what was expected: a list of differences. */
+function compare(e, got) {
+  const out = [], has = (n) => got.roads.some((r) => r.includes(n));
+  if (e.mode === 'none') return got.mode === 'none' ? [] : ['a route was found'];
+  if (got.mode === 'none') return ['no route'];
+  if (e.mode !== 'any' && e.mode !== got.mode) out.push('a ' + got.mode + ' route, not ' + e.mode);
+  if (e.miles && !(got.miles >= e.miles[0] && got.miles <= e.miles[1])) out.push(got.miles.toFixed(1) + ' mi, not ' + e.miles.join(' to '));
+  (e.use || []).forEach((n) => { if (!has(n)) out.push('not on ' + n); });
+  (e.avoid || []).forEach((n) => { if (has(n)) out.push('uses ' + n); });
+  if (e.through && !(got.near(e.through) < 120)) out.push('not through the spot');
+  if (e.notThrough && got.near(e.notThrough) < 120) out.push('through the spot');
+  if ('toll' in e && e.toll !== got.toll) out.push(got.toll ? 'has a toll' : 'no toll');
+  if ('bridgeWarning' in e && e.bridgeWarning !== got.bridges.length > 0) out.push(got.bridges.length ? 'low bridge: ' + got.bridges.join('; ') : 'no low bridge warning');
+  return out;
+}
+async function main() {
+  const [base, ...only] = process.argv.slice(2), token = process.env.TOKEN; let last = 0, bad = 0;
+  if (!base) throw new Error('Give the address.');
+  async function ask(what, body) {
+    if (!token) { const wait = last + 1200 - Date.now(); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait)); last = Date.now(); }
+    const r = await fetch(base.replace(/\/$/, '') + (token ? '/v1/valhalla/' : '/') + what, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', 'User-Agent': 'truck-route-check/1.0' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(body) });
+    const data = await r.json().catch(() => null); if (!data) throw new Error('HTTP ' + r.status);
+    return r.status === 200 ? { ok: true, data } : data.error_code != null ? { ok: false, code: 'valhalla_error', data } : { ok: false, code: data.code, error: data.error };
   }
-  console.log(bad ? bad + ' differ' : 'all as expected');
-})().catch((e) => { console.error(String(e && e.message || e).replace(base, '<address>')); process.exit(1); });
+  try {
+    for (const t of trips) {
+      if (only.length && !only.some((o) => t.id.startsWith(o))) continue;
+      const q = question(t), io = T.companionIo(ask), use = q.bus ? T.busIo(io) : io, json = await use.route(q.body), r = json && T.parse(json, q.stops)[0];
+      const got = { mode: 'none', roads: [], bridges: [] };
+      if (r && Math.max(r.endGapFt, r.startGapFt) <= T.DEFAULTS.maxGapFt) {
+        Object.assign(got, { mode: t.car === 'car' ? 'car' : q.bus && use.busCount.bus ? 'bus' : 'truck', miles: r.miles, toll: r.hasToll });
+        got.roads = [...new Set(json.trip.legs.flatMap((l) => l.maneuvers.filter((m) => m.length > .15).flatMap((m) => m.street_names || [])))];
+        got.near = (p) => Math.min(...T.measure(r.pts).pts.map((x) => T.hav(p, x)));
+        if ('bridgeWarning' in t.expect) {
+          const pieces = T.roads(r, await io.trace(T.traceRequest ? T.traceRequest(r.pts, q.options) : { encoded_polyline: T.encode(r.pts), shape_match: 'edge_walk', costing: 'truck', costing_options: { truck: q.options }, units: 'miles', filters: { attributes: ['edge.length', 'edge.names', 'edge.bridge', 'edge.use'], action: 'include' } }));
+          got.bridges = Low.check(Low.open(require('../assets/web/lowbridges-data.js')), r.line, pieces, (q.heightIn + T.DEFAULTS.bridgeMarginIn) * 2.54).under.map((h) => h.bridge.over);
+        }
+      }
+      const diff = compare(t.expect, got), known = diff.length && t.needs === 'gasket-map' && !token; if (diff.length && !known) bad++;
+      console.log((!diff.length ? 'ok   ' : known ? 'gap  ' : 'DIFF ') + t.id.padEnd(22) + ' ' + got.mode.padEnd(6) + (r ? r.miles.toFixed(1) + ' mi' : '') + (diff.length ? '  <- ' + diff.join('; ') : '') + '  ' + got.roads.slice(0, 6).join(', '));
+    }
+    console.log(bad ? bad + ' to look at' : 'all as expected');
+  } catch (e) { throw new Error(String(e && e.message || e).split(base).join('<address>')); }
+}
+module.exports = { question, compare, trips };
+if (require.main === module) main().catch((e) => { console.error(e.message); process.exit(1); });

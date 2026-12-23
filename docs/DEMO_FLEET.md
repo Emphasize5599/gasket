@@ -116,16 +116,18 @@ City mileage of every commercial vehicle except `demo-artic` is **I**: no source
 ## Test matrix
 
 Expected results are for the demo as added. **Checked** says what ran on 2026-12-23: *router* = `tools/demo-fleet-check.js` on the public Valhalla test server;
-*app* = automated test or the same calculation outside the app; *no* = nobody has run it. **None of this has run on the owner's Umbrel or on a phone yet.**
+*app* = automated test or the same calculation outside the app; *no* = nobody has run it. The router trips and their expected results are in
+`tests/fixtures/demo-trips.json`. **The owner's Umbrel: not checked yet, for every row.** Nothing here has run on a phone.
 
 | Capability | Demo and trip | Right result | Checked |
 |---|---|---|---|
 | Nothing in the way | `demo-semi`, `demo-tanker`, Little Rock to Memphis | I-40, about 138 mi | router |
 | Parkway closed to trucks | `demo-semi`, `demo-npr`, `demo-classc`, Fort Lee NJ to Nanuet NY | I-87, 25.5 mi. A car takes the Palisades, 20.7 mi | router |
 | Low bridge (12 ft 4 in) | Durham NC, W Main St to S Gregson St | `demo-semi` goes around. `demo-daycab`, `demo-npr` and `demo-f650` go under | router |
+| Bridge only the federal list knows is low (13 ft 9 in) | `demo-semi`, west to south side of South Bend IN, US 20/31 | A low bridge warning for Locust Road, so the app looks for a way around. None for `demo-daycab` | router, plus Gasket's list; the way around: no |
 | Truck ban | `demo-semi`, Robbinsville NC to Maryville TN | Cherohala Skyway, 92 mi. A car takes US 129, 57 mi | router |
-| Length limit (45 ft) | CA 152 over Hecker Pass, Watsonville to Gilroy | `demo-semi`, `demo-coach`, `demo-artic` go around. `demo-npr`, `demo-classc` drive it | **needs the Umbrel**: the public server misses it |
-| Weight limit for trucks | Albuquerque NM, Paseo del Norte | `demo-semi`, `demo-npr` stay off NM 423 | **needs the Umbrel**, same reason |
+| Length limit (45 ft) | CA 152 over Hecker Pass, Watsonville to Gilroy | `demo-semi`, `demo-coach`, `demo-artic` go around. `demo-npr`, `demo-classc` drive it | router, and it misses this limit as expected. Only the Umbrel's map has it |
+| Weight limit for trucks | Albuquerque NM, Paseo del Norte | `demo-semi`, `demo-npr` stay off NM 423 | same |
 | Hazardous load | Silverthorne to Georgetown CO | `demo-tanker` takes US 6 over Loveland Pass, 33 mi. `demo-semi` takes I-70's tunnel, 23.5 mi | router |
 | Propane | `demo-classc`, Baltimore MD through the Fort McHenry tunnel | Only a "Watch for" line about propane: Gasket doesn't route around it | no |
 | Railroad bridges | `demo-semi`, any trip through an old downtown | Listed or unknown heights shown; never "clear" | no |
@@ -153,7 +155,7 @@ node tools/demo-fleet-check.js https://valhalla1.openstreetmap.de
 TOKEN=... node tools/demo-fleet-check.js <companion address>
 ```
 
-It prints `gap` for the two rows a plain Valhalla is known to miss, and never prints the address or the token. The public server is for testing only: one question a second.
+It prints `gap` for the length and weight trips a plain Valhalla is known to miss, `DIFF` for anything else that isn't as expected, and never prints the address or the token. The public server is for testing only: one question a second.
 
 ## Sources
 
