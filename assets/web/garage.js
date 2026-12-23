@@ -308,23 +308,27 @@
    *  were in it, and why its lookup failed. Text that was drawn, not typed, isn't kept: that VIN may be off the car by now. */
   /** Every other box: what you're in the middle of typing isn't saved until you leave the box, and a lookup's answer redraws
    *  the editor whenever it lands. The text, the cursor and the saving on leaving are kept. (0.0.674: a tank size typed while
-   *  Brave was still asked about it was lost, and Save stayed off.) */
+   *  Brave was still asked about it was lost, and Save stayed off.) The charging curve's boxes have no id, only their percentage.
+   *  A new mileage log entry is saved by its button, so all of it is kept until then, also the boxes you've left. */
   if (typeof document !== 'undefined') {
     document.addEventListener('input', function (e) { if (e.target && e.target.tagName === 'INPUT') e.target.__typing = true; }, true);
     // a redraw takes the focus out of the box, which would save the half-typed text ("1" of 18.5): not that change
     document.addEventListener('change', function (e) { if (!e.target) return; if (e.target.__held) { e.stopImmediatePropagation(); return; } e.target.__typing = false; }, true);
   }
+  var LOG_ENTRY = ['lMpg', 'lKind', 'lSpeed', 'lDate'];
   function halfTyped() {
     var id = S.carId, list = [];
-    [host, ed && ed.body].forEach(function (box) { if (box) box.querySelectorAll('input[id]').forEach(function (el) {
-      var on = document.activeElement === el; if (!el.__typing && !on || el.id === 'gVin' || !/^(text|number)$/.test(el.type)) return;
+    LOG_ENTRY.forEach(function (k) { var el = $(k), first = el && (el.options ? el.options[0].value : el.defaultValue); if (el && !el.__typing && document.activeElement !== el && el.value !== first) list.push({ el: el, at: '#' + k, v: el.value, entry: true }); });
+    [host, ed && ed.body].forEach(function (box) { if (box) box.querySelectorAll('input[id], [data-dc-pct]').forEach(function (el) {
+      var on = document.activeElement === el; if (!el.__typing && !on || el.id === 'gVin' || !/^(text|number|date)$/.test(el.type)) return;
       el.__held = true; var a = null, b = null; try { a = el.selectionStart; b = el.selectionEnd; } catch (e) { }
-      list.push({ el: el, id: el.id, v: el.value, typed: el.__typing, on: on, a: a, b: b });
+      list.push({ el: el, at: el.id ? '#' + el.id : '[data-dc-pct="' + el.dataset.dcPct + '"]', v: el.value, typed: el.__typing, on: on, a: a, b: b });
     }); });
     return function () {
       list.forEach(function (x) { if (x.el.isConnected) x.el.__held = false; });   // a box the redraw didn't replace saves again
       if (S.carId === id) list.forEach(function (x) {
-        var el = $(x.id); if (!el || el.disabled || el.readOnly) return;
+        var el = document.querySelector(x.at); if (!el || el.disabled || el.readOnly) return;
+        if (x.entry) { el.value = x.v; return; }
         // the browser only reports a change typed into this very box: say it on leaving
         if (x.typed) { el.value = x.v; el.__typing = true; el.addEventListener('blur', function () { if (el.__typing && el.isConnected) el.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); }
         if (x.on) { el.focus({ preventScroll: true }); if (x.a != null) try { el.setSelectionRange(x.a, x.b); } catch (e) { } }
@@ -1510,6 +1514,7 @@
       if (sp >= 5 && sp <= 120) e.speed = Math.round(sp);
       c.entries.push(e);
       LG.info('car', 'Logged mileage', e);
+      LOG_ENTRY.forEach(function (k) { var el = $(k); if (el.options) el.selectedIndex = 0; else el.value = el.defaultValue; el.__typing = false; });   // added: the next entry starts empty
       draw(); changed();
     };
   }
