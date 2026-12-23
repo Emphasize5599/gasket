@@ -2932,5 +2932,4 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .tow-card > summary small { font-weight: 400; color: var(--ink-2); margin-top: 2px; }
 /* Consumer / Commercial (vehicleuse.js) */
 .use-grid .use-model { grid-column: 1 / -1; }
-#nRetry[hidden] { display: none; }
 .entry-from { margin-bottom: -4px; }

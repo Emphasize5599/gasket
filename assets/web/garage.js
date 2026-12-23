@@ -828,12 +828,15 @@
     if($('gUseKind'))$('gUseKind').onchange=function(){VehicleUse.setKind(c,this.value);VehicleUse.forget(c);changed();draw();};
     if($('gUseFuel'))$('gUseFuel').onchange=function(){useFuel(c,this.value);changed();draw();};
     [['gUseCity','city'],['gUseHwy','hwy']].forEach(function(x){var el=$(x[0]);if(el)el.onchange=function(){var v=parseFloat(this.value);if(v>0)c.obs[x[1]]=r2(v);else delete c.obs[x[1]];changed();editorGate(c);};});
-    if($('nYear'))VehicleUse.bindTile(c,{call:call,kv:A.KV,lookBar:A.ldBar,pick:function(p,v){
+    if($('nYear'))VehicleUse.bindTile(c,function(p,v,fuel){
       var was=vehicleWas(c);
       if(!v){if(c.model){['model','catalog','vpicModel'].forEach(function(k){delete c[k];});changed();editorGate(c);}return;}
       if(p.was&&(p.was.year!==v.year||p.was.make!==v.make||p.was.model!==v.model)){vehicleChanged(c,was,true);detachVin(c);}
-      p.was={year:v.year,make:v.make,model:v.model};Object.assign(c,v,{vpicModel:v.model,name:[v.year,v.make,v.model].join(' ')});LG.info('car','Vehicle picked from NHTSA',{year:v.year,make:v.make,model:v.model,kind:c.useKind});changed();draw();
-    }});
+      p.was={year:v.year,make:v.make,model:v.model};Object.assign(c,v,{vpicModel:v.model,name:[v.year,v.make,v.model].join(' ')});
+      // the only fuel NHTSA has for it is filled in; one we filled in goes again with the next model
+      if(c.useType==='fuel'){if(fuel&&(!c.power||p.filled===c.power)){useFuel(c,fuel);p.filled=fuel;}else if(!fuel&&p.filled&&p.filled===c.power){useFuel(c,'');p.filled='';}}
+      LG.info('car','Vehicle picked from NHTSA',{year:v.year,make:v.make,model:v.model,kind:c.useKind,fuel:fuel||null});changed();draw();
+    });
   }
   function editPanel(c) {
     var k = kind(c), U = units(c);
