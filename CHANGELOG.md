@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.673 — 2026-12-23
+
+- Commercial vehicles now come from NHTSA's full VIN database and recall records, stored in the app, so the menus also work offline.
+- Motorhomes are listed by their own names, such as Thor Motor Coach, Winnebago, Entegra, Jayco and Coachmen. One that was never recalled still needs Custom.
+- The fuel is filled in when NHTSA lists only one for a commercial model, and the recall check uses NHTSA's own name for it.
+- Buses now get bus routes: they can use roads closed only to trucks, but stay off parkways and freeways closed to trucks and off bus-only roads. Saved buses switch by themselves; get routes again for a saved trip.
+- A bus with no size entered is taken as 45 feet long and 54,000 pounds.
+
 ## 0.0.672 — 2026-12-23
 
 - Starting Gasket should be faster: it no longer reads every station it has ever recorded before it shows the map. The first start after this update builds a list in the background, so some older stations may appear a little late.
