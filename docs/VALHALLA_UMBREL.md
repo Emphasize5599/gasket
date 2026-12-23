@@ -20,7 +20,30 @@ The app uses half the processor cores at low priority. It stops an install when 
 
 ## If your map was installed by an earlier version
 
-A map from 0.1.1 misses some roads closed to trucks (see Truck-only limits below). A map from 0.1.0 also has travel times that are too long and some worse routes, because it didn't know which country and state its roads are in. Both need installing again. Update the app to 0.1.2, open it, tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB); the download isn't kept after an install. The old map keeps working meanwhile. Nothing reinstalls by itself.
+**A map from 0.1.1 needs nothing from you.** When the updated app starts it adds the roads closed to trucks to the installed map. Nothing is downloaded and the map isn't built again; hill data stays. Truck routes are unavailable for that moment. The app's page then says "Roads closed to trucks are checked". If it can't be done, the map is put back as it was and keeps working, and the page, the status and every route say those roads are not checked. Restarting the app tries again.
+
+A map from 0.1.0 gets the same, but its travel times stay too long because it doesn't know which country and state its roads are in. That can only be fixed by installing it again: tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB). The old map keeps working meanwhile. Nothing reinstalls by itself.
+
+### How the bans are added (`bans.js`)
+
+- **The map file:** one tar with an index (which tile sits where) followed by the tiles. Valhalla 3.9 finds tiles only through the index. Changed copies of the affected tiles are added at the end of the file, then the index is pointed at them. The original tiles are never touched.
+- **The list:** `bans.json` holds what `truck-limits.lua` adds, by OpenStreetMap way and direction. It is made by building the US and Canada's tagged roads twice, with and without our rules, and keeping the difference (`tools/valhalla-bans.js list`). So both ways follow the same rules.
+- **Long hops:** Valhalla also stores shortcuts over several roads. One that passes a banned road gets the same limits.
+- **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Afterwards everything is read back, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it and begins again. A newer list also starts from the original.
+- **Refused:** another Valhalla version's map, an unexpected tile layout, an unreadable list, or too little free disk space.
+- **Limit:** the list goes by way number. A road that was split or redrawn in OpenStreetMap after your map's date can be missed until the next install.
+
+### What will need a new install
+
+| Change | New install? | Hill data |
+| --- | --- | --- |
+| Limits, delivery hours or closures on roads the map already has | No, a new list is enough | kept |
+| Newer roads and names from OpenStreetMap | Yes | read again |
+| Another or larger area | Yes | read again |
+| A Valhalla version with a new map format (its first number changes, or the format does) | Yes | read again |
+| Rules that decide which roads exist, their class, speeds or borders | Yes | read again |
+
+Grades are stored in the map, and the downloaded heights are deleted after an install. Heights don't change, so a later version could keep them between installs and skip that download. It would cost disk space all the time, so it isn't done now.
 
 ## Measured
 
@@ -50,7 +73,7 @@ Same address and `Authorization: Bearer <token>` as `/v1/read`. Exact paths only
 | `POST /v1/valhalla/trace_attributes` | Valhalla's own `/trace_attributes` JSON, unchanged |
 | `GET /v1/valhalla/status` | none |
 
-A good answer is HTTP 200 with Valhalla's JSON, byte for byte. Valhalla's own errors also pass unchanged, with a number in `error_code`. Our errors are `{"error": "a sentence to show", "code": "..."}`:
+A good answer is HTTP 200 with Valhalla's JSON. A route has one addition in front, `"gasket": {"truckBans": {state, date, message}}`, the same as in the status; everything else is byte for byte. Valhalla's own errors also pass unchanged, with a number in `error_code`. Our errors are `{"error": "a sentence to show", "code": "..."}`:
 
 | HTTP | `code` | Meaning |
 | --- | --- | --- |
@@ -66,7 +89,7 @@ A good answer is HTTP 200 with Valhalla's JSON, byte for byte. Valhalla's own er
 
 `/route` is checked against the map's outline before Valhalla runs. `/trace_attributes` is checked only after Valhalla fails.
 
-Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times), or null. `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
+Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress, truckBans}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times, or truck bans that could not be added), or null. `truckBans.state` is `checked`, `adding` or `not_checked`, with a sentence in `message` when it isn't `checked`. **An app must treat anything but `checked` as not checked, including an answer without `gasket`** (Gasket Truck Routes 0.1.1, or the public server). `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
 
 On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/companion.js`. It never rejects.
 
@@ -115,4 +138,4 @@ From the source, not tested:
 
 ## Testing
 
-`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-truck-bans.sh` installs New Mexico and checks that an 80,000 lb truck stays off Albuquerque's Paseo del Norte and Tramway Boulevard, while a car and a light truck still use them. `tools/valhalla-truck-hours.sh` installs a small made-up map and drives it inside and outside the hours of a ban. `tests/valhalla-truck-limits.lua` runs the tag rules through Valhalla's own `graph.lua` (needs LuaJIT). `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
+`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tests/valhalla-bans.test.js` adds the bans to a real map made with 0.1.1 (`tests/fixtures/valhalla`) and compares every road with one built by today's rules. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-truck-bans.sh` installs New Mexico and checks that an 80,000 lb truck stays off Albuquerque's Paseo del Norte and Tramway Boulevard, while a car and a light truck still use them. `tools/valhalla-truck-hours.sh` installs a small made-up map and drives it inside and outside the hours of a ban; with `UPGRADE_FROM` it installs the map with the published 0.1.1 first and then updates the app on the same folder. `tests/valhalla-truck-limits.lua` runs the tag rules through Valhalla's own `graph.lua` (needs LuaJIT). `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.

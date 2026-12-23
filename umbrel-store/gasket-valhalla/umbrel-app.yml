@@ -21,9 +21,10 @@ gallery: []
 releaseNotes: >-
   Truck routes now stay off more roads closed to trucks: those marked with a
   weight or length limit for trucks only, and those open only for deliveries at
-  some hours. Your map has to be installed again for this. Open the app and
-  install your area again; the current map keeps working until the new one is
-  ready.
+  some hours. They are added to the map you already have when the app starts:
+  no download and no new install. Truck routes are unavailable for a moment
+  while that happens. Every route now also says whether these roads were
+  checked.
 dependencies: []
 path: ""
 defaultUsername: ""

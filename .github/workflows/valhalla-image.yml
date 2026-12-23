@@ -16,6 +16,8 @@ on:
       - tools/valhalla-planner-check.js
       - assets/web/truckroute.js
       - tests/valhalla-*
+      - tests/fixtures/valhalla/**
+      - tools/valhalla-bans.js
 
 permissions:
   contents: read
