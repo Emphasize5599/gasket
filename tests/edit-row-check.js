@@ -9,5 +9,8 @@ module.exports=p=>p.evaluate(()=>{const top=document.querySelector('#tGarage .g-
  const below=r[0].top>=hr.bottom-1;
  return {text:bs.map(b=>b.textContent),inHeader:top.contains(row),below,beside:!below&&r.every(x=>Math.abs(mid(x)-mid(hr))<3)&&hr.right<r[0].left,lines:tops.length,fs:parseFloat(getComputedStyle(bs[0]).fontSize),fit,lineRight,
   spare:Math.round(below?r[0].left-tr.left:r[0].left-hr.right),heading:h.textContent,headingLeft:Math.abs(hr.left-tr.left)<1,headingLines:h.getClientRects().length&&Math.round(hr.height)<30?1:2,inside:r.every(x=>x.left>=0&&x.right<=innerWidth),noScroll:document.documentElement.scrollWidth<=innerWidth};});
-// waits until the row has settled after a font change (its ResizeObserver refits a frame later)
-module.exports.settled=async p=>{let last='';for(let i=0;i<40;i++){const s=JSON.stringify(await module.exports(p));if(s===last)return JSON.parse(s);last=s;await p.waitForTimeout(50);}return JSON.parse(last);};
+// The row as first painted after a change (font, text size, width). Its ResizeObserver refits it in the same frame, before
+// painting, so one frame is all it gets: a page that showed the wrong row even briefly fails. Counting frames, not time:
+// two equal readings 50 ms apart both came before any frame on a busy PC, and the row looked stuck on two lines.
+const painted=p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r))));
+module.exports.settled=async p=>{await painted(p);return module.exports(p);};
