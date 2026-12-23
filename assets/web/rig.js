@@ -45,6 +45,19 @@
     Object.keys(tires.rigs).forEach(function (k) { if (k.split('+').indexOf(id) >= 0) delete tires.rigs[k]; });
     if (!Object.keys(tires.rigs).length) delete tires.rigs;
   }
+  /** The car became another vehicle: its own size goes, and what was measured with it in front of a trailer. The trailers stay,
+   *  and so does what's loaded on them (hazmat, propane): dropping a "yes" there would be the unsafe way round. */
+  function newVehicle(car) {
+    delete car.largeVehicle; var t = car.tires; if (!t) return;
+    delete t.vehicleHeightIn; delete t.vehicleEmptyLb;
+    Object.keys(t.rigs || {}).forEach(function (k) { var keep = {}; if (k) ['hazmat', 'propane'].forEach(function (f) { if (typeof t.rigs[k][f] === 'boolean') keep[f] = t.rigs[k][f]; }); if (Object.keys(keep).length) t.rigs[k] = keep; else delete t.rigs[k]; });
+    if (t.rigs && !Object.keys(t.rigs).length) delete t.rigs;
+  }
+  /** The same vehicle runs on another fuel: only its mileage while towing is out of date. */
+  function forgetMileage(car) {
+    var r = car.tires && car.tires.rigs || {}; Object.keys(r).forEach(function (k) { ['towMpg', 'towMph', 'towCityMpg', 'towMpgWeightLb'].forEach(function (f) { delete r[k][f]; }); if (!Object.keys(r[k]).length) delete r[k]; });
+    if (car.tires && car.tires.rigs && !Object.keys(r).length) delete car.tires.rigs;
+  }
   function sum(list) { return list.reduce(function (n, x) { return n + (x || 0); }, 0); }
   function of(car, trailers) {
     trailers = trailers || hooked(car);
@@ -119,6 +132,6 @@
     var v = Math.ceil(+ft * 12 + +inch);
     return valid('heightIn', v) == null ? { error: 'Enter a height between ' + feet(LIMITS.heightIn[0]) + ' and ' + feet(LIMITS.heightIn[1]) + '.' } : { 'in': v };
   }
-  var api = { of: of, fuel: fuel, large: large, needsTruckRoute: needsTruckRoute, vehicleClass: vehicleClass, SHAPES: SHAPES, hooked: hooked, key: key, combo: combo, setCombo: setCombo, forget: forget, valid: valid, feet: feet, parse: parse, LIMITS: LIMITS };
+  var api = { of: of, fuel: fuel, large: large, needsTruckRoute: needsTruckRoute, vehicleClass: vehicleClass, SHAPES: SHAPES, hooked: hooked, key: key, combo: combo, setCombo: setCombo, forget: forget, newVehicle: newVehicle, forgetMileage: forgetMileage, valid: valid, feet: feet, parse: parse, LIMITS: LIMITS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Rig = api;
 })(typeof window === 'undefined' ? globalThis : window);

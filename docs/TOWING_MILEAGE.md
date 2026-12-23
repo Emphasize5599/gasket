@@ -59,6 +59,9 @@ needs for that; that it can't (no EPA rating and no mileage of the driver's own)
 - Saved with the car's tires, so it's in backups, the data export and the garage export.
 - Discard on the trailer page or in the car editor puts back what was there when it opened.
 - Deleting a trailer deletes the mileage of every combination it was in. The vehicle's own height, size and empty weight stay.
+- When the car becomes another vehicle (EPA pick, typed year / make / model, another VIN, NHTSA list, completely custom), its own height, size,
+  empty weight and "Large vehicle" go, with every combination's length, weight, width and mileage. The trailers stay, and so do their
+  hazardous-load and propane answers. Another fuel in the same vehicle clears only the towing mileage. DEF is cleared by either, and by another EPA version.
 - **Known gap, not fixed here:** importing skips a car that's already in the garage (same id, or same year, make and model), so
   sizes and mileage in the file don't reach it (`mergeData` in app.js).
 - Changing any of this makes saved plans for the car recalculate, like any other change to its tires or trailers.

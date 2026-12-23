@@ -59,4 +59,7 @@ assert.deepEqual([{},{type:'truck'},{info:{body:'Pickup'}},{info:{body:'Pickup',
  // two trailers: same shape, or the taller one's; unknown while a height is
  const v1=Object.assign(van(),{shape:'van',heightIn:162}),b=Object.assign(camper(),{id:'boat',shape:'boat'});assert.equal(R.fuel(c,[v1,Object.assign(van(),{id:'v2',shape:'van'})]).shape,'van');assert.equal(R.fuel(c,[b,v1]).shape,null);b.heightIn=90;assert.equal(R.fuel(c,[b,v1]).shape,'van');b.shape='ufo';assert.equal(R.fuel(c,[b,v1]).shape,null);
  const was=JSON.stringify(c);R.fuel(c);assert.equal(JSON.stringify(c),was);}
+// another vehicle, or another fuel in the same one
+{const c={largeVehicle:'semi',tires:{vehicleHeightIn:150,vehicleEmptyLb:9000,trailers:[{id:'t',heightIn:160}],rigs:{'':{lengthFt:30,hazmat:true},t:{lengthFt:70,towMpg:6,hazmat:true,propane:false},u:{towMpg:7}}}},d=JSON.parse(JSON.stringify(c));
+ R.newVehicle(c);assert.deepEqual(c,{tires:{trailers:[{id:'t',heightIn:160}],rigs:{t:{hazmat:true,propane:false}}}});R.forgetMileage(d);assert.deepEqual(d.tires.rigs,{'':{lengthFt:30,hazmat:true},t:{lengthFt:70,hazmat:true,propane:false}});R.newVehicle({});R.forgetMileage({});}
 console.log('rig: unknown stays unknown, the tallest and widest part count, answers belong to their combination, contradictions are not believed; truck routes read it; a large vehicle on its own; towing mileage');

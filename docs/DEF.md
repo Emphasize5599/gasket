@@ -131,6 +131,7 @@ Nothing to bind. It returns '' unless `c.power === 'diesel'` and the model year 
 
 **Trips (`tripui.js`).** After a plan for a diesel, and again on `defchange`:
 
+- `car.def` is cleared when the car becomes another vehicle, another EPA version, or runs on another fuel (`vehicleChanged` in garage.js).
 - Call `Def.trip` with `settings: car.def`, `dieselMpg` = the car's combined mpg **without a trailer**, `totalMi` / `dieselTo` from the plan's model (`totalMi`, `galTo`), and the planned stops with their detour diesel.
 - `reason: 'notUsed'`: show nothing. `'missing'`: one line, "Add your DEF use and tank level in Garage to include DEF."
 - Otherwise a small DEF card:
