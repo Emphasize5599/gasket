@@ -46,6 +46,8 @@ Worked out from that curve for 65 mph (our calculation). Drag force compared wit
 | Alberta list [4] | Heights by highway and direction | PDF, March 2019, two- and three-digit highways only, no coordinates |
 | Ontario, Quebec, BC | No open height list found in a first search | Not an exhaustive search |
 
+**Railroad bridges:** a list with heights for about a third of them is built but not connected yet; see [RAIL_BRIDGES.md](RAIL_BRIDGES.md).
+
 Legal height without a permit: 4.15 m (13 ft 7 in) in Ontario [5] and Alberta [4]. Many US states use 13 ft 6 in; not checked by state.
 
 Inventory heights are inspection minimums. Repaving, snow and ice reduce them, and the posted sign always wins.
@@ -209,7 +211,8 @@ Six routes of 82-258 mi took 0.15-0.6 s, plus 0.16-0.34 s for road details.
 
 ## Truck route page: bridges, times and hills (2026-12-22)
 
-**Where.** Departure step, only with a trailer hooked up in tow mode on a gas or diesel trip. Nothing is asked until the
+**Where.** Departure step, on a gas or diesel trip, when `Rig.needsTruckRoute` says so: a trailer hooked up in tow mode, or a
+motorhome, box truck or semi. Nothing is asked until the
 driver taps Find truck route. Files: truckrouteui.js, truckroute.js, lowbridges.js, truckdrive.js; tests truck-route,
 low-bridges, truck-drive, truck-route-ui.
 
@@ -223,7 +226,7 @@ another road but the route runs straight through the spot, it goes around if tha
 When it can only warn, the page has a red alert above the distance and above that leg's link, the Departure tile says so, and
 the link asks before opening Google Maps (Go back / Open anyway).
 
-While a trailer is hooked up on such a trip, every control that opens car directions asks first, every time (Open or Plan a
+On such a trip, every control that opens car directions asks first, every time (Open or Plan a
 truck route / Use car directions): Open in Google Maps, Directions by leg or individual stop (once, when the list opens), a
 fuel stop's Navigate and the top-up's Navigate. Shared trip text has a line saying its directions are for a car.
 
@@ -252,8 +255,8 @@ sample had only 2 confirmed crossings: one went around, one was warned about. Go
 | Queens to Stony Brook | 49 | 6 | 71 | 113 |
 | Boston to Cambridge | 3.6 | 4 | 13 | 28 |
 
-Google's minutes are for a car and may include traffic. Ours are longer on fast Interstates (65 mph limit) and too short in
-big cities, so the page says city driving takes longer. The 0.8 factor on built-up streets is an estimate.
+Google's minutes are for a car and may include traffic. Ours, here without traffic, are longer on fast Interstates (65 mph
+limit) and too short in big cities; see the next part. The 0.8 factor on built-up streets is an estimate.
 Chicago to Cleveland without tolls went under Locust Road over US 20/31 (13 ft 8 in) until the list steered it off.
 
 **Why city times are short (T2, tested 2026-12-22): traffic.** Google's forecast on the same roads, in pieces cut from the truck
@@ -265,8 +268,58 @@ route, for Wednesday 2027-01-13 (car speeds):
 | Bridgeport to White Plains | 43 | 41 | 49 | 54 |
 | Boston to Cambridge | 14 | 14 | 22 | 29 |
 
-With empty roads ours is as long as Google's or longer. Gasket's forecast reader (googletraffic.js) can read these roads; the
-truck page doesn't use it yet. Plan: add Google's delay (forecast minus its own quiet time) to the truck's time, not replace it.
+With empty roads ours is as long as Google's or longer, so only traffic was missing.
+
+**Traffic and departure time (T2, built 2026-12-22).** `TruckDrive.traffic` in truckdrive.js; the page passes in the trip's own
+forecast reader (Google, or HERE when chosen) and follows its Forecast traffic setting.
+
+    truck's time = its own time without traffic + (forecast at that hour - the same source's quiet time, same stretch)
+
+Each leg starts when the one before it ends, plus the minutes at the pump, and no earlier than a rest stop or window in the
+plan lets you leave. Google is read between the link's added stops. A piece it follows for less than 80% is read again in 5-mile
+pieces, because when the truck's road is jammed Google's forecast takes another road. Where nothing can be read, the time stays as
+it was and the page says for how many miles. With traffic off, no forecast is read.
+
+Live, leaving Wednesday 2027-01-13, 13 ft 6 in, 80,000 lb, no tolls, 65 mph (public Valhalla, Google's forecasts), minutes:
+
+| Trip | Miles | Without traffic | 3 AM | 8 AM | 2 PM | 5 PM | Google's car time, 5 PM |
+|---|---|---|---|---|---|---|---|
+| Queens to Stony Brook | 44.5 | 61 | 61 | 85 | 85 | 110 | 109 |
+| Bridgeport to White Plains | 37 | 44 | 44 | 89 | 53 | 60 | 57 |
+| Boston to Cambridge | 3.7 | 13 | 13 | 22 | 22 | 25 | 29 |
+| Harrison to Conway AR | 109 | 126 | 126 | 128 | 131 | 130 | 131 |
+
+| Long leg | Miles | Without traffic | 8 AM | 3 PM | Google's car time, 8 AM and 3 PM | Forecast reads, 8 AM then 3 PM |
+|---|---|---|---|---|---|---|
+| Chicago to Cleveland, no tolls | 359 | 398 | 421 | 449 | 411, 439 | 45, 31 |
+| Atlanta to Nashville | 254 | 254 | 270 | 284 | 268, 280 | 72, 35 |
+
+Traffic was known for every mile. This compares with Google's car forecast, not with a real truck's drive.
+
+Assumptions, all ours; correct them here and at `TRAFFIC` in truckdrive.js:
+
+1. 3 AM is an empty road (`QUIET_HOUR`). If roads are busy or being repaired then, delays come out too short. It is read for the
+   next 3 AM after the leg starts, so usually the following day.
+2. A truck loses the same minutes as a car. On an open highway cars slow from above 65 mph, so the truck's delay is somewhat too long.
+3. A leg's delay is never below zero.
+4. Within a leg the clock runs at the car's pace, so on a long leg the last hours are read up to about 25 minutes early.
+5. A piece is weak below 80% (`WEAK`), is split into 5-mile pieces (`SPLIT_MI`), at most 20 more per link (`SPLIT_MOST`), once.
+6. Minutes at the pump are the trip's own setting. The place where two links of one leg meet counts as no stop.
+7. The choice between toll and toll-free routes, and between alternates, still uses times without traffic.
+8. A place whose time zone isn't known uses the phone's.
+9. A saved route is marked out of date when the departure moved more than 10 minutes (60 when leaving now), or when Forecast
+   traffic was switched. The time doesn't change by itself.
+
+**Truck bans by time of day.** Every request to Valhalla carries the leg's start as `date_time` type 3, local time. Checked on the
+public server on Glen Cove Road NY (`no @ (21:00-06:00)`, a stretch of a few hundred feet at 40.742, -73.617): used at noon,
+avoided at 23:30, also with excluded locations, alternates, heights, toll-free and stops on the way. Type 1 returned no
+alternates. The road lookup needs no time. Which tags are obeyed is in VALHALLA_UMBREL.md.
+
+10. One moment counts for the whole leg: its start. A road that closes later on the way isn't noticed; the page says so.
+11. If no route exists at that hour but one does without a time, the page says the way is closed to trucks then and asks for another
+    departure time. It never shows the closed route.
+12. Valhalla reads `delivery @ (hours)` backwards (seen in Quebec), so it may go around a road that is open at that hour. It isn't
+    worse than before inside the hours: those bans were ignored.
 
 **Hills.** Raw grades reached 35%; after cleaning, the steepest was 8.3% (Harrison to Conway). Not used for fuel.
 
