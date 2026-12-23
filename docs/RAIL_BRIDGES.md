@@ -27,6 +27,9 @@ Needed height = the rig plus 3 in, as for road bridges.
 "Too low" is for a 13 ft 6 in rig plus 3 in, and counts only bridges with a known height. Low bridges get signs more often than high ones,
 so the real share among unknown bridges is probably smaller. Train lines (subway, light rail, tram) are left out of the road rows.
 
+This table is from 2026-12-22. The states and single bridges added on 2026-12-23 raised the known heights from 7,613 to 7,829 of 24,841 (freeways 450, trunk roads 382,
+primary 1,337).
+
 | Road beneath | Bridges | Height known | Of those, too low | Unknown, not interstate |
 |---|---|---|---|---|
 | Freeway (interstates included) | 1,705 | 392 | 2% | 615 |
@@ -48,7 +51,11 @@ so the real share among unknown bridges is probably smaller. Train lines (subway
 | National Bridge Inventory [4] | Public domain | Edited 2025-08-11 | Only 73 railroad bridges over a road, 72 with a height | Heights |
 | FRA crossing inventory [5] | Public domain | Updated 2026-12-22 | 24,826 "railroad over" records, open and closed; **no clearance field** | Places missing from the map |
 | NTAD railroad bridges [6] | Public domain | 2022 | 17,032 above a road; **no heights** | Checked only |
-| Colorado DOT clearances [7] | State terms not read | Data from 2019 | 85 railroad rows | Checked only |
+| Colorado DOT clearances [7] | Item says "Terms of Service Policy - State of Colorado"; that page refused us. The open data site's terms: as is, no ban found | Read 2026-12-23 | 85 of its rows match a listed bridge | Heights (since 2026-12-23) |
+| Missouri DOT vertical clearances [10] | No terms on the service, no ban found | Read 2026-12-23 | 5,906 rows, 388 under a railroad | Heights |
+| Indiana DOT bridge clearance [11] | As is, no warranty; pass the disclaimer on | Read 2026-12-23 | 5,199 rows; doesn't say what is above | Heights, only within 15 m of a listed bridge |
+| Kansas DOT vertical clearances [12] | No terms on the service, no ban found | Read 2026-12-23 | 929 rows, 22 used | Heights |
+| Found one at a time | Facts with their source, below | 2026-12-23 | 5 bridges | Heights |
 | Texas DOT clearances [8] | **Copying to others is prohibited** | 2025-01 | Ranges only | Not used |
 | Oklahoma DOT bridges [9] | "Authorized reference use only" | 2026-12 | 62 railroad bridges, some heights | Not used |
 
@@ -61,6 +68,40 @@ Looked at without finding railroad heights: Massachusetts, Kansas, North Carolin
 **Canada (left for later, as the owner said).** The map has 3,447 bridges outside the US outlines, mostly Canada, 531 with a height (15%).
 Alberta has a PDF from March 2019 without coordinates. Quebec's structure file has only a few railroad bridges and no height
 field. A search of Ontario's and BC's data sites found nothing. The generator already reads the Canadian bridges; it just doesn't ship them.
+
+## Found one at a time (2026-12-23)
+
+90 truck trips were run on the whole US map with the demo semi. 9 of them grew by more than 10 miles because of the rule, most because of one bridge.
+Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-bridges.js.
+
+| Bridge | Height used | Why | How sure |
+|---|---|---|---|
+| US 87, Dalhart TX (Union Pacific), 36.0664, -102.5221 | 15 ft 3 in | TxDOT notices of 2014-2015 (CSJ 0040-03-059) plan to lower the road. News of its completion in March 2018: 13 ft 7 in before, 15 ft 3 in after | Good. The completion report was read as search excerpts only (its site refuses automated reading). The Texas DMV's undated low clearance list still has 13 ft 6 in and 13 ft: the old road |
+| US 2, Nimrod near Essex MT, 48.2392, -113.5692 | 15 ft (at least) | No height sign from either side, October 2024 pictures | Fair, see below |
+| MT 3, Broadview MT, 46.0658, -108.8572 | 15 ft (at least) | No sign from either side; the pictures were not sharp | Fair |
+| US 12, west of Lavina MT, 46.3004, -109.0664 | 15 ft (at least) | No sign from either side; the pictures were not sharp | Fair |
+| US 89, southeast of Great Falls MT, 47.4641, -111.1301 | 15 ft (at least) | No sign from either side, September 2026 pictures, one side sharp | Fair |
+
+**The Montana reasoning.** The state's 2006 trucker's handbook says height signs aren't put on structures over roads that aren't interstates when they have more than 15 ft.
+So one without a sign should have more than 15 ft. The current handbook no longer has that sentence and says signs are advisory. This is a conclusion, not a
+measurement. A 13 ft 6 in rig needs 13 ft 9 in here. To undo it, delete the rows marked `unsigned` and run the generator again.
+
+**Also:** US 71 at Gillham AR has 16 ft on the map since 2026-12-22, a few hours after our copy was made. That one height was added to the copy by hand; the next full read has it.
+
+**Looked up without a height, still avoided:** US 87 north of Amarillo and Loop 328 at Childress TX (neither is on the state's list of 14 ft or less, but that list is out of date
+for Dalhart, so missing from it proves little), US 23 and US 35 at Chillicothe OH, US 97 at Bend OR, US 80 at Macon GA, US 49 south of Jackson MS, US 231 AL.
+
+| Trip | Direct | With the rule before | Now |
+|---|---|---|---|
+| Kalispell - Browning | 100 | 299 | 100 |
+| Amarillo - Colorado Springs | 367 | 444 | 378 |
+| Billings - Great Falls | 219 | 269 | 219 |
+| Joplin - Texarkana | 325 | 352 | 324 |
+| Evansville - Paducah | 127 | 133 | 127 |
+| Columbus - Huntington | 135 | 174 | 174 |
+
+**New state heights against the map's own,** where both have one: Missouri 136 of 165 within 3 in, Indiana 39 of 48, Kansas 15 of 15, Colorado 3 of 6. The state is
+more than 3 in lower for 6 rows in Missouri and 2 in Indiana. Gasket uses the lower. The four states give a height to about 210 bridges that had none.
 
 ## Checks against second sources
 
@@ -218,3 +259,9 @@ keeps every download. Look at the freeway percentages after a rebuild: a jump me
 7. https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Bridges_Vertical_Clearance/FeatureServer/0
 8. https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Vertical_Clearances/FeatureServer
 9. https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer
+10. https://mapping.modot.mo.gov/arcgis/rest/services/BaseMap/StateBridges/MapServer/3
+11. https://gis.indot.in.gov/ro/rest/services/DOT/INDOT_RH_BRIDGE_CLEARANCE/MapServer/0
+12. https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Vertical_Clearances/MapServer
+13. Dalhart: https://ftp.dot.state.tx.us/pub/txdot-info/ama/notices/012014-notice.pdf, https://ftp.dot.state.tx.us/pub/txdot-info/ama/notices/012015-notice-fonsi.pdf,
+    https://www.myhighplains.com/news/us-87-railroad-underpass-project-completed-in-dalhart/ and the state's low clearance list, https://www.txdmv.gov/motor-carriers/low-clearance
+14. Montana: https://www.montanatowing.com/pdf/MTDOTSizeAndWeightHandbook.pdf (2006), https://www.mdt.mt.gov/other/webdata/external/MCS/manuals/MT-Truckers-Handbook-Info.pdf (current)
