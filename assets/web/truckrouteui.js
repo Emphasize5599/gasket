@@ -139,7 +139,7 @@
       if (good.length) h += '<div class="truck-map" id="truckMap" role="img" aria-label="Map of the truck route"></div>';
       var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs|^This route probably goes under/.test(c); }); })));      // probable low bridges have their own alert
       var near = function (c) { return /^A listed low bridge/.test(c); }; watch = watch.filter(near).concat(watch.filter(function (c) { return !near(c); }));
-      if (good.length) { if (t.towing) watch.push('Range uses your vehicle’s normal mileage. Towing uses more, so fill up at each stop and keep extra.'); if (r.propane !== false) watch.push('Some tunnels and ferries don’t allow propane. That isn’t checked.'); h += '<div class="card truck-watch"><h3>Watch for</h3>' + list(watch) + '</div>'; }
+      if (good.length) { if (t.fuelLine) watch.push(t.fuelLine); if (r.propane !== false) watch.push('Some tunnels and ferries don’t allow propane. That isn’t checked.'); h += '<div class="card truck-watch"><h3>Watch for</h3>' + list(watch) + '</div>'; }
       if (good.length) h += '<h3 class="truck-h">Open these in order</h3><ol class="truck-legs">';
       r.legs.forEach(function (l, i) {
         if (!l.ok) return; var d = said[i];

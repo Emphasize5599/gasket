@@ -824,7 +824,7 @@
     else h += '<label class="nf"><span>Vehicle type<small>shapes the cruising-speed curve' + esc(auto) + '</small></span><select id="gType"' + (k === 'h2' ? ' disabled' : '') + '>' + Object.keys(SP.TYPES).map(function (t) {
       return '<option value="' + t + '"' + ((c.type || 'car') === t ? ' selected' : '') + '>' + SP.TYPES[t].label + '</option>'; }).join('') + '</select></label></div>';
     h += tkExtra;   // 0.0.653 (owner): Brave's tank answer and its buttons right under the tank box, above Commercial truck
-    h += '<label class="nf chk"><span>Commercial truck<small>Include weigh facilities in rest-stop searches. Truck route restrictions are not checked.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>';
+    h += '<label class="nf chk"><span>Commercial truck<small>Include weigh facilities in rest-stop searches.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>' + RigUI.vehicleHtml(c);
     // engine, transmission, drive, fuel and features: changed here (the Garage page's About this car only shows them)
     if(k==='ev'){
       var ep=c.propulsion||{};
@@ -1062,6 +1062,7 @@
     var h = '';
     h += isCustom(c) ? customPanel(c) : tilesPanel(c);
     if (fuel) h += '<div class="grid2">' + fuel + '</div>';
+    if (window.DefCar) h += DefCar.html(c);
     h += featPanel(c);
     h += '<label class="nf wide"><span>Weather-risk vehicle profile'+A.qBtn('Auto uses the EPA vehicle class or NHTSA body class as a high-profile estimate, not a ground-clearance measurement. Choose Low-riding for a sports car or lowered vehicle; override Auto for modified vehicles. No profile makes driving into floodwater safe.')+'</span><select id="gHazardProfile">'+opts({auto:'Auto (vehicle class)',normal:'Standard profile',low:'Low-riding',tall:'Tall / large vehicle'},i.hazardProfile||'auto',null)+'</select></label>';
     return h;
@@ -1285,6 +1286,7 @@
       if ($('gTankYes')) $('gTankYes').onclick = function () { c.tankLookup.ok = true; c.tankSrc = 'from Brave Search · you confirmed it'; LG.info('car', 'Tank size confirmed: ' + c.tank + ' gal'); changed(); draw(); };
       if ($('gTankSee')) $('gTankSee').onclick = function () { tankFind(c, true); };
       if ($('gCommercialTruck')) $('gCommercialTruck').onchange = function () { if(this.checked)c.commercialTruck=true;else delete c.commercialTruck;changed(); };
+      RigUI.bindVehicle(ed.body, c, changed, draw);
       if ($('gType')) $('gType').onchange = function () { c.type = this.value; changed(); draw(); };
       if ($('gDcKw')) $('gDcKw').onchange = function () { var v = parseFloat(this.value); c.dcKw = v > 0 ? Math.round(v) : ''; c.dcKwSrc = c.dcKw ? 'you entered it' : ''; changed(); draw(); };
       if ($('gDcFind')) $('gDcFind').onclick = function () { if (c.dcKwSrc === 'you entered it') c.dcKwSrc = ''; dcFind(c, false); };
@@ -2097,7 +2099,7 @@
     if (!el) return;
     if (kind(c) !== 'gas') { el.innerHTML = '<div class="tb-h">Cruising speed</div><div class="lead small keep">Speed adjustments are for gas and hybrid cars for now. At highway speeds an ' + (kind(c) === 'ev' ? 'EV' : 'fuel-cell car') + ' loses even more range per extra mph — the plan assumes the speed limits.</div>'; return; }
     if (!hasEpa(c)) { el.innerHTML = '<div class="tb-h">Cruising speed</div><div class="lead small keep">Look your car up from the EPA to plan speeds.</div>'; return; }
-    var cal = SP.calibrate(c.type || 'car', curveHwy(c), c.entries), f = mpgFn(c, cal);
+    var cal = SP.calibrate(c.type || 'car', curveHwy(c), c.entries), f = ctx && ctx.f || mpgFn(c, cal);   // ctx.f: the same curve with a trailer (tripui.js speedFn)
     var lo = 25, hi = Math.max(80, +S.speed.max || 84);
     var rows = []; for (var v = 45; v <= hi; v++) rows.push({ mph: v, galPer100: 100 / f(v) });
     var bal = SP.balanced(f, 45, hi);

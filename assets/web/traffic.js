@@ -13,7 +13,10 @@
     while(pos<text.length){lat+=signed();lng+=signed();if(third)signed();var p={lat:lat/scale,lng:lng/scale};if(Math.abs(p.lat)>90||Math.abs(p.lng)>180||out.length>=200000)throw Error('Invalid polyline coordinates');out.push(p);}
     if(out.length<2)throw Error('Empty flexible polyline');return out;
   }
+  // A model with a trailer in it: work on the road without it, then put it back (Trip.loaded), so it's never counted twice.
+  function relay(m,change){var p=T.restoreModel(Object.assign({},m.plain,{legEnds:m.legEnds}));if(m._lim)p._lim=m._lim;return T.loaded(change(p),m.rig);}
   function slice(m,a,b){
+    if(m.plain)return relay(m,function(p){return slice(p,a,b);});
     var pts=[m.pointAt(a)],cum=[0];m.cum.forEach(function(d,i){if(d>a&&d<b){pts.push(m.pts[i]);cum.push(d-a);}});pts.push(m.pointAt(b));cum.push(b-a);
     var secs=m.segs.filter(function(s){return s.to>a&&s.from<b;}).map(function(s){var f=Math.max(a,s.from),t=Math.min(b,s.to),z=(s.t1-s.t0)/(s.to-s.from);return Object.assign({},s,{from:f-a,to:t-a,t0:m.timeTo(f)-m.timeTo(a),t1:m.timeTo(f)-m.timeTo(a)+(t-f)*z});});
     return T.restoreModel(Object.assign({},m,{pts:pts,cum:cum,segs:secs,totalMi:b-a,legEnds:[b-a],durationSec:m.timeTo(b)-m.timeTo(a)}));
@@ -86,7 +89,7 @@
     return {gpm:(m.cityGpm*(1-w)+m.hwyGpm*w)+(idleGal+restartGal)/len,stops:sp.nStops,stoppedSec:sp.tStopped,cat:c};
   }
   function overlay(m,p){
-    if(!p||!p.rows||!p.rows.length)return m;var segs=[],time=0,j=0,stops=0;
+    if(!p||!p.rows||!p.rows.length)return m;if(m.plain)return relay(m,function(x){return overlay(x,p);});var segs=[],time=0,j=0,stops=0;
     m.segs.forEach(function(s){var at=s.from;while(at<s.to-1e-8){while(j<p.rows.length-1&&p.rows[j].to<=at+1e-8)j++;var r=p.rows[j],end=Math.min(s.to,r.to);
         // A gap between forecast rows (or rows ending a hair before the route) keeps the route's own time for that stretch.
         if(end<=at+1e-8||r.from>at+1e-6){var gapEnd=r.from>at+1e-6?Math.min(s.to,r.from):s.to,gt=(gapEnd-at)/Math.max(1e-9,s.to-s.from)*(s.t1-s.t0);if(!(gapEnd>at)||!(gt>0)&&s.t1>s.t0)throw Error('Invalid traffic coverage');segs.push(Object.assign({},s,{from:at,to:gapEnd,t0:time,t1:time+gt,trafficMph:null,freeMph:null}));time+=gt;at=gapEnd;continue;}
