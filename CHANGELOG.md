@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.663 — 2026-12-22
+
+- Much faster traffic checks when comparing many departure times. Quiet roads are read a few times a day instead of every 15 minutes, and Gasket estimates the times in between; busy roads are read more often. The trips it recommends still get a traffic reading for their own departure time.
+- Traffic is read at up to 12 sections a second (was 6).
+- A route's traffic check could fail as "cancelled" when another route dropped a reading they shared. Fixed.
+- Truck routes: drive times now include traffic at the hour you leave, so big cities no longer look too quick. Truck bans that depend on the hour are followed, using the time each leg starts.
+
+## 0.0.662 — 2026-12-22
+
+- Google traffic: Google now rounds the trip time it shows, and Gasket was throwing out some good traffic readings because of it. Those are used again.
+- A trip section Google has no route for (for example, two stops at the same point) no longer fails the whole trip's traffic or says Google's format changed. That section uses normal drive time.
+- When several routes are checked at once, the status bar now counts the sections read, and says so if nothing new has arrived for a minute or more.
+
 ## 0.0.661 — 2026-12-22
 
 - Truck routes: with a trailer hooked up on a gas or diesel trip, the Departure step can plan a route for your rig's height, width, length and weight, and open it in Google Maps one fuel stop at a time. Needs the Gasket Truck Routes app (0.1.1) and Gasket Companion (0.1.21) on your Umbrel, with a map installed that covers the trip.

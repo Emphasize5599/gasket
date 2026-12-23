@@ -8,6 +8,8 @@
  *   io.bridges            optional LowBridges.open(…): the listed low bridges to keep off
  *   io.stateAt(lat,lng)   optional 'AR': for the usual speed where a limit isn't known
  *   io.truckLimit(state, piece, mph)  optional: the state's lower limit for trucks
+ *   io.zone({lat,lng})    optional 'America/Chicago': with it, truck bans by time of day are obeyed
+ *   io.traffic            optional; what TruckDrive.traffic reads forecasts with, or null when traffic is off
  *   io.valid()            optional; false cancels
  *
  * A leg runs from where the tank was last filled to the next fuel stop. The fuel stop is the link's destination, never
@@ -312,8 +314,10 @@
 
   function Stop(status, extra) { this.status = status; Object.assign(this, extra || {}); }
 
-  /** One leg's worth of asking: answers kept, questions counted. */
-  function session(io, opt) {
+  /** One leg's worth of asking: answers kept, questions counted. local: the leg's start, the clock there (2027-01-13T17:00).
+   *  Valhalla obeys bans by time of day only with a time. Type 3 is one moment for the whole leg: types 1 and 2 switch off the
+   *  truck-only limits, and 1 the alternates (docs/VALHALLA_UMBREL.md). */
+  function session(io, opt, local) {
     var cache = new Map(), count = { google: 0, valhalla: 0 };
     function live() { if (io.valid && !io.valid()) throw new Stop('cancelled'); }
     /** Every question leaves out the lower roads found so far. Over the router's limit, the ones nearest this trip go
@@ -334,7 +338,8 @@
         var o = { pts: r.pts, miles: Number.isFinite(r.miles) ? r.miles : measure(r.pts).length / MI, minutes: r.minutes, tolls: r.tolls };
         cache.set(url, o); return o;
       },
-      route: async function (body) { live(); count.valhalla++; var j; try { j = await io.route(kept(body)); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
+      local: local || null,
+      route: async function (body, anyTime) { live(); count.valhalla++; var j; try { j = await io.route(kept(local && !anyTime ? Object.assign({}, body, { date_time: { type: 3, value: local } }) : body)); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
         // 442 no path, 170 not connected, 171 no usable road nearby: real answers. Any other error says nothing about the roads.
         if (j && (j.trip || [442, 170, 171].indexOf(j.error_code) >= 0)) return j; throw new Stop('router-unavailable', { detail: j && j.error || 'no answer', code: j && j.error_code || null }); },
       trace: async function (route, options) { live(); if (!io.trace) return null; count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); return roads(route, j); } catch (e) { if (e instanceof Stop) throw e; return null; } },
@@ -418,6 +423,8 @@
       parse(j, stops).forEach(function (r, k) { any = true; if (jobs[i].tollFree && r.hasToll) return; r.alternate = k > 0; got.push(r); });
     }
     if (!got.length) {
+      // open at another hour? Then say that, not that there is no road
+      if (!any && S.local) { var other = await S.route(request(stops, R.options, allowed ? {} : { tollFree: true }), true); if (other.trip) throw new Stop('closed-now', { detail: S.local }); }
       if (allowed) throw new Stop('no-truck-route', { detail: error });
       var paid = await S.route(request(stops, R.options, {})); throw new Stop(paid.trip ? 'no-toll-free' : 'no-truck-route', { detail: error, any: any });
     }
@@ -454,11 +461,11 @@
   // ---------- a fuel leg ----------
   /**
    * req: {from, fuel:[the next fuel stop, then others that would do], via:[rests and other stops], rig, rangeMi (usable,
-   * after the reserve), tolls, priorTolls, options}. Returns {ok:true, links:[…]} or {ok:false, status, differs, …}. A
+   * after the reserve), tolls, priorTolls, options, local: when it starts, for bans by time of day}. Returns {ok:true, links:[…]} or {ok:false, status, differs, …}. A
    * failed leg never carries a link.
    */
   async function planLeg(req, io) {
-    var opt = Object.assign({}, DEFAULTS, req.options || {}), R = rig(req.rig), S = session(io, opt), tried = [], worst = null, fuels = (req.fuel || []).slice(0, opt.maxFuelStops), pref = req.tolls || {}, noTolls = !tollsAllowed(pref);
+    var opt = Object.assign({}, DEFAULTS, req.options || {}), R = rig(req.rig), S = session(io, opt, req.local), tried = [], worst = null, fuels = (req.fuel || []).slice(0, opt.maxFuelStops), pref = req.tolls || {}, noTolls = !tollsAllowed(pref);
     function fail(status, extra) { return Object.assign({ ok: false, status: status, rig: R, tried: tried, requests: S.count, differs: [] }, extra || {}); }
     if (!R.ok) return fail('missing-height', { missing: R.missing });
     if (!fuels.length) return fail('no-fuel-stop');
@@ -530,7 +537,7 @@
       var pieces = [], base = 0, have = parts.every(function (p) { return p.pieces; }), miles = parts.reduce(function (n, p) { return n + p.miles; }, 0);
       if (have) parts.forEach(function (p) { p.pieces.forEach(function (q) { pieces.push(Object.assign({}, q, { from: q.from + base, to: q.to + base })); }); base += p.pieces[p.pieces.length - 1].to; });
       var cost = parts.reduce(function (n, p) { return n == null || p.tolls.cost == null ? null : n + p.tolls.cost; }, 0);
-      var out = { ok: true, status: 'matched', how: how, fuel: to, rig: R, miles: miles, rangeLeftMi: range - miles, minutes: parts.reduce(function (n, p) { return n + p.minutes; }, 0), tolls: { has: parts.some(function (p) { return p.tolls.has; }), cost: cost, carPriceIgnored: parts.some(function (p) { return p.tolls.carPriceIgnored; }) }, speed: speedLimits(have ? pieces : null, io.speedFallback),
+      var out = { ok: true, status: 'matched', how: how, fuel: to, rig: R, local: req.local || null, miles: miles, rangeLeftMi: range - miles, minutes: parts.reduce(function (n, p) { return n + p.minutes; }, 0), tolls: { has: parts.some(function (p) { return p.tolls.has; }), cost: cost, carPriceIgnored: parts.some(function (p) { return p.tolls.carPriceIgnored; }) }, speed: speedLimits(have ? pieces : null, io.speedFallback),
         links: parts.map(function (p) { var c = Object.assign({}, p); delete c.pieces; return c; }), tried: tried, requests: S.count };
       var ts = parts.map(function (p) { return p.time; }); out.time = ts.every(Boolean) ? { minutes: out.minutes, topMph: ts[0].topMph, estimatedMi: ts.reduce(function (n, t) { return n + t.estimatedMi; }, 0), knownMi: ts.reduce(function (n, t) { return n + t.knownMi; }, 0) } : null;
       if (B) {
@@ -586,13 +593,23 @@
   /**
    * A whole trip, one fuel leg at a time. next(from, i, legs) gives the leg's choices, {fuel, via, rangeMi} with
    * last:true for the destination, or null when there are no more. The first leg that can't be done ends it.
+   * With req.depart (ms) each leg has its own clock: it starts when the one before ended, plus next()'s serviceMin at the
+   * pump, and not before next()'s leaveAt. A via with leaveAt is left no earlier than that. Traffic is added to leg.minutes;
+   * leg.quietMinutes is the time without it.
    */
   async function planTrip(req, io) {
-    var legs = [], from = req.from, tolls = [], i = 0;
+    var legs = [], from = req.from, tolls = [], i = 0, clock = Number.isFinite(req.depart) ? req.depart : null;
     while (i < (req.maxLegs || 40)) {
       var n = await req.next(from, i, legs); if (!n) break;
-      var leg = await planLeg({ from: from, fuel: n.fuel, via: n.via, rangeMi: n.rangeMi, rig: req.rig, tolls: req.tolls, priorTolls: tolls, options: req.options }, io); legs.push(leg); i++;
+      if (clock != null && n.leaveAt > clock) clock = n.leaveAt;
+      var zone = clock != null && io.zone ? io.zone(from) : null, local = zone ? drive().local(clock, zone) : null;
+      var leg = await planLeg({ local: local, from: from, fuel: n.fuel, via: n.via, rangeMi: n.rangeMi, rig: req.rig, tolls: req.tolls, priorTolls: tolls, options: req.options }, io); legs.push(leg); i++;
       if (!leg.ok) return { ok: false, failedLeg: i - 1, status: leg.status, legs: legs };
+      if (clock != null) {
+        leg.depart = clock; leg.quietMinutes = leg.minutes;
+        leg.traffic = await drive().traffic(leg.links, clock, (n.via || []).filter(function (v) { return v.leaveAt; }).map(function (v) { return { lat: v.lat, lng: v.lng, at: v.leaveAt }; }), io.traffic ? Object.assign({ zone: io.zone, valid: io.valid }, io.traffic) : null);
+        leg.minutes += leg.traffic.delayMin; clock = leg.arrive = leg.traffic.arrive; clock += (n.serviceMin || 0) * 60000;
+      }
       tolls.push({ has: leg.tolls.has, cost: leg.tolls.cost }); from = leg.fuel; if (n.last) break;
     }
     return { ok: legs.length > 0, legs: legs };
@@ -612,6 +629,8 @@
   }
 
   // ---------- words ----------
+  /** '2027-01-13T17:00' -> 'Wed 5:00 PM' */
+  function hour(local) { var d = new Date(local + ':00Z'); return d.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' }) + ' ' + d.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }); }
   function feet(inches) { return Math.floor(inches / 12) + ' ft ' + Math.round(inches % 12) + ' in'; }
   function some(list) { var s = list.slice(0, 4).map(low().label).join('; '); return list.length > 4 ? s + '; and ' + (list.length - 4) + ' more' : s; }
   function where(d) { return (d.road ? 'near ' + d.road + ', ' : '') + 'mile ' + d.fromMi.toFixed(d.fromMi < 10 ? 1 : 0) + ': ' + (d.maxFt >= 1000 ? (d.maxFt / 5280).toFixed(1) + ' mi' : d.maxFt + ' ft') + ' apart'; }
@@ -624,6 +643,8 @@
       checked.push('Asked for a truck route for ' + feet(R.heightIn) + ' tall, using the height, weight, length and truck limits in OpenStreetMap.');
       checked.push('Compared Google’s line with it from start to finish: ' + Math.max.apply(null, r.links.map(function (l) { return l.maxFt; })) + ' ft apart at most.');
       checked.push('Range counts the longer of the two: ' + Math.round(r.miles) + ' mi to the fuel stop, about ' + Math.round(r.rangeLeftMi) + ' mi to spare.');
+      if (r.local) { checked.push('Asked about truck bans by time of day for ' + hour(r.local) + ', when this leg starts.'); missing.push('Some roads close to trucks later on the way than that. Only bans that OpenStreetMap lists with plain hours are known.'); }
+      else missing.push('Truck bans by time of day weren’t checked.');
       var LB = r.bridges;
       if (LB) {
         checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): ' + (LB.likely.length ? 'apart from ' + 'the low bridge warning, ' : '') + 'neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
@@ -638,17 +659,18 @@
       if (r.links.some(function (l) { return l.ends.length; })) missing.push('The last stretch in or out of a stop differs between the two maps. Look at it before you drive.');
       if (r.links.some(function (l) { return l.endGapFt > 500; })) missing.push('The truck route ends ' + Math.max.apply(null, r.links.map(function (l) { return l.endGapFt; })) + ' ft from the stop. The rest isn’t checked.');
       missing.push(r.speed.unavailable ? 'Speed limits couldn’t be read.' : 'Speed limits are known for ' + Math.floor(r.speed.share * 100) + '% of the miles. They may be the car limit where trucks have a lower one.');
-      missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph, without traffic. City driving usually takes longer.' + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
+      missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph' + (r.traffic && r.traffic.knownMi > 0 ? ', plus the delay Google or HERE expects for cars at that hour. ' + (r.traffic.unknownMi >= 1 ? 'Traffic isn’t known for ' + Math.round(r.traffic.unknownMi) + ' of its miles.' : '') : ', without traffic. City driving usually takes longer.') + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
       if (r.tolls.has) missing.push(r.tolls.cost == null ? 'This route has tolls. The truck price isn’t known.' + (r.tolls.carPriceIgnored ? ' Car prices don’t apply.' : '') : 'Truck tolls: about $' + r.tolls.cost.toFixed(2) + '.');
     } else {
       title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig', 'low-bridge': 'Every truck route found goes under a low bridge',
-        'google-unavailable': 'Google Maps didn’t answer', 'router-unavailable': 'The truck router didn’t answer', cancelled: 'Stopped' }[r.status] || 'Couldn’t match the truck route in Google Maps';
+        'closed-now': 'Closed to trucks at that hour', 'google-unavailable': 'Google Maps didn’t answer', 'router-unavailable': 'The truck router didn’t answer', cancelled: 'Stopped' }[r.status] || 'Couldn’t match the truck route in Google Maps';
       if (r.code === 'valhalla_area') { title = 'Part of this trip is outside your truck map'; if (r.detail) missing.push(r.detail); missing.push('Pick an area that covers the whole trip in Gasket Truck Routes on your Umbrel.'); }
       if (r.bridges && r.bridges.length) missing.push((r.status === 'low-bridge' ? 'Too low for your rig: ' : 'Google Maps goes under a low bridge: ') + some(r.bridges) + '.');
       if (r.reason === 'over-limit') missing.push('It needs ' + r.needs + ' stops and a link takes ' + r.limit + '.');
       (r.differs || []).slice(0, 5).forEach(function (d) { missing.push('Google goes another way ' + where(d) + '.'); });
       if (r.status === 'toll-limit' && r.detail) missing.push(r.detail);
       if (r.status === 'router-unavailable' && typeof r.code === 'string' && r.code !== 'valhalla_area' && r.detail) missing.push(r.detail);
+      if (r.status === 'closed-now') missing.push('There is a truck route, but not at ' + hour(r.detail) + ', when this leg starts. Try another departure time.');
       if (r.status === 'no-toll-free') missing.push('Allow tolls to see the truck route that uses them.');
       if (r.status === 'ends-away') missing.push('The nearest road the router allows for this rig is ' + (r.gapFt / 5280).toFixed(1) + ' mi away.');
       if (r.status === 'out-of-range') missing.push('It takes at least ' + Math.ceil(r.milesNeeded) + ' mi and you have ' + Math.floor(r.rangeMi) + '.');
@@ -661,6 +683,6 @@
     return { title: title, checked: checked, missing: missing, cautions: cautions };
   }
 
-  var api = { DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, decode: decode, encode: encode, measure: measure, at: at, hav: hav };
+  var api = { DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, decode: decode, encode: encode, measure: measure, at: at, hav: hav };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoute = api;
 })(typeof window === 'undefined' ? globalThis : window);
