@@ -27,7 +27,7 @@
     return { list: list, grid: grid, date: d.date, maxCm: d.maxCm };
   }
 
-  function verdict(b, needCm, interstate) { return b.cm != null ? b.cm < needCm ? 'low' : 'fits' : b.interstate || interstate ? 'allowed' : 'unknown'; }
+  function verdict(b, needCm, interstate) { return b.cm != null ? b.cm < needCm - 0.01 ? 'low' : 'fits' : b.interstate || interstate ? 'allowed' : 'unknown'; }
 
   /** Bridges within reachM of a line {pts, cum, length}: [{bridge, d, off, along}], along = degrees between route and road. */
   function near(db, line, reachM) {

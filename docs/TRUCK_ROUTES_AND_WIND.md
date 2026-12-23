@@ -356,6 +356,7 @@ smaller. Signs are stored in whole centimeters or hundredths of a ton, so the ri
 - A rig exactly at a signed limit passes. One that is an inch or 100 lb over is refused. Tests check every inch of width and height, every foot of length and every 100 lb.
 - Sending the exact size (2.5908 m) isn't enough: it is more than the stored 2.59.
 - A 13 ft 6 in rig may now be sent under a sign of exactly 13 ft 6 in. The low bridge and railroad lists still keep their own 3 in margin; that isn't rounding.
+- The low bridge list has whole centimeters, and the height needed was compared in full: 13 ft 9 in is 419 in the list and 419.1 needed. So 184 bridges listed at exactly 13 ft 9 in were refused to a 13 ft 6 in rig. Both sides are now rounded the same way. In New York this closed I-87 at the Grand Concourse, and with I-95 at Jerome Avenue (13 ft 3 in, really too low) it left Jersey City - Hunts Point only a 325 mile way around without tolls.
 - Checked on the public server at the George Washington Bridge: width 2.59 gives 2.6 miles, 2.60 gives 40.6; weight 22.68 gives 2.6, 22.69 gives 40.6.
 - Buses use the same sizes. The Lincoln Tunnel is signed 8 ft 6 in: on the public server a 45 ft coach gets 4.3 miles at 2.59 and 60.1 at 2.60, and its weight or length changes nothing.
 

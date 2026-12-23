@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.677 — 2026-12-23
+
+- Truck routes no longer round your rig's height, width, length or weight up. A 13 ft 6 in, 8 ft 6 in wide, 80,000 lb rig was refused at signs with exactly those limits, which caused long ways around.
+- The same for low bridges: one listed at exactly 13 ft 9 in no longer counts as too low for a 13 ft 6 in rig. The 3 inch safety margin stays.
+- Heights for about 210 more railroad bridges, from Missouri, Indiana, Colorado and Kansas, plus US 87 in Dalhart (the road was lowered; now 15 ft 3 in). Four Montana bridges without a height sign count as 15 ft.
+- Tractor-trailers get the higher weight limit many bridges have for them, such as the George Washington Bridge. This, the 39 ft limit on CA 175 and the 60,000 lb limit on Teton Pass need Gasket Truck Routes 0.1.3 on your Umbrel.
+- Automatic hazard decline has a new part for vehicles without working A/C: cross out times when it feels hotter than your limit, and optionally wet weather or fog. It is off until you turn it on.
+- Fixed: refreshing traffic could reject a plan that hadn't changed, saying it no longer reached a leg in time.
+
 ## 0.0.676 — 2026-12-23
 
 - Hidden stations and bad CITGO stations are now at the top of Settings → Map & stations. Hidden stations are listed by name and address again, so you can tell which one to use again. Savings links to the bad CITGO list too.

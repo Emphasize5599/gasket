@@ -12,7 +12,7 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
       await p.goto(url); await require('./onboarding-ui')(p);
       const before = await p.evaluate(() => {
         const S = __app.S; S.cars = [{ id: 'mine', year: 2020, make: 'Testmake', model: 'Testcar', trim: 'Base', name: 'Mine', type: 'car', power: 'gas', grade: 'regular', tank: 12, obs: { city: 30, hwy: 40 }, entries: [], info: {} }]; S.carId = 'mine';
-        S.trip.bufferMi = 33; S.trip.minSave = 2.5; S.trip.maxDetourMin = 12; S.tripDefaults = TripPrefs.read(S); __app.save(); TripPrefs.templates(S); window.keep = () => JSON.stringify([S.trip, S.tripDefaults, S.tripTemplates, S.cars.filter(c => c.id === 'mine'), S.tripTemplateId]); return keep();
+        S.trip.bufferMi = 33; S.trip.minSave = 2.5; S.trip.maxDetourMin = 12; S.tripDefaults = TripPrefs.read(S); __app.save(); TripPrefs.templates(S); window.keep = () => JSON.stringify([S.trip, S.tripDefaults, S.tripTemplates, S.cars.filter(c => c.id === 'mine').map(c => Object.assign({}, c, { recalls: undefined })), S.tripTemplateId]); return keep();
       });
       await p.click('#btnSettings'); await require('./settings-ui')(p, 'help'); await p.click('#sDemo'); await p.waitForSelector('.demo-set');
       assert.equal(await p.locator('.demo-set').count(), 4); assert.equal(await p.isDisabled('#demoRemoveAll'), true); assert.equal(await wide(), false); await shot('sets');

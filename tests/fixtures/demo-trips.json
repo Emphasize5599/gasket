@@ -36,8 +36,10 @@
 {"id":"weight/npr","car":"demo-npr","from":[35.1836,-106.676],"to":[35.1745,-106.586],"tests":"A weight limit for trucks only","expect":{"mode":"truck","notThrough":[35.182373,-106.641291]},"needs":"gasket-map"},
 {"id":"weight/semi","car":"demo-semi","from":[35.1836,-106.676],"to":[35.1745,-106.586],"tests":"A weight limit for trucks only","expect":{"mode":"truck","notThrough":[35.182373,-106.641291]},"needs":"gasket-map"},
 {"id":"tolls/semi","car":"demo-semi","from":[40.2732,-76.8867],"to":[40.4406,-79.9959],"tests":"A toll road","expect":{"mode":"truck","miles":[195,225],"use":["I 76"],"toll":true}},
-{"id":"bridge-list/semi","car":"demo-semi","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge only the federal list knows is low (13 ft 9 in)","expect":{"mode":"truck","bridgeWarning":true}},
-{"id":"bridge-list/daycab","car":"demo-daycab","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge only the federal list knows is low (13 ft 9 in)","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"bridge-low/semi","car":"demo-semi","from":[41.6848,-86.329],"to":[41.688,-86.316],"tests":"A bridge only the federal list knows is low (13 ft 6 in)","expect":{"mode":"truck","bridgeWarning":true}},
+{"id":"bridge-low/daycab","car":"demo-daycab","from":[41.6848,-86.329],"to":[41.688,-86.316],"tests":"A bridge only the federal list knows is low (13 ft 6 in)","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"bridge-list/semi","car":"demo-semi","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge listed at 13 ft 9 in: exactly the semi with its 3 in margin, so not low","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"bridge-list/daycab","car":"demo-daycab","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge listed at 13 ft 9 in: exactly the semi with its 3 in margin, so not low","expect":{"mode":"truck","bridgeWarning":false}},
 {"id":"no-route/semi","car":"demo-semi","from":[45.7772,-84.7278],"to":[45.8492,-84.6189],"tests":"No way there for any truck","expect":{"mode":"none"}}
 ]
 }

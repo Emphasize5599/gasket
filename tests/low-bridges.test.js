@@ -16,4 +16,6 @@ assert.equal(kind(one(), road(80), pc(['Elm Street'])), 'under', 'the listed pos
 assert.equal(kind(one(), road(0), pc(['Elm Street']), 370), '', 'high enough'); assert.equal(kind(one({ u: 'I-30 WB', o: 'I-30 EB' }), road(0), pc(['I 30'], true)), 'over');
 assert.notEqual(kind(one(), road(0), [{ from: 0, to: 495, names: ['Elm Street'] }, { from: 495, to: 1000, names: ['Oak Street'] }]), 'under', 'turning off just before it');
 const back = T.measure([p(-500, 0), p(900, 0), p(-500, 1)]); assert.equal(L.near(one(), back, 420)[0].passes.length, 2, 'out and back passes it twice');
+// a bridge listed at exactly the height you need passes; the list's whole centimeters don't make it lower
+for (let inches = 100; inches <= 180; inches++) { const at = L.open({ date: '2025-01-01', maxCm: 460, text: [Math.round(O[0] * 1e5).toString(36), Math.round(O[1] * 1e5).toString(36), Math.round(inches * 2.54), 40, 'ELM ST', 'US 9'].join('|') }); assert.equal(L.near(at, road(0), inches * 2.54).length, 0, inches + ' in'); assert.equal(L.near(at, road(0), (inches + 1) * 2.54).length, 1, inches + ' in is too low for one more'); }
 console.log('low-bridges: ok');

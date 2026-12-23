@@ -36,6 +36,7 @@
 
   /** Listed bridges lower than needCm within reach of a line {pts, cum, length}, with where they are along it. */
   function near(db, line, needCm, reachM) {
+    needCm = Math.round(needCm);      // the list has whole centimeters: 13'9" is 419 there and 419.1 in full, and was refused for that
     var out = new Map(), P = line.pts, reach = reachM || 200, seen = {};
     for (var i = 1; i < P.length; i++) {
       var a = P[i - 1], b = P[i], kx = 111320 * Math.cos(a[0] * RAD), ky = 110574, dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * ky, L2 = dx * dx + dy * dy, pad = 0.003;
