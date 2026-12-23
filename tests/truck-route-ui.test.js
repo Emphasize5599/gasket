@@ -13,6 +13,8 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
       const text = () => p.innerText('#truckPage'), open = async () => { await p.click('[data-truck-open]'); await p.waitForSelector('#truckPage'); }, back = async () => { await p.evaluate(() => window.__subClose()); await p.waitForSelector('#truckPage', { state: 'detached' }); };
       p.setDefaultTimeout(20000); p.on('pageerror', e => errors.push(e.stack));
       await p.route(/^https?:\/\//, r => r.abort());
+      // The clock starts at the next 16:00 UTC: the traffic mock's empty road is 3:00, and a trip that got somewhere at 3:00 rightly showed no delay there (failed on CI at 10:23 PM).
+      await p.addInitScript(() => { const D = Date, day = 86400000, by = (16 * 3600000 - D.now() % day + day) % day; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + by); } static now() { return D.now() + by; } }; });
       await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
       await require('./onboarding-ui')(p); await p.evaluate(fs.readFileSync('tests/trip_mocks.js', 'utf8'));
       await p.evaluate(dark => {
