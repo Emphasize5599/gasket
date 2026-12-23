@@ -211,7 +211,7 @@ low-bridges, truck-drive, truck-route-ui.
 
 **Bridge list.** National Bridge Inventory, copy last edited 2025-08-11: 18,745 bridges over a road listed under 15 ft 1 in,
 made by tools/gen-low-bridges.js. It ships in the app (821 KB, 337 KB compressed) because it's small enough not to need a
-download, and is loaded only when a truck route is searched for. It has no heights for railroad bridges and doesn't cover
+download, and is loaded only when a truck route is searched for. It has no heights for railroad bridges (they have their own list: [RAIL_BRIDGES.md](RAIL_BRIDGES.md)) and doesn't cover
 Canada. The rig plus 3 in must fit. Two excluded points go on the lower road, 20 m either side of the crossing; at most 50
 are sent (nearest to the trip first), and the finished route is always checked against the whole list. When the list names
 another road but the route runs straight through the spot, it goes around if that costs under 10 mi or 5%, else it warns.

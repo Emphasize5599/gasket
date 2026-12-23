@@ -1,7 +1,7 @@
 # Railroad bridges over roads (T14)
 
-Built 2026-12-22 on branch brands/rail-bridges. **Not connected to truck routes yet**, and nothing here was checked on a phone or by
-driving. Files: tools/gen-rail-bridges.js, assets/web/railbridges-data.js (763 KB, 301 KB compressed; the road bridge list is 337 KB
+Built 2026-12-22 on branch brands/rail-bridges, and connected to truck routes the same day on trips/rail-bridges (see "How truck routes use it").
+Nothing here was checked on a phone or by driving. Files: tools/gen-rail-bridges.js, assets/web/railbridges-data.js (763 KB, 301 KB compressed; the road bridge list is 337 KB
 compressed), assets/web/railbridges.js, tests/rail-bridges.test.js.
 
 ## Short answer
@@ -150,12 +150,55 @@ City centers are harder than truck stops. 26 ordinary trips is a small sample.
 3. The 50-point limit was never passed on ordinary trips (26 at most), but trips off the interstates used up to 48. Low road bridges share that
    limit. Too-low bridges should go first, then unknown ones by distance along the trip.
 
-## For Trips (connecting it)
+## How truck routes use it
+
+The rule runs in one place, `inspect` and `offRail` in truckroute.js, for the Route step and for each fuel leg. tests/truck-rail.test.js and
+truck-rail-ui.test.js cover it.
+
+1. **Too low:** two spots, 20 m before and after the bridge, are left out and the route is asked for again. Such a route is never offered, interstates included.
+2. **Height not known, not an interstate:** all of a route's are left out at once. If that leaves no way, one at a time, so only those that can't be avoided stay.
+3. **No way without one:** the route with the fewest is shown, with a red warning naming each bridge on Route, Hazards and Departure. Its Google Maps link asks before it opens.
+   A route without any is always preferred, however much longer.
+4. **Over 50 spots:** too-low bridges of both lists go first, then unknown ones nearest the trip. What didn't fit is named in the warning.
+5. **Not checked:** when the roads or the list can't be read, or the route was saved before this, it says so in red. Bridges on such a route are listed as "look at these".
+6. **Departure:** the middle of a leg was settled on the Route step and isn't avoided again, only named. The ways in and out of fuel stops are checked, and so is Google's own line where it differs.
+7. It never says a route is clear of railroad bridges.
+
+### Assumptions of this part
+
+| # | Assumption | Where to change it |
+|---|---|---|
+| A | The detour around an unknown bridge has no mile limit on the Route step. On a fuel leg it must fit the range; if it doesn't, the road stays, with the warning, rather than changing the fuel stop | `fine` in `offRail`, truckroute.js |
+| B | At most 10 tries for unknown bridges and 10 for too-low ones, per stretch | `railRounds`, `bridgeRounds` in truckroute.js |
+| C | A detour counts only if it ends within half a mile of the stop | `maxGapFt` in truckroute.js |
+| D | When every route has one, fewest bridges wins, not shortest time. All count the same, whatever kind of road or train | `railCount`, `fewest` in truckroute.js |
+| E | Routes with one are hidden as soon as another has none | `tripRoads` in truckroute.js |
+| F | With the roads unread, nothing is avoided: which road the route is on can't be told | `rails` in truckroute.js |
+| G | A bridge under Google's line only, near a stop: too low refuses the link, unknown is a warning | `googleUnder` in truckroute.js |
+| H | An unknown bridge over an interstate is only counted, in small text | `truckHazHtml` in tripui.js |
+| I | A plan whose routes were never checked for railroad bridges is checked whole on Departure, and may leave its roads | `settled` in truckroute.js |
+| J | US only. The page says the lists don't cover Canada | `describe` in truckroute.js |
+
+### On real roads (public Valhalla server, 2026-12-22, one request a second, 13 ft 6 in, 80,000 lb, 70 ft, no Google)
+
+| Trip | Miles | Unknown left | Kept off | Unknown over interstates | Questions to the router |
+|---|---|---|---|---|---|
+| Chicago - Cleveland | 366 | 1 (a train line downtown) | 29 | 5 | 60 |
+| Atlanta - Nashville | 255 | 0 | 16 | 14 | 39 |
+| Dallas - Amarillo | 375 | 0 | 13 | 2 | 20 |
+| Philadelphia - Trenton | 39 | 0 | 9 | 2 | 14 |
+| Altoona - Johnstown | 54 | 0 | 4 | 0 | 9 |
+| Little Rock - Memphis | 138 | 0 | 0 | 0 | 5 |
+
+"Kept off" counts every bridge left out along the way, detours that were dropped included. The time these questions take on an Umbrel wasn't measured.
+
+City centers are the hard case. Chicago - Cleveland starts under the "L", and no road out avoids all of it.
+
+## For another caller
 
 - Load railbridges-data.js on demand like lowbridges-data.js. `RailBridges.open(RAIL_BRIDGES)`, then `check(db, line, pieces, needCm)` gives
   `{avoid, allowed, unsure}`, each hit with `bridge, d, offM, why` ('low', 'unknown' or 'allowed'). `spots(line, hit, TruckRoute.at)` gives the two points to exclude.
 - `bridge.cm` is null when unknown, so don't pass it to LowBridges.label or height; use `RailBridges.label`.
-- index.html doesn't load railbridges.js yet.
 - Probably relevant, not tested: a 13 ft 6 in rig is sent to the router as 4.12 m, slightly more than a posted 13 ft 6 in (4.115 m), so the router
   may refuse roads posted at exactly that height, including Chicago's freeways.
 
