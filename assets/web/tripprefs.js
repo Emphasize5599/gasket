@@ -4,7 +4,12 @@
  * starts from it), and opening a saved trip restored only some of it. So editing someone else's trip changed your own,
  * and your own trip opened with theirs.
  * Now: S.tripDefaults holds the defaults. A new trip starts from them; a saved trip stores its own snapshot (record.prefs)
- * and opens with it; closing a trip puts the defaults back, so outside a trip S shows (and Settings edits) the defaults.
+ * and opens with it; closing a trip puts the defaults back.
+ * A template changes only when you change it (owner: "my templates are updating without me pressing the update button"):
+ * nothing copies S into S.tripDefaults. What does: store (Save template, "Save these settings as my template"), setDefault,
+ * reset, and Settings' own switches for these keys (settingsOpened / settingsSaved), one key at a time.
+ * S.carId is the vehicle picked last. A trip starts with its template's vehicle, except the default template of someone who
+ * never saved one (no `own` on its entry): that starts with the vehicle picked last. prefsFor() decides.
  * read(S) / apply(S, prefs[, partial]) / share(prefs). Pure: runs in the page and in Node (tests).
  * 0.0.639 (owner: "a way for the user to make a default trip template … they can configure most things without [a
  * route]"): Settings → Trip defaults opens the trip planner's own steps in template mode (tripui.js openTemplate), which
@@ -93,7 +98,7 @@
     if (!l.some(function (t) { return t.id === S.tripTemplateId; })) S.tripTemplateId = l[0].id;
     l.forEach(function (t) {
       t.name = cleanName(t.name) || 'Template';
-      if (t.id === S.tripTemplateId) delete t.prefs; else if (!t.prefs || typeof t.prefs !== 'object') t.prefs = clone(S.tripDefaults);
+      if (t.id === S.tripTemplateId) delete t.prefs; else if (!t.prefs || typeof t.prefs !== 'object') t.prefs = prefsFor(S, S.tripTemplateId, l);
     });
     S.tripTemplates = l;
     return l;
@@ -101,20 +106,45 @@
   function template(S, id) { return templates(S).filter(function (t) { return t.id === id; })[0] || null; }
   /** A template's settings (unknown id: the default's). */
   function prefsOf(S, id) { var t = template(S, id) || template(S, S.tripTemplateId); return t.id === S.tripTemplateId ? S.tripDefaults : t.prefs; }
+  /** Has its own vehicle: every template but a default you never saved. */
+  function own(S, t) { return !!t && (t.own === true || t.id !== S.tripTemplateId); }
+  /** What a trip started from a template begins with: its settings (a copy), and its vehicle or the one picked last. */
+  function prefsFor(S, id, list) {
+    var l = list || templates(S), t = l.filter(function (x) { return x.id === id; })[0] || l.filter(function (x) { return x.id === S.tripTemplateId; })[0], p = clone(t.id === S.tripTemplateId ? S.tripDefaults : t.prefs) || {};
+    if (!own(S, t) && S.carId) p.carId = S.carId; return p;
+  }
   /** Saves settings into a template; the default's go to S.tripDefaults. */
-  function store(S, id, prefs) { var t = template(S, id); if (!t || !prefs) return false; if (t.id === S.tripTemplateId) S.tripDefaults = clone(prefs); else t.prefs = clone(prefs); return true; }
+  function store(S, id, prefs) { var t = template(S, id); if (!t || !prefs) return false; t.own = true; if (t.id === S.tripTemplateId) S.tripDefaults = clone(prefs); else t.prefs = clone(prefs); return true; }
   /** Makes another template the default. The caller puts S.tripDefaults into S (outside a trip S holds your defaults). */
   function setDefault(S, id) {
     var t = template(S, id), cur = template(S, S.tripTemplateId); if (!t || t === cur) return false;
-    cur.prefs = clone(S.tripDefaults); S.tripDefaults = t.prefs; delete t.prefs; S.tripTemplateId = t.id; return true;
+    cur.prefs = prefsFor(S, cur.id); cur.own = t.own = true; S.tripDefaults = t.prefs; delete t.prefs; S.tripTemplateId = t.id; return true;
   }
   /** A new template (settings: prefs, else a copy of the default's); returns its id. */
   function add(S, name, prefs) {
     var l = templates(S), id;
     do { id = 't' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); } while (l.some(function (t) { return t.id === id; }));
-    l.push({ id: id, name: cleanName(name) || 'Template ' + (l.length + 1), prefs: clone(prefs || S.tripDefaults) });
+    l.push({ id: id, name: cleanName(name) || 'Template ' + (l.length + 1), own: true, prefs: clone(prefs || prefsFor(S, S.tripTemplateId, l)) });
     return id;
   }
+  /** The default template becomes Gasket's own settings again; the vehicle is the one picked last from then on. */
+  function reset(S, appDefaults) { delete template(S, S.tripTemplateId).own; S.tripDefaults = gasket(appDefaults, S.carId); }
+  /** Once, for templates from when the default still followed S: with several, or a name of your own, the default was yours, and keeps the vehicle it has. With
+   *  one there's no telling whether you ever saved it, so its trips go on starting with the vehicle picked last. */
+  function upgrade(S) { if (S.tripTemplatesFixed) return; var l = templates(S), t = template(S, S.tripTemplateId); if (l.length > 1 || t.name !== 'My template') t.own = true; S.tripTemplatesFixed = true; }
+
+  // ---------- Settings' own switches for these keys ----------
+  // Changing one there is a choice for all your trips, so it goes into the default template, and only that key does. What an
+  // unset key shows as: saving Settings writes every switch, and that alone isn't a change.
+  var SHOWN = { limitLookup: true, earlyDepartMin: 20, evPriceAgeHours: 24 }, NOT_IN_SETTINGS = ['speed', 'autoTripPriority'], seen = null;
+  function shown(S, k) { var v = S[k]; return JSON.stringify(v == null ? k in SHOWN ? SHOWN[k] : false : v); }
+  function settingsOpened(S) { seen = {}; TOP_KEYS.forEach(function (k) { if (NOT_IN_SETTINGS.indexOf(k) < 0) seen[k] = shown(S, k); }); }
+  /** S was saved while Settings is open and no trip holds it. Returns the keys that went into the default template. */
+  function settingsSaved(S) {
+    if (!seen || !S.tripDefaults) return []; var top = S.tripDefaults.top || (S.tripDefaults.top = {});
+    return Object.keys(seen).filter(function (k) { var v = shown(S, k); if (v === seen[k]) return false; seen[k] = v; if (S[k] === undefined) delete top[k]; else top[k] = clone(S[k]); return true; });
+  }
+
   function rename(S, id, name) { var t = template(S, id), n = cleanName(name); if (!t || !n) return false; t.name = n; return true; }
   /** Deletes a template that isn't the default (the default always stays). */
   function remove(S, id) {
@@ -123,7 +153,7 @@
   }
 
   var api = { VERSION: VERSION, FACTORY_TRIP: FACTORY_TRIP, FACTORY_SPEED: FACTORY_SPEED, gasket: gasket, NAME_MAX: NAME_MAX,
-    templates: templates, template: template, prefsOf: prefsOf, store: store, setDefault: setDefault, add: add, rename: rename, remove: remove, TRIP_KEYS: TRIP_KEYS, TOP_KEYS: TOP_KEYS, NOT_SHARED: NOT_SHARED, read: read, apply: apply, share: share, fromShared: fromShared };
+    own: own, prefsFor: prefsFor, reset: reset, upgrade: upgrade, settingsOpened: settingsOpened, settingsSaved: settingsSaved, templates: templates, template: template, prefsOf: prefsOf, store: store, setDefault: setDefault, add: add, rename: rename, remove: remove, TRIP_KEYS: TRIP_KEYS, TOP_KEYS: TOP_KEYS, NOT_SHARED: NOT_SHARED, read: read, apply: apply, share: share, fromShared: fromShared };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TripPrefs = api;
 })(typeof window !== 'undefined' ? window : globalThis);

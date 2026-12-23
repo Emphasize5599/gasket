@@ -121,8 +121,8 @@
   mergeLookups();
   function save() {
     if (window.__restoring || window.__erasing) return;   // teardown owns storage, not late background completions
-    // outside a trip S holds your trip defaults (tripprefs.js): keep them current (Settings → Trip defaults, the car you pick)
-    if (window.TripPrefs && window.__tripPrefsReady && !window.__tripPrefsHeld) S.tripDefaults = TripPrefs.read(S);
+    // a switch changed in Settings goes into your default trip template; nothing else copies S into it (tripprefs.js)
+    if (window.TripPrefs && window.__tripPrefsReady && !window.__tripPrefsHeld && !$('settings').classList.contains('hidden')) TripPrefs.settingsSaved(S);
     var o = JSON.parse(JSON.stringify(S)), cc = splitLookups(o), cs = JSON.stringify(cc);
     N.saveSettings(JSON.stringify(o));
     if (cs !== lastLookups && N.kvPut) { try { N.kvPut('lookups', 'cars', JSON.stringify({ t: Date.now(), v: cc })); lastLookups = cs; } catch (e) { } }
@@ -1456,7 +1456,7 @@
     // other settings: only ones you've never set
     Object.keys(st).forEach(function (k) {
       if (k === 'apiKey' || k === 'nrelKey' || k === 'ocmKey' || k === 'fuelKey' || k === 'hereKey' || k === 'companionToken' || k === 'cars' || k === 'blacklist' || k === 'dieselRisk' || k === 'carId') return;
-      if (S[k] === undefined) { S[k] = st[k]; r.settings++; }
+      if (S[k] === undefined) { S[k] = st[k]; r.settings++; if (window.TripPrefs && TripPrefs.TOP_KEYS.indexOf(k) >= 0 && S.tripDefaults && S.tripDefaults.top && S.tripDefaults.top[k] === undefined) S.tripDefaults.top[k] = JSON.parse(JSON.stringify(st[k])); }
     });
     // saved trips you don't have
     var idx = (KV.get('trips', 'index') || {}).v || [];
@@ -1542,7 +1542,7 @@
   function homeRate(){var r=+S.homeKwhPrice;return Number.isFinite(r)&&r>=0&&r<=2?r:P.DEFAULTS.homeKwhPrice;}
   function discountKey(){return JSON.stringify([S.citgoTier,S.citgoUsed,S.citgoHistory,S.walmartPlus,S.samsMode,S.cashbackPct,P.todayKey()]);}
   function openSettings(onboarding) {
-    $('settings').dataset.discountKey=discountKey();
+    $('settings').dataset.discountKey=discountKey();if(window.TripPrefs)TripPrefs.settingsOpened(S);
     var calls = N.callsThisMonth(), cap = Number(S.monthlyCap) || 0;
     var mk = P.monthKey();
     var used = function (k) { return P.citgoRedeemed(S,k,mk); };

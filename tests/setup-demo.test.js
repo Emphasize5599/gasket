@@ -14,7 +14,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.evaluate(()=>{window.__demoAirDue=Tires.airDue;window.__demoAckDue=Climate.ackDue;Tires.airDue=()=>false;Climate.ackDue=()=>false;});
  let shown;for(const id of ['demo-prime','demo-tesla','demo-ram3500','demo-mirai']){
   await p.evaluate(()=>__trip.step(1));await p.click('[data-car="'+id+'"]');await p.evaluate(()=>__trip.step(4));
-  assert.deepEqual(await p.evaluate(()=>__app.S.trip.fuel),id==='demo-tesla'?{mode:'pct',pct:'80'}:{mode:'gauge',n16:1},'selected demo vehicle receives its own fuel default');if(id==='demo-tesla'||id==='demo-mirai')assert.equal(await p.locator('#tTankPrice').count(),0,'alternate-fuel estimates require no typed rate');const now=[await p.inputValue('#tBuffer'),await p.inputValue('#tMaxMin')];if(id==='demo-prime')shown=now;assert.deepEqual(now,shown,'choosing a demo vehicle changes no trip setting');
+  assert.deepEqual(await p.evaluate(()=>__app.S.trip.fuel),id==='demo-tesla'?{mode:'pct',pct:'80'}:{mode:'gauge',n16:1},'selected demo vehicle receives its own fuel default');if(id==='demo-tesla'||id==='demo-mirai')assert.equal(await p.locator('#tTankPrice').count(),0,'alternate-fuel estimates require no typed rate');const now=[await p.inputValue('#tBuffer'),await p.inputValue('#tMaxMin')];if(id==='demo-prime')shown=now;assert.equal(now[0],'40','your template, which demo vehicles don\'t change');assert.deepEqual(now,shown,'choosing a demo vehicle changes no trip setting');
  }
  await p.evaluate(()=>{Tires.airDue=__demoAirDue;Climate.ackDue=__demoAckDue;__trip.step(1);__app.S.carId='demo-ram3500';Garage.redraw();});
  assert.equal(await p.evaluate(()=>Garage.units().fuelWord),'Diesel');
