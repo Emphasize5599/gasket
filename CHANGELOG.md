@@ -8,6 +8,7 @@
 - The towing card says how much fuel hills and wind add or save, and what couldn't be read. These are estimates.
 - Truck routes use the hills already on your Umbrel's map. Car routes download heights, about 2 to 3 MB per 100 miles the first time.
 - Trips without a trailer don't change.
+- Date and time picker: a time chosen the instant it opens is no longer put back.
 
 ## 0.0.669 — 2026-12-22
 

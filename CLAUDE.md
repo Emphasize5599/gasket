@@ -10,6 +10,8 @@ Merged trips/wind-and-hills (4a6201d). tripconditions.js reads and shares hills 
 
 Truck router transfer (owner's log of 2026-12-23, 0.0.669): Little Rock - Hartford and back took 11.5 minutes for 102 questions on the phone; one leg takes 14 s from the PC on the Umbrel's network. The answers weren't compressed: a trace_attributes answer is up to 1.8 MB and gzips about 30 times. Companion 0.1.22 gzips /v1/valhalla answers when asked (valhalla.pack); CompanionHttp.java asks and unzips within MAX_BODY. Either side alone still works as before. The log now has the seconds per search ('Truck roads found').
 
+datetimepicker failed on and off for weeks: the first animation frame set each wheel back to its start, over a choice made before it. Now a wheel that has moved is left alone (30 of 30 with three at once).
+
 ## 0.0.669 - truck questions wait their turn
 
 The Route step asks for every leg at once and Gasket Truck Routes refuses a ninth question at a time (MAX_ACTIVE 8, valhalla_busy). companionIo in truckroute.js now lets 3 through at a time across all legs and waits out valhalla_busy and valhalla_starting (six more tries, 20 s in all). Checked on the owner's Umbrel (whole US with hills, Truck Routes 0.1.2): nine legs at once, 117 questions, 17 s, every road read; Chicago - Cleveland 60 questions, 54 s; Dallas - Denver 31, 32 s. The bans went into that map in about 2 minutes and the Albuquerque test (tools/valhalla-truck-bans.js) passes on it. A delivery on Tramway still drove 10.8 miles on banned road: see T1's known gaps.
