@@ -2920,6 +2920,9 @@ body.trip-template #tRouteInfo, body.trip-template .field:has(#tRound), body.tri
 .truck-low { background: var(--danger-bg); border: 2px solid var(--danger); border-radius: 16px; padding: 12px 14px; margin: 0 0 12px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
 .truck-low h3, .truck-low > b { color: var(--danger); margin: 0; }
 .truck-low p { margin: 6px 0 0; }
+.truck-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.truck-acts .btn { flex: 1 1 140px; margin: 0; }
+#tRoadsKind .truck-low, .truck-haz .truck-low { margin: 10px 0; }
 .truck-low-note { color: var(--danger); font-weight: 700; margin: 0 0 10px; }
 
 /* towing mileage on a finished trip (towrange.js) */

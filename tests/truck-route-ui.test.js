@@ -37,7 +37,7 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
         const lng = mi => -92 + mi / 56.6, pts = [{ lat: 35, lng: -92 }, { lat: 35, lng: lng(300) }], now = Date.now();
         const raw = { description: 'Highway', distanceMeters: 300 * MI, duration: '16600s', polyline: { encodedPolyline: T.encodePolyline(pts) }, legs: [{ distanceMeters: 300 * MI, duration: '16600s', steps: [] }] };
         const st = (id, mi, price, name, brand) => ({ id, name, address: 'Exit ' + mi + ', Somewhere, AR', brand, lat: 35, lng: lng(mi), prices: { regular: { price, updated: now } } });
-        A.KV.put('trips', 'trip|truck', { route: { stops: [{ label: 'Home', ...pts[0] }, { label: 'Away', ...pts[1] }] }, alts: [raw], altSel: 0, altSure: true, trip: { from: 'Home', to: 'Away', fuel: A.S.trip.fuel, altCompare: false },
+        A.KV.put('trips', 'trip|truck', { route: { stops: [{ label: 'Home', ...pts[0] }, { label: 'Away', ...pts[1] }] }, alts: [raw], altSel: 0, altSure: true, trip: { truckRoads: 'car', from: 'Home', to: 'Away', fuel: A.S.trip.fuel, altCompare: false },
           stations: { kind: 'gas', official: [st('m100', 100, 2.9, 'Corner Exxon', 'exxon'), st('m110', 110, 3.1, 'Hilltop Shell', 'shell')], google: [{ k: 0, list: [] }] }, savedT: now });
         A.KV.put('trips', 'index', [{ id: 'truck', title: 'Truck fixture', t: now, mi: 300 }]); A.save();
       }, dark);

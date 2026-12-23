@@ -244,7 +244,7 @@
     segs.forEach(function (s) { s.from *= ks; s.to *= ks; });
     legEnds = legEnds.map(function (x) { return x * ks; });
     var combGpm = 1 / (car.comb ? car.comb * adj : 1 / (0.55 / city + 0.45 / hwy));
-    return loaded(makeModel({ pts: pts, cum: cum, totalMi: totalMi, durationSec: parseDur(r.duration) || (segs.length ? segs[segs.length - 1].t1 : 0),
+    return loaded(makeModel({ truckRoads: !!r.truck, pts: pts, cum: cum, totalMi: totalMi, durationSec: parseDur(r.duration) || (segs.length ? segs[segs.length - 1].t1 : 0),
       segs: segs, legEnds: legEnds, cityGpm: 1 / city, hwyGpm: 1 / hwy, combGpm: combGpm, engine: car.engine || null }), car.load);
   }
 
@@ -276,7 +276,7 @@
     return {
       pts: pts, cum: cum, totalMi: totalMi, durationSec: m.durationSec,
       segs: segs, legEnds: m.legEnds, cityGpm: m.cityGpm, hwyGpm: m.hwyGpm, combGpm: m.combGpm, engine: m.engine || null,
-      traffic: m.traffic, trafficUnavailable:m.trafficUnavailable, trafficStops:m.trafficStops, load: m.load,
+      traffic: m.traffic, trafficUnavailable:m.trafficUnavailable, trafficStops:m.trafficStops, load: m.load, truckRoads: !!m.truckRoads,
       /** gallons burned driving the route from mile 0 to mile d */
       galTo: function (d) {
         if (d <= 0) return 0;
@@ -1253,6 +1253,11 @@
    * Several Routes API routes driven one after another (one per leg of a trip) as one route: points joined, miles,
    * time and turn-by-turn steps added up. Each part keeps its own leg, so legEnds mark where each stop is.
    */
+  /** Several legs as one trip: truck roads (truckroads.js) only when every leg is, for the same rig. One car leg: `mixed`, which fits nobody. */
+  function joinTruck(list) {
+    if(!list.some(function(r){return r&&r.truck;}))return null;var a=list[0]&&list[0].truck,same=!!a&&list.every(function(r){return r.truck&&r.truck.v===a.v&&r.truck.sig===a.sig;});
+    return {v:same?a.v:0,sig:same?a.sig:'mixed',joined:true,hasToll:list.some(function(r){return !!(r.truck&&r.truck.hasToll);})};
+  }
   function joinRoutes(list) {
     var pts = [], legs = [], m = 0, sec = 0;
     list.forEach(function (r) {
@@ -1265,6 +1270,7 @@
     var joined={ distanceMeters: m, duration: Math.round(sec) + 's', polyline: { encodedPolyline: encodePolyline(pts) }, legs: legs,
       description: list.map(function (r) { return r.description || ''; }).filter(Boolean).join(' / ') };
     if(list.some(function(r){return r.websiteApproximate;}))joined.websiteApproximate=true;
+    var truck=joinTruck(list);if(truck)joined.truck=truck;
     return joined;
   }
   /**
@@ -1409,7 +1415,7 @@
     });return rows;
   }
   api.travelClock=travelClock;api.scheduleTimeline=scheduleTimeline;
-  api.restoreModel=makeModel;api.destinationCharge=destinationCharge;api.purchases=purchases;api.purchasePrice=purchasePrice;api.serviceMinutes=serviceMinutes;api.stopDelay=stopDelay;
+  api.restoreModel=makeModel;api.joinTruck=joinTruck;api.destinationCharge=destinationCharge;api.purchases=purchases;api.purchasePrice=purchasePrice;api.serviceMinutes=serviceMinutes;api.stopDelay=stopDelay;
   api.workerSource='('+initTrip.toString()+')(self);';
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Trip = api;
 })(this);

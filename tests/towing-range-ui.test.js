@@ -22,7 +22,7 @@ const SHOTS = process.env.TOW_SHOTS;
         const lng = mi => -92 + mi / 56.6, pts = [{ lat: 35, lng: -92 }, { lat: 35, lng: lng(500) }], now = Date.now();
         const raw = { description: 'Highway', distanceMeters: 500 * MI, duration: '27692s', polyline: { encodedPolyline: T.encodePolyline(pts) }, legs: [{ distanceMeters: 500 * MI, duration: '27692s', steps: [] }] };
         const st = (mi, i) => ({ id: 'm' + mi, name: i % 2 ? "Love's Travel Stop" : 'Corner Exxon', address: 'Exit ' + mi + ', Somewhere, AR', brand: i % 2 ? 'loves' : 'exxon', lat: 35, lng: lng(mi), prices: { diesel: { price: 3 + i / 100, updated: now } } });
-        A.KV.put('trips', 'trip|tow', { route: { stops: [{ label: 'Home', ...pts[0] }, { label: 'Away', ...pts[1] }] }, alts: [raw], altSel: 0, altSure: true, trip: { from: 'Home', to: 'Away', fuel: A.S.trip.fuel, altCompare: false },
+        A.KV.put('trips', 'trip|tow', { route: { stops: [{ label: 'Home', ...pts[0] }, { label: 'Away', ...pts[1] }] }, alts: [raw], altSel: 0, altSure: true, trip: { truckRoads: 'car', from: 'Home', to: 'Away', fuel: A.S.trip.fuel, altCompare: false },
           stations: { kind: 'gas', official: [50, 100, 150, 200, 250, 300, 350, 400, 450].map(st), google: [{ k: 0, list: [] }] }, savedT: now });
         A.KV.put('trips', 'index', [{ id: 'tow', title: 'Tow fixture', t: now, mi: 500 }]); A.save();
       }, dark);
