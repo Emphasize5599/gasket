@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.672 — 2026-12-23
+
+- Starting Gasket should be faster: it no longer reads every station it has ever recorded before it shows the map. The first start after this update builds a list in the background, so some older stations may appear a little late.
+- Route weather is faster: about half the requests on a long trip, with forecasts, air quality and warnings read at the same time.
+- Weather warnings for seven Maryland zones that couldn't be read before now show where they apply.
+- The log now shows what slowed the start, and how long each weather source took.
+
 ## 0.0.671 — 2026-12-23
 
 - Add car now asks Consumer or Commercial first, then the vehicle type.

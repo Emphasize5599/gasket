@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.672 - Faster start and faster route weather
+
+Merged maps/slow-start (b39116d) and trips/weather-speed (921cc58). Start: PriceHistory.near() read one file per known station on the first map draw, which held the page; a saved list of positions (pricehistory 'where') now limits it to the stations in view, and the rest is read in 8 ms slices after the loading screen. The cause was reproduced on a PC with 15,000 made-up stations; the match with the owner's phone is inferred, so check 'Interface ready' (storage, stalls) in the next log. Weather: shared forecast spots (RouteWx.roadPoints), sources read together, warning outlines downloaded only near the road (docs/WEATHER_REQUEST_REUSE.md, assumptions W1-W6). Little Rock-Hartford and back: 1,002 requests to 531, 62 s to 33 s on a PC. Neither was tried on a phone.
+
 ## 0.0.671 - Consumer / Commercial when a vehicle is added
 
 Merged garage/vehicle-use (aaa9c48). vehicleuse.js holds the two menus, the kinds of commercial vehicle and NHTSA's lists; a commercial vehicle is an ordinary custom one plus use / useType / useKind, so saved vehicles, exports and backups are unchanged. NHTSA gives no weight, body or fuel, so the kind, fuel and mileage are asked. Decisions the owner may change: no hydrogen type under Commercial, a bus is routed as a straight truck, most motorhome brands need Custom (docs/VEHICLE_USE.md). gasweb-signedin failed once in Garage's full run on its 10 s timeout check; watch it.
