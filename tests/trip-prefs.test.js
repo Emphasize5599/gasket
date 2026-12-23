@@ -46,7 +46,7 @@ const kv = {}, Akv = { KV: { get: (ns, k) => kv[k] ? { v: kv[k] } : null, put: (
 const make = new Function('window', 'S', 'TripPrefs', 'A', '$', 'var route=null,queueWorking=false,queueSwitching=false,busy=false;\n' + block +
   '\nreturn {holdDefaults, releaseDefaults, savedPrefs, keepTripPrefs, tripPrefsNow, releaseIfIdle, setRoute: r => { route = r; }, queue: q => { queueWorking = q; }, busy: b => { busy = b; }, later: () => { releaseAfterJob = true; }};');
 const win = { TripPrefs: P };
-const S2 = { cars, carId: 'me', trip: { bufferMi: 40, restroomPrefer: false }, earlyDepartOn: false };
+const S2 = { cars, carId: 'me', trip: { bufferMi: 40, restroomPrefer: false }, earlyDepartOn: false }; S2.tripDefaults = P.read(S2);   // (tripui makes it at the first start)
 let tripHidden = true; Akv.save = () => {};
 const fn = make(win, S2, P, Akv, () => ({ classList: { contains: () => tripHidden } }));
 const close = () => { fn.keepTripPrefs(); fn.releaseDefaults(); };   // closeTrip's order
@@ -91,7 +91,7 @@ const app = fs.readFileSync('assets/web/app.js', 'utf8'), html = fs.readFileSync
 assert.ok(html.indexOf('tripprefs.js') > 0 && html.indexOf('tripprefs.js') < html.indexOf('tripui.js'));
 assert.match(ui, /speed:VehicleCompare\.clone\(S\.speed\),prefs:window\.TripPrefs\?tripPrefsNow\(\):null,/, 'a saved trip stores its preferences');
 assert.match(ui, /compareReset\(\);savedRestBrowsing=false;savedAdjustments=false;\r?\n    holdDefaults\(\);if\(window\.TripPrefs\)\{TripPrefs\.apply\(S,savedPrefs\(v\)\)/, 'opening a saved trip restores them first');
-assert.match(ui, /compareReset\(\);\r?\n    holdDefaults\(\);if\(window\.TripPrefs&&S\.tripDefaults\)defaultsKeepCar\(\);   \/\/ a new trip starts from your defaults/);
+assert.match(ui, /compareReset\(\);\r?\n    holdDefaults\(\);\r?\n    if\(window\.TripPrefs\)\{[^\n]*\n      TripPrefs\.apply\(S,TripPrefs\.prefsFor\(S,templateId\)\);/, 'a new trip starts from its template');
 assert.match(ui, /keepTripPrefs\(\);if\(busy&&bgJob\)releaseAfterJob=true;else releaseDefaults\(\);   \/\/ outside a trip: your defaults again \(after a background search\)\r?\n    document\.body\.classList\.remove\('trip-on', 'trip-full'\); A\.save\(\);/, 'closing a trip');
 assert.match(ui, /function openTrip\(st\) \{\r?\n    releaseAfterJob=false;[^\n]*\n    var resumed=window\.TripPrefs&&!window\.__tripPrefsHeld;holdDefaults\(\);\r?\n    if\(resumed&&parkedPrefs&&route&&parkedPrefs\.route===route\)TripPrefs\.apply\(S,parkedPrefs\.prefs\);/, 'Continue brings that trip\'s settings back');
 assert.match(ui, /if \(busy\) return;\r?\n    keepTripPrefs\(\);\r?\n    resetAdjust\(\);/, 'opening another saved trip keeps the one you leave');
@@ -102,7 +102,8 @@ assert.match(ui, /clearScanPending\(\);busy = false; priceRefreshActive=false;pr
 assert.match(ui, /prefs: window\.TripPrefs \? TripPrefs\.share\(TripPrefs\.read\(S\)\) : undefined/, 'shared trips (.gasket and text) carry them');
 assert.match(ui, /prefs: window\.TripPrefs \? TripPrefs\.fromShared\(j\.prefs\) : null/);
 assert.match(ui, /if \(shared\.prefs && window\.TripPrefs\) TripPrefs\.apply\(S, shared\.prefs, true\)/, 'a shared trip opens with its preferences over yours');
-assert.match(app, /if \(window\.TripPrefs && window\.__tripPrefsReady && !window\.__tripPrefsHeld\) S\.tripDefaults = TripPrefs\.read\(S\);/, 'Settings → Trip defaults keeps the defaults current');
+// a template changes only when you change it: nothing copies S into it but the first start (template-fixed-ui tries every way)
+assert.doesNotMatch(app, /S\.tripDefaults ?= ?/); assert.equal(ui.match(/S\.tripDefaults ?=[^=]/g).length, 1); assert.match(app, /!window\.__tripPrefsHeld && !\$\('settings'\)\.classList\.contains\('hidden'\)\) TripPrefs\.settingsSaved\(S\);/, 'Settings’ own switches');
 // 0.0.627 CI (vehiclecompare-ui): picking another vehicle in Compare saves only the comparison, so the trip reopened with
 // the vehicle planned last and the picked vehicle's dated plan asked to be planned again. The comparison save carries
 // the shown vehicle's settings, except while a batch has another car in S.

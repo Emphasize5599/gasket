@@ -97,7 +97,7 @@ const answer = async (p, yes) => { await p.click(yes ? '#tplAskYes' : '#tplAskNo
       });
       await stage(at, 'make default, rename, delete', async () => {
         await UI(p, 'trip');
-        await p.click('#tplCard .tpl-row:nth-child(4) [data-tpl-default]');   // Road trip (rows follow the h3 and lead text)
+        await p.click('#tplCard .tpl-row:has-text("Road trip") [data-tpl-default]');
         await p.waitForFunction(() => __app.S.tripTemplates.find(t => t.id === __app.S.tripTemplateId).name === 'Road trip');
         assert.deepEqual(await p.evaluate(() => [__app.S.tripDefaults.trip.bufferMi, __app.S.trip.bufferMi]), [90, 90], 'its settings are your defaults now');
         assert.deepEqual(await names(p), ['Road trip', 'My template', 'Commute'], 'the default first');

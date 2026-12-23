@@ -53,6 +53,21 @@ P.apply(T, snap(50, 'sold')); assert.equal(T.carId, 'b', 'a car no longer in the
 assert.match(ui, /var l=TripPrefs\.templates\(S\);if\(l\.length<2\)return Promise\.resolve\(S\.tripTemplateId\);/, 'one template: no popup');
 assert.match(ui, /var start=function\(mode\)\{if\(jobBlocks\(\)\)return;pickTemplate\(\)\.then\(function\(id\)\{if\(id==null\|\|jobBlocks\(\)\)return;closePicker\(\);newTrip\(null,mode,id\);\}\);\};/, 'Basic and Advanced both ask; Cancel starts nothing');
 assert.match(ui, /function newTrip\(link,mode,templateId\)/);
-assert.match(ui, /if\(window\.TripPrefs&&templateId&&templateId!==S\.tripTemplateId&&TripPrefs\.template\(S,templateId\)\)\{[^\n]*\n\s*TripPrefs\.apply\(S,TripPrefs\.prefsOf\(S,templateId\)\);/, 'a picked template goes into the new trip');
-assert.match(ui, /TripPrefs\.apply\(S,TripPrefs\.prefsOf\(S,tp\.id\)\);/, 'the template editor opens the template you picked');
+assert.match(ui, /TripPrefs\.apply\(S,TripPrefs\.prefsFor\(S,templateId\)\);/, 'a picked template goes into the new trip');
+assert.match(ui, /TripPrefs\.apply\(S,TripPrefs\.prefsFor\(S,tp\.id\)\);/, 'the template editor opens the template you picked');
+// ---- a template changes only when you change it; which vehicle a trip starts with ----
+{
+  const cars = [{ id: 'a' }, { id: 'b' }, { id: 'c' }], one = { cars, carId: 'b', trip: {}, tripDefaults: snap(40) }; one.tripDefaults.carId = 'a'; P.upgrade(one);
+  assert.equal(P.prefsFor(one, 'default').carId, 'b', 'never saved, as far as anyone can tell: the vehicle picked last'); assert.equal(one.tripDefaults.carId, 'a', 'and nothing is written');
+  P.prefsFor(one).trip.bufferMi = 1; assert.equal(one.tripDefaults.trip.bufferMi, 40, 'a copy');
+  const x = P.add(one, 'X'); assert.equal(P.prefsOf(one, x).carId, 'b', 'a new one takes the vehicle you have now'); one.carId = 'c'; assert.equal(P.prefsFor(one, x).carId, 'b'); assert.equal(P.prefsFor(one, 'gone').carId, 'c');
+  P.setDefault(one, x); assert.deepEqual([P.prefsFor(one, x).carId, P.prefsFor(one, 'default').carId], ['b', 'c'], 'each keeps its own from then on');
+  P.reset(one, {}); one.carId = 'a'; assert.equal(P.prefsFor(one, x).carId, 'a', 'reset: the vehicle picked last');
+  P.store(one, x, Object.assign(snap(50), { carId: 'b' })); assert.equal(P.prefsFor(one, x).carId, 'b', 'saved: its own'); P.upgrade(one); assert.equal(P.own(one, P.template(one, x)), true);
+  const two = { cars, carId: 'c', trip: {}, tripDefaults: Object.assign(snap(40), { carId: 'a' }), tripTemplates: [{ id: 'default', name: 'Mine' }, { id: 'r', name: 'R', prefs: snap(90) }], tripTemplateId: 'default' }, was = JSON.stringify([two.tripDefaults, two.tripTemplates[1]]);
+  P.upgrade(two); assert.equal(P.prefsFor(two, 'default').carId, 'a', 'several from before: the default keeps its vehicle'); assert.equal(JSON.stringify([two.tripDefaults, two.tripTemplates[1]]), was, 'settings untouched by the update');
+  // Settings' switches: only the key you changed; saving Settings as it is changes nothing
+  const st = { cars, carId: 'a', trip: { bufferMi: 7 }, tripDefaults: snap(40) }; P.settingsOpened(st); Object.assign(st, { limitLookup: true, earlyDepartMin: 20, evPriceAgeHours: 24, earlyDepartOn: false }); const b = JSON.stringify(st.tripDefaults); assert.deepEqual(P.settingsSaved(st), []); assert.equal(JSON.stringify(st.tripDefaults), b);
+  st.limitLookup = false; st.speed = { max: 1 }; assert.deepEqual(P.settingsSaved(st), ['limitLookup']); assert.equal(st.tripDefaults.top.limitLookup, false); assert.equal(st.tripDefaults.trip.bufferMi, 40); assert.deepEqual(P.settingsSaved(st), []);
+}
 console.log('trip-templates: ok');

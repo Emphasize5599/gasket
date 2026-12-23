@@ -11,10 +11,10 @@
   return [car&&root.Garage&&Garage.shortName?Garage.shortName(car):'',(t.bufferMi!=null?t.bufferMi:40)+' mi reserve',t.fillUp?'fill up at each stop':'cheapest overall','up to '+(t.maxDetourMin!=null?t.maxDetourMin:10)+' min extra per stop'].filter(Boolean).join(' \u00b7 ');}
  var CHEV='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg>';
  function templateHtml(A){var later=inSetup(),S=A.S,l=root.TripPrefs?TripPrefs.templates(S):[{id:'default',name:'My template'}],def=S.tripTemplateId||l[0].id,many=l.length>1;
-  var rows=l.slice().sort(function(a,b){return (b.id===def)-(a.id===def);}).map(function(t){var isDef=t.id===def,p=isDef?S.tripDefaults:t.prefs;
+  var rows=l.slice().sort(function(a,b){return (b.id===def)-(a.id===def);}).map(function(t){var isDef=t.id===def,p=root.TripPrefs?TripPrefs.prefsFor(S,t.id):null;
    return '<div class="tpl-row" data-tpl="'+A.esc(t.id)+'"><button type="button" class="sub-ent" data-tpl-edit="'+A.esc(t.id)+'"'+(isDef?' id="tplEdit"':'')+(later?' disabled data-after-setup="1"':'')+'><span><b>'+(many?A.esc(t.name)+(isDef?' <em class="tpl-def">Default</em>':''):'Edit trip template')+'</b><small'+(isDef?' id="tplSummary"':'')+'>'+A.esc(tplSummary(A,p))+'</small></span>'+CHEV+'</button>'+
     (many?'<div class="tpl-acts">'+(isDef?'':'<button type="button" data-tpl-default="'+A.esc(t.id)+'">Make default</button>')+'<button type="button" data-tpl-rename="'+A.esc(t.id)+'">Rename</button>'+(isDef?'':'<button type="button" class="caution" data-tpl-del="'+A.esc(t.id)+'">Delete</button>')+'</div>':'')+'</div>';}).join('');
-  return '<h3>Trip templates</h3><p class="lead small keep">New trips start with your default template: vehicle, reserve, fuel stops, arrival choices, route options and timing. With more than one, Basic and Advanced ask which to use. Your saved trips keep their own settings.</p>'+
+  return '<h3>Trip templates</h3><p class="lead small keep">New trips start with your default template: vehicle, reserve, fuel stops, arrival choices, route options and timing. With more than one, Basic and Advanced ask which to use. Using a template never changes it. Your saved trips keep their own settings.</p><p class="lead small keep">The timing, energy, hazard, EV price and rest stop choices in Settings are part of your default template. Changing one here changes it there.</p>'+
    (later?'<p class="lead small keep" id="tplLater">You can edit your trip templates once setup is done.</p>':'')+rows+
    '<div class="tpl-btns"><button type="button" class="btn tonal sm" id="tplAdd"'+(later?' disabled':'')+'>New template</button><button type="button" class="btn tonal sm" id="tplReset">Reset '+(many?'default ':'')+'to Gasket\u2019s defaults</button></div>';}
  function bindTemplate(A,card){
@@ -41,7 +41,7 @@
    A.confirmDel({title:'Delete this template?',body:A.esc(t.name)+'. Trips you planned with it keep their own settings.',action:'Delete'}).then(function(ok){if(ok&&TripPrefs.remove(S,t.id)){A.save();redraw();}});};});
   card.querySelector('#tplReset').onclick=function(){
    A.confirmDel({always:true,title:'Reset your '+(S.tripTemplates&&S.tripTemplates.length>1?'default ':'')+'trip template?',body:'New trips will start with Gasket\u2019s own settings again (your vehicle stays). Your saved trips keep theirs.',no:'Cancel',action:'Reset',goClass:'primary'}).then(function(ok){
-    if(!ok||!root.TripPrefs)return;S.tripDefaults=TripPrefs.gasket(root.Pricing&&Pricing.DEFAULTS||A.P&&A.P.DEFAULTS,S.carId);showDefaults();
+    if(!ok||!root.TripPrefs)return;TripPrefs.reset(S,root.Pricing&&Pricing.DEFAULTS||A.P&&A.P.DEFAULTS);showDefaults();
     A.save();redraw();A.toast('Trip template reset to Gasket\u2019s defaults.');
    });
   };
@@ -88,7 +88,7 @@
    }
   }
   Array.from(views.trip.children).filter(function(card){return card!==trip&&!card.querySelector('input,button,select');}).forEach(function(card){card.remove();});
-  views.rest.innerHTML=root.RestSettings?RestSettings.html(A):'';if(root.RestSettings)RestSettings.bind(A,views.rest);
+  views.rest.innerHTML=(root.TripPrefs?'<p class="lead small keep">These choices are part of your default trip template. Changing one here changes it there. A trip keeps what you change inside it.</p>':'')+(root.RestSettings?RestSettings.html(A):'');if(root.RestSettings)RestSettings.bind(A,views.rest);
   // 0.0.639: your trip template is edited in the trip planner's own steps (tripui.js openTemplate), not a form here.
   var tpl=document.createElement('div');tpl.className='card';tpl.id='tplCard';tpl.innerHTML=templateHtml(A);views.trip.prepend(tpl);bindTemplate(A,tpl);
   var defaults=section('div','Timing and energy',views.trip);tpl.after(defaults);
