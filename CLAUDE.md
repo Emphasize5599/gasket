@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.675 - Using a trip template never changes it
+
+Owner: "my templates are updating without me pressing the update button". Merged trips/template-fixed (1179a6e). Cause: outside a trip every save() copied S into S.tripDefaults, which is the default template, and holdDefaults did it again when a trip opened; so a trip's vehicle, installDemo's trip settings and any leftover S became the template. Now nothing copies S into it. Writers: TripPrefs.store, setDefault, reset, and settingsOpened/settingsSaved (only the key changed while Settings is open). Template entries have `own` once saved: their trips start with the template's vehicle; a never-saved default uses the car picked last. upgrade() runs once (S.tripTemplatesFixed): several templates or a renamed one count as own; a single 'My template' can't be told apart, so it follows the last car until saved. Test template-fixed-ui. Not phone-verified. 0.0.674 CI failed half-typed-ui only (no APK): the test read #gSave before the redraw that turns it on, which waits for the tap to end (tapHold); held-down tap: off while down, on within 50 ms after. Test now waits for it.
+
 ## 0.0.674 - A lookup no longer erases what you're typing for a car
 
 Merged garage/typed-tank-kept (59d4880). Cause of the vehicle-catalog failure in the 0.0.673 full run: Brave's tank answer redraws the car editor, which replaced the tank box while a number was typed but not saved (2 of 44 runs), or saved half of it. garage.js halfTyped() keeps the text, cursor and pending change of every text/number box with an id through draw(); the coordinator added that a box the redraw doesn't replace gets its saving back. Test half-typed-ui triggers the redraw directly. Not covered: the 11 EV charging-curve boxes (no ids) and date boxes; the tire, trailer and climate pages redraw themselves. Not phone-verified.

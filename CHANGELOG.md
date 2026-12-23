@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.675 — 2026-12-23
+
+- Includes 0.0.674 (the lost tank size fix), which never shipped.
+- Fixed: your trip templates no longer change when you use them. Picking another vehicle in a trip, adding the demo vehicles or opening a trip changed the default template. Now it changes only when you save, reset, rename, delete or make it the default, or change one of its timing, energy, hazard, EV price or rest stop choices in Settings.
+- A trip started from a template you saved now starts with that template's vehicle. If you never saved one, trips still start with the vehicle you picked last.
+- Gasket can't restore what a template had before this fix. Check yours once in Settings → Trip defaults and save it.
+
 ## 0.0.674 — 2026-12-23
 
 - Fixed: a tank size (or a name, mileage or other number) you were still typing for a car could disappear when a lookup finished, leaving Save greyed out. The text and cursor now stay, and it saves when you leave the box.
