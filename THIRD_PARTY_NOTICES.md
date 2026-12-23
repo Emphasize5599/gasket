@@ -570,6 +570,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## Railroad bridges over roads (truck routes)
+
+`assets/web/railbridges-data.js` has three separate parts, made by `tools/gen-rail-bridges.js`:
+
+- **Map part:** where railroads cross over roads, road names and posted heights. © OpenStreetMap contributors, read 2026-12-22 through QLever (https://qlever.dev). This part is a database made from OpenStreetMap and is available under the Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/ and https://www.openstreetmap.org/copyright
+- **State part:** heights for some of those bridges. Illinois Department of Transportation, Vertical Clearance layer, under Creative Commons Attribution-ShareAlike 2.0 (https://creativecommons.org/licenses/by-sa/2.0/), changed: only the lowest height at matched railroad bridges, in whole centimeters. Washington State Department of Transportation, Vertical Clearances; WSDOT gives no warranty and offers the data for planning use only. National Bridge Inventory, public domain.
+- **Federal part:** places of railroad-over-road crossings missing from the map. Federal Railroad Administration, Crossing Inventory Data (Form 71), public domain: https://data.transportation.gov/d/m2f8-22s6
+
 ## US National Bridge Inventory (low bridges)
 
 Bridge positions and clearances from the Federal Highway Administration's National Bridge Inventory, a work of the US government in the public domain. Copy last edited 2025-08-11.
