@@ -25,9 +25,9 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
       await require('./onboarding-ui').openTrip(p); await p.evaluate(() => { Tires.airDue = () => false; Climate.ackDue = () => false; });
       for (const id of await p.evaluate(() => __app.S.cars.filter(Garage.isDemo).map(c => c.id))) {
         await p.evaluate(id => { __trip.step(1); __app.S.carId = id; Garage.redraw(); }, id);
-        assert.match(await p.locator('#tGarage').innerText(), /\(demo\)/, id + ' is named as a demo'); assert.equal(await p.evaluate(() => Garage.ok()), true, id + ' is ready to plan with');
+        await p.waitForFunction(() => document.querySelector('#tGarage').innerText.includes(Garage.shortName(Garage.car())) && /\(demo\)$/.test(Garage.shortName(Garage.car())), null, { timeout: 8000 }).catch(() => assert.fail(id + ' is named as a demo')); assert.equal(await p.evaluate(() => Garage.ok()), true, id + ' is ready to plan with');
         if (['demo-semi', 'demo-artic'].includes(id)) { await p.evaluate(() => { document.querySelector('#gInfo').open = true; }); await shot(id); }
-        await p.click('#gEdit'); await p.waitForSelector('.car-edit #gSave'); assert.equal(await p.isDisabled('#gSave'), false, id + ' can be saved as it is'); assert.equal(await wide(), false, id);
+        await p.click('#gEdit'); await p.waitForFunction(() => { const s = document.querySelector('.car-edit #gSave'); return s && !s.disabled; }, null, { timeout: 8000 }).catch(() => assert.fail(id + ' can be saved as it is')); assert.equal(await wide(), false, id);
         if (['demo-semi', 'demo-coach'].includes(id)) { await p.evaluate(() => { const g = document.querySelector('#gSize'); if (g) { g.open = true; g.scrollIntoView(); } }); await shot(id + '-edit'); }
         await p.click('#gDiscard'); await p.click('#cfmYes'); await p.waitForFunction(() => !document.querySelector('.car-edit') && !document.querySelector('#cfm'));
         // choosing it for a trip changes the fuel in the tank, nothing you set
