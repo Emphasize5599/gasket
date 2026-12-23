@@ -2167,7 +2167,8 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   function refreshRoutes() {
     if (busy || !route) return;
     LG.info('route', 'Refreshing every route from Google');
-    route.legs = route.legs?route.legs.map(function(l,i){return restLegSolo(route,i)?l:null;}):null; alts = []; altSel = 0; model = null; rawRoute = null; result = null; replay = null; freshRoutes = true;
+    // truck roads are asked for again beside rests too
+    route.legs = route.legs&&!truckOn()?route.legs.map(function(l,i){return restLegSolo(route,i)?l:null;}):null; alts = []; altSel = 0; model = null; rawRoute = null; result = null; replay = null; freshRoutes = true;
     renderInfo(); layer.clearLayers(); drawn = {};
     getRoutes();
   }
@@ -5639,7 +5640,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   var scoutUI=window.StationScoutUI&&StationScoutUI.create(A,{views:siteViews,data:scoutData,mark:scoutMark,undo:scoutUndo,search:function(){step=ST_STOPS;renderStep();findStops('discover');}});
   // ---------- Truck route: for a towed rig, on the Departure step (truckrouteui.js) ----------
   var truckUI=window.TruckRouteUI&&TruckRouteUI.create(A,{trip:truckTrip,google:openInGoogleMaps,map:truckMap,traffic:truckTraffic,
-    editRig:function(){step=ST_GARAGE;renderStep();},tolls:function(){return truckTolls();},updatePlan:truckUpdatePlan,changed:function(){if(step===ST_DEPART&&truckUI)truckUI.mount($('tTruckHost'));}});
+    editRig:function(){step=ST_GARAGE;renderStep();},tolls:function(){return truckTolls();},updatePlan:truckUpdatePlan,refreshRoutes:truckRefresh,changed:function(){if(step===ST_DEPART&&truckUI)truckUI.mount($('tTruckHost'));}});
   // ---------- Truck roads for the whole trip (truckroads.js; docs/TRUCK_ROUTE_STEP.md) ----------
   // TruckRoads.fits decides whether a route may be used for the vehicle in front of us; planAsync asks it last.
   var truckFail=null,truckAt=null,truckBans=new WeakMap();   // truckFail: why there are no truck routes. truckAt: leave times to route for, once a ban got in the way
@@ -5674,7 +5675,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(car)h='<div class="truck-low" data-truck-car><b>Car routes aren’t checked for your rig</b><p>They can go under low bridges or onto roads that ban trucks. The fuel stops, times and links will use them too.</p></div>';
     else if(truckFail)h='<div class="msg err" role="alert" data-truck-fail="'+esc(truckFail.code)+'"><b>'+(truckFail.leg!=null&&route&&route.stops[truckFail.leg+1]?esc(legName(route,truckFail.leg))+': ':'')+esc(truckFail.title)+'</b><p>'+esc(truckFail.text)+'</p></div><div class="truck-acts">'+(truckFail.code==='missing-height'?'<button type="button" class="btn primary" data-truck-garage>Open Garage</button>':'<button type="button" class="btn primary" data-truck-retry>Try again</button>')+'<button type="button" class="btn tonal" data-roads="car">Use car routes</button></div>';
     else if(rawRoute&&!roadsFit(rawRoute))h='<div class="truck-low" data-truck-oldroads><b>This trip was planned on car roads</b><p>It wasn’t checked for your rig. To plan it again, get truck routes first.</p></div><button type="button" class="btn primary" data-truck-retry>Get truck routes</button>';
-    else if(rawRoute)h='<p class="small" data-truck-ready>From your Umbrel, for your rig’s size.'+(av.length?' “Avoid '+av.join('” and “Avoid ')+'” only works on car routes.':'')+'</p>'+(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]).map(function(r,i,all){var w=r&&r.truck?truckRailHtml(TruckRoads.bridges(r)):'';return w&&all.length>1?'<div class="sub-h">'+esc(legName(route,i))+'</div>'+w:w;}).join('');
+    else if(rawRoute)h='<p class="small" data-truck-ready>From your Umbrel, for your rig’s size.'+(av.length?' “Avoid '+av.join('” and “Avoid ')+'” only works on car routes.':'')+'</p>'+(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]).map(function(r,i,all){var w=r&&r.truck?truckRailHtml(TruckRoads.bridges(r)):'';return w&&all.length>1?'<div class="sub-h">'+esc(legName(route,i))+'</div>'+w:w;}).join('')+truckBansHtml(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]);
     else h='<p class="small">These come from your Umbrel, for your rig’s size.'+(av.length?' “Avoid '+av.join('” and “Avoid ')+'” only works on car routes.':'')+'</p>';
     return truckPickHtml(h);
   }
@@ -5683,6 +5684,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var el=$('tTruckRoads');if(!el)return;var html=truckRoadsHtml();if(el.dataset.html===html)return;el.dataset.html=html;el.innerHTML=html;
     el.querySelectorAll('[data-roads]').forEach(function(b){b.onclick=function(){if(busy||(S.trip.truckRoads==='car')===(b.dataset.roads==='car'))return;collectSafe();if(b.dataset.roads==='car')S.trip.truckRoads='car';else delete S.trip.truckRoads;A.save();var had=!!(model||truckFail);roadsDrop();renderInfo();if(had)getRoutes();};});
     el.querySelectorAll('[data-truck-retry]').forEach(function(b){b.onclick=function(){if(busy)return;roadsDrop();renderInfo();getRoutes();};});
+    bindTruckRefresh(el);
     el.querySelectorAll('[data-truck-garage]').forEach(function(b){b.onclick=function(){step=ST_GARAGE;renderStep();};});
   }
   /** Hazards: what is known of low bridges and truck hours on the route picked. Any kind of bridge can join the lists. */
@@ -5691,13 +5693,21 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var q=b.rail,n=q.unknown.length;if(n)return '<div class="truck-low" role="alert" data-truck-rail><b>Goes under '+(n===1?'a railroad bridge':n+' railroad bridges')+' with no known height</b>'+truckLis(q.unknown)+'<p>'+(q.crowded?'There are too many to avoid at once.':'No way around was found.')+' Check '+(n===1?'the height':'the heights')+' before you drive.</p></div>';
     return b.checked&&!q.checked?'<div class="truck-low" role="alert" data-truck-rail-unchecked><b>Railroad bridges weren’t checked on this route</b><p>To check, refresh the routes on the Route step.</p></div>':'';
   }
+  /** Were roads closed to trucks checked on these routes? For Route and Hazards. */
+  function truckBansHtml(raws){
+    var b=TruckRoads.bans(raws);if(!b)return '';if(b.ok)return '<p class="small" data-truck-bans="checked">'+esc(b.text)+'</p>';
+    return '<div class="truck-low" role="alert" data-truck-bans="'+b.state+'"><b>'+esc(b.title)+'</b><p>'+esc(b.text)+'</p><button type="button" class="btn tonal" data-truck-refresh>Get routes again</button></div>';
+  }
+  /** New truck routes for the whole trip, never the saved ones. */
+  function truckRefresh(){if(busy||!route)return;step=ST_ROUTE;renderStep();refreshRoutes();}
+  function bindTruckRefresh(host){if(host)host.querySelectorAll('[data-truck-refresh]').forEach(function(b){b.onclick=truckRefresh;});}
   function truckLis(list){return '<ul class="truck-list">'+list.slice(0,8).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+(list.length>8?'<li>and '+(list.length-8)+' more</li>':'')+'</ul>';}
   function truckHazHtml(raw,leg){
     if(!truckOn()||!raw)return '';
     if(!raw.truck)return '<div class="truck-low" data-truck-car><b>Car route, not checked for your rig</b><p>Low bridges and truck bans on it aren’t known.</p></div>';
     var b=TruckRoads.bridges(raw),q=b.rail,li=truckLis,h='',near=b.near.concat(q.near);
     if(b.likely.length)h+='<div class="truck-low" role="alert" data-truck-likely><b>Probably goes under '+(b.likely.length===1?'a low bridge':b.likely.length+' low bridges')+'</b>'+li(b.likely)+'<p>Check the height before you drive.</p></div>';
-    h+=truckRailHtml(b);
+    h+=truckRailHtml(b);var bans=TruckRoads.bans([raw]);if(!bans.ok)h+=truckBansHtml([raw]);
     h+='<div class="card truck-haz" data-truck-haz><h3>For your rig</h3>';
     if(!b.checked)h+='<div class="truck-low" role="alert" data-truck-unchecked><b>Low bridges weren’t checked on this route</b><p>'+(q.checked?'':'Railroad bridges weren’t either. ')+(near.length?'Gasket couldn’t tell whether it goes under these:':'Gasket couldn’t read its roads.')+'</p>'+(near.length?li(near):'')+'<p>To check again, refresh the routes on the Route step.</p></div>';
     else if(near.length)h+='<p><b>Bridges to look at near this route.</b> It may not go under them:</p>'+li(near);
@@ -5705,7 +5715,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(q.avoided.length)h+='<p><b>Kept off these railroad bridges:</b></p>'+li(q.avoided);
     if(b.checked&&!near.length&&!b.avoided.length&&!b.likely.length)h+='<p>No bridge listed too low was found on it.</p>';
     if(q.interstate)h+='<p>'+(q.interstate===1?'1 railroad bridge over an interstate on this route has':q.interstate+' railroad bridges over interstates on this route have')+' no known height.</p>';
-    h+='<p class="small">The lists don’t have every bridge, and most railroad bridges in them have no height'+(b.partial||q.partial?'. They also leave out heights near yours':'')+'. Watch for signs.</p><div data-truck-hours>'+truckHoursHtml(raw,leg)+'</div></div>';return h;
+    h+='<p class="small">The lists don’t have every bridge, and most railroad bridges in them have no height'+(b.partial||q.partial?'. They also leave out heights near yours':'')+'. Watch for signs.</p>'+(bans.ok?truckBansHtml([raw]):'')+'<div data-truck-hours>'+truckHoursHtml(raw,leg)+'</div></div>';return h;
   }
   function truckHour(raw,leg){if(!(S.trip.departNow||futureDepart())||!raw||!raw.truck||!route||!route.stops[leg])return null;var at=hzDepart(leg),p=route.stops[leg].current?A.me():route.stops[leg];if(!p||p.lat==null||!Number.isFinite(at))return null;var l=truckUI.localAt(at,p);return {at:at,local:l,key:new Date(l+':00Z').getUTCDay()+l.slice(10,13),text:TruckRoute.hour(l)};}
   function truckHoursHtml(raw,leg){
@@ -5717,6 +5727,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   }
   /** One check for the route picked and the hour you'd start it. Answers are kept by weekday and hour, so nothing is asked twice. */
   function bindTruckHaz(raw,leg){
+    bindTruckRefresh($('tHz'));
     var again=document.querySelector('#tHz [data-truck-then]');if(again)again.onclick=function(){if(busy)return;var times=Array.from({length:hzLegs()},function(_,i){return hzDepart(i);});roadsDrop();truckAt=times;step=ST_ROUTE;renderStep();getRoutes();};
     var t=truckHour(raw,leg);if(!t||!truckOn()||loadingTrip||queueWorking)return;var held=truckBans.get(raw);if(!held)truckBans.set(raw,held={});if(held[t.key])return;held[t.key]='asking';
     var owner=route,ends=[route.stops[leg],route.stops[leg+1]].map(function(s){var p=s.current?A.me():s;return {lat:p.lat,lng:p.lng};});
@@ -6145,7 +6156,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return h;
   }
   function renderHz() {
-    if(windows&&windows.enabled()){var host=$('tHz');if(host){host.innerHTML='<div class="card"><h3>Route hazard screening</h3><p class="lead keep">'+(windows.ready()?'Departure times are ready for planning.':'Preview conditions and exclude departure times for each route.')+'</p><button class="btn tonal" id="twReviewResume">'+(windows.ready()?'Review choices':'Review route hazards')+'</button></div>'+choiceLists().map(function(l,i){var c=truckHazHtml(l[hzSel(i)],null);return c&&hzLegs()>1?'<div class="sub-h">Leg '+(i+1)+' · '+esc(legName(route,i))+'</div>'+c:c;}).join('');host.querySelector('button').onclick=function(){windows.review();};}return;}
+    if(windows&&windows.enabled()){var host=$('tHz');if(host){host.innerHTML='<div class="card"><h3>Route hazard screening</h3><p class="lead keep">'+(windows.ready()?'Departure times are ready for planning.':'Preview conditions and exclude departure times for each route.')+'</p><button class="btn tonal" id="twReviewResume">'+(windows.ready()?'Review choices':'Review route hazards')+'</button></div>'+choiceLists().map(function(l,i){var c=truckHazHtml(l[hzSel(i)],null);return c&&hzLegs()>1?'<div class="sub-h">Leg '+(i+1)+' · '+esc(legName(route,i))+'</div>'+c:c;}).join('');bindTruckRefresh(host);$('twReviewResume').onclick=function(){windows.review();};}return;}
     hereTolls();
     var el = $('tHz'); if (!el) return;
     var n = hzLegs(); if (hzLeg >= n) hzLeg = Math.max(0, n - 1);
@@ -6182,7 +6193,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       else if (e.st === 'error') chips = '<span class="hz-ld">couldn\'t check</span>';
       else { var ks = hzKinds(e.hz); chips = ks.length ? ks.map(hzDot).join('') + '<span class="hz-n">' + e.hz.length + ' hazard' + (e.hz.length === 1 ? '' : 's') + '</span>' : '<span class="hz-ok">✓ nothing found</span>'; if(e.aiRating||e.stats.aiPending)chips+='<span class="hz-ai-note">⚠ AI still rating warnings…</span>'; }
       // which one Google Maps had (your link), as before
-      var note = a.truck ? (a.truck.likely && a.truck.likely.length ? 'possible low bridge' : a.truck.rail && a.truck.rail.unknown.length ? 'railroad bridge, height not known' : !a.truck.checked ? 'low bridges not checked' : a.truck.rail && a.truck.rail.checked ? 'truck route' : 'railroad bridges not checked') : truckOn() ? 'car route, not checked for your rig' : list.length === 1 ? 'Google\'s only route' : legsMode() ? '' : k === altSel && pickedRoute(route) ? (altSure ? '✓ same as in Google Maps' : 'closest to what you picked') : (!pickedRoute(route) && route && route.routeIndex === k ? 'matches your link' : '');
+      var note = a.truck ? (a.truck.likely && a.truck.likely.length ? 'possible low bridge' : a.truck.rail && a.truck.rail.unknown.length ? 'railroad bridge, height not known' : !a.truck.checked ? 'low bridges not checked' : !(a.truck.rail && a.truck.rail.checked) ? 'railroad bridges not checked' : a.truck.bans && a.truck.bans.state === 'checked' ? 'truck route' : 'roads closed to trucks not checked') : truckOn() ? 'car route, not checked for your rig' : list.length === 1 ? 'Google\'s only route' : legsMode() ? '' : k === altSel && pickedRoute(route) ? (altSure ? '✓ same as in Google Maps' : 'closest to what you picked') : (!pickedRoute(route) && route && route.routeIndex === k ? 'matches your link' : '');
       return '<button class="hz-opt' + (k === sel ? ' on' : '') + '" data-hzk="' + k + '"><span class="hz-o1"><b>' + (a.description ? 'via ' + esc(a.description) : 'Route ' + (k + 1)) + '</b><span>' + mi.toLocaleString() + ' mi · ' + fmtDur(sec) + (tollTag(a) ? ' · ' + esc(tollTag(a)) : '') + '</span></span>' +
         (note ? '<span class="hz-note">' + esc(note) + '</span>' : '') + '<span class="hz-o2">' + chips + '</span><span class="hz-fit"><strong>'+(fit.complete?'Vehicle fit '+fit.rows[k].rank+' of '+list.length:'Not ranked — comparison incomplete')+'</strong>'+(e&&e.st==='done'?'<span>'+esc(fit.rows[k].fit.reasons.join(' · '))+'</span>':'')+'</span></button>';
     }).join('') + '</div>';

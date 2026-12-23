@@ -14,7 +14,7 @@
     // rig.js comes from Garage; without it no height is known, and nothing is guessed
     function rigOf(car) { var R = root.Rig; return R ? R.of(car) : { heightIn: null, widthIn: null, lengthFt: null, weightLb: null, hazmat: null, propane: null, missing: ['height'], estimated: [] }; }
     function top() { var v = +A.S.truckTopMph; return v >= 45 && v <= 80 ? v : 65; }
-    function sig(t, rig) { var s = JSON.stringify(['rail', t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()]), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
+    function sig(t, rig) { var s = JSON.stringify(['rail', t.guide && t.guide.bans ? t.guide.bans.state : '', t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()]), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
     function load(k) { if (made.has(k)) return made.get(k); var v = A.KV.get(NS, k, KEEP), r = v && v.v; if (r && r.legs) { try { r.legs.forEach(function (l) { (l.links || []).forEach(function (x) { if (typeof x.pts === 'string') x.pts = T().decode(x.pts, 5); }); }); made.set(k, r); return r; } catch (e) { } } return null; }
     function store(k, r) {
       made.set(k, r); if (!r.ok) return;
@@ -30,7 +30,7 @@
       var t = C.trip(); if (!t) return '';
       var r = load(sig(t, rigOf(t.car))), going = job && job.key === sig(t, rigOf(t.car));
       return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? '<span id="truckTileNow">' + esc(job.text) + '</span>' : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : lead(t) + (t.guide ? ' Make the Google Maps links for the truck roads in your plan. The other directions on this page are for a car.' : ' The other directions on this page are for a car. Get a route planned for your rig’s size.')) +
-        '</p>' + (r && r.ok && !going && r.legs.some(function (l) { return lows(l).length || tracksOn(l).length || !railOk(l); }) ? '<p class="truck-low-note" data-truck-low-tile>' + (r.legs.some(function (l) { return lows(l).length || tracksOn(l).length; }) ? 'Possible low bridge on this route. Open it to see where.' : 'Railroad bridges weren’t checked on all of this route.') + '</p>' : '') + (r && r.ok && !going && apart(r) ? '<p class="truck-low-note" data-truck-apart-tile>The links’ miles don’t match your plan. Open it to update the plan.</p>' : '') + (r && r.ok && !going && old(r, t) ? '<p class="small" data-truck-old-tile>' + esc(old(r, t)) + '</p>' : '') + '<button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : t.guide ? 'Make the truck links' : 'Plan a truck route') + '</button></div>';
+        '</p>' + (r && r.ok && !going && r.legs.some(function (l) { return lows(l).length || tracksOn(l).length || !railOk(l); }) ? '<p class="truck-low-note" data-truck-low-tile>' + (r.legs.some(function (l) { return lows(l).length || tracksOn(l).length; }) ? 'Possible low bridge on this route. Open it to see where.' : 'Railroad bridges weren’t checked on all of this route.') + '</p>' : '') + (r && r.ok && !going && banned(r).state !== 'checked' ? '<p class="truck-low-note" data-truck-bans-tile>Roads closed to trucks weren’t checked. Open it to see what to do.</p>' : '') + (r && r.ok && !going && apart(r) ? '<p class="truck-low-note" data-truck-apart-tile>The links’ miles don’t match your plan. Open it to update the plan.</p>' : '') + (r && r.ok && !going && old(r, t) ? '<p class="small" data-truck-old-tile>' + esc(old(r, t)) + '</p>' : '') + '<button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : t.guide ? 'Make the truck links' : 'Plan a truck route') + '</button></div>';
     }
     function mount(host) { if (!host) return; host.innerHTML = tile(); var b = host.querySelector('[data-truck-open]'); if (b) b.onclick = open; }
 
@@ -112,6 +112,12 @@
       if (blind.length) more += '<div class="truck-low" role="alert" data-truck-rail-unchecked><h3>Railroad bridges weren’t checked on ' + (blind.length === r.legs.length ? 'this route' : 'leg ' + blind.join(', ')) + '</h3><p>Gasket couldn’t read the roads or its bridge list. Tap Find it again to check.</p></div>';
       return more + (rows.length ? '<div class="truck-low" role="alert" data-truck-low><h3>This route probably goes under ' + (rows.length === 1 ? 'a low bridge' : rows.length + ' low bridges') + '</h3><ul class="truck-list">' + rows.join('') + '</ul><p>Check ' + (rows.length === 1 ? 'its height' : 'their heights') + ' before you drive.</p></div>' : '');
     }
+    /** Were roads closed to trucks checked on every leg? {state, plan: the plan's own roads weren't, so new links alone don't help} */
+    function banned(r) { return r.legs.filter(function (l) { return l.ok; }).reduce(function (w, l) { var b = l.bans || { state: 'old' }, x = T().worse(w, b); return Object.assign({}, x, { plan: !!(w && w.plan || b.plan) }); }, null); }
+    function bansHtml(r) {
+      var b = banned(r); if (!b) return ''; var w = root.TruckRoads.banWords(b); if (w.ok) return '<p class="small" data-truck-bans="checked">' + esc(w.text) + '</p>';
+      return '<div class="truck-low" role="alert" data-truck-bans="' + w.state + '"><h3>' + esc(w.title) + '</h3><p>' + esc(b.plan ? w.text : w.text.replace('get the routes again', 'tap Find it again')) + '</p>' + (b.plan ? '<button type="button" class="btn tonal" data-truck-routes>Get routes again</button>' : '') + '</div>';
+    }
     /** Ask before opening a link that probably goes under one. -> true to open it. Back or a tap outside is "Go back". */
     async function lowOk(l, k) {
       var B = lows(l, k).concat(tracksOn(l, k)); if (!B.length) return true;
@@ -145,6 +151,7 @@
       var good = r.legs.filter(function (l) { return l.ok; });
       if (r.ok) h += planHtml(r);
       if (t.guide && t.planTop && t.planTop !== top()) h += '<p class="small" data-truck-plan-top>Your plan’s arrival times use a top speed of ' + t.planTop + ' mph. To change them, refresh the routes on the Route step.</p>';
+      h += bansHtml(r);
       if (good.length) h += '<div class="truck-map" id="truckMap" role="img" aria-label="Map of the truck route"></div>';
       var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs|^This route (probably )?goes under/.test(c); }); })));      // probable low bridges have their own alert
       var near = function (c) { return /^A (listed low|railroad) bridge/.test(c); }; watch = watch.filter(near).concat(watch.filter(function (c) { return !near(c); }));
@@ -269,6 +276,7 @@
       function on(q, f) { el.querySelectorAll(q).forEach(function (b) { b.onclick = function () { f(b); }; }); }
       on('[data-truck-rig]', function () { root.__subClose && root.__subClose(true); C.editRig(); });
       on('[data-truck-update]', function (b) { b.disabled = true; var rows = planRows(r).map(function (l) { return { miles: l.miles, roadMi: l.roadMi, from: l.fromId, to: l.toId }; }); root.__subClose && root.__subClose(true); C.updatePlan(root.TruckRoads.detours(rows)); });
+      on('[data-truck-routes]', function () { root.__subClose && root.__subClose(true); C.refreshRoutes(); });
       on('[data-truck-again]', lookAgain); on('[data-truck-cancel]', cancel);
       on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); });
       on('[data-truck-link]', async function (b) { var p = b.dataset.truckLink.split(':'), l = r.legs[p[0]], x = l.links[p[1]]; r.opened = r.opened || {}; if (!r.opened[b.dataset.truckLink] && !await lowOk(l, +p[1])) return; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
