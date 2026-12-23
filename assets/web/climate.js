@@ -221,9 +221,11 @@
       });
       b.querySelectorAll('[data-sw]').forEach(function (i) { i.onchange = set(function () { p[i.dataset.sw] = this.checked; }); });
       var num = function (v) { var n = parseInt(v, 10); return isNaN(n) ? '' : Math.max(55, Math.min(90, n)); };
-      $('cpTemp').onchange = set(function () { p.temp = num(this.value) || p.temp; });
-      if ($('cpTempP')) $('cpTempP').onchange = set(function () { p.tempP = num(this.value); });
-      if ($('cpName')) $('cpName').onchange = set(function () { p.name = this.value.trim() || p.name; pg.querySelector('.sub-bar h2').textContent = label(p); });
+      // typed boxes change nothing else on the page: redrawing it here took the button you tap next from under your finger
+      var typed = function (fn) { return function () { this.value = fn.call(this); save(); onChange(); }; };
+      $('cpTemp').onchange = typed(function () { return p.temp = num(this.value) || p.temp; });
+      if ($('cpTempP')) $('cpTempP').onchange = typed(function () { return p.tempP = num(this.value); });
+      if ($('cpName')) $('cpName').onchange = typed(function () { p.name = this.value.trim() || p.name; pg.querySelector('.sub-bar h2').textContent = label(p); return p.name || ''; });
       $('cpNotes').onchange = function () { p.notes = this.value.trim(); save(); };
       $('cpDiscard').onclick = async function () { if(!await A.confirmDiscard())return;if (isNew) drop(); else { var o = JSON.parse(snap); Object.keys(p).forEach(function (k) { delete p[k]; }); Object.assign(p, o); } save(); close(); };
       $('cpDel').onclick = function () {
