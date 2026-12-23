@@ -339,6 +339,26 @@ A light caravan (area facing the wind up from 2.27 to 5.32 m2) raised one car's 
 
 **App gap:** gas and diesel trip plans use the same mpg for every speed above 55 mph (`gpmAt` in trip.js, also traffic.js).
 
+## How rig sizes are rounded
+
+Read in Valhalla 3.9.3 (`graph.lua`, `pbfgraphparser.cc`, `graphenhancer.cc`, `truckcost.cc`), 2026-12-23. A truck passes a limit when its size is equal or
+smaller. Signs are stored in whole centimeters or hundredths of a ton, so the rig has to be rounded the same way.
+
+**Owner's decision, 2026-12-23: no size is rounded up any more, height included.** ("stop having it round dimensions up, it's evidently pretty consequential.")
+
+| Size | How Valhalla stores a sign | Before | Now |
+|---|---|---|---|
+| Width 8 ft 6 in | nearest centimeter, 2.59 | 2.60, refused at every such sign | 2.59 |
+| Length 53 ft, 65 ft | nearest centimeter, 16.15 and 19.81 | 16.16 and 19.82, refused | 16.15 and 19.81 |
+| Weight 80,000 lb or 40 tons | tons times 0.907 (not 0.90718), 36.28 | 36.29, refused | 36.28 |
+| Height 13 ft 6 in | nearest centimeter, 4.11 | 4.12, refused | 4.11 |
+
+- A rig exactly at a signed limit passes. One that is an inch or 100 lb over is refused. Tests check every inch of width and height, every foot of length and every 100 lb.
+- Sending the exact size (2.5908 m) isn't enough: it is more than the stored 2.59.
+- A 13 ft 6 in rig may now be sent under a sign of exactly 13 ft 6 in. The low bridge and railroad lists still keep their own 3 in margin; that isn't rounding.
+- Checked on the public server at the George Washington Bridge: width 2.59 gives 2.6 miles, 2.60 gives 40.6; weight 22.68 gives 2.6, 22.69 gives 40.6.
+- Buses use the same sizes. The Lincoln Tunnel is signed 8 ft 6 in: on the public server a 45 ft coach gets 4.3 miles at 2.59 and 60.1 at 2.60, and its weight or length changes nothing.
+
 ## Sources
 
 1. https://comt.ca/english/programs/trucking/Environment/TCNRC%20Aerodynamic%20Efficiency%20Reports.pdf

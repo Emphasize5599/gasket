@@ -46,6 +46,55 @@ Measured on GitHub's test machines (fast disk), maps installed with the publishe
 
 Compared with a map built new with today's rules: the same limits on every road (4,883 and 143,795 roads with limits, 0 different) and on every long hop, and the same route for 448 and 912 test trips (through, delivery, pickup, at 08:00, long and by car). Six kills while the Northeast map was being written all ended in the same file after the next start.
 
+### Tractor-trailer limits, and limits OpenStreetMap lacks (0.1.3)
+
+**The problem.** Many bridges have one weight limit for single trucks and a higher one for tractor-trailers. The George Washington Bridge is tagged `maxweight=50000 lbs` and `maxweight:hgv_articulated=80000 lbs`. Valhalla reads only the first, so an 80,000 lb semi went by the Tappan Zee: 40.6 miles instead of 2.6.
+
+**What is changed.** Valhalla has one weight limit per road, so:
+
+| Vehicle | Limit it is held to | How |
+| --- | --- | --- |
+| Tractor with its trailer | the higher one | the road's weight limit for trucks is raised to it |
+| Any other truck | the lower one | stored as a number of axles that stands for a weight (below) |
+| Bus (bus mode), and all else | the lower one | the old weight limit stays for every mode but trucks |
+
+*The number of axles:* Valhalla can refuse a road by axle count, and the only such limits on US roads are 2, 3 and 4. The numbers 5 to 20 are free. A road gets 5 plus the steps its lower limit reaches on a scale of 7, 10, 13, 15, 18, 20, 22, 25, 27, 29, 32, 36, 39 and 42 short tons. The gateway asks about a single truck with 6 plus the steps below its weight. So a single truck over the limit is always refused. A limit between two steps counts as the lower one: 24 tons is treated as 22. The scale is in `bans.js` and `truck-limits.lua`; a test keeps them the same.
+
+*Who says what:* the phone sends `axle_count: 5` only for a semi with a trailer hooked up. The gateway fills in every truck request without `axle_count`. An older phone app therefore gets the same answers as before: everyone is held to the lower limit.
+
+**The list** (`bans.json`, revision 2) has two new parts, made by `tools/valhalla-semi-limits.js`. After `tools/valhalla-bans.sh` makes a new list, run that tool again: it writes a new file without them.
+
+- `semi`, from OpenStreetMap on 2026-12-23, US only: 2,238 roads with two weight limits, and 734 road pieces with a limit only for tractor-trailers. Read: `maxweight:hgv_articulated`, `maxweightrating:hgv_articulated`, `maxlength:hgv_articulated`, and `… @ (trailer)` in `maxweight:hgv:conditional` or `maxweight:conditional`. No width, height or axle load tag of this kind exists in the US. A limit is raised only where the map still has the value the list expects.
+- `sourced`, from `tools/valhalla-sourced-limits.json`, which has the way ids:
+
+| Road | Limit | Source, read 2026-12-23 |
+| --- | --- | --- |
+| CA 175, Hopland Grade, 5.4 miles east of US 101 to CA 29 | no vehicle or combination over 39 ft | [Caltrans](https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list) |
+| WY 22, Teton Pass, Wilson to the Idaho line | 60,000 lb at all times | [Wyoming Highway Patrol](https://whp.wyo.gov/commercial-carrier/mountain-road-information), also [WYDOT](https://wyoroad.info/highway/conditions/dist3.html) |
+
+**Which map gets what:**
+
+| Map installed with | Gets when the app starts |
+| --- | --- |
+| 0.1.1 or older | bans, `semi` and `sourced` |
+| 0.1.2 | `semi` and `sourced` |
+| 0.1.3 | `sourced`, and the lower limit back for buses. The map rules (`truck-limits.lua`) do the rest during the install |
+
+The list is part of the app's image, so **the Umbrel app must be updated to 0.1.3**. Update the phone app too: the old one is safe but gains nothing. 0.1.2 would ignore the new parts. A map changed by 0.1.2 is put back first, then done again. Going back from 0.1.3 to 0.1.2 is not supported: 0.1.2 doesn't know the axle numbers and would hold single trucks to the higher limit.
+
+**Assumptions, easy to change:**
+
+1. Only a tractor with a trailer counts as a tractor-trailer. A pickup with a gooseneck, an RV with a trailer and a tractor on its own are held to the lower limit.
+2. A length limit for tractor-trailers closes the road to every truck that long, because Valhalla has no second place for a length. This matters for 48 ft (386 road pieces, mostly North Carolina) and 30 ft (110).
+3. In North Carolina the 48 ft probably means the trailer, not the whole truck. It is taken as tagged, so a semi with a 48 ft trailer is kept off too.
+4. The limits from official pages have no exception for deliveries on the road itself.
+5. Hopland Grade starts at the OpenStreetMap way that begins about 0.15 miles after the official milepost.
+6. On a map installed with 0.1.3, a bridge tagged after the list was made lets a bus use the higher limit until the next list.
+
+**Known, not corrected: buses on I-580 in Oakland.** Trucks over 4.5 tons are banned between San Leandro and Grand Avenue, but passenger buses and paratransit vehicles are exempt ([Caltrans](https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list), read 2026-12-23). OpenStreetMap is right: `maxweight:hgv=4.5 st` is only for trucks. Our rules put it in Valhalla's field for every vehicle, so a coach goes by I-880: 14.7 miles instead of 10. Correcting it takes two changes: leave buses out of that limit on those 108 road pieces, and let the app's bus check use the road (it treats freeways closed to trucks as closed to buses, docs/BUS_ROUTES.md). Not done for every `maxweight:hgv` road, because many of those are weak bridges.
+
+**Not covered: winter on Teton Pass.** No trailer of any kind is allowed from November 15 to April 1, and that can start earlier. Valhalla's timed closures apply to all trucks, so adding it would also stop box trucks and buses, which are allowed. It needs the phone app: leave the pass out (`exclude_locations`) for a rig with a trailer on those dates. Until then **an empty semi or a pickup with a trailer can still be sent over it in winter**. Drivers of RVs, of anything with a trailer, and of vehicles of 10,000 lb or more must also certify first at [WY 22 Safe Pass](https://safepass.wyoroad.info); the app doesn't say so.
+
 ### What will need a new install
 
 | Change | New install? | Hill data |

@@ -2,7 +2,7 @@
 // Roads closed to trucks by a truck-only weight limit, on a real New Mexico map. Used by tools/valhalla-truck-bans.sh.
 // usage: node tools/valhalla-truck-bans.js <address of the gateway> [show]   (show = print only, to compare another server)
 const base = process.argv[2], show = process.argv[3] === 'show';
-const RIG = { costing: 'truck', costing_options: { truck: { height: 4.12, width: 2.6, length: 21.34, weight: 36.29, axle_count: 5 } } };
+const RIG = { costing: 'truck', costing_options: { truck: { height: 4.11, width: 2.59, length: 21.34, weight: 36.28, axle_count: 5 } } };
 const LIGHT = { costing: 'truck', costing_options: { truck: { height: 2.2, width: 2.1, length: 6, weight: 2.7, axle_load: 1.5, axle_count: 2 } } };
 const PASEO_LIGHT = { costing: 'truck', costing_options: { truck: { height: 2.2, width: 2.1, length: 6, weight: 4.5, axle_load: 2.5, axle_count: 2 } } };
 const CAR = { costing: 'auto' };

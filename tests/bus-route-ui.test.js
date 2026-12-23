@@ -16,7 +16,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { chr
 
     // Route
     await p.evaluate(() => __trip.step(3)); await p.waitForSelector('#tRoadsKind'); assert.match(await text('#tRoadsKind'), /Bus routes[\s\S]*Get bus routes/); await p.evaluate(() => { __v.bodies = []; }); await p.click('[data-truck-retry]'); await ready();
-    const b = await bodies(); assert.ok(b.length && b.every(x => x.costing === 'bus' && x.costing_options.bus.length === 13.72 && x.costing_options.bus.weight === 24.5), JSON.stringify(b.map(x => x.costing_options)));
+    const b = await bodies(); assert.ok(b.length && b.every(x => x.costing === 'bus' && x.costing_options.bus.length === 13.72 && x.costing_options.bus.weight === 24.49), JSON.stringify(b.map(x => x.costing_options)));
     let t = await text('#tRoadsKind'); assert.match(t, /Gasket keeps a bus off parkways and freeways/); assert.ok(!/truck route/i.test(t), t); await shot('route', '#tRoadsKind');
     assert.ok(await p.evaluate(() => __trip.state().alts.every(a => a.truck.bus))); assert.deepEqual(await p.evaluate(() => { const l = __logs.find(x => x[0] === 'truck' && x[1] === 'Bus roads found'); return l && l[2].bus; }), { bus: b.length, truck: 0, why: {} }, 'the log says how it was routed');
 
