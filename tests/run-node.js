@@ -72,7 +72,7 @@ release.push('campprice','rest-bounds','rest-prices-ui','projection-memo');
 release.push('rest-browse-policy-ui','rest-price-dist','rest-traffic-leg','rest-tolerance-ui','rest-departure-anchors','rest-departure-ui','rest-reco-restart','rest-suggestion-progress','rest-suggestion-budget','rest-forecast-mode-ui','rest-forecast-background-ui');
 release.push('restrooms','restrooms-ui','googletraffic','googletraffic-ui','traffic-approximate','restplaces','restplace','restmaps','restmaps-reader','restmaps-pick','resttiming','stopclock','restui','restplan','window-review-restart','recreation','recreation-ui','trafficflow-cache','traffic-lookahead','rest-leg-choices','campendium-reader','trafficcache','trafficpolicy','traffic-presets-ui','overnight','overnight-ui','window-schedule-touch-ui','window-schedule-follow-ui','window-schedule-sun-ui','window-schedule','window-plan-consistency','window-ev-estimate-ui','window-night-flow-ui','first-night-rests','windowclock','ridb','ridb-ui');
 release.push('fit-padding','fit-padding-ui');
-release.push('rig','trailer-side-ui','towing-mileage-ui','new-vehicle-ui','towing-range','towing-range-ui');
+release.push('rig','trailer-side-ui','towing-mileage-ui','new-vehicle-ui','vin-typed-redraw-ui','towing-range','towing-range-ui');
 const args=process.argv.slice(2),all=args.includes('--all'),names=all?fs.readdirSync(__dirname).filter(f=>f.endsWith('.test.js')).map(f=>f.slice(0,-8)):args.includes('--release')?release:args.filter(a=>!a.startsWith('--'));
 if(!names.length){console.error('Use --release, --all, or test names without .test.js');process.exit(2);}
 for(const name of names)if(!/^[a-z0-9-]+$/.test(name)||!fs.existsSync(path.join(__dirname,name+'.test.js'))){console.error('Unknown test: '+name);process.exit(2);}

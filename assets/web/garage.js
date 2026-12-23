@@ -293,12 +293,25 @@
     // again one by one (each step waits on the EPA, so the boxes flickered and could end up half-filled)
     // (also a filled year list with nothing picked yet: rebuilding it emptied the menu and asked the EPA again)
     var grid = $('eYear') && ($('eYear').value || $('eYear').dataset.epaMenu === '1') && $('eYear').closest('.epa-grid'), keepFor = S.carId;
+    var typed = vinTyped();
     try { settle(host); if (ed && ed.body) settle(ed.body); draw0(); } finally { drawing = false; }
+    if (typed) typed();
     var fresh = grid && keepFor === S.carId && $('eYear') && $('eYear').closest('.epa-grid');
     if (fresh) fresh.replaceWith(grid);
     if(editing&&!matching)bindEpa(car());
     syncVinUi(car());
     editorGate(car());
+  }
+  /** The VIN box's text is only saved by Look up. A redraw (a photo, a recall or tire answer) keeps what you typed, where you
+   *  were in it, and why its lookup failed. Text that was drawn, not typed, isn't kept: that VIN may be off the car by now. */
+  function vinTyped() {
+    var el = $('gVin'), id = S.carId; if (!el || !editing || el.value === el.defaultValue) return null;
+    var v = el.value, on = document.activeElement === el, a = el.selectionStart, b = el.selectionEnd, m = $('vMsg'), html = m ? m.innerHTML : '', err = !!m && m.classList.contains('err');
+    return function () {
+      var now = $('gVin'), c = car(); if (!now || S.carId !== id) return;
+      if (!c.vin || v.trim().toUpperCase() !== c.vin) { now.value = v; if (html) vMsg(html, err); }
+      if (on) { now.focus({ preventScroll: true }); try { now.setSelectionRange(a, b); } catch (e) { } }
+    };
   }
   // Your car (the buttons; details behind Edit), best cruising speed, fuel economy, observed mileage, about this car.
   var obsOpen = false, infoOpen = false, tiresOpen = false, climOpen = false;
