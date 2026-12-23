@@ -23,6 +23,8 @@
     if (!a) return { has: null, cost: null, src: null };
     var mine = entered && entered[sig(a)];
     if (Number.isFinite(mine) && mine >= 0) return { has: mine > 0, cost: mine, src: 'you' };
+    // truck roads: only an amount you typed is a truck's price. Every other source here prices a car.
+    if (a.truck) return a.truck.hasToll ? { has: true, cost: null, src: 'truck' } : { has: false, cost: 0, src: 'truck' };
     if (a.tollFree) return { has: false, cost: 0, src: 'avoid' };
     var info = a.travelAdvisory && a.travelAdvisory.tollInfo;
     if (info) {
@@ -100,7 +102,7 @@
     if (!(wantMi > 0) || Math.abs(mi - wantMi) > wantMi * 0.03) return { ok: false, why: 'different route', mi: mi };
     return { ok: true, cost: Math.round(cost * 100) / 100, mi: mi };
   }
-  function text(t) { return t.has === false ? 'No tolls' : t.cost != null ? 'Tolls about $' + t.cost.toFixed(2) : t.has ? 'Has tolls (amount unknown)' : ''; }
+  function text(t) { return t.has === false ? 'No tolls' : t.cost != null ? 'Tolls about $' + t.cost.toFixed(2) : t.has ? t.src === 'truck' ? 'Truck toll not known' : 'Has tolls (amount unknown)' : ''; }
   var api = { sig: sig, hereQuery: hereQuery, hereRead: hereRead, ofRoute: ofRoute, ofTrip: ofTrip, diff: diff, addTollFree: addTollFree, text: text };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Tolls = api;

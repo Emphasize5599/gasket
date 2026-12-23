@@ -29,8 +29,8 @@
     function tile() {
       var t = C.trip(); if (!t) return '';
       var r = load(sig(t, rigOf(t.car))), going = job && job.key === sig(t, rigOf(t.car));
-      return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? '<span id="truckTileNow">' + esc(job.text) + '</span>' : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : lead(t) + ' The other directions on this page are for a car. Get a route planned for your rig’s size.') +
-        '</p>' + (r && r.ok && !going && r.legs.some(function (l) { return lows(l).length; }) ? '<p class="truck-low-note" data-truck-low-tile>Possible low bridge on this route. Open it to see where.</p>' : '') + (r && r.ok && !going && old(r, t) ? '<p class="small" data-truck-old-tile>' + esc(old(r, t)) + '</p>' : '') + '<button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : 'Plan a truck route') + '</button></div>';
+      return '<div class="card truck-tile" data-truck-tile><h3>Truck route</h3><p class="lead keep">' + (going ? '<span id="truckTileNow">' + esc(job.text) + '</span>' : r && r.ok ? '<b>' + mi(r.miles) + ' · ' + dur(r.minutes) + '</b> · ' + r.links + ' Google Maps link' + (r.links === 1 ? '' : 's') : lead(t) + (t.guide ? ' Make the Google Maps links for the truck roads in your plan. The other directions on this page are for a car.' : ' The other directions on this page are for a car. Get a route planned for your rig’s size.')) +
+        '</p>' + (r && r.ok && !going && r.legs.some(function (l) { return lows(l).length; }) ? '<p class="truck-low-note" data-truck-low-tile>Possible low bridge on this route. Open it to see where.</p>' : '') + (r && r.ok && !going && apart(r) ? '<p class="truck-low-note" data-truck-apart-tile>The links’ miles don’t match your plan. Open it to update the plan.</p>' : '') + (r && r.ok && !going && old(r, t) ? '<p class="small" data-truck-old-tile>' + esc(old(r, t)) + '</p>' : '') + '<button type="button" class="btn tonal" data-truck-open>' + (going ? 'See progress' : r && r.ok ? 'Open truck route' : t.guide ? 'Make the truck links' : 'Plan a truck route') + '</button></div>';
     }
     function mount(host) { if (!host) return; host.innerHTML = tile(); var b = host.querySelector('[data-truck-open]'); if (b) b.onclick = open; }
 
@@ -136,6 +136,8 @@
         h += '<div class="card truck-sum" data-truck-ok><dl class="truck-dims"><div><dt>Distance</dt><dd>' + mi(r.miles) + '</dd></div><div><dt>Drive time</dt><dd>' + dur(r.minutes) + '</dd></div><div><dt>Tolls</dt><dd>' + (!tolls ? 'None' : cost == null ? 'Yes, price unknown' : 'About $' + cost.toFixed(2)) + '</dd></div><div><dt>Links</dt><dd>' + r.links + '</dd></div></dl>' + '<p class="small" data-truck-traffic>' + (r.carMi ? 'The car route is ' + mi(r.carMi) + '. ' : '') + esc(delayText(r, t)) + '</p>' + '</div>';
       }
       var good = r.legs.filter(function (l) { return l.ok; });
+      if (r.ok) h += planHtml(r);
+      if (t.guide && t.planTop && t.planTop !== top()) h += '<p class="small" data-truck-plan-top>Your plan’s arrival times use a top speed of ' + t.planTop + ' mph. To change them, refresh the routes on the Route step.</p>';
       if (good.length) h += '<div class="truck-map" id="truckMap" role="img" aria-label="Map of the truck route"></div>';
       var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs|^This route probably goes under/.test(c); }); })));      // probable low bridges have their own alert
       var near = function (c) { return /^A listed low bridge/.test(c); }; watch = watch.filter(near).concat(watch.filter(function (c) { return !near(c); }));
@@ -155,25 +157,31 @@
 
     // ---------- finding it ----------
     function data() { return bridges || (bridges = new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); })); }
+    /** What truckroute.js asks questions with. o: {signal(), valid, say(text), google, forecasts} */
+    async function makeIo(rig, o) {
+      var list = await data(), db = list && root.LowBridges ? LowBridges.open(list) : null, heavy = !(rig.weightLb <= 26000), say = o.say || function () { };
+      var truck = T().companionIo(function (kind, body) { return root.Companion.valhalla(A.S, kind, body, o.signal); });
+      return {
+        route: function (b) { say('asking for a truck route'); return truck.route(b); }, trace: function (b) { say('checking the roads'); return truck.trace(b); },
+        zone: zone, bridges: db, valid: o.valid, stateAt: root.Limits && Limits.stateAt,
+        truckLimit: root.Limits && function (st, p, mph) { if (!heavy && st !== 'CA') return mph; var kind = (p.names || []).some(function (n) { return /^I[ -]\d/.test(n); }) ? 'interstate' : ''; return Limits.truckLimit(st, kind, p.cls === 'motorway' && !kind ? 2 : 0, mph); }
+      };
+    }
     async function run(t, rig, key) {
       var me = job = { key: key, began: Date.now(), text: 'Starting…', stop: false, asked: 0, abort: typeof AbortController === 'function' ? new AbortController() : null }, valid = function () { return job === me && !me.stop; };
       var end = root.Tasks ? Tasks.begin('truck-route', { text: 'Finding a truck route', priority: 5 }) : function () { }, at = 0;
       function say(s) { if (!valid()) return; me.text = 'Leg ' + (at + 1) + ' of ' + t.legs.length + ' · ' + s; ['truckNow', 'truckTileNow'].forEach(function (id) { var e = document.getElementById(id); if (e) e.textContent = me.text; }); }
       paint(); if (C.changed) C.changed();
       try {
-        var list = await data(), db = list && root.LowBridges ? LowBridges.open(list) : null, heavy = !(rig.weightLb <= 26000);
-        var truck = T().companionIo(function (kind, body) { return root.Companion.valhalla(A.S, kind, body, me.abort && me.abort.signal); });
-        var tolls = C.tolls(), reads = traffic(), depart = t.now ? Date.now() : t.depart, io = {
-          route: function (b) { say('asking for a truck route'); return truck.route(b); }, trace: function (b) { say('checking the roads'); return truck.trace(b); },
+        var tolls = C.tolls(), reads = traffic(), depart = t.now ? Date.now() : t.depart, io = Object.assign(await makeIo(rig, { signal: me.abort && me.abort.signal, valid: valid, say: say }), {
           google: function (u) { me.asked++; say('comparing with Google Maps (' + me.asked + ')'); return C.google(u); },
-          zone: zone, traffic: reads && Object.assign({}, reads, { avoid: { tolls: !T().tollsAllowed(tolls) }, forecast: function (m, t0, o) { say('checking traffic'); return reads.forecast(m, t0, o); } }),
-          bridges: db, valid: valid, stateAt: root.Limits && Limits.stateAt, truckStops: function () { return t.truckStops; },
-          truckLimit: root.Limits && function (st, p, mph) { if (!heavy && st !== 'CA') return mph; var kind = (p.names || []).some(function (n) { return /^I[ -]\d/.test(n); }) ? 'interstate' : ''; return Limits.truckLimit(st, kind, p.cls === 'motorway' && !kind ? 2 : 0, mph); }
-        };
-        var r = await T().planTrip({ from: t.start, depart: depart, rig: rig, tolls: tolls, options: { topMph: top() }, next: function (from, i) { at = i; var l = t.legs[i]; return l ? t.leg(i, from) : null; } }, io);
+          traffic: reads && Object.assign({}, reads, { avoid: { tolls: !T().tollsAllowed(tolls) }, forecast: function (m, t0, o) { say('checking traffic'); return reads.forecast(m, t0, o); } }),
+          truckStops: function () { return t.truckStops; }
+        });
+        var r = await T().planTrip({ from: t.start, depart: depart, rig: rig, tolls: tolls, guide: t.guide || null, options: { topMph: top() }, next: function (from, i) { at = i; var l = t.legs[i]; return l ? t.leg(i, from) : null; } }, io);
         if (!valid()) return;
-        r.legs.forEach(function (l, i) { l.planned = t.legs[i].to.label; l.last = i === t.legs.length - 1; });
-        r.total = t.legs.length; r.at = Date.now(); r.depart = depart; r.traffic = !!reads; r.propane = rig.propane; r.carMi = t.carMi; r.miles = sum(r, 'miles'); r.minutes = sum(r, 'minutes'); r.links = r.legs.reduce(function (n, l) { return n + (l.links || []).length; }, 0);
+        r.legs.forEach(function (l, i) { l.planned = t.legs[i].to.label; l.planMi = t.legs[i].planMi; l.roadMi = t.legs[i].roadMi; l.fromId = i ? t.legs[i - 1].id : null; l.toId = t.legs[i].id || null; l.last = i === t.legs.length - 1; });
+        r.total = t.legs.length; r.at = Date.now(); r.depart = depart; r.traffic = !!reads; r.propane = rig.propane; r.guided = !!t.guide; r.carMi = t.guide ? null : t.carMi; r.miles = sum(r, 'miles'); r.minutes = sum(r, 'minutes'); r.links = r.legs.reduce(function (n, l) { return n + (l.links || []).length; }, 0);
         if (root.FLog) FLog.info('truck', 'Truck route ' + (r.ok ? 'found' : 'not found'), { legs: r.legs.length, status: r.status || 'ok', code: (r.legs[r.legs.length - 1] || {}).code || null, links: r.links, google: me.asked, trafficMinutes: Math.round(delays(r).min), trafficUnknownMiles: Math.round(delays(r).unknown), trafficReason: (r.legs.find(function (l) { return l.traffic && l.traffic.reason; }) || { traffic: {} }).traffic.reason || null, seconds: Math.round((Date.now() - me.began) / 1000) });
         store(key, r); fresh = key;
       } catch (e) { if (root.FLog) FLog.warn('truck', 'Truck route failed', String(e && e.stack || e)); if (valid()) me.error = true; }
@@ -181,6 +189,47 @@
     }
     function sum(r, k) { return r.legs.reduce(function (n, l) { return n + (l.ok ? l[k] : 0); }, 0); }
     function cancel() { if (job && job.key) { job.stop = true; if (job.abort) job.abort.abort(); job = null; if (root.Tasks) Tasks.end && Tasks.end('truck-route'); paint(); if (C.changed) C.changed(); } }
+
+    // ---------- the Route and Hazards steps (tripui.js) ----------
+    function rigSig(car, tolls) { return root.TruckRoads.sig(rigOf(car), tolls); }
+    var ready = null;      // one look at the companion for all the legs of one trip
+    function readyNow() { if (!ready || Date.now() - ready.at > 20000) { ready = { at: Date.now(), job: check() }; ready.job.then(function (s) { if (!s.ok) ready = null; }, function () { ready = null; }); } return ready.job; }
+    /** Truck routes between two of the trip's stops, in the planner's shape. o: {stops, car, tolls, local, valid}
+     *  -> {ok:true, raws} or {ok:false, code, title, text}: what went wrong, in words. */
+    async function roads(o) {
+      var rig = rigOf(o.car), no = function (code, title, text) { return { ok: false, code: code, title: title, text: text }; };
+      if (rig.heightIn == null) { var vehicle = rig.missing.indexOf('vehicleHeight') >= 0 && rig.missing.indexOf('height') < 0; return no('missing-height', vehicle ? 'Is your towing vehicle taller than the trailer?' : 'Add your rig’s height first', vehicle ? 'Answer that in Garage. The tallest part decides which bridges fit.' : 'Measure from the ground to the highest point, air conditioner and vents included. Gasket won’t guess it.'); }
+      var s = await readyNow(); if (!s.ok) return no(s.state, WHY[s.state][0], WHY[s.state][1]);
+      var found = await T().tripRoads({ stops: o.stops, rig: rig, tolls: o.tolls, options: { topMph: top() }, most: root.TruckRoads.MOST, local: o.local || null }, await makeIo(rig, { valid: o.valid }));
+      if (root.FLog) FLog.info('truck', 'Truck roads ' + (found.ok ? 'found' : 'not found'), { routes: (found.routes || []).length, status: found.status || 'ok', code: found.code || null, asked: found.requests && found.requests.valhalla });
+      if (found.ok) { var sg = rigSig(o.car, o.tolls); return { ok: true, raws: found.routes.map(function (r) { return root.TruckRoads.toRaw(r, { sig: sg, local: o.local, topMph: top(), found: found }); }) }; }
+      if (found.status === 'router-unavailable') { ready = null; var c = String(found.code || 'network').replace(/^valhalla_/, ''); if (c === 'area') return no('area', 'The truck map doesn’t cover this trip', 'Open Gasket Truck Routes on your Umbrel and choose an area that covers the whole trip.'); if (c === 'timeout') c = 'network'; return WHY[c] ? no(c, WHY[c][0], WHY[c][1]) : no('router', 'The truck router couldn’t answer', 'Try again in a minute.'); }
+      var F = { 'no-truck-route': ['No truck route', 'The router found no road your rig may use for this stretch.'], 'no-toll-free': ['No toll-free truck route', 'The only truck route uses a toll road, and your trip avoids tolls.'],
+        'toll-limit': ['No truck route within your toll limit', found.unknown ? 'The truck toll isn’t known, so it can’t be checked against your limit.' : 'The truck routes cost more in tolls than your limit.'], 'closed-now': ['Closed to trucks at that hour', 'There is a truck route at other times. Try another departure time.'],
+        'low-bridge': ['A listed low bridge is in the way', 'Every truck route found goes under one: ' + (found.bridges || []).slice(0, 3).map(root.LowBridges.label).join('; ') + '.'], 'ends-away': ['Truck roads don’t reach a stop', 'The nearest road your rig may use is ' + (found.gapFt / 5280).toFixed(1) + ' mi from it.'] }[found.status];
+      return F ? no(found.status, F[0], F[1]) : no(found.status, 'No truck route', 'Try again.');
+    }
+    /** Is this route open to the rig at that hour? -> true, false, or null when it couldn't be told. */
+    async function hours(o) {
+      var rig = rigOf(o.car), at = drive().local(o.at, zone(o.stops[0])), tolls = o.tolls;
+      var r = await T().hours({ route: { pts: T().decode(o.raw.truck.shape, 6) }, stops: o.stops, rig: rig, local: at, tollFree: !T().tollsAllowed(tolls) || !o.raw.truck.hasToll, options: {} }, await makeIo(rig, { valid: o.valid })); return r.open;
+    }
+    function drive() { return root.TruckDrive; }
+    function localAt(t, p) { return drive().local(t, zone(p)); }
+
+    // ---------- the links against the plan ----------
+    var LEFT = { 'closed-now': 'trucks seem to be banned from it at that hour', 'low-bridge': 'a listed low bridge is on the way to or from the fuel stop', 'google-low-bridge': 'Google Maps would go under a listed low bridge', differs: 'Google Maps wouldn’t follow it', 'over-limit': 'it needs more stops than a link can hold', 'out-of-range': 'it’s too far for the fuel you’d have', tolls: 'it goes over your toll limit', 'google-shows-tolls': 'Google Maps would take a toll road' };
+    function planRows(r) { return r.guided ? r.legs.filter(function (l) { return l.ok && l.planMi > 0; }) : []; }
+    function apart(r) { return planRows(r).some(function (l) { return root.TruckRoads.against(l, { mi: l.planMi }).matters; }); }
+    function planHtml(r) {
+      var rows = planRows(r); if (!rows.length) return '';
+      var left = [], far = [], sumPlan = rows.reduce(function (n, l) { return n + l.planMi; }, 0), total = rows.reduce(function (n, l) { return n + l.miles; }, 0);
+      r.legs.forEach(function (l, i) { if (!l.ok || !(l.planMi > 0)) return; if (l.plan && !l.plan.followed) left.push('Leg ' + (i + 1) + ' leaves the roads in your plan' + (LEFT[l.plan.why] ? ': ' + LEFT[l.plan.why] : '') + '. Hazards on the new roads weren’t checked.'); var a = root.TruckRoads.against(l, { mi: l.planMi }); if (a.matters) far.push('Leg ' + (i + 1) + ' is ' + l.miles.toFixed(1) + ' mi. Your plan has ' + l.planMi.toFixed(1) + '.'); });
+      if (!left.length && !far.length) return '<p class="small" data-truck-plan="same">These links follow the truck roads in your plan.</p>';
+      var fix = far.length && rows.some(function (l) { return l.toId || l.fromId; });
+      return '<div class="card truck-plan" role="status" data-truck-plan="' + (far.length ? 'apart' : 'left') + '"><h3>' + (far.length ? 'These links don’t match your plan’s miles' : 'Not all on your planned roads') + '</h3><ul class="truck-list">' + left.concat(far).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+        (far.length ? '<p>In all: ' + total.toFixed(1) + ' mi in the links, ' + sumPlan.toFixed(1) + ' in the plan. Your fuel, cost and arrival times use the plan’s miles' + (fix ? ' until you update it.' : '. No fuel stop is on this part, so go by the miles here.') + '</p>' : '') + (fix ? '<button type="button" class="btn primary" data-truck-update>Update plan</button>' : '') + '</div>';
+    }
 
     // ---------- the page ----------
     function open() {
@@ -205,13 +254,14 @@
       el.innerHTML = h; var alarm = el.querySelector('[data-truck-low]'); if (alarm && fresh === key) alarm.scrollIntoView({ block: 'center' }); if (alarm) fresh = null;
       function on(q, f) { el.querySelectorAll(q).forEach(function (b) { b.onclick = function () { f(b); }; }); }
       on('[data-truck-rig]', function () { root.__subClose && root.__subClose(true); C.editRig(); });
+      on('[data-truck-update]', function (b) { b.disabled = true; var rows = planRows(r).map(function (l) { return { miles: l.miles, roadMi: l.roadMi, from: l.fromId, to: l.toId }; }); root.__subClose && root.__subClose(true); C.updatePlan(root.TruckRoads.detours(rows)); });
       on('[data-truck-again]', lookAgain); on('[data-truck-cancel]', cancel);
       on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); });
       on('[data-truck-link]', async function (b) { var p = b.dataset.truckLink.split(':'), l = r.legs[p[0]], x = l.links[p[1]]; r.opened = r.opened || {}; if (!r.opened[b.dataset.truckLink] && !await lowOk(l, +p[1])) return; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
       var s = el.querySelector('#truckTop'); if (s) s.onchange = function () { var v = Math.round(+s.value); if (v >= 45 && v <= 80) { A.S.truckTopMph = v; A.save(); paint(); } else { s.value = top(); A.toast('Enter a top speed from 45 to 80 mph.'); } };
       var m = el.querySelector('#truckMap'); if (m) { var links = []; r.legs.forEach(function (l) { if (l.ok) links = links.concat(l.links); }); shown.map = C.map(m, links) || null; }
     }
-    return { car: car, mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
+    return { roads: roads, hours: hours, localAt: localAt, rigSig: rigSig, car: car, mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
   }
   var api = { create: create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRouteUI = api;

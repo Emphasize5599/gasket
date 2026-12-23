@@ -1,0 +1,92 @@
+/* Truck roads for the whole trip (docs/TRUCK_ROUTE_STEP.md). A route from the truck router is put in the shape the rest of
+ * the planner takes from Google (Trip.buildRoute), with a `truck` part. fits() is the one check on whether a route may be
+ * used for the rig in front of us; everything that plans, reuses or reopens a route asks it.
+ * Pure; the pages are in tripui.js and truckrouteui.js. Tests: tests/truck-roads.test.js. */
+(function (root) {
+  'use strict';
+  var MI = 1609.344, VERSION = 1;
+  var MOST = 3;                 // routes listed for each stretch between two of the trip's stops
+  function R() { return root.TruckRoute || require('./truckroute.js'); }
+  function low() { return root.LowBridges || require('./lowbridges.js'); }
+
+  /** Everything that changes which roads the rig gets. rig: Rig.of(); tolls: the app's toll settings. */
+  function sig(rig, tolls) {
+    var t = tolls || {}, p = t.policy || {}, paid = R().tollsAllowed(t);
+    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0]), h = 5381, g = 7;
+    for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; }
+    return h.toString(36) + g.toString(36);
+  }
+  /** raw: a route; want: {sig} when this trip needs truck roads, null when it uses car roads. */
+  function fits(raw, want) { return !!raw && (want ? !!(raw.truck && raw.truck.v === VERSION && raw.truck.sig === want.sig) : !raw.truck); }
+
+  /** "I 40" as the rest of the app reads road names. */
+  function road(name) { return String(name || '').replace(/^(I|US|[A-Z]{2}) (\d)/, '$1-$2'); }
+  /** The roads as steps: one for each stretch of the same name and speed, at the truck's own times. */
+  function steps(r) {
+    var T = r.time && r.time.segs, P = r.pieces; if (!T || !T.length || !P || !P.length) return [];
+    var out = [], j = 0, name = '';
+    P.forEach(function (p) {
+      var a = p.from / MI, z = p.to / MI; if (p.name && (z - a > 0.1 || !name)) name = road(p.name);
+      while (a < z - 1e-9) {
+        while (j < T.length - 1 && T[j].toMi <= a + 1e-9) j++;
+        var e = j < T.length - 1 ? Math.min(z, T[j].toMi) : z, last = out[out.length - 1];
+        if (last && last.name === name && last.mph === T[j].mph) last.mi += e - a; else out.push({ name: name, mph: T[j].mph, mi: e - a });
+        a = e;
+      }
+    });
+    var sec = out.reduce(function (n, x) { return n + x.mi / x.mph * 3600; }, 0), k = sec > 0 ? r.minutes * 60 / sec : 1;      // waits at junctions, spread over it
+    return out.map(function (x) { return { distanceMeters: x.mi * MI, staticDuration: (x.mi / x.mph * 3600 * k).toFixed(1) + 's', navigationInstruction: { instructions: x.name ? 'Continue on ' + x.name : '' } }; });
+  }
+  /** The road or two most of it is on. */
+  function title(r) {
+    var by = {}; (r.pieces || []).forEach(function (p) { if (p.name && p.use === 'road') by[road(p.name)] = (by[road(p.name)] || 0) + p.to - p.from; });
+    var names = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, 2); if (names.length > 1 && by[names[1]] < 0.15 * by[names[0]]) names.pop();
+    return names.join(' and ') || 'Truck route';
+  }
+  function bridge(b) { return { id: b.id, over: b.over || '', under: b.under || '', cm: b.cm, lat: b.lat, lng: b.lng }; }
+
+  /** One of tripRoads' answers as a route the planner takes. meta: {sig, local, found: tripRoads' whole answer} */
+  function toRaw(r, meta) {
+    var F = R(), B = meta.found && meta.found.bridges, st = steps(r), dur = Math.round(r.minutes * 60) + 's', likely = [], unsure = [];
+    (r.low && r.low.unsure || []).forEach(function (h) { var l = h.likely ? likely : unsure; if (!l.some(function (x) { return x.id === h.bridge.id; })) l.push(Object.assign(bridge(h.bridge), { mi: h.d / MI })); });
+    return { description: title(r), distanceMeters: r.miles * MI, duration: dur, polyline: { encodedPolyline: F.encode(r.pts, 5) }, legs: [{ distanceMeters: r.miles * MI, duration: dur, steps: st }],
+      truck: { v: VERSION, sig: meta.sig, hasToll: !!r.hasToll, local: meta.local || null, topMph: meta.topMph || null, needIn: meta.found && meta.found.rig ? meta.found.rig.heightIn : null, likely: likely, unsure: unsure,
+        avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded),
+        knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null } };
+  }
+  /** The planned roads for TruckRoute.planTrip's guide. raws: each trip leg's chosen route; miles: the plan's own length. */
+  function guide(raws, miles) {
+    if (!raws.length || !raws.every(function (r) { return r && r.truck && r.truck.shape; })) return null;
+    var F = R(), pts = [], high = [], base = 0, all = true;
+    raws.forEach(function (r) {
+      var p = F.decode(r.truck.shape, 6), n = F.measure(p).length, h = r.truck.heights; if (h) h.list.forEach(function (z, i) { high.push([base + Math.min(n, i * h.every), z]); }); else all = false; base += n;
+      if (pts.length && p.length && F.hav(pts[pts.length - 1], p[0]) < 1) p = p.slice(1); pts = pts.concat(p);
+    });
+    var line = F.measure(pts);
+    return { pts: pts, line: line, miles: miles, hasToll: raws.some(function (r) { return r.truck.hasToll; }), minutes: raws.reduce(function (n, r) { return n + parseFloat(r.duration) / 60; }, 0), heights: all ? F.even(high, line.length) : null };
+  }
+
+  /** How far a leg's links are from the plan's miles for it (detours included). It matters over MI, or over SHARE of the leg
+   *  once that is at least LEAST_MI. */
+  var MATTERS = { MI: 2, SHARE: 0.03, LEAST_MI: 0.5 };
+  function against(leg, plan) { var d = leg.miles - plan.mi, a = Math.abs(d); return { diff: d, matters: a > MATTERS.MI || a > MATTERS.LEAST_MI && a > MATTERS.SHARE * plan.mi }; }
+  /**
+   * Measured detours for the plan's fuel stops. What a leg's links add to its planned road goes to the fuel stops at
+   * its ends: half each, or all of it to the only one. rows: [{miles, roadMi (the plan, no detours), from, to: fuel stop ids or
+   * null}] -> {id: miles}
+   */
+  function detours(rows) {
+    var out = {}; rows.forEach(function (r) { var ids = [r.from, r.to].filter(Boolean); ids.forEach(function (id) { out[id] = (out[id] || 0) + (r.miles - r.roadMi) / ids.length; }); });
+    Object.keys(out).forEach(function (k) { out[k] = Math.max(0, Math.round(out[k] * 100) / 100); }); return out;
+  }
+
+  /** For the Hazards card: what is known of low bridges on a route. */
+  function bridges(raw) {
+    var t = raw && raw.truck; if (!t) return null;
+    function line(b) { return low().label(b); }
+    return { needIn: t.needIn, checked: t.checked, partial: t.partial, crowded: t.crowded, date: t.listDate, likely: (t.likely || []).map(line), near: (t.unsure || []).map(line), avoided: (t.avoided || []).map(line) };
+  }
+
+  var api = { VERSION: VERSION, MOST: MOST, MATTERS: MATTERS, sig: sig, fits: fits, road: road, steps: steps, toRaw: toRaw, guide: guide, against: against, detours: detours, bridges: bridges };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoads = api;
+})(typeof window === 'undefined' ? globalThis : window);
