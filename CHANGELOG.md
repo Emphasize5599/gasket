@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.670 — 2026-12-22
+
+- Towing and big-rig trips now count the hills on your route and the wind forecast for the hours you're on each stretch, in fuel use, range and fuel stops.
+- They replace the flat 5% extra fuel. Miles where either one can't be read keep the 5%.
+- The towing card says how much fuel hills and wind add or save, and what couldn't be read. These are estimates.
+- Truck routes use the hills already on your Umbrel's map. Car routes download heights, about 2 to 3 MB per 100 miles the first time.
+- Trips without a trailer don't change.
+
 ## 0.0.669 — 2026-12-22
 
 - Truck trips with many stops no longer ask your Umbrel for everything at once, which could make it refuse some legs or skip their bridge checks.

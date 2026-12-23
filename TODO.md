@@ -37,9 +37,9 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 | T5 | Range and fuel stops while towing | Shipped 0.0.665 (docs/TOWING_RANGE.md). Needs real fill-ups to check |
 | T6 | Trailer width, height and shape as drag | Shipped 0.0.665 (docs/LOAD_FUEL.md) |
 | T7 | Speed above 55 mph in gas and diesel fuel | Shipped 0.0.665 for towing only. Trips without a trailer are unchanged above 61 mph |
-| T8 | Headwind and crosswind in fuel | Calculation and wind reader built, not connected to trips. Every towed mile gets 5% extra until then |
+| T8 | Headwind and crosswind in fuel | Shipped 0.0.670 (docs/TOWING_RANGE.md, H1-H14). Needs a phone check and a real fill-up. Later: crosswind safety warnings by rig size and wind angle |
 | T9 | Load weight in fuel | Shipped 0.0.665 for towing |
-| T10 | Hills in fuel | Calculation and height reader built, not connected to trips. Same 5% extra as T8 |
+| T10 | Hills in fuel | Shipped 0.0.670, with T8. Truck routes use the Umbrel map's heights; car routes download them |
 | T11 | Engine and gearing efficiency | Dropped by the owner 2026-12-22: average mileage already includes shifting and throttle |
 | T12 | Learning from real fill-ups | Not started. Corrects whatever the subjects above get wrong |
 | T13 | DEF use and cost | Shipped 0.0.665: gallons and refill stops, no prices (owner 2026-12-22). Untagged big-chain truck stops count as "probably has DEF, check first" (coordinator decision, docs/DEF.md). |

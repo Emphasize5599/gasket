@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.670 - hills and wind in towing fuel (T8, T10)
+
+Merged trips/wind-and-hills (4a6201d). tripconditions.js reads and shares hills and wind and puts them on model.plain.cond; loadfuel.js does the sums; Trip.loaded is still the only place a trailer changes a model. planAsync calls roadFuel before planning and once more after the stops are chosen, because stops move the hours. Traffic.overlay keeps hills and drops wind. Checked against a separate hand formula: 20 mi of 3% climb and a 20 mph headwind within 10% for a semi and a pickup with a camper. On the owner's Umbrel, Denver - Silverthorne: every mile read, about 2 s; semi 6.5 to 3.3 mpg up, 6.6 to 6.4 down. Assumptions H1-H14: docs/TOWING_RANGE.md. Not checked against real fill-ups or on a phone. rest-tolerance-ui failed once in Trips' full run and passed on every rerun; watch it.
+
 ## 0.0.669 - truck questions wait their turn
 
 The Route step asks for every leg at once and Gasket Truck Routes refuses a ninth question at a time (MAX_ACTIVE 8, valhalla_busy). companionIo in truckroute.js now lets 3 through at a time across all legs and waits out valhalla_busy and valhalla_starting (six more tries, 20 s in all). Checked on the owner's Umbrel (whole US with hills, Truck Routes 0.1.2): nine legs at once, 117 questions, 17 s, every road read; Chicago - Cleveland 60 questions, 54 s; Dallas - Denver 31, 32 s. The bans went into that map in about 2 minutes and the Albuquerque test (tools/valhalla-truck-bans.js) passes on it. A delivery on Tramway still drove 10.8 miles on banned road: see T1's known gaps.
