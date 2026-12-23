@@ -1548,7 +1548,7 @@
     var used = function (k) { return P.citgoRedeemed(S,k,mk); };
     var heading='<h1>' + (onboarding ? 'Set up Gasket' : 'Settings') + '</h1>',h='';
     if (onboarding) h += '<p class="lead">Start without an API key. Website searches are slower and coverage varies.</p>';
-    h+='<button class="btn tonal" id="sDemo">Let me test Gasket out with demo data</button><p class="lead small keep">Adds four example vehicles only—no stations, prices or trips. Your existing vehicles are kept.</p>';
+    h+='<button class="btn tonal" id="sDemo">Demo vehicles...</button><p class="lead small keep">Example cars, trucks and buses to try Gasket with. Add them in sets, and remove them all at once.</p>';
     h += '<div class="card"><h3>Station discovery</h3><div class="field"><div class="lbl">Prefer website discovery<small>Works without an API key for nearby and route searches. Scans overlapping areas and scrolls each result list. Slower and less consistent: websites can omit stations or prices, stall, or restrict access. No automatic paid fallback. Without a key this method is selected automatically; with a key you can choose either method.</small></div>' + sw('keylessRegular',!!S.keylessRegular) + '</div></div>';
     h+=WorkerSettings.html(window.__app,S.keylessWorkers);
     h += '<div class="card"><h3>Google API key · recommended</h3><p class="lead small">Optional. Faster station discovery and more reliable trip planning.</p>' +
@@ -1713,7 +1713,7 @@
       confirmDel({ title: 'Clear the debug log?', action: 'Clear' }).then(function (ok) { if (!ok) return; if (window.FLog) FLog.clear(); $('logCount').textContent = '0 entries'; toast('Log cleared.'); });
     };
     $('sDemo').onclick = function () {
-      closeSettings(false);if(window.Garage)Garage.installDemo();
+      DemoUI.open();
     };
     if(window.SettingsNav)SettingsNav.attach(window.__app,pg);
     if(window.ChargerData)ChargerData.attach(pg);if(window.RidbUI)RidbUI.attach(pg);if(window.EpaList)EpaList.attach(pg);

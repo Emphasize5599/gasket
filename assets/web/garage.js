@@ -122,8 +122,18 @@
   function rangeMi(c) { c = c || car(); var m = obsHwy(c) && obsCity(c) ? harm(obsCity(c), obsHwy(c)) : 0; return m > 0 && +c.tank > 0 ? m * +c.tank : (c.epa && +c.epa.range) || 0; }
 
   // ---------- data ----------
-  function installDemo(onlyDually){var added=0;window.DemoCars.create().forEach(function(c){if(onlyDually&&c.id!=='demo-ram3500'||S.cars.some(function(x){return x.id===c.id;}))return;S.cars.push(c);added++;});if(!S.carId&&S.cars.length)S.carId=S.cars[0].id;if(added){Object.assign(S.trip||(S.trip={}),DemoCars.tripDefaults());changed();draw();}return added;}
-  function addDuallyDemo(){return installDemo(true);}
+  /** Adds demo vehicles (ids; none given = the setup walkthrough's four). Trip settings and templates are never touched. */
+  function installDemo(ids){var added=0;DemoCars.create(ids||DemoCars.STARTER).forEach(function(c){if(S.cars.some(function(x){return x.id===c.id;}))return;S.cars.push(c);added++;});if(!S.carId&&S.cars.length)S.carId=S.cars[0].id;if(added){LG.info('car','Demo vehicles added',{added:added});changed();draw();}return added;}
+  function addDuallyDemo(){return installDemo(['demo-ram3500']);}
+  function isDemo(c){return !!c&&c.demoMileage===true&&/^demo-/.test(c.id);}
+  /** Removes demo vehicles only (ids; none given = all of them). The caller asks first. */
+  function removeDemo(ids){
+    var before=S.cars.length;S.cars=S.cars.filter(function(c){return !(isDemo(c)&&(!ids||ids.indexOf(c.id)>=0));});var gone=before-S.cars.length;if(!gone)return 0;
+    if(!S.cars.some(function(c){return c.id===S.carId;})){S.carId=S.cars.length?S.cars[0].id:'';editing=false;editSnap=null;}
+    LG.info('car','Demo vehicles removed',{removed:gone});draw();changed();return gone;
+  }
+  // demos an older version added: the ones nobody edited get today's data, once every script is loaded (they need climate.js)
+  document.addEventListener('DOMContentLoaded',function(){var done=window.DemoCars?DemoCars.upgrade(S.cars):[];if(done.length){LG.info('car','Demo vehicles updated',{cars:done});save();}});
   function seedInfo(id) {
     if (id === 'corolla20') return { engine: '1.8L Inline 4 Cyl (2ZR-FXE)', asp: 'na', trans: 'ecvt', drive: 'fwd', features: ['Atkinson cycle', 'Port injection', 'Variable valve timing', 'DOHC', 'Regenerative braking'] };
     if (id === 'venza12') return { engine: '3.5L V6 (2GR-FE)', asp: 'na', trans: 'auto', transN: 6, drive: 'fwd', features: ['Port injection', 'Variable valve timing', 'DOHC'] };
@@ -342,8 +352,8 @@
     if (c.phev) h += '<p class="lead small keep phev-line" id="gPhevLine">' + esc(phevMsg(c.phev)) + '</p>';
     else if (PHEV.offerable(c)) h += phevOffer('tile');
     h += '</section><details class="g-obs g-info g-car-section" id="gInfo"' + (infoOpen ? ' open' : '') + '><summary>About this car<button type="button" class="btn tonal sm sum-edit" id="gInfoEdit">Edit</button></summary>' + infoView(c);
-    if(c.demoMileage)h += '<p class="lead small keep demo-data-note" style="color:var(--warn)">Demo setup values are illustrative; verify them before travel.'+(hasEpa(c)?' EPA mileage is sourced from the EPA.':' Mileage is illustrative, not EPA data.')+'</p>';
-    if(c.demoFeatures)h+='<p class="lead small keep">Demo coverage: '+esc(c.demoFeatures)+'</p>';
+    if(c.demoMileage)h += '<p class="lead small keep demo-data-note" style="color:var(--warn)">A demo vehicle, not yours: don’t plan a real drive with its size, weight or mileage.</p>'+(c.demoMpg?'<p class="lead small keep">Mileage: '+esc(c.demoMpg)+'</p>':'');
+    if(c.demoFeatures)h+='<p class="lead small keep">Good for trying: '+esc(c.demoFeatures)+'</p>';
     h += '</details></div><div class="card spd" id="tSpeed"></div>';
     h += '<details class="card g-obs" id="gObs"' + (obsOpen ? ' open' : '') + '><summary>Observed mileage</summary>' + obsPanel(c) + '</details>';
     h += '<details class="card g-obs g-tires" id="gTires"' + (tiresOpen ? ' open' : '') + '><summary><span>Tires<small id="gTiresLine">' + (window.Tires ? Tires.summaryHtml(c) : '') + '</small></span></summary><div id="gTiresIn"></div></details>';
@@ -657,7 +667,7 @@
       } });
   }
   function shortName(x) {
-    if(VehicleUse.commercial(x)&&!x.nick&&x.year&&x.model)return [x.year,x.make,x.model].join(' ');
+    if(VehicleUse.commercial(x)&&!x.nick&&x.year&&x.model)return [x.year,x.make,x.model].join(' ')+(x.demoMileage?' (demo)':'');
     if(x.addMode==='custom'&&!VehicleUse.commercial(x))return (x.nick||(x.year&&x.model?autoName(x):x.name)||'New car')+' (Custom)';
     if (x.nick) return x.nick + (x.demoMileage ? ' (demo)' : '');
     if (x.year && x.model) return autoName(x) + (x.demoMileage ? ' (demo)' : '');
@@ -2399,7 +2409,7 @@
     return out;
   }
 
-  window.Garage = { installDemo:installDemo, addDuallyDemo:addDuallyDemo, kind: kind, unit: unit, units: units, plugs: plugs, rangeMi: rangeMi, rangeHwy: rangeHwy, rangeFull: rangeFull, tireEffect: tireEffect, evSpeedFn: evSpeedFn, shortName: shortName, fromVpic: fromVpic, modelScore: modelScore, applyEpa: applyEpa, POWER: POWER,
+  window.Garage = { installDemo:installDemo, addDuallyDemo:addDuallyDemo, removeDemo:removeDemo, isDemo:isDemo, kind: kind, unit: unit, units: units, plugs: plugs, rangeMi: rangeMi, rangeHwy: rangeHwy, rangeFull: rangeFull, tireEffect: tireEffect, evSpeedFn: evSpeedFn, shortName: shortName, fromVpic: fromVpic, modelScore: modelScore, applyEpa: applyEpa, POWER: POWER,
     editVehicle:function(done){externalEditDone=done;var c=car();editSnap={id:c.id,before:JSON.stringify(c),previous:S.carId};editing=true;draw();},
     addVehicle:function(done){externalEditDone=done;addCar();},
     trimBusy: function () { return Object.keys(trimMem).some(function (k) { return trimMem[k].busy; }); },   // tests wait for the trim lookup's redraws

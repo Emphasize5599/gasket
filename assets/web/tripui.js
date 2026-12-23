@@ -2221,7 +2221,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         '<input type="datetime-local" id="tBackAt" value="' + esc(t.backAt || '') + '"></div>' + '</div>' + (windows?windows.html():'');
     }
     if (k === ST_PARAMS) {
-      fuel(); // apply a newly selected demo car's fuel and detour defaults before rendering inputs
+      fuel(); // apply a newly selected demo car's fuel before rendering inputs
       var kd = KIND();
       return (tmpl ? '' : '<div id="tTowHost"></div>') + '<div class="card"><h3>' + (tmpl ? 'Reserve' : kd === 'ev' ? 'How charged is it?' : 'How much gas do you have?') + '</h3>'+leaveNoteHtml()+'<div id="tFuel"'+(tmpl?' class="hidden"':'')+'></div><div id="tEmpty"'+(tmpl?' class="hidden"':'')+'></div>' +
         (kd==='ev'&&!tmpl?'<label class="nf"><span>Starting battery temperature (°C)</span><input id="tBatteryTemp" type="number" min="-40" max="65" step="1"></label><button type="button" class="btn tonal sm" id="tBatterySoak"></button>':'')+
@@ -2470,7 +2470,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   }
   /** How much is in the tank: S.trip.fuel ({mode: gauge / pct / miles, …}, see fuelgauge.js), filled in for this car. */
   function fuel() {var c=Garage.car();if(c.demoFuel&&c.power==='ev'&&!(c.demoFuelV>=2)){c.demoFuelV=2;if(c.demoFuel.mode==='pct'&&String(c.demoFuel.pct)==='100'){c.demoFuel.pct='80';if(S.trip.demoFuelCar===c.id)delete S.trip.demoFuelCar;}}   // 0.0.209: demo EVs start at 80%
-    if(c.demoFuel&&S.trip.demoFuelCar!==c.id){S.trip.fuel=Object.assign({},c.demoFuel);S.trip.milesLeft='';S.trip.demoFuelCar=c.id;S.trip.maxDetourMin=Number.isFinite(c.demoMaxDetourMin)?c.demoMaxDetourMin:c.power==='ev'||c.power==='h2'?30:7.5;}else if(!c.demoFuel)delete S.trip.demoFuelCar;return (S.trip.fuel = FuelGauge.math.norm(S.trip.fuel, KIND(), S.trip.milesLeft)); }
+    if(c.demoFuel&&S.trip.demoFuelCar!==c.id){S.trip.fuel=Object.assign({},c.demoFuel);S.trip.milesLeft='';S.trip.demoFuelCar=c.id;}else if(!c.demoFuel)delete S.trip.demoFuelCar;return (S.trip.fuel = FuelGauge.math.norm(S.trip.fuel, KIND(), S.trip.milesLeft)); }
   function fuelMiles() { return FuelGauge.math.miles(fuel(), Garage.tank(), Garage.carModel().comb); }
   function hasFuel() { var m = fuelMiles(); return m != null && m > 0; }   // an empty tank isn't an answer (see emptyHelp)
   /** Roads wind: a straight line times this is a fair guess at the miles to a station off the route. */
@@ -2602,7 +2602,6 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (v('tTankPrice') != null) t[tankPriceKey()] = v('tTankPrice').trim();
     if (v('tBuffer') != null) t.bufferMi = Math.max(0, parseFloat(v('tBuffer')) || 0);
     if (v('tMinSave') != null) { t.minSave = Math.max(0, parseFloat(v('tMinSave')) || 0); var mm = parseFloat(v('tMaxMin')); t.maxDetourMin = Number.isFinite(mm)?Math.round(Math.max(1,Math.min(30,mm))*10)/10:10; }
-    if(v('tMaxMin')!=null&&Garage.car().demoFuel)Garage.car().demoMaxDetourMin=t.maxDetourMin;
     A.save();
   }
   function collect() { collectSafe(); }
