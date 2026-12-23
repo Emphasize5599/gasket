@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.671 — 2026-12-23
+
+- Add car now asks Consumer or Commercial first, then the vehicle type.
+- Consumer: vehicles from the EPA's list, or Custom. Commercial: semi tractors, box trucks, buses, motorhomes and heavy-duty pickups from NHTSA's list, or Custom.
+- Vehicle types only name the fuels that exist: Gas / Diesel for commercial; Gas / Diesel / E85 / CNG / Hydrogen for consumer (the EPA lists CNG vehicles, not LNG).
+- Commercial vehicles need your own city and highway mileage, because the EPA doesn't rate them. The kind you pick also sets up truck routes and weigh stations.
+- Switching between types while adding a vehicle no longer clears what you entered.
+- The second "Vehicle type" menu is now called Speed curve, and "Commercial truck" is now "Weigh stations as rest stops".
+
 ## 0.0.670 — 2026-12-23
 
 - Truck routes: much less data between your Umbrel and your phone, which made long trips take many minutes to route away from home. Update Gasket Companion on your Umbrel to 0.1.22 for this.

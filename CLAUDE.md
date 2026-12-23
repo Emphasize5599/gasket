@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.671 - Consumer / Commercial when a vehicle is added
+
+Merged garage/vehicle-use (aaa9c48). vehicleuse.js holds the two menus, the kinds of commercial vehicle and NHTSA's lists; a commercial vehicle is an ordinary custom one plus use / useType / useKind, so saved vehicles, exports and backups are unchanged. NHTSA gives no weight, body or fuel, so the kind, fuel and mileage are asked. Decisions the owner may change: no hydrogen type under Commercial, a bus is routed as a straight truck, most motorhome brands need Custom (docs/VEHICLE_USE.md). gasweb-signedin failed once in Garage's full run on its 10 s timeout check; watch it.
+
 ## 0.0.670 - hills and wind in towing fuel (T8, T10)
 
 Merged trips/wind-and-hills (4a6201d). tripconditions.js reads and shares hills and wind and puts them on model.plain.cond; loadfuel.js does the sums; Trip.loaded is still the only place a trailer changes a model. planAsync calls roadFuel before planning and once more after the stops are chosen, because stops move the hours. Traffic.overlay keeps hills and drops wind. Checked against a separate hand formula: 20 mi of 3% climb and a 20 mph headwind within 10% for a semi and a pickup with a camper. On the owner's Umbrel, Denver - Silverthorne: every mile read, about 2 s; semi 6.5 to 3.3 mpg up, 6.6 to 6.4 down. Assumptions H1-H14: docs/TOWING_RANGE.md. Not checked against real fill-ups or on a phone. rest-tolerance-ui failed once in Trips' full run and passed on every rerun; watch it.
