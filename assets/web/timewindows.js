@@ -37,9 +37,6 @@
     rules=declineRules(rules);if(!rules.kinds.length||!reading||!Array.isArray(reading.hazards))return [];
     return reading.hazards.map(function(h){return kinds&&!kinds[h.kind]?Object.assign({},h,{kind:'alert'}):h;}).filter(function(h){return rules.kinds.indexOf(h.kind)>=0&&(h.areaUncertain||!nearEndpoints(h,totalMi,rules.endMiles));});
   }
-  // Nothing is let through automatically any more. tripui.js restCommit still asks; these always answer no.
-  function approvalRules(){return {enabled:false};}
-  function autoAllowed(){return false;}
   function signature(reading){
     if(!reading||reading.error)return stable({unknown:true,error:reading&&reading.error||'Forecast unavailable'});
     return stable({coverage:screeningIssues(reading).map(function(x){return x.code;}),hazards:(reading.hazards||[]).map(function(h){return {kind:h.kind,level:h.level,event:h.event||'',id:h.id||'',source:h.src||'',from:Math.round((+h.fromMi||0)*10)/10,to:Math.round((+h.toMi||0)*10)/10};}).sort(function(a,b){return stable(a).localeCompare(stable(b));})});
@@ -160,6 +157,6 @@
     var match=noLeaveOccurrences(wall,list).find(function(x){return !excluded||!excluded.includes(x.key);});
     return match?match.rule:null;
   }
-  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,declinedHazards:declinedHazards,approvalRules:approvalRules,autoAllowed:autoAllowed,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
+  var api={QUARTER:QUARTER,slotWidth:slotWidth,HOUR:HOUR,noLeave:noLeave,noLeaveOccurrences:noLeaveOccurrences,noLeaveRules:noLeaveRules,hours:hours,ranges:ranges,coverageIssues:coverageIssues,screeningIssues:screeningIssues,dataNotices:dataNotices,weatherScore:weatherScore,declineRules:declineRules,declinedHazards:declinedHazards,canFit:canFit,signature:signature,group:group,groupDecision:groupDecision,create:create,readings:readings,better:better,search:search,shortlist:shortlist,recommend:recommend,count:count};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.TimeWindows=api;
 })(typeof window==='undefined'?globalThis:window);

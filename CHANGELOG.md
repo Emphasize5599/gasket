@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.664 — 2026-12-22
+
+- Automatic hazard decline replaces automatic approval. Pick the hazards you don't want to drive in (Settings, Trip defaults). Departure times that meet one start crossed out on the Summary map, with the reason. Restore any you're okay with, and they stay restored. Nothing is picked at first, and your old approval choices are not carried over.
+- The Summary map keeps up much better while you scroll through departure times with a lot of weather on the map.
+- A gas search that fails or is cancelled without finding anything no longer clears the stations you already had.
+
 ## 0.0.663 — 2026-12-22
 
 - Much faster traffic checks when comparing many departure times. Quiet roads are read a few times a day instead of every 15 minutes, and Gasket estimates the times in between; busy roads are read more often. The trips it recommends still get a traffic reading for their own departure time.

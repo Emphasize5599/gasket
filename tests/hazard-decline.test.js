@@ -12,11 +12,11 @@ assert.deepEqual(hits(null,rain),[]);assert.deepEqual(hits({error:'offline',haza
 // near the ends: only a hazard wholly inside the zone is let through, and anything unclear is not
 const near={...rain,endMiles:50};for(const [a,b,out] of [[0,50,0],[250,300,0],[49,51,1],[249,251,1],[20,280,1],[100,150,1],[-1,20,1],[0,301,1],[20,10,1]])assert.equal(hits(read(haz(a,b)),near).length,out,a+'-'+b);
 assert.equal(hits(read(haz(0,20)),near,NaN).length,1);assert.equal(hits(read({kind:'rain'}),near).length,1);for(const n of [-1,'x',NaN,null])assert.equal(W.declineRules({...rain,endMiles:n}).endMiles,0);
-// restCommit (tripui.js) still asks these: nothing is let through automatically, whatever was saved
-assert.equal(W.approvalRules({version:2,allow:['rain']}).enabled,false);assert.equal(W.autoAllowed(read(),{version:2,allow:['rain']},kinds,300),false);assert.equal(W.autoReasons,undefined);
+// nothing is let through automatically any more
+for(const gone of ['approvalRules','autoAllowed','autoReasons'])assert.equal(W[gone],undefined);
 // per-trip settings, shares and imports: the new key travels, the old one doesn't come back or turn around
 const S={trip:{},hourlyHazardApproval:{version:2,allow:['rain']},hazardDecline:{version:1,kinds:['storm'],endMiles:5}},snap=P.read(S);assert.deepEqual(snap.top.hazardDecline,S.hazardDecline);assert(!('hourlyHazardApproval' in snap.top));
 for(const from of [P.fromShared({top:{hourlyHazardApproval:{version:2,allow:['rain']}},trip:{}}),{trip:{},top:{hourlyHazardApproval:{version:2,allow:['rain']}}}]){const T={trip:{}};P.apply(T,from);assert.deepEqual(W.declineRules(T.hazardDecline).kinds,[]);}
 assert.deepEqual(P.fromShared(P.share(snap)).top.hazardDecline,S.hazardDecline);
-const web=path.join(__dirname,'../assets/web');for(const f of fs.readdirSync(web).filter(f=>/\.(js|html)$/.test(f))){let s=fs.readFileSync(path.join(web,f),'utf8');if(f==='tripui.js')s=s.replace('rules=TimeWindows.approvalRules(S.hourlyHazardApproval)','').replace("'limitLookup','hourlyHazardApproval'",'').replace('your automatic-approval rules still apply','');assert(!/hourlyHazardApproval|HazardApproval|[Aa]utomatic(ally)? (hazard )?approv/.test(s),f+' still speaks of automatic approval');}
+const web=path.join(__dirname,'../assets/web');for(const f of fs.readdirSync(web).filter(f=>/\.(js|html)$/.test(f))){const s=fs.readFileSync(path.join(web,f),'utf8');if(f==='tripui.js')assert(s.includes("'limitLookup','hazardDecline'"),'changing the picked hazards marks saved plans as out of date');assert(!/hourlyHazardApproval|HazardApproval|[Aa]utomatic(ally)? (hazard )?approv/.test(s),f+' still speaks of automatic approval');}
 console.log('Hazard decline: own key, starts empty, picked kinds only, end zones, unknown and unrated hazards, old approvals never turn into declines.');
