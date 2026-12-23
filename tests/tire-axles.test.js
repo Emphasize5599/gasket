@@ -41,6 +41,9 @@ assert.match(said,/Front tires: measured 16/);assert.match(said,/driver-side dua
  await p.click('#tzTr_v');await p.waitForSelector('#ttBy');await p.click('[data-tr-by="depth"]');await p.waitForSelector('[data-tr-corner="v:a2ro"]');assert.equal(await p.locator('[data-tr-corner]').count(),8);
  await p.selectOption('[data-tr-corner="v:a1lo"]','9');await p.waitForFunction(()=>Garage.car().tires.corners['v:a1lo'].depth===9);assert.ok(await p.evaluate(()=>{const b=document.querySelector('.sub-body');return b.scrollWidth<=b.clientWidth;}));
  await p.evaluate(()=>window.onBack());await p.waitForFunction(()=>!document.querySelector('#ttBy'));
+ // each rear tire's own page: a truck tire asks for no warranty
+ await p.evaluate(()=>{const t=Garage.car().tires;t.type='Commercial Drive';t.corners.split=true;t.corners.mode='miles';t.corners.axles=[{dual:true}];Garage.redraw();});await p.click('#tzDet');await p.click('[data-tire="r2li"]');await p.waitForSelector('#tpMiles');assert.equal(await p.locator('#tpWarranty').count(),0);await p.fill('#tpMiles','50000');await p.press('#tpMiles','Tab');await p.waitForFunction(()=>document.querySelector('#tpMiles').value==='50000');
+ await p.evaluate(()=>window.onBack());await p.waitForSelector('#tzAxles');await p.evaluate(()=>window.onBack());{const d=await p.waitForSelector('#cfmYes',{timeout:700}).catch(()=>null);if(d)await d.click();}await p.waitForFunction(()=>!document.querySelector('#tzAxles'));
  // a car sees none of this
  await p.evaluate(()=>{__app.S.carId='small';Garage.redraw();document.querySelector('#gTires').open=true;});await p.click('#tzDet');await p.waitForSelector('#tzSame');assert.equal(await p.locator('#tzAxles').count(),0);
  assert.deepEqual(errors,[]);await p.close();}console.log('tires: rear axles, truck sizes, measured trailers; older saves unchanged');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

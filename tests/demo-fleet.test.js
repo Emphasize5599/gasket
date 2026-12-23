@@ -75,4 +75,33 @@ for (const [what, change] of Object.entries(edits)) for (let i = 0; i < 4; i++) 
   assert.deepEqual(D.upgrade(list), D.STARTER.filter(id => id !== list[i].id), list[i].id + ' with an edited ' + what + ' is left alone');
   assert.equal(JSON.stringify(list[i]), kept);
 }
+{
+  // 0.0.676's fifteen: all replaced when untouched, none of the new kinds of edit is lost
+  const v3 = () => JSON.parse(fs.readFileSync('tests/fixtures/demo-set-3.json', 'utf8'));
+  assert.equal(D.upgrade(v3()).length, 15);
+  for (const [what, change] of Object.entries({ 'broken A/C': c => { c.climate.acBroken = true; }, 'a trailer tire model': c => { (c.tires.trailers || []).length ? c.tires.trailers[0].model = 'X' : c.nick = 'x'; }, 'an axle': c => { c.tires.corners = Object.assign({}, c.tires.corners, { axles: [{ dual: true }] }); }, 'a wear grade': c => { c.tires.utqg = { tw: 500 }; } })) { const l = v3(); l.forEach(change); assert.deepEqual(D.upgrade(l), [], what); }
+}
+
+// ---------- tires: nothing a person sees is blank ----------
+for (const c of cars) {
+  const t = c.tires, all = [t].concat(t.trailers || []), each = k => t.corners && t.corners[k] || {};
+  for (const u of all) { assert(u.size && u.type && u.brand && u.model, c.id + ': ' + (u.name || 'its own') + ' tires'); assert.equal(M.normSize(u.size), u.size); if (!M.heavyType(u.type) && u.type !== 'Trailer' && !/^(235\/80R17|225\/75R16)$/.test(u.size)) assert(u.utqg && u.warrantyMi, c.id + ': grades and warranty of ' + u.model); }
+  for (const p of M.positions({ towMode: true, corners: t.corners, trailers: (t.trailers || []).map(x => Object.assign({}, x, { hooked: true })) }).filter(p => p.trailer)) { const e = each(p.k); assert(+e.depth > 0 && M.dotOk(e.dot), c.id + ' ' + p.name); }
+  if (t.corners && t.corners.split) for (const p of M.positions(t).filter(p => !p.trailer)) assert(M.depthAt(t, p) != null && M.dotOk(each(p.k).dot), c.id + ' ' + p.name); else assert(M.dotOk(t.tread.dot), c.id);
+  const all2 = M.positions(t).filter(p => !p.trailer); for (const p of all2) { const d = M.depthAt(t, p, c.info.drive), nd = each(p.k).newDepth || t.newDepth; if (d != null) assert(d <= nd, c.id + ' ' + p.name + ': not deeper than new'); }
+}
+const wheels = id => M.positions(by[id].tires).filter(p => !p.trailer).length;
+assert.deepEqual(['demo-semi', 'demo-coach', 'demo-artic', 'demo-npr', 'demo-tundra'].map(wheels), [10, 8, 10, 6, 4]);
+assert.deepEqual(M.positions(by['demo-daycab'].tires).filter(p => /^r2/.test(p.k)).map(p => M.depthAt(by['demo-daycab'].tires, p)), [4, 3, 3, 4], 'a worn drive axle');
+
+// ---------- air conditioning: broken on one vehicle in three sets, never fitted on one, working somewhere in every set ----------
+const Cl = globalThis.ClimateMath; assert.deepEqual(cars.filter(c => c.climate.acBroken).map(c => c.id), ['demo-tundra', 'demo-npr', 'demo-classc']);
+assert.deepEqual(cars.filter(c => !Cl.acAvailable(c)).map(c => c.id), ['demo-tundra', 'demo-npr', 'demo-artic', 'demo-classc']);
+for (const s of D.SETS) assert(s.ids.some(id => Cl.acAvailable(by[id])), s.id); for (const c of cars) assert.equal(/air condition/i.test(c.demoFeatures), !Cl.acAvailable(c), c.id + ' says so');
+
+// ---------- photos ----------
+assert.deepEqual(cars.filter(c => !D.photo(c)).map(c => c.id), ['demo-classa', 'demo-classc'], 'no honest photo: the drawing');
+for (const c of cars) { const p = D.photo(c); if (p) assert(/^https:\/\/thumb\.wikimedia\.org\//.test(p.url) && !/\?/.test(p.url) && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(p.page) && p.artist && p.license, c.id); }
+assert.equal(D.photo(Object.assign({}, by['demo-semi'], { model: 'M2' })), null, 'only while it is still that vehicle');
+
 console.log('demo fleet: ' + cars.length + ' complete vehicles in ' + D.SETS.length + ' sets; only unedited older demos are updated');

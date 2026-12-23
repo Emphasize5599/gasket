@@ -82,3 +82,17 @@ assert.equal(C.photoModel({model:'Corolla Hybrid (Normal/Eco modes)'}),'Corolla 
 assert.equal(C.closestModel([{model:'COROLLA CROSS'},{model:'COROLLA'},{model:'COROLLA HYBRID'}],{model:'Corolla Hybrid (Sport mode)'}),'COROLLA HYBRID');
 assert.equal(C.closestModel([{model:'COROLLA CROSS'},{model:'COROLLA'}],{model:'Corolla Hybrid'}),'COROLLA');
 assert.equal(C.closestModel([{model:'COROLLA CROSS'}],{model:'Corolla Hybrid'}),'Corolla Hybrid','never silently choose a different body');
+// Commons captions: "22 Ram 3500 …" names a model year; a big truck's duals are never in its caption; a model's own look decides, for the listed trucks only
+{
+  const pg=(title,desc)=>({title:'File:'+title,imageinfo:[{url:'u',thumburl:'u',descriptionurl:'d',width:2000,height:1200,extmetadata:{LicenseShortName:{value:'CC0'},Artist:{value:'A'},ImageDescription:{value:desc||''}}}]});
+  const pick=(title,car)=>{const x=C.wikiPick([pg(title)],car);return x&&x.title;};
+  const tundra={year:2022,make:'Toyota',model:'Tundra 4WD'};
+  assert.equal(pick('22 Toyota Tundra SR5.jpg',tundra),'22 Toyota Tundra SR5.jpg');assert.equal(pick('19 Toyota Tundra SR5.jpg',tundra),null);assert.equal(pick('Toyota Tundra.jpg',tundra),null,'an undated photo still isn\'t trusted');
+  assert.equal(pick('95 Toyota Tundra.jpg',{year:2095,make:'Toyota',model:'Tundra'}),null,'95 is 1995');
+  const f650={year:2024,make:'Ford',model:'F-650',largeVehicle:'straight',tires:{corners:{dually:true}}};
+  assert.equal(pick('25 Ford F-650 Super Duty XL.jpg',f650),'25 Ford F-650 Super Duty XL.jpg');assert.equal(pick('25 Ford F-350 XL.jpg',{year:2024,make:'Ford',model:'F-350',tires:{corners:{dually:true}}}),null,'a pickup\'s duals still have to be in the photo');
+  const semi={year:2024,make:'Freightliner',model:'Cascadia',largeVehicle:'semi'};
+  assert.equal(pick('2019 Freightliner Cascadia sleeper.jpg',semi),'2019 Freightliner Cascadia sleeper.jpg');assert.equal(pick('Freightliner Cascadia 2013.jpg',semi),null,'the older cab');assert.equal(pick('2019 Toyota Tundra.jpg',tundra),null,'cars stay strict');
+  assert.equal(C.which({pic:{demo:{url:'d'},nhtsa:{url:'n'}}},false),'demo');assert.equal(C.which({year:2020,make:'A',model:'B',pic:{demo:{url:'d'},chosen:{url:'c',sig:C.sig({year:2020,make:'A',model:'B'})}}},false),'chosen','a photo you chose wins');
+  assert.equal(C.which({pic:{demo:{url:'d',imageFail:Date.now()},nhtsa:{url:'n'}}},false),'nhtsa');
+}

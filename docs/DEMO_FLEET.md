@@ -13,7 +13,7 @@ Demo vehicles (`assets/web/demoui.js`). Tests: `tests/demo-fleet.test.js`, `test
 - Adding, choosing or removing a demo changes no trip setting and no template. Before, adding them wrote a buffer, detour, price and minimum
   saving into the trip settings, and choosing one wrote its own maximum detour, also while a template was open. The only thing a demo still
   brings to a trip is how full its tank is.
-- **Older demos** (0.0.143 to 0.0.673): at the next start, one that nobody edited gets the new data and keeps its place, photos, recalls and trip choices. If
+- **Older demos** (0.0.143 to 0.0.676): at the next start, one that nobody edited gets the new data and keeps its place, photos, recalls and trip choices. If
   anything on it was changed, it stays exactly as it is. To get the new version, remove it and add its set again.
 
 ## Grades
@@ -86,7 +86,6 @@ Not used: Cars.com's F-250 test (no F-250 in the fleet) and Freightliner's 10.67
 | `demo-f650` 2024 Ford F-650 with a 26 ft box | 12 ft tall, 25,999 lb at most, 13,140 lb empty, 60 gal, 8 to 10 mpg | A | U-Haul's 26 ft truck [14]. U-Haul calls the mpg an estimate for ideal driving, and doesn't name the make |
 | | 35 ft long, tires | I | |
 
-The tires page has no way to enter ten wheels on a tractor, so semis have one answer for all tires.
 
 ### Buses and motorhomes
 
@@ -112,6 +111,84 @@ City mileage of every commercial vehicle except `demo-artic` is **I**: no source
 - Mileage of the fifth wheel, both flatbeds behind other trucks, and the class A with its car: Gasket estimates these, so estimating gets tested too.
 - VINs: never in a demo.
 - Tread, tire dates, the mileage log and climate settings are made up on all of them. The four original demos keep their deliberate tire problems.
+
+## Tires
+
+Every box on every tire page is filled in: each wheel of the vehicle, of every trailer (hooked up or saved), and the spare. The
+tire models are real ones sold in that exact size. **How worn they are, their miles and their dates are made up (I).**
+
+| Tire | On | Tread when new | Wear grades, mileage warranty | Grade | Source |
+|---|---|---|---|---|---|
+| Bridgestone Turanza QuietTrack 195/65R15, 235/45R18, 225/65R17 | Prius Prime; the Model 3's odd tire; the towed car | 10, 9, 9 | 800 A A, 80,000 mi | C | tiresize.com |
+| Michelin Primacy MXM4 235/45R18 98W | Model 3 | 8 | 500 A A, 45,000 mi | C | tiresize.com, T Sportline |
+| Michelin Primacy Tour A/S 235/55R19 105W | Mirai | 9 | 540 A A, 45,000 mi | C | tiresize.com |
+| Michelin Defender LTX M/S2 275/60R20 116H | Silverado | 11 | 820 B A, 70,000 mi | C | tiresize.com, Discount Tire |
+| General Grabber HTS60 265/70R18 116T | Tundra | 12 | 680 A B, 65,000 mi | C | tiresize.com |
+| General Grabber HTS60 LT235/80R17 | Ram | 14 | not graded, 50,000 mi | C | tiresize.com |
+| Firestone Transforce HT2 LT235/80R17, LT225/75R16 | the Ram's odd inner dual; class C | 15, 14 | not graded, none | A for no grades and no warranty (Firestone), C for depth | [17], tiresize.com |
+| Goodyear Endurance ST225/75R15, ST235/80R16 | enclosed trailer, camper; horse trailer, flatbed | 8 | none | A | Goodyear [18] |
+| Goodyear G114 LHT 215/75R17.5 | fifth wheel | 16 | none | C | Discount Tire, Simple Tire |
+| Bridgestone R213 Ecopia 295/75R22.5 | semis, front | 18 | none | A | Bridgestone data book 2022 [19] |
+| Bridgestone M713 Ecopia, M760 Ecopia 295/75R22.5 | semis, drive axles; the tanker's odd one | 24, 27 | none | A | [19] |
+| Bridgestone R123 Ecopia 295/75R22.5, 255/70R22.5, 11R24.5 | van, flatbeds, tank | 11 | none | A | [19] |
+| Bridgestone M704 225/70R19.5 | NPR-HD | 20 | none | A | [19] |
+| Bridgestone R250 ED 255/70R22.5 | F-650 | 18 | none | A | [19] |
+| Michelin X Line Energy Z Coach 315/80R22.5 | coach | 17 | none | A | Michelin [20] |
+| Michelin X InCity Z, X InCity Grip D 305/70R22.5 | articulated bus: front; both rear axles | 22, 24 | none | A | Michelin [21]. The first one's data sheet has a jumbled table: 22 is read next to this size's load and diameter |
+| Michelin XRV 235/80R22.5 | class A | 16 | none | A | Michelin [22] |
+
+- Goodyear Marathon (the Endurance's predecessor) is on the two old trailer tires; its 8/32 in is assumed (I).
+- The Ram's Transforce has no mileage warranty, so its wear estimate uses the truck's 50,000 miles.
+- The Mirai's tires are dated 2016 on purpose, to get the ten-year warning. No 2021 Mirai left the factory like that.
+- Which axles have duals: semis both rear axles, coach drive axle only (its tag axle has two tires), articulated bus both rear axles
+  (ten tires; not found in a source, I).
+
+Problems on purpose:
+
+| Demo | Problem |
+|---|---|
+| `demo-prime` | new fronts, worn and aging rears |
+| `demo-ram3500` | unrotated fronts past their warranty, a different inner dual, a 12-year-old tire, ten-year-old tires on one trailer axle |
+| `demo-tesla` | tread too far apart for all-wheel drive, one different tire |
+| `demo-mirai` | never rotated, ten years old, an aging spare |
+| `demo-daycab` | second drive axle worn to 3 and 4/32 in |
+| `demo-tanker` | one inner dual of another model, 8/32 in deeper than its partner |
+| `demo-tundra` | one camper tire over ten years old |
+
+The other eight are in good shape, to compare with.
+
+## Air conditioning
+
+Broken: `demo-tundra`, `demo-npr`, `demo-classc`. Never fitted: `demo-artic` (I: plausible for a Seattle bus of 2004, not looked up).
+Working on every other demo, so each set has both.
+
+## Photos
+
+Thirteen demos show a photo from Wikimedia Commons that was looked at by hand: right model and generation, no readable plate, a
+license that allows it, credited under the picture. The phone fetches it like any other car's photo. A photo you chose wins, then a Fuel
+API color you picked, then this one. The list is `PHOTOS` in `assets/web/democars.js`.
+
+| Demo | What the photo is |
+|---|---|
+| `demo-prime`, `demo-tundra` | the same year and trim |
+| `demo-tesla`, `demo-mirai` | the same year |
+| `demo-silverado` | an LT photographed in 2024, with the grille used since 2022 |
+| `demo-ram3500` | a 2022 Tradesman with dual rear wheels, same look |
+| `demo-npr` | a 2024 NPR-HD gas box truck |
+| `demo-f650` | U-Haul's 26 ft truck, the one its figures come from |
+| `demo-semi`, `demo-daycab`, `demo-tanker` | sleeper with a 53 ft van, day cab, day cab with a fuel tank. Year not given; this generation's cab |
+| `demo-coach` | a J4500 photographed in 2021 |
+| `demo-artic` | a Seattle D60LF (Sound Transit, run by King County Metro) |
+
+**No honest match:** `demo-classa` (Winnebago Vista) and `demo-classc` (Thor Four Winds; Commons only has a 1994 one). They keep the drawing.
+
+What the lookups answered on December 23, 2026: NHTSA has a photo for the Prius Prime, Model 3, Mirai and Tundra; for the
+Silverado only under "Silverado 1500", which isn't the EPA's name for it; for none of the rest. Commons search answered "too busy"
+to about half the requests. Gasket took that for "no photo" and waited a day; now it asks again after 15 minutes.
+
+For real vehicles, two things changed in how Commons photos are matched. "22 Ram 3500" is read as model year 2022. A big truck,
+bus or motorhome no longer needs "dually" in the caption. Only the Freightliner Cascadia also accepts any year of its generation, 2018
+to 2025 (CCJ calls the previous update the 2018 one, and the next went into production in mid-2025). Cars are matched as strictly as before.
 
 ## Test matrix
 
@@ -175,3 +252,9 @@ It prints `gap` for the length and weight trips a plain Valhalla is known to mis
 14. https://www.uhaul.com/Trucks/26ft-Moving-Truck/FN
 15. https://www.afdc.energy.gov/pdfs/39742.pdf
 16. https://www.winnebago.com/models/product/motorhomes/class-a/2022-vista/31b
+17. https://www.firestonecompleteautocare.com/tires/brands/firestone/transforceht2/2766
+18. https://usvonpa1prdsharedasa02.blob.core.windows.net/goodyear/endurance.pdf
+19. Bridgestone 2022 Truck Tire Data Book: https://www.usautoforce.com/wp-content/uploads/2023/03/Truck-Tire-Data-Book.pdf
+20. https://business.michelinman.com/tires/michelin-x-line-energy-z-coach
+21. https://business.michelinman.com/tires/michelin-x-incity-z-sl and https://business.michelinman.com/tires/michelin-x-incity-grip-d
+22. https://business.michelinman.com/tires/michelin-xrv

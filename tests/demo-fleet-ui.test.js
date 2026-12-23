@@ -12,7 +12,7 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
       await p.goto(url); await require('./onboarding-ui')(p);
       const before = await p.evaluate(() => {
         const S = __app.S; S.cars = [{ id: 'mine', year: 2020, make: 'Testmake', model: 'Testcar', trim: 'Base', name: 'Mine', type: 'car', power: 'gas', grade: 'regular', tank: 12, obs: { city: 30, hwy: 40 }, entries: [], info: {} }]; S.carId = 'mine';
-        S.trip.bufferMi = 33; S.trip.minSave = 2.5; S.trip.maxDetourMin = 12; S.tripDefaults = TripPrefs.read(S); __app.save(); TripPrefs.templates(S); window.keep = () => JSON.stringify([S.trip, S.tripDefaults, S.tripTemplates, S.cars.filter(c => c.id === 'mine'), S.tripTemplateId]); return keep();
+        S.trip.bufferMi = 33; S.trip.minSave = 2.5; S.trip.maxDetourMin = 12; S.tripDefaults = TripPrefs.read(S); __app.save(); TripPrefs.templates(S); window.keep = () => JSON.stringify([S.trip, S.tripDefaults, S.tripTemplates, S.cars.filter(c => c.id === 'mine').map(c => Object.assign({}, c, { recalls: 0, pic: 0 })), S.tripTemplateId]); return keep();
       });
       await p.click('#btnSettings'); await require('./settings-ui')(p, 'help'); await p.click('#sDemo'); await p.waitForSelector('.demo-set');
       assert.equal(await p.locator('.demo-set').count(), 4); assert.equal(await p.isDisabled('#demoRemoveAll'), true); assert.equal(await wide(), false); await shot('sets');
@@ -43,8 +43,8 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
     const p = await b.newPage(), cars = JSON.parse(fs.readFileSync('tests/fixtures/demo-set-2.json', 'utf8')); cars[3].tank = 5;
     await p.addInitScript(s => sessionStorage.setItem('standinRestored', JSON.stringify({ s })), JSON.stringify({ setupDone: true, cars, carId: 'demo-ram3500' }));
     await p.goto(url + '#restored');
-    assert.deepEqual(await p.evaluate(() => __app.S.cars.map(c => [c.id, c.demoSet])), [['demo-prime', 3], ['demo-ram3500', 3], ['demo-tesla', 3], ['demo-mirai', 2]]);
-    assert.deepEqual(await p.evaluate(() => [__app.S.cars[3].tank, __app.S.carId, __app.S.cars[1].climate.presets.length > 5, JSON.parse(__app.N.loadSettings()).cars[1].demoSet]), [5, 'demo-ram3500', true, 3], 'the edit, the selection and the climate presets are there, and it is saved');
+    assert.deepEqual(await p.evaluate(() => __app.S.cars.map(c => [c.id, c.demoSet])), [['demo-prime', 4], ['demo-ram3500', 4], ['demo-tesla', 4], ['demo-mirai', 2]]);
+    assert.deepEqual(await p.evaluate(() => [__app.S.cars[3].tank, __app.S.carId, __app.S.cars[1].climate.presets.length > 5, JSON.parse(__app.N.loadSettings()).cars[1].demoSet]), [5, 'demo-ram3500', true, 4], 'the edit, the selection and the climate presets are there, and it is saved');
     console.log('320/448px: demo sets add and remove cleanly, all 15 open and edit, no trip setting changes, old demos update');
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

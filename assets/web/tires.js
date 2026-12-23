@@ -1071,6 +1071,7 @@
   function hasDetails(t) { return !!(t.size || t.brand || t.type); }
   function depthOpts(cur, max, plain, narrow) {
     var a = []; for (var d = max || 12; d >= 1; d--) a.push(d);
+    if (+cur > 0 && a.indexOf(+cur) < 0) a = a.concat(+cur).sort(function (x, y) { return y - x; });      // a saved half (3.5) still shows
     return '<option value="">Pick…</option>' + a.map(function (d) { return '<option value="' + d + '"' + (+cur === d ? ' selected' : '') + '>' + d + (narrow ? '/32' : '/32 in') + (plain ? '' : d === 4 ? ' (quarter test)' : d === 2 ? ' (penny test)' : '') + '</option>'; }).join('');
   }
   /** The two answers under the size: all four tires alike (one tread answer) or each one on its own. */
@@ -1113,16 +1114,18 @@
     if (miss.length) h += '<div class="tz-miss" id="tzMiss"><b>' + miss.length + ' tire' + (miss.length === 1 ? ' is' : 's are') + ' missing ' + (byMiles ? 'details' : 'a tread depth or date made') + '</b>' +
       '<p>Tires that aren\'t all the same only tell you anything when every tire is filled in: one unknown tire could be the worn one. Fill ' + (miss.length === 1 ? 'it' : 'them') + ' in, or discard your tire changes to go on.</p>' +
       '<button type="button" class="btn tonal sm caution" id="tzDiscard">Discard tire changes</button></div>';
-    var rot = rotation(corners(t), (c.info && c.info.drive) || '', C.dually ? { lri: depthAt(t, { k: 'lri', unit: t }), rri: depthAt(t, { k: 'rri', unit: t }) } : null);
+    // an estimate can reach 0: that's a worn-out tire, not a missing answer
+    var worn = corners(t); if (worn) Object.keys(worn).forEach(function (k) { if (worn[k] === 0) worn[k] = 0.5; });
+    var rot = rotation(worn, (c.info && c.info.drive) || '', C.dually ? { lri: depthAt(t, { k: 'lri', unit: t }), rri: depthAt(t, { k: 'rri', unit: t }) } : null);
     if (big) {
       dualPairs(t).forEach(function (x) { var at = function (k) { return depthAt(t, { k: k, unit: t }); }, o = at(x.outer), n = at(x.inner); if (o != null && n != null && Math.abs(o - n) > 4) h += '<div class="tz-diff warn"><b>Duals don’t match</b><p>The ' + x.side + '-side duals on ' + (x.axle === 'rear' ? 'the rear' : esc(x.axle)) + ' differ by ' + Math.abs(o - n) + '/32 in of tread. Keep a pair within about 4/32 in, or the deeper one carries the load and wears out fast.</p></div>'; });
     } else if (rot) {
-      var cd = corners(t);
+      var cd = worn;
       h += '<div class="tz-rot ' + rot.kind + '"><b>' + (rot.kind === 'replace' ? 'Replace before rotating' : rot.kind === 'move' ? 'Move these tires' : 'Where they are is fine') + '</b>' +
         (rot.moves.length ? '<ul>' + rot.moves.map(function (m) { return '<li>' + esc(cname(m.from)) + ' → ' + esc(cname(m.to)) + ' <small>(' + cd[m.from] + '/32 in)</small></li>'; }).join('') + '</ul>' : '') +
         rot.notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + (!(c.info && c.info.drive) ? '<p class="tz-xnote">Add your drive (front-, rear- or all-wheel) under About this car for advice that fits it.</p>' : '') + '</div>';
     } else if (!miss.length) h += '<div class="lead small keep">Fill in all four corners and Gasket says which tires should go where.</div>';
-    if (!big) treadDiff(corners(t), c.info && c.info.drive).forEach(function (x) { h += '<div class="tz-diff ' + x.level + '"><b>' + esc(x.title) + '</b><p>' + esc(x.text) + '</p>' + (x.fix ? '<p class="tz-fix">' + esc(x.fix) + '</p>' : '') + '</div>'; });
+    if (!big) treadDiff(worn, c.info && c.info.drive).forEach(function (x) { h += '<div class="tz-diff ' + x.level + '"><b>' + esc(x.title) + '</b><p>' + esc(x.text) + '</p>' + (x.fix ? '<p class="tz-fix">' + esc(x.fix) + '</p>' : '') + '</div>'; });
     if (!big) h += whyRow('back', 'Why the better tires go on the back', 'Understeer vs oversteer on a wet curve');
     return h;
   }
@@ -1391,12 +1394,12 @@
     if(need.length)return 'Needs '+need.map(function(n){return {miles:'miles',warranty:'warranty',rotated:'rotation',dot:'date made'}[n];}).join(', ');
     return Number(x.miles).toLocaleString()+' mi · '+(w?(w/1000)+'k warranty · ':'')+'~'+depthAt(t,p)+'/32';
   }
-  /** Under a measured tire: what it is, when it isn't the same as the rest. */
+  /** Under an axle's measured tires: what they are (one line when they're all alike). */
   function ownModels(C,ks,u) {
     var usual=[u.brand,u.model].filter(Boolean).join(' '),L=ks.map(function(k){var x=C[k]||{};return [x.brand,x.model].filter(Boolean).join(' ')||usual;});
-    if(L.every(function(s){return !s||s===usual;}))return '';
+    if(!L.some(Boolean))return '';
     var who=function(k){return (/(^l[fr]|^r\dl|:a\dl)/.test(k)?'Driver':'Passenger')+(/i$/.test(k)?' inner':/o$/.test(k)||ks.length===4?' outer':'')+': ';};
-    return '<p class="tz-own">'+(L.every(function(s){return s===L[0];})?esc(L[0]):L.map(function(s,i){return s===usual?'':who(ks[i])+esc(s);}).filter(Boolean).join('<br>'))+'</p>';
+    return '<p class="tz-own">'+(L.every(function(s){return s===L[0];})?esc(L[0]):L.map(function(s,i){return s&&who(ks[i])+esc(s);}).filter(Boolean).join('<br>'))+'</p>';
   }
   function carTireRows(c,t,byMiles,deep) {
     var C=t.corners||{},P=positions(t).filter(function(p){return !p.trailer;}),h='<div class="tz-tr-tires tz-car-tires">';
@@ -1831,7 +1834,7 @@
           '<div class="lead small keep" id="tpSizeNote">Enter the ' + (p.trailer ? 'trailer\'s' : 'car\'s') + ' tire size in its tire details to look this tire up.</div>') + pickHtml(L,x,'tp',sz)+'</details>';
       return lookup+
         '<label class="nf wide"><span>Miles on this tire<span class="req" aria-label="required">*</span></span><input type="number" inputmode="numeric" min="0" step="1000" id="tpMiles" placeholder="e.g. 20000" value="' + esc(x.miles === '' || x.miles == null ? '' : x.miles) + '"></label>' +
-        '<label class="nf wide"><span>Maker\'s mileage warranty' + (heavyType(x.type || u.type) ? '<small>truck and bus tires usually have none</small>' : '<span class="req" aria-label="required">*</span>') + A.qBtn(Q.warranty) + '</span><input type="number" inputmode="numeric" min="0" step="5000" id="tpWarranty" placeholder="' + esc(+u.warrantyMi > 0 ? u.warrantyMi : 'e.g. 60000') + '" value="' + esc(w || '') + '"></label>' +
+        (heavyType(x.type || u.type) && !w ? '<div class="lead small keep">Truck and bus tires have no mileage warranty, so the tread left is a rough guess from its miles. Measuring it is better.</div>' : '<label class="nf wide"><span>Maker\'s mileage warranty' + (heavyType(x.type || u.type) ? '' : '<span class="req" aria-label="required">*</span>') + A.qBtn(Q.warranty) + '</span><input type="number" inputmode="numeric" min="0" step="5000" id="tpWarranty" placeholder="' + esc(+u.warrantyMi > 0 ? u.warrantyMi : 'e.g. 60000') + '" value="' + esc(w || '') + '"></label>') +
         (+x.warrantyMi > 0 || !(+u.warrantyMi > 0) ? '' : '<div class="lead small keep">From the ' + (p.trailer ? 'trailer\'s' : 'car\'s') + ' tire details. Change it if this tire is a different one.</div>') +
         '<label class="nf wide"><span>Rotated regularly?<span class="req" aria-label="required">*</span>' + A.qBtn(Q.rotate) + '</span><select id="tpRot">' + rotOpts(x.rotated) + '</select></label>' +
         dotField('tpDot', x.dot, 'this tire').replace('were made', 'was made') +
@@ -1845,7 +1848,7 @@
       var b = pg.querySelector('.sub-body'),old=b.querySelector('#tpLook');if(old)lookupOpen=old.open;b.innerHTML = body();
       var set = function (fn) { return function () { fn.call(this);if(p.trailer){var tr=(t.trailers||[]).filter(function(tr){return tr.id===p.trailer;})[0];if(tr)normalizeTrailer(tr,t.corners);} save(); fill(); }; };
       b.querySelector('#tpMiles').onchange = set(function () { x.miles = this.value === '' ? '' : Math.max(0, parseInt(this.value, 10) || 0); });
-      b.querySelector('#tpWarranty').onchange = set(function () { x.warrantyMi = Math.max(0, parseInt(this.value, 10) || 0); });
+      if (b.querySelector('#tpWarranty')) b.querySelector('#tpWarranty').onchange = set(function () { x.warrantyMi = Math.max(0, parseInt(this.value, 10) || 0); });
       b.querySelector('#tpRot').onchange = set(function () { x.rotated = this.value; });
       b.querySelector('#tpDot').onchange = set(function () { x.dot = this.value.replace(/\D/g, '').slice(0, 4); });
       bindPick(b, 'tp', x, function () { var sz = sizeAt(t, p); return t.list&&t.list.size===sz&&t.list.items?t.list.items:sizeList(sz); }, set);

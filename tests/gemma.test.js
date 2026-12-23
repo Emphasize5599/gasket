@@ -56,9 +56,9 @@ console.log('Gemma policy v3: grouped findings, age and spare, urgency order, nu
   const has=(id,re,kind)=>{const f=demo[id].facts.find(f=>re.test(f.id+' '+f.text));assert(f,id+': '+re);if(kind)assert.equal(f.kind,kind,id+': '+re);return f;};
   has('demo-prime',/^tread:rear-tires|Driver rear: measured 3\//,'replace_soon');has('demo-prime',/rear-grip.*new rear tires go on the rear/);has('demo-prime',/^age:rear-tires.*7 years/,'inspect');has('demo-prime',/spare-kit/);
   has('demo-ram3500',/^tread:front-tires.*replace before driving/,'replace');has('demo-ram3500',/^warranty:front-tires/);has('demo-ram3500',/^rotate:front-tires.*never/);
-  has('demo-ram3500',/^age:passenger-rear-inner.*12\.\d years/,'replace');has('demo-ram3500',/compatibility.*Driver rear, inner is General Grabber/);has('demo-ram3500',/^spread:.*four-wheel drive/);
-  has('demo-ram3500',/Gooseneck horse trailer, 50 ft, axle 1: made week 8 of 2016/,'replace');has('demo-ram3500',/spare-age.*assumed made around week 1 of 2023/);
-  has('demo-tesla',/^tread:driver-rear.*3\/32/,'replace_soon');has('demo-tesla',/^spread:.*all-wheel drive/);has('demo-tesla',/compatibility.*Passenger rear is Continental/);has('demo-tesla',/spare-none/);
+  has('demo-ram3500',/^age:passenger-rear-inner.*12\.\d years/,'replace');has('demo-ram3500',/compatibility.*Driver rear, inner is Firestone Transforce/);has('demo-ram3500',/^spread:.*four-wheel drive/);
+  has('demo-ram3500',/Gooseneck horse trailer, 50 ft, axle 1: made week 8 of 2016/,'replace');has('demo-ram3500',/spare-age.*made week 2 of 2024/);
+  has('demo-tesla',/^tread:driver-rear.*3\/32/,'replace_soon');has('demo-tesla',/^spread:.*all-wheel drive/);has('demo-tesla',/compatibility.*Passenger rear is Bridgestone/);has('demo-tesla',/spare-none/);
   assert(!demo['demo-tesla'].facts.some(f=>/replace all four/i.test(f.text)),'AWD spread: a shop decides, not "replace all four"');
   has('demo-mirai',/^age:all.*10\.\d years/,'replace');has('demo-mirai',/^rotate:all.*never/);has('demo-mirai',/^tread:rear-tires.*Replace soon/,'replace_soon');has('demo-mirai',/spare-age.*6 years/,'inspect');
   for(const id in demo)assert.equal(P.ordered(demo[id])[0].level,'warn',id+': the most urgent finding is listed first');

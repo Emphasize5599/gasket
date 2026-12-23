@@ -80,8 +80,13 @@
     return colors.filter(function (c) { return paint.code && c.code === paint.code; })[0] || null;
   }
   /** NHTSA's vehicles for a year / make / model -> { url, body } of the first with a picture, or null. */
+  /** A pickup with dual rear wheels, which its photo has to show. A big truck, bus or motorhome always has them: no caption says so. */
+  function dualCar(c){return !!c&&!c.largeVehicle&&((c.info||{}).drw==='yes'||!!(c.tires&&c.tires.corners&&c.tires.corners.dually));}
+  /** Commercial vehicles no photo database covers, by the years that look the same (docs/DEMO_FLEET.md, Photos). Cars stay strict. */
+  var LOOK={'freightliner|cascadia':[[2018,2025]]};
+  function sameLook(car,y){var a=LOOK[norm(car.make)+'|'+norm(photoModel(car))]||[],now=+car.year;return a.some(function(r){return now>=r[0]&&now<=r[1]&&y>=r[0]&&y<=r[1];});}
   function nhtsaPic(res,car) {
-    var trim=norm(car&&car.trim),dual=car&&((car.info||{}).drw==='yes'||car.tires&&car.tires.corners&&car.tires.corners.dually),best=null;
+    var trim=norm(car&&car.trim),dual=dualCar(car),best=null;
     ((res&&res.results)||[]).forEach(function(v){if(!v.vehiclePicture)return;var text=norm([v.trim,v.vehicleModel].join(' '));if(dual&&!/\bdrw\b|dually|dual rear/.test(text))return;var score=trim&&(' '+text+' ').includes(' '+trim+' ')?5:0;if(!best||score>best.score)best={score:score,v:v};});
     return best?{url:best.v.vehiclePicture,body:[best.v.trim,best.v.vehicleModel].filter(Boolean).join(' ')}:null;
   }
@@ -100,7 +105,7 @@
    * are photos labeled with another era. -> { title, url, page, artist, license } or null.
    */
   function wikiRank(pages, car, allowUncertain) {
-    var plug = plugIn(photoModel(car)), pn = function (x) { return plug ? plugNorm(x) : x; }, make = norm(car.make), words = pn(norm(photoModel(car))).split(' ').filter(Boolean), y = +car.year, ranked=[],dual=(car.info||{}).drw==='yes'||car.tires&&car.tires.corners&&car.tires.corners.dually;
+    var plug = plugIn(photoModel(car)), pn = function (x) { return plug ? plugNorm(x) : x; }, make = norm(car.make), words = pn(norm(photoModel(car))).split(' ').filter(Boolean), y = +car.year, ranked=[],dual=dualCar(car);
     (pages || []).forEach(function (p) {
       var ii = p.imageinfo && p.imageinfo[0]; if (!ii) return;
       var t = norm(String(p.title || '').replace(/^File:/i, '').replace(/\.(jpe?g|png|webp|tiff?)$/i, ''));
@@ -116,12 +121,14 @@
       if(model==='prius'&&/\bprius (?:c|v|plus|prime|phv|plug in)\b/.test(t))return;
       if(model==='corolla'&&/\bcorolla cross\b/.test(t))return;
       if(model==='mustang'&&/\bmustang mach e\b/.test(t))return;
-      var years = (t.match(/\b(19[5-9]\d|20[0-4]\d)\b/g) || []).map(Number), score = 0,range=String(p.title||'').match(/\b((?:19|20)\d{2})\s*[–—-]\s*((?:19|20)\d{2})\b/),inRange=range&&y>=+range[1]&&y<=+range[2];
+      var years = (t.match(/\b(19[5-9]\d|20[0-4]\d)\b/g) || []).map(Number), score = 0,short=/^(\d\d) /.exec(t),range=String(p.title||'').match(/\b((?:19|20)\d{2})\s*[–—-]\s*((?:19|20)\d{2})\b/),inRange=range&&y>=+range[1]&&y<=+range[2];
+      // "22 Ram 3500 Tradesman": a two-digit model year in front of the make
+      if(short&&t.indexOf(make)===3)years.unshift((+short[1]<=new Date().getFullYear()%100+1?2000:1900)+ +short[1]);
       if (years.length) {
         // A later date in a caption is the photo date, not a newer model year.
         var near = Math.abs(years[0] - y);
-        if (!car.photoAnyYear&&!inRange && near > (allowUncertain?3:1)) return;
-        score += inRange?6:near === 0 ? 8 : 4 - near;
+        if (!car.photoAnyYear&&!inRange && !sameLook(car,years[0]) && near > (allowUncertain?3:1)) return;
+        score += inRange?6:near === 0 ? 8 : Math.max(0, 4 - near);
       } else if(!allowUncertain&&!car.photoAnyYear)return;
       if(p.curated)score+=3;
       var trim=norm(car.trim);if(trim&&(' '+t+' ').includes(' '+trim+' '))score+=3;
@@ -137,9 +144,9 @@
   function wikiPick(pages,car){var tesla=norm(car.make)==='tesla';if(tesla)pages=(pages||[]).filter(function(p){var y=String(p.title||'').match(/\b(19\d{2}|20\d{2})\b/);return !y||+y[1]<=+car.year;});var exact=wikiRank(pages,car,false)[0];if(exact){var y=exact.title.match(/\b(19\d{2}|20\d{2})\b/);return tesla&&(!y||+y[1]!==+car.year)?Object.assign({},exact,{approximate:true}):exact;}if(tesla){var broad=wikiRank(pages,Object.assign({},car,{photoAnyYear:true}),false)[0];if(broad)return Object.assign({},broad,{approximate:true});}return null;}
   /** What a lookup depends on: one photo per model (year / make / model). */
   function sig(c, fuel) { return (fuel ? [preferFuel(c)?'f4':'f3'] : []).concat([c.year, norm(c.make), norm(baseModel(c.model))]).concat(fuel ? [norm(c.trim)] : []).join('|'); }
-  function photoConfig(c){return [norm(c.trim),norm(c.info&&c.info.body),((c.info||{}).drw==='yes'||c.tires&&c.tires.corners&&c.tires.corners.dually)?'drw':''].join('|');}
+  function photoConfig(c){return [norm(c.trim),norm(c.info&&c.info.body),dualCar(c)?'drw':''].join('|');}
   function nhtsaSig(c) { return 'n6|'+sig(c)+'|'+norm(c.vpicModel)+'|'+photoConfig(c); }
-  function wikiSig(c){return 'w6|'+sig(c)+'|'+photoConfig(c)+'|'+!!c.photoAnyYear;}
+  function wikiSig(c){return 'w7|'+sig(c)+'|'+photoConfig(c)+'|'+!!c.photoAnyYear;}
   /**
    * Which picture to show: 'fuel' when you've picked one of the trim's factory colors (and there's a key), else 'nhtsa',
    * else 'wiki', else 'fuel' in its first color (a key, no other photo), else null (the doodle). Doodle mode always draws.
@@ -149,11 +156,13 @@
     var p = c.pic || {}, f = hasKey && p.fuel && !p.fuel.fail && (!p.fuel.imageFail||Date.now()-p.fuel.imageFail>24*3600e3) && p.fuel.colors && p.fuel.colors.length ? p.fuel : null;
     if(usable(p.chosen)&&p.chosen.sig===sig(c))return 'chosen';
     if (f && pickColor(f.colors, c.paint)) return 'fuel';
+    if(usable(p.demo))return 'demo';
     return usable(p.nhtsa) ? 'nhtsa' : preferFuel(c)&&f?'fuel':usable(p.wiki) ? 'wiki' : f && p.nhtsa && (p.nhtsa.fail || p.nhtsa.imageFail) && p.wiki && (p.wiki.fail || p.wiki.imageFail) ? 'fuel' : null;
   }
   /** The body to draw: from the VIN's body class, the EPA's size class, NHTSA's listing, then the Garage's type. */
   function bodyOf(c) {
     var s = [c && c.info && c.info.body, c && c.epa && c.epa.vclass, c && c.pic && c.pic.nhtsa && c.pic.nhtsa.body].filter(Boolean).join(' ').toLowerCase();
+    if (/motor ?home|\bbus\b/.test(s)) return 'van';
     if (/pickup|truck/.test(s)) return 'pickup';
     if (/minivan|mini van/.test(s)) return 'minivan';
     if (/\bvan\b|cargo|passenger type/.test(s)) return 'van';
@@ -214,7 +223,7 @@
   /** The status bar's row while any car's photo is being looked up; looking(c) = this car's is. */
   function task() { return root.Tasks ? root.Tasks.begin('car-photo', { text: 'Looking for a photo of your car', priority: -6, quiet: true }) : function () {}; }
   function looking(c) { return !!(c && (busy['n|' + c.id] || busy['w|' + c.id] || busy['f|' + c.id])); }
-  function due(x, sg) { return !x || x.sig !== sg || (x.fail && Date.now() - x.fail > RETRY_H * 3600e3); }
+  function due(x, sg) { return !x || x.sig !== sg || (x.fail && Date.now() - x.fail > (x.busy ? 0.25 : RETRY_H) * 3600e3); }
   function json(url) { return call('fetchJson', url).then(function (r) { if (r.error) throw new Error(r.error); return JSON.parse(r.body); }); }
   function nhtsaYear(c,year) {
     var key='nmodels|'+year+'|'+norm(c.make);
@@ -244,7 +253,8 @@
     var pages=function(res){return Object.keys(res.query&&res.query.pages||{}).map(function(k){return res.query.pages[k];});};
     // a plug-in also by its other name (PHEV <-> Prime): the photos of the same-looking years may carry the other one
     var alt=plugIn(photoModel(c))?[c.make,photoModel(c).replace(/\b(?:PHEV|Prime|Plug-?in Hybrid)\b/i,function(w){return /prime/i.test(w)?'PHEV':'Prime';})].join(' '):'';
-    var search=function(x){return json(base+'&generator=search&gsrnamespace=6&gsrlimit=30&gsrsearch='+encodeURIComponent(x)).then(pages).catch(function(){return [];});};
+    // Commons often answers "search is too busy" (0.0.677): that isn't "no photo", so it's asked again soon, not tomorrow
+    var refused=false,search=function(x){return json(base+'&generator=search&gsrnamespace=6&gsrlimit=30&gsrsearch='+encodeURIComponent(x)).then(function(r){if(r&&r.error)throw new Error(r.error.code||'refused');return pages(r);}).catch(function(){refused=true;return [];});};
     return Promise.all([
       Promise.all([search(q)].concat(alt?[search(alt)]:[])).then(function(g){return g[0].concat((g[1]||[]).map(function(p){p.index=(p.index||0)+30;return p;}));}),
       // Article lead pictures are selected by editors to represent the model. They still pass our year/configuration checks.
@@ -253,16 +263,16 @@
         if(!names.length)return [];
         return json(base+'&titles='+encodeURIComponent(names.join('|'))).then(function(res){return pages(res).map(function(p){p.curated=true;return p;});});
       }).catch(function(){return [];})
-    ]).then(function(groups){var seen={},out=[];groups[1].concat(groups[0]).forEach(function(p){if(seen[p.title])return;seen[p.title]=1;out.push(p);});if(out.length)mem['photos|'+sg]=out;return out;});
+    ]).then(function(groups){var seen={},out=[];groups[1].concat(groups[0]).forEach(function(p){if(seen[p.title])return;seen[p.title]=1;out.push(p);});if(refused)out.refused=true;else if(out.length)mem['photos|'+sg]=out;return out;});
   }
   function lookWiki(c) {
     var sg=wikiSig(c),b='w|'+c.id;
     if(!due(P(c).wiki,sg)||busy[b])return Promise.resolve();
     busy[b]=1;var end=task();
     return photoPages(c).then(function(pages){
-      var x=wikiPick(pages,c);if(!x)throw new Error('no sufficiently close year/configuration match');
+      var x=wikiPick(pages,c);if(!x){var none=new Error(pages.refused?'Commons search is busy':'no sufficiently close year/configuration match');none.busy=!!pages.refused;throw none;}
       P(c).wiki=Object.assign({sig:sg,t:Date.now()},x);LG.info('car','Picture from Wikimedia Commons: '+x.title);
-    }).catch(function(e){P(c).wiki={sig:sg,fail:Date.now(),err:String(e&&e.message||e)};LG.info('car','No matching Commons photo',P(c).wiki.err);})
+    }).catch(function(e){P(c).wiki={sig:sg,fail:Date.now(),err:String(e&&e.message||e)};if(e&&e.busy)P(c).wiki.busy=true;LG.info('car','No matching Commons photo',P(c).wiki.err);})
       .then(function(){end();delete busy[b];A.save();told(c);});
   }
   function imgKey(c) {
@@ -270,20 +280,26 @@
     if (w === 'fuel') { var col = pickColor(c.pic.fuel.colors, c.paint) || c.pic.fuel.colors[0]; return 'fuel|' + c.pic.fuel.vid + '|' + col.code+(c.pic.fuel.views?'|'+selectedView(c).angle:''); }
     return w + '|' + c.pic[w].url;
   }
+  /** A demo vehicle's own checked photo (democars.js), instead of looking one up. */
+  function pin(c){var d=root.DemoCars&&DemoCars.photo&&DemoCars.photo(c),had=c.pic&&c.pic.demo;if(d){if(!had||had.url!==d.url)P(c).demo=d;}else if(had)delete c.pic.demo;return !!d&&usable(c.pic.demo);}
   /** Makes sure the car's photo is looked up and kept: NHTSA's, else Commons'. Doodle mode needs nothing. */
   function ensure(c) {
     if (!c || !c.year || !c.make || !c.model || c.picMode === 'doodle') return;
     var b = 'ensure|' + c.id; if (busy[b]) return busy[b];
     var before = JSON.stringify(c.pic || {}) + (src(c) || '');
-    busy[b] = lookNhtsa(c).then(function () { return fetchPic(c); })
+    var own=pin(c);
+    busy[b] = Promise.resolve(own?fetchPic(c):null).then(function(){return own&&usable(c.pic.demo)?null:search(c);})
+      .finally(function () { delete busy[b]; if(before !== JSON.stringify(c.pic || {}) + (src(c) || '')) told(c); });
+    return busy[b];
+  }
+  function search(c) {
+    return lookNhtsa(c).then(function () { return fetchPic(c); })
       .then(function () { return hasKey()&&preferFuel(c)&&!hasOverride(c)&&!usable((c.pic||{}).nhtsa)?lookFuel(c):null; })
       .then(function () { return fetchPic(c); })
       .then(function () { var p = c.pic || {}; return !usable(p.nhtsa)&&which(c,hasKey())!=='fuel' ? lookWiki(c) : null; })
       .then(function () { return fetchPic(c); })
       .then(function () { var p = c.pic || {}; return hasKey() && ((c.paint && c.paint.code) || (!usable(p.nhtsa) && !usable(p.wiki))) ? lookFuel(c) : null; })
-      .then(function () { return fetchPic(c); })
-      .finally(function () { delete busy[b]; if(before !== JSON.stringify(c.pic || {}) + (src(c) || '')) told(c); });
-    return busy[b];
+      .then(function () { return fetchPic(c); });
   }
   /** The trim's factory colors for the color picker (asks Fuel API once; needs the key). */
   function loadColors(c) { if (c && c.year && c.make && c.model && hasKey() && c.picMode !== 'doodle') lookFuel(c); }
@@ -345,6 +361,7 @@
   function pending(c) {
     if (!c || !c.year || !c.make || !c.model || c.picMode === 'doodle') return false;
     if(c.pic&&usable(c.pic.chosen)&&c.pic.chosen.sig===sig(c))return false;
+    if(c.pic&&usable(c.pic.demo)&&which(c,hasKey())==='demo')return !stored(imgKey(c))&&!!busy['ensure|'+c.id];
     if (busy['n|' + c.id] || busy['w|' + c.id] || busy['f|' + c.id]) return true;
     if (busy['ensure|' + c.id]) return true;
     var p = c.pic || {}; if (!p.nhtsa || p.nhtsa.sig !== nhtsaSig(c) || (!usable(p.nhtsa) && (!p.wiki || p.wiki.sig !== wikiSig(c)))) return true;
@@ -380,6 +397,7 @@
     if(w==='chosen')return {text:'Photo: '+p.chosen.artist+(p.chosen.license?' · '+p.chosen.license:''),url:p.chosen.page};
     if (w === 'fuel') return { text: 'Photo: EVOX Images via Fuel API' +(p.fuel.year&&+p.fuel.year!==+c.year?' · '+p.fuel.year+' model photo':'')+ (p.fuel.exact === false ? ' · closest trim: ' + (p.fuel.trim || 'base') : '') };
     if (w === 'nhtsa') return { text: 'Photo: NHTSA (EVOX Images)'+(p.nhtsa.year&&+p.nhtsa.year!==+c.year?' · '+p.nhtsa.year+' model photo (same look)':'') };
+    if (w === 'demo') return { text: 'Photo: ' + p.demo.artist + ' · ' + p.demo.license + ' · Wikimedia Commons' + (p.demo.note ? ' · ' + p.demo.note : ''), url: p.demo.page };
     if (w === 'wiki') return { text: 'Photo: ' + p.wiki.artist + ' · ' + p.wiki.license + ' · Wikimedia Commons'+(p.wiki.approximate?' · similar model; check appearance':''), url: p.wiki.page };
     if (c && c.picMode === 'doodle') return { text: 'Doodle' };
     return { text: c && c.year && !pending(c) ? 'No photo found: here\'s a doodle' : '' };
