@@ -177,6 +177,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
 
   assert.equal(r.json.warning, null); assert.equal(page.els.old.hidden, true);
 
+  await until(() => app.state.current.bans && app.state.ready, 'the limits OpenStreetMap lacks were looked for');
   // the gateway: Valhalla's answers and errors unchanged, only three requests, clear limits
   r = await ask(gw, 'POST', '/route', route); assert.equal(r.status, 200); assert.equal(r.text, SAID, 'Valhalla\'s own answer, with the truck bans said in front');
   r = await ask(gw, 'POST', '/route', JSON.stringify({ fail: 1, locations: [{ lat: 34.7, lon: -92.3 }] })); assert.equal(r.status, 400); assert.equal(r.text, NO_PATH);
