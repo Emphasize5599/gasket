@@ -20,17 +20,18 @@ The app uses half the processor cores at low priority. It stops an install when 
 
 ## If your map was installed by an earlier version
 
-**A map from 0.1.1 needs nothing from you.** When the updated app starts it adds the roads closed to trucks to the installed map. Nothing is downloaded and the map isn't built again; hill data stays. Truck routes are unavailable for that moment. The app's page then says "Roads closed to trucks are checked". If it can't be done, the map is put back as it was and keeps working, and the page, the status and every route say those roads are not checked. Restarting the app tries again.
+**A map from 0.1.1 needs nothing from you.** When the updated app starts it adds the roads closed to trucks to the installed map. Nothing is downloaded and the map isn't built again; hill data stays. Truck routes keep working meanwhile, marked as not checked, and stop for a few seconds at the end. The app's page then says "Roads closed to trucks are checked". If it can't be done, the map is put back as it was and keeps working, and the page, the status and every route say those roads are not checked. Restarting the app tries again.
 
 A map from 0.1.0 gets the same, but its travel times stay too long because it doesn't know which country and state its roads are in. That can only be fixed by installing it again: tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB). The old map keeps working meanwhile. Nothing reinstalls by itself.
 
 ### How the bans are added (`bans.js`)
 
-- **The map file:** one tar with an index (which tile sits where) followed by the tiles. Valhalla 3.9 finds tiles only through the index. Changed copies of the affected tiles are added at the end of the file, then the index is pointed at them. The original tiles are never touched.
+- **The map file:** one tar with an index (which tile sits where) followed by the tiles. Valhalla 3.9 finds tiles only through the index. Changed copies of the affected tiles are added at the end of the file, then the index is pointed at them. The original tiles are never touched. A running Valhalla doesn't notice the added tiles, so it only has to stop for the last step, the index.
 - **The list:** `bans.json` holds what `truck-limits.lua` adds, by OpenStreetMap way and direction. It is made by building the US and Canada's tagged roads twice, with and without our rules, and keeping the difference (`tools/valhalla-bans.js list`). So both ways follow the same rules.
 - **Long hops:** Valhalla also stores shortcuts over several roads. One that passes a banned road gets the same limits.
-- **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Afterwards everything is read back, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it and begins again. A newer list also starts from the original.
-- **Refused:** another Valhalla version's map, an unexpected tile layout, an unreadable list, or too little free disk space.
+- **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Before the switch everything is read back. After it, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it before Valhalla may open it, and begins again. If even that fails, no routes are given and the page says so. A newer list also starts from the original.
+- **Refused:** another Valhalla version's map, an unexpected tile layout, an unreadable list, or less free disk space than the changed tiles of this map need (worked out before anything is written).
+- **Canada maps without the bans** (0.1.1, or when adding them failed) and the public server read `delivery @ (hours)` backwards. With a departure time, a truck may use such a road during its delivery-only hours, is kept off it when it is open, and finds no route to a stop on it then. This affects about 300 main road segments, nearly all around Montreal, and no main road in the US.
 - **Limit:** the list goes by way number. A road that was split or redrawn in OpenStreetMap after your map's date can be missed until the next install.
 
 ### What will need a new install

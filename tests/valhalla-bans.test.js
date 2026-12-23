@@ -44,20 +44,21 @@ B.apply(at('b.tar'), LIST, at('keep'), 1e9); for (const whole of [true, false]) 
 const data = at('data'), map = path.join(data, 'maps/us-1'), tar = path.join(map, 'valhalla_tiles.tar'), cur = path.join(data, 'current.json'), bans = at('bans.json'), modeFile = at('mode');
 const STATE = { area: 'us', name: 'United States', dir: 'us-1', config: path.join(map, 'valhalla.json'), borders: 1, elevation: true, mapDate: '2026-12-21T00:00:00.000Z', builtAt: '2026-12-22T00:00:00.000Z', mapBytes: OLD.length, measured: {} };
 const reset = () => { fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(map, { recursive: true }); fs.writeFileSync(tar, OLD); fs.writeFileSync(path.join(map, 'area.poly'), 'x\n1\n -80 40\n -70 40\n -70 50\n -80 50\nEND\nEND\n'); fs.writeFileSync(cur, JSON.stringify(STATE)); };
-fs.writeFileSync(at('service.js'), `const http=require('http'),fs=require('fs'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8');
-http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{if(q.url==='/status')return r.end('{"version":"3.9.3"}');if(q.url==='/locate'){const p=JSON.parse(b).locations[0],w={45.65:14,45.5:2,45.55:6}[p.lat];return r.end(JSON.stringify([{edges:[{edge_info:{way_id:w},access_restrictions:mode==='blind'?[]:[{type:'max_weight'}]}]}]));}r.end('{"trip":{"a":1}}');});}).listen(+process.argv[2],'127.0.0.1');`);
+fs.writeFileSync(at('service.js'), `const http=require('http'),fs=require('fs'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8');let drop=2;
+http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{if(q.url==='/status')return r.end('{"version":"3.9.3"}');if(q.url==='/locate'){if(drop-->0)return q.socket.destroy(); // a passing connection problem
+const p=JSON.parse(b).locations[0],w={45.65:14,45.5:2,45.55:6}[p.lat];return r.end(JSON.stringify([{edges:[{edge_info:{way_id:w},access_restrictions:mode==='blind'?[]:[{type:'max_weight'}]}]}]));}r.end('{"trip":{"a":1}}');});}).listen(+process.argv[2],'127.0.0.1');`);
 (async () => {
   const free = async () => { const f = http.createServer(); await new Promise((r) => f.listen(0, '127.0.0.1', r)); const p = f.address().port; await new Promise((r) => f.close(r)); return p; };
   let app, gw;
   const start = async () => { const port = await free(); app = V.createApp({ data, bans, geofabrik: 'http://127.0.0.1:1', service: () => [process.execPath, [at('service.js'), String(port)]], valhalla: { host: '127.0.0.1', port }, checkMs: 8000, pollMs: 20, retryMs: 50, system: () => ({ cpus: 2, cpu: 'x', arch: 'x64', memTotal: 3e10, memAvailable: 3e10, diskFree: 9e11, diskTotal: 1e12 }) }); app.boot(); gw = await new Promise((r) => { app.gateway.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${app.gateway.address().port}`)); }); };
   const stop = async () => { await app.close(); app.gateway.close(); app.gateway.closeAllConnections(); };
-  const status = async () => (await fetch(gw + '/status')).json(), route = async () => (await fetch(gw + '/route', { method: 'POST', body: '{"locations":[{"lat":45,"lon":-74}]}' })).json();
+  const status = async () => (await fetch(gw + '/status')).json(), route = async () => { for (let i = 0; ; i++) { const j = await (await fetch(gw + '/route', { method: 'POST', body: '{"locations":[{"lat":45,"lon":-74}]}' })).json(); if (j.code !== 'valhalla_starting' || i > 20) return j; await sleep(50); } };
   const settled = () => until(() => app.state.ready && !app.state.adding, 'ready');
   const files = () => fs.readdirSync(map).sort();
 
   // upgrade: patched once, nothing downloaded or rebuilt, nothing asks for a new install
   reset(); fs.writeFileSync(bans, JSON.stringify(LIST)); fs.writeFileSync(modeFile, 'ok');
-  await start(); let s = await status(); assert.equal(s.state, 'starting'); assert.equal(s.truckBans.state, 'adding'); assert.match(s.message, /Adding the roads closed to trucks/);
+  await start(); let s = await status(); assert.equal(s.truckBans.state, 'adding'); assert.match(s.truckBans.message, /not checked yet/); assert.equal(s.warning, null);
   await settled(); s = await status();
   assert.deepEqual([s.state, s.warning, s.truckBans, s.elevation, s.mapDate], ['ready', null, { state: 'checked', date: 'test', message: null }, true, STATE.mapDate]);
   assert.equal(app.localStatus().current.needsReinstall, false); assert.equal(app.localStatus().current.mapBytes, fs.statSync(tar).size); assert.equal(app.state.job, null);

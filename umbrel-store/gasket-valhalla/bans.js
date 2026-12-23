@@ -138,8 +138,10 @@ function tarHead(name, size) {
 /**
  * Adds the bans. Throws, and leaves the map as it was, if anything is not as expected.
  * undoFile is written before the map file changes. room = free bytes on the disk.
+ * Until beforeSwitch is called, a running Valhalla sees nothing of this and may keep answering. It must be stopped by the
+ * time beforeSwitch returns.
  */
-function apply(file, list, undoFile, room) {
+function apply(file, list, undoFile, room, beforeSwitch) {
   if (!list || !list.version || !Array.isArray(list.tiles) || !list.ways || !Object.keys(list.ways).length) throw new Error('The list of truck bans could not be read.');
   const fd = fs.openSync(file, 'r+');
   try {
@@ -155,13 +157,15 @@ function apply(file, list, undoFile, room) {
       entries.push([e.p, at + BLOCK, b.length]); at += piece.length;
     }
     fs.fsyncSync(fd);
-    // Each 16-byte entry points to a good tile before and after, so stopping between entries leaves a working map. Inside one it
-    // doesn't: the undo file is still there then, and the app restores the map before Valhalla may open it.
-    for (const [p, offset, size] of entries) { const e = Buffer.alloc(16); e.writeBigUInt64LE(BigInt(offset)); index.raw.copy(e, 8, p + 8, p + 12); e.writeUInt32LE(size, 12); fs.writeSync(fd, e, 0, 16, BLOCK + p); }
+    // Read it all back, through the new index: a second pass must find nothing left to add.
+    const next = { raw: Buffer.from(index.raw), at: new Map(index.at) };
+    for (const [p, offset, size] of entries) { next.raw.writeBigUInt64LE(BigInt(offset), p); next.raw.writeUInt32LE(size, p + 12); next.at.set(next.raw.readUInt32LE(p + 8), { p, offset, size }); }
+    if (changes(fd, next, list).changed.size) throw new Error('Some truck bans were missing after adding them.');
+    if (beforeSwitch) beforeSwitch();
+    // Each 16-byte entry points to a good tile before and after, so stopping between entries leaves a working map. Inside one
+    // it doesn't: the undo file is still there then, and the app restores the map before Valhalla may open it.
+    for (const [p] of entries) fs.writeSync(fd, next.raw, p, 16, BLOCK + p);
     fs.fsyncSync(fd);
-    // Read it all back: a second pass must find nothing left to add.
-    const again = changes(fd, readIndex(fd), list);
-    if (again.changed.size) throw new Error('Some truck bans were missing after adding them.');
     return Object.assign(stats, { tiles: changed.size, bytes: at - length });
   } finally { fs.closeSync(fd); }
 }
@@ -176,14 +180,16 @@ function undo(file, undoFile) {
 
 module.exports = { readIndex, readTile, parse, restrictions, rebuild, shape, wayId, infoAt, isForward, isShortcut, changes, apply, undo, EDGE };
 
-// Its own program, so the app keeps answering meanwhile: node bans.js <map.tar> <list.json> <undo file> [undo]
+// Its own program, so the app keeps answering meanwhile: node bans.js <map.tar> <list.json> <undo file> [undo | wait]
+// wait: says "ready" when everything but the switch is done, and goes on after a line on its input (Valhalla is stopped then).
 if (require.main === module) {
   const [file, listFile, undoFile, only] = process.argv.slice(2);
   try {
     // An undo file means bans were added before (or that was cut short): start again from the original map.
     if (fs.existsSync(undoFile)) undo(file, undoFile);
     if (only === 'undo') { console.log('{}'); process.exit(0); }
+    const wait = () => { fs.writeSync(1, 'ready\n'); if (!fs.readSync(0, Buffer.alloc(16), 0, 16, null)) throw new Error('Stopped.'); };
     const d = fs.statfsSync(require('path').dirname(file)), list = JSON.parse(fs.readFileSync(listFile, 'utf8'));
-    try { console.log(JSON.stringify(apply(file, list, undoFile, d.bavail * d.bsize))); } catch (e) { if (fs.existsSync(undoFile)) undo(file, undoFile); throw e; }
+    try { console.log(JSON.stringify(apply(file, list, undoFile, d.bavail * d.bsize, only === 'wait' ? wait : null))); } catch (e) { if (fs.existsSync(undoFile)) undo(file, undoFile); throw e; }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

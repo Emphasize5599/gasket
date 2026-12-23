@@ -9,7 +9,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
+const { spawn } = require('child_process');
 
 const GB = 1e9;
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -236,57 +236,81 @@ function createApp(options) {
     if (!c) return null;
     if (c.truckLimits >= TRUCK_LIMITS) return { state: 'checked', date: (c.mapDate || c.builtAt || '').slice(0, 10) || null, message: null };
     if (b && b.version) return { state: 'checked', date: b.version, message: null };
-    return { state: s.adding ? 'adding' : 'not_checked', date: null, message: s.adding ? 'Adding the roads closed to trucks to your map. This takes a minute or so.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
+    return { state: s.adding ? 'adding' : 'not_checked', date: null, message: s.adding ? 'Roads closed to trucks are being added to your map, so they are not checked yet. Routes work meanwhile.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
   }
-  const patcher = (map, undoOnly) => new Promise((resolve, reject) => {
-    const file = path.join(map, 'valhalla_tiles.tar');
-    s.patch = execFile(process.execPath, [path.join(__dirname, 'bans.js'), file, o.bans, path.join(map, 'bans.undo.json')].concat(undoOnly ? ['undo'] : []), { timeout: o.patchMs }, (e, out, err) => {
-      s.patch = null;
-      if (e) reject(new Error((String(err).trim().split('\n')[0] || e.message).replace(/\.$/, ''))); else resolve(JSON.parse(out));
+  /** Runs bans.js. beforeSwitch is awaited just before the map file starts pointing at the changed tiles. */
+  const patcher = (map, what, beforeSwitch) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, 'bans.js'), path.join(map, 'valhalla_tiles.tar'), o.bans, path.join(map, 'bans.undo.json'), what], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const t = setTimeout(() => child.kill('SIGKILL'), o.patchMs);
+    let out = '', err = '', asked = false;
+    s.patch = child;
+    child.stdin.on('error', () => {});
+    child.stderr.on('data', (d) => { err += d; });
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (asked || !out.startsWith('ready\n')) return;
+      asked = true; Promise.resolve(beforeSwitch()).then(() => child.stdin.write('go\n'), () => child.kill('SIGKILL'));
+    });
+    child.on('error', (e) => { err += e.message; });
+    child.on('close', (code, sig) => {
+      clearTimeout(t); s.patch = null;
+      try { if (code) throw 0; resolve(JSON.parse(out.replace('ready\n', ''))); } catch (e) { reject(new Error((err.trim().split('\n')[0] || 'stopped: ' + (sig || code)).replace(/\.$/, ''))); }
     });
   });
   /** Valhalla opens the changed map, and reports a limit on roads that had none before. */
   async function checkBans(samples) {
-    for (const end = Date.now() + o.checkMs; !s.ready;) {
-      if (s.closing) return;
-      if (Date.now() > end) throw new Error('the changed map could not be opened');
-      await new Promise((r) => setTimeout(r, o.pollMs));
-    }
+    const end = Date.now() + o.checkMs, pause = () => new Promise((r) => setTimeout(r, o.pollMs));
     for (const p of samples) {
-      const r = await callValhalla('POST', '/locate', JSON.stringify({ locations: [{ lat: p.lat, lon: p.lon, radius: 20 }], costing: 'auto', verbose: true }), 20000);
-      const found = r.status === 200 && (JSON.parse(r.body)[0].edges || []).some((e) => e.edge_info && e.edge_info.way_id === p.way && (e.access_restrictions || []).length);
-      if (!found) throw new Error('Valhalla did not show the added limits');
+      const body = JSON.stringify({ locations: [{ lat: p.lat, lon: p.lon, radius: 20 }], costing: 'auto', verbose: true });
+      for (;;) {
+        if (s.closing) return;
+        if (Date.now() > end) throw new Error('the changed map could not be opened');
+        if (!s.ready) { await pause(); continue; }
+        let r;
+        // Not reached: try again. Only an answer without the limit counts against the map.
+        try { r = await callValhalla('POST', '/locate', body, 20000); } catch (e) { await pause(); continue; }
+        if (r.status !== 200 || !(JSON.parse(r.body)[0].edges || []).some((e) => e.edge_info && e.edge_info.way_id === p.way && (e.access_restrictions || []).length)) throw new Error('Valhalla did not show the added limits');
+        break;
+      }
     }
+    while (!s.ready && !s.closing) { if (Date.now() > end) throw new Error('the changed map could not be opened'); await pause(); }
   }
   async function addBans() {
     const c = s.current;
     if (!c || c.truckLimits >= TRUCK_LIMITS) { serve(); return; }
     s.broken = null;
     const map = path.join(MAPS, c.dir), save = (bans) => { s.adding = false; if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
+    const undoFile = path.join(map, 'bans.undo.json'), left = () => s.closing || s.current !== c;
+    /** True when the map is as it was installed. If not, nothing is answered from it. */
+    const restore = async () => {
+      try { if (fs.existsSync(undoFile)) await patcher(map, 'undo'); return true; } catch (x) {
+        if (left()) return false;
+        // Never answer from a map that may be half changed. The next start tries to restore it again.
+        console.error('Undo failed:', x.message);
+        s.adding = false; s.broken = `Your map could not be put back after a stopped update (${x.message}). Restart the app to try again.`; return false;
+      }
+    };
     let want = null;
     try { want = JSON.parse(fs.readFileSync(o.bans, 'utf8')).version; } catch (e) { /* the patcher says so */ }
     if (want && c.bans && c.bans.version === want) { serve(); return; }
+    // While this runs nothing is recorded: if it is cut short, the next start begins again from the original map.
+    s.adding = true; c.bans = null; writeJson(CURRENT, c);
+    if (!(await restore()) || left()) return;
+    serve();
     try {
-      // While this runs nothing is recorded: if it is cut short, the next start begins again from the original map.
-      s.adding = true; c.bans = null; writeJson(CURRENT, c);
-      const r = await patcher(map);
-      if (s.closing || s.current !== c) return;
+      let off = 0;
+      const r = await patcher(map, 'wait', async () => { if (left()) throw new Error('stopped'); off = Date.now(); await stopService(); });
+      if (left()) return;
       serve();
       await checkBans(r.samples);
-      if (s.closing) return;
+      if (left()) return;
       save({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes });
-      console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB`);
+      console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB, routes off for ${((Date.now() - off) / 1000).toFixed(1)} s`);
     } catch (e) {
-      if (s.closing || s.current !== c) return;
+      if (left()) return;
       console.error('Truck bans not added:', e.message);
       await stopService();
-      try { if (fs.existsSync(path.join(map, 'bans.undo.json'))) await patcher(map, true); } catch (x) {
-        // Never answer from a map that may be half changed. The next start tries to restore it again.
-        console.error('Undo failed:', x.message);
-        if (!s.closing && s.current === c) { s.adding = false; s.broken = `Your map could not be put back after a stopped update (${x.message}). Restart the app to try again.`; }
-        return;
-      }
-      if (s.closing || s.current !== c) return;
+      if (!(await restore()) || left()) return;
       save({ error: e.message }); serve();
     }
   }
@@ -552,7 +576,6 @@ function createApp(options) {
     let state, message;
     if (c && s.ready) { state = 'ready'; message = `Truck routes are ready for ${c.name}.`; }
     else if (c && s.broken) { state = 'failed'; message = s.broken; }
-    else if (c && s.adding) { state = 'starting'; message = truckBans().message; }
     else if (c) { state = 'starting'; message = 'The truck route server is starting. Try again in a moment.'; }
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }
     else if (s.job && s.job.state === 'failed' && !s.job.stopped) { state = 'failed'; message = `Building the ${s.job.name} map failed: ${s.job.error}`; }
