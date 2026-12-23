@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.678 - Demo vehicles with every tire, broken A/C and photos
+
+Owner: demo tires (trailers too) weren't filled in, some need broken A/C, most had no picture. Merged garage/demo-details (f8a2663, includes garage/tire-axles): docs/DEMO_FLEET.md has sources, grades and the problems left in on purpose. corners.axles = rear axles 2 and 3 (keys r2lo.. r3r), the first keeps its old keys; trailers have unit.mode 'depth'. carpics.js pin() shows DemoCars.photo; a refused Commons search is marked busy and retried after 15 minutes; only the Cascadia accepts any year of its generation. Not checked on a phone.
+
 ## 0.0.677 - No rig size is rounded up, more railroad bridge heights, no-A/C decline
 
 Owner: "stop having it round dimensions up"; research the worst bridges; Dalhart "was probably lowered" (it was: 15'3"); broken A/C in hazard decline. Merged maps/truck-limits (2b7ee7b): sizes are rounded as Valhalla stores signs (truckroute.js asSign, tonsAsSign), axle_count 5 only for a tractor with its trailer, Truck Routes 0.1.3 holds tractor-trailer limits and sourced ones (docs/VALHALLA_UMBREL.md). lowbridges.js near() rounds the needed height to the list's whole centimeters: 184 bridges at exactly 13'9" were refused. coord/rail-heights: four state lists, FOUND and unsigned rows in tools/gen-rail-bridges.js (docs/RAIL_BRIDGES.md); the four Montana heights are a conclusion from missing signs, easy to undo. trips/broken-ac (a6b4f95): S.hazardDecline.noAc, NWS heat index in routewx.feelsLike, checked against the NWS page. trips/refresh-slot (ce0ff46): TimeWindows.inSlot and keepsDeparture, opts.legSlots kept with the plan. Not checked on a phone.

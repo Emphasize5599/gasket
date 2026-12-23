@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.678 — 2026-12-23
+
+- Demo vehicles have every tire filled in, trailers and spares included. The Tundra, the Isuzu box truck and the class C motorhome have broken A/C, and the articulated bus has none, so you can try the no-A/C part of Automatic hazard decline.
+- Thirteen of the fifteen demos show a checked photo from Wikimedia Commons, credited under the picture. The two motorhomes keep a drawing: no matching photo was found.
+- Trucks, buses and motorhomes can have up to three rear axles, each with two or four tires, and truck tire sizes such as 295/75R22.5 and 11R24.5. Duals that differ by more than 4/32 in get a warning.
+- Trailer tires can be entered by measured tread depth.
+- Fixed: when Wikimedia Commons was too busy to answer, Gasket took it for "no photo" and waited a day. It now asks again after 15 minutes.
+- Demo vehicles nobody edited are updated. For an edited one, remove it and add its set again.
+
 ## 0.0.677 — 2026-12-23
 
 - Truck routes no longer round your rig's height, width, length or weight up. A 13 ft 6 in, 8 ft 6 in wide, 80,000 lb rig was refused at signs with exactly those limits, which caused long ways around.
