@@ -410,8 +410,8 @@
   function slim(url,body){
     try{
       if(/\/forecast\/hourly$/.test(url)){var j=JSON.parse(body),per=j.properties.periods;if(!Array.isArray(per)||!per.length)return body;
-        return JSON.stringify({properties:{periods:per.map(function(p){return {startTime:p.startTime,endTime:p.endTime,temperature:p.temperature,temperatureUnit:p.temperatureUnit,windSpeed:p.windSpeed,windDirection:p.windDirection,shortForecast:p.shortForecast,probabilityOfPrecipitation:p.probabilityOfPrecipitation&&{value:p.probabilityOfPrecipitation.value}};})}});}
-      if(/weather\.gov\/points\//.test(url)){var u=JSON.parse(body).properties.forecastHourly;return u?JSON.stringify({properties:{forecastHourly:u}}):body;}
+        return JSON.stringify({properties:{periods:per.map(function(p){return {startTime:p.startTime,endTime:p.endTime,temperature:p.temperature,temperatureUnit:p.temperatureUnit,windSpeed:p.windSpeed,windDirection:p.windDirection,shortForecast:p.shortForecast,probabilityOfPrecipitation:p.probabilityOfPrecipitation&&{value:p.probabilityOfPrecipitation.value},relativeHumidity:p.relativeHumidity&&{value:p.relativeHumidity.value}};})}});}
+      if(/weather\.gov\/points\//.test(url)){var pp=JSON.parse(body).properties,u=pp.forecastHourly,rl=pp.relativeLocation&&pp.relativeLocation.properties;return u?JSON.stringify({properties:Object.assign({forecastHourly:u},rl&&rl.city?{relativeLocation:{properties:{city:rl.city,distance:rl.distance&&{value:rl.distance.value}}}}:{})}):body;}
       if(/weather\.gov\/zones\?/.test(url))return JSON.stringify({features:JSON.parse(body).features.map(function(f){return {properties:{id:f.properties.id,name:f.properties.name}};})});
       if(/weather\.gov\/zones\//.test(url)){var g=JSON.parse(body).geometry;if(!polysOf(g))return body;return JSON.stringify({geometry:g},function(k,v){return typeof v==='number'?Math.round(v*1e5)/1e5:v;});}   // 1e5: about 3 feet
     }catch(e){}
@@ -430,13 +430,28 @@
     for (var q = 0; q < Math.min(n, items.length); q++) ws.push(w());
     await Promise.all(ws);
   }
+  /**
+   * What the air feels like in the shade, °F: the National Weather Service's heat index (Rothfusz, with its simple formula
+   * below 80 and its two humidity corrections), never less than the air itself. No sun: docs/HAZARD_DECLINE.md.
+   */
+  function feelsLike(t,rh){
+    if(!num(t))return null;if(!num(rh)||rh<0||rh>100)return t;
+    var hi=(0.5*(t+61+(t-68)*1.2+rh*0.094)+t)/2;
+    if(hi>=80){hi=-42.379+2.04901523*t+10.14333127*rh-0.22475541*t*rh-0.00683783*t*t-0.05481717*rh*rh+0.00122874*t*t*rh+0.00085282*t*rh*rh-0.00000199*t*t*rh*rh;
+      if(rh<13&&t>=80&&t<=112)hi-=(13-rh)/4*Math.sqrt((17-Math.abs(t-95))/17);else if(rh>85&&t>=80&&t<=87)hi+=(rh-85)/10*(87-t)/5;}
+    return Math.max(t,hi);
+  }
+  function num(v){return typeof v==='number'&&Number.isFinite(v);}
+  /** Every forecast point's temperature at the time you'd be there; tF null where the forecast has none (not cool: unknown). */
+  function temps(pts){return pts.map(function(p){var w=p.wx||{},t=num(w.tF)?w.tF:null,rh=num(w.rh)?w.rh:null,f=feelsLike(t,rh);return {mi:p.mi,tF:t==null?null:Math.round(t),feelsF:f==null?null:Math.round(f),dry:rh==null,near:p.near||''};});}
   /** "10 to 15 mph" -> 15 (the most it says). */
   function windMph(s) { var m = String(s || '').match(/\d+/g); return m ? Math.max.apply(null, m.map(Number)) : null; }
   /** A point's NWS hourly forecast periods: /points (which grid square, kept 30 days) then that square's hourly forecast. */
   async function nwsHourly(p, getJson, stats, opts) {
     try {
       var r = await getJson('https://api.weather.gov/points/' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4),opts&&opts.note&&opts.note('nws'));
-      var url = r && r.body && decode(r.body,opts).properties.forecastHourly; if (!url) throw new Error('no grid');
+      var grid = r && r.body && decode(r.body,opts).properties, url = grid && grid.forecastHourly; if (!url) throw new Error('no grid');
+      var town=grid.relativeLocation&&grid.relativeLocation.properties;if(town&&town.city&&town.distance&&town.distance.value<=40000)p.near=town.city;   // 25 miles: still "near"
       var h = await getJson(url,opts&&opts.note&&opts.note('nws')); if (!h || !h.body) throw new Error('no forecast');
       return decode(h.body,opts).properties.periods || null;
     } catch (e) { stats.nwsErrors = (stats.nwsErrors || 0) + 1; return null; }
@@ -556,14 +571,14 @@
       if (!per) return;
       p.temperatureHours=nwsTemperatures(hourly);
       p.wx = { src: 'nws', text: per.shortForecast || '', pop: per.probabilityOfPrecipitation ? per.probabilityOfPrecipitation.value : null,
-        tF: per.temperatureUnit === 'C' ? per.temperature * 9 / 5 + 32 : per.temperature, wind: windMph(per.windSpeed) };
+        tF: per.temperatureUnit === 'C' ? per.temperature * 9 / 5 + 32 : per.temperature, rh: per.relativeHumidity ? per.relativeHumidity.value : null, wind: windMph(per.windSpeed) };
       stats.weather++; stats.nws++;
     }, opts.valid); });
     var om = async function (ps, model) {
       var gs = []; for (var g2 = 0; g2 < ps.length; g2 += 50) gs.push(ps.slice(g2, g2 + 50));
       var left = [];
       await pool(gs, 3, async function (qs) {
-        var body = await get('https://api.open-meteo.com/v1/forecast?' + coords(qs) + '&hourly=weather_code,temperature_2m,precipitation,snowfall,visibility,wind_gusts_10m' +
+        var body = await get('https://api.open-meteo.com/v1/forecast?' + coords(qs) + '&hourly=weather_code,temperature_2m,relative_humidity_2m,precipitation,snowfall,visibility,wind_gusts_10m' +
           '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch' + (model ? '&models=' + model : '') + '&timezone=GMT&forecast_days=' + days);
         if (!body) { left = left.concat(qs); return; }
         try {
@@ -573,7 +588,7 @@
             if (i < 0 || (h.weather_code[i] == null && h.precipitation[i] == null)) { left.push(p); return; }
             // Open-Meteo's snowfall is in inches of snow (not water) when precipitation_unit=inch
             var temperatures=temperatureSeries.get(h);if(!temperatures){temperatures=h.time.map(function(t,j){return [Date.parse(/Z$|[+-]\d\d:\d\d$/.test(t)?t:t+'Z'),h.temperature_2m[j]==null?NaN:(h.temperature_2m[j]-32)*5/9];}).filter(function(x){return Number.isFinite(x[0])&&Number.isFinite(x[1]);});temperatureSeries.set(h,temperatures);}p.temperatureHours=temperatures;
-            p.wx = { src: model ? 'nbm' : 'om', code: h.weather_code[i], tF: h.temperature_2m[i], precip: h.precipitation[i], snow: h.snowfall ? h.snowfall[i] : null, visM: h.visibility ? h.visibility[i] : null, gust: h.wind_gusts_10m ? h.wind_gusts_10m[i] : null };
+            p.wx = { src: model ? 'nbm' : 'om', code: h.weather_code[i], tF: h.temperature_2m[i], rh: h.relative_humidity_2m ? h.relative_humidity_2m[i] : null, precip: h.precipitation[i], snow: h.snowfall ? h.snowfall[i] : null, visM: h.visibility ? h.visibility[i] : null, gust: h.wind_gusts_10m ? h.wind_gusts_10m[i] : null };
             stats.weather++;
           });
         } catch (e) { weatherErrors++; left = left.concat(qs); }
@@ -651,7 +666,7 @@
     var hz = wx.concat(al).sort(function (a, b) { return a.fromMi - b.fromMi || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind); });
     res.stats.hazards = hz.length;
     res.stats.aiPending = al.filter(function (x) { return x.aiPending; }).length;   // warnings on this road the model hasn't read yet
-    return { hazards: hz, stats: res.stats, alerts: res.alerts || [], dense:dense, forecast:wx,temperatures:res.pts.map(function(p){return {mi:p.mi,hours:p.temperatureHours||[]};}) };
+    return { hazards: hz, stats: res.stats, alerts: res.alerts || [], dense:dense, forecast:wx,temps:temps(res.pts),temperatures:res.pts.map(function(p){return {mi:p.mi,hours:p.temperatureHours||[]};}) };
   }
   /** Rate only retained warning text, with no forecast, air or alert requests. */
   function verdictCount(){return verdictTotal;}
@@ -678,7 +693,7 @@
   function hazardTypes(hazards){return Array.from(new Set((hazards||[]).map(function(h){return h.kind==='alert'?'alert:'+String(h.event||h.title||'unclassified').trim().toLowerCase():h.kind;}).filter(Boolean)));}
   function pendingHazards(car,kinds){var seen=understood.get(String(car));return Array.from(new Set(kinds||[])).filter(function(k){return !seen||!seen.has(k);});}
   function acknowledgeHazards(car,kinds){var key=String(car),seen=understood.get(key);if(!seen){seen=new Set();understood.set(key,seen);}(kinds||[]).forEach(function(k){seen.add(k);});}
-  var api = { slim:slim, zoneCounties:zoneCounties, roadPoints:roadPoints, useRoadPoints:useRoadPoints, clearRoadPoints:clearRoadPoints, clearZones:clearZones, hazardTypes:hazardTypes, pendingHazards:pendingHazards, acknowledgeHazards:acknowledgeHazards, prepare:prepare, vehicleProfile:vehicleProfile,vehicleFit:vehicleFit,rankOptions:rankOptions,tireRisk:tireRisk, timeAt: timeAt, samples: samples, classify: classify, airCause: airCause, stretches: stretches, advice: advice, alertOf: alertOf, hourIdx: hourIdx, lookup: lookup, KINDS: KINDS, ORDER: ORDER, COLORS: COLORS, isSummerTire: isSummerTire, classifyNws: classifyNws, windMph: windMph,
+  var api = { feelsLike:feelsLike, slim:slim, zoneCounties:zoneCounties, roadPoints:roadPoints, useRoadPoints:useRoadPoints, clearRoadPoints:clearRoadPoints, clearZones:clearZones, hazardTypes:hazardTypes, pendingHazards:pendingHazards, acknowledgeHazards:acknowledgeHazards, prepare:prepare, vehicleProfile:vehicleProfile,vehicleFit:vehicleFit,rankOptions:rankOptions,tireRisk:tireRisk, timeAt: timeAt, samples: samples, classify: classify, airCause: airCause, stretches: stretches, advice: advice, alertOf: alertOf, hourIdx: hourIdx, lookup: lookup, KINDS: KINDS, ORDER: ORDER, COLORS: COLORS, isSummerTire: isSummerTire, classifyNws: classifyNws, windMph: windMph,
     forRoute: forRoute, rerate:rerate, verdictCount:verdictCount, title: title, digest: digest, digestKnown: digestKnown, digestWords: digestWords, alertStretches: alertStretches, inPolys: inPolys, polysOf: polysOf, ALERT_EX: ALERT_EX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.RouteWx = api;

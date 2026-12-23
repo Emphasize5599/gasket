@@ -21,7 +21,7 @@ for _ in $(seq 60); do status >/dev/null && break; sleep 1; done
 curl -sf -X POST -H 'X-Gasket: 1' -d '{"area":"us-new-mexico","hills":false,"confirm":true}' http://127.0.0.1:3000/local/start; echo
 while :; do
   s=$(status)
-  [ "$(jq -r .state <<<"$s")" = ready ] && break
+  [ "$(jq -r .state <<<"$s")" = ready ] && [ "$(jq -r '.truckBans.state // ""' <<<"$s")" != adding ] && break
   if [ "$(jq -r '.failed.error // ""' <<<"$s")" ]; then jq .failed <<<"$s"; docker logs --tail 80 "$WEB"; exit 1; fi
   sleep 2
 done

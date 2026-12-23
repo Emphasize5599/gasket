@@ -13,7 +13,7 @@
   'use strict';
   var RAD = Math.PI / 180, CELL = 0.05, low = root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null);
   function rows(text, make) { var la = 0; return text ? text.split('~').map(function (s) { var p = s.split('|'); la += parseInt(p[0], 36); return make(p, la / 1e5, parseInt(p[1], 36) / 1e5); }) : []; }
-  var FROM = { i: 'Illinois DOT', w: 'Washington State DOT', n: 'National Bridge Inventory' }, MAP = 'OpenStreetMap', FRA = 'FRA crossing inventory';
+  var FROM = { i: 'Illinois DOT', w: 'Washington State DOT', m: 'Missouri DOT', d: 'Indiana DOT', c: 'Colorado DOT', k: 'Kansas DOT', f: 'Public notices and news', u: 'No height sign; the state signs 15 ft or less', n: 'National Bridge Inventory' }, MAP = 'OpenStreetMap', FRA = 'FRA crossing inventory';
   function open(d) {
     if (!d || !d.osm) return null;
     var grid = new Map(), at = new Map(), list = rows(d.osm, function (p, lat, lng) {
@@ -27,7 +27,7 @@
     return { list: list, grid: grid, date: d.date, maxCm: d.maxCm };
   }
 
-  function verdict(b, needCm, interstate) { return b.cm != null ? b.cm < needCm ? 'low' : 'fits' : b.interstate || interstate ? 'allowed' : 'unknown'; }
+  function verdict(b, needCm, interstate) { return b.cm != null ? b.cm < needCm - 0.01 ? 'low' : 'fits' : b.interstate || interstate ? 'allowed' : 'unknown'; }
 
   /** Bridges within reachM of a line {pts, cum, length}: [{bridge, d, off, along}], along = degrees between route and road. */
   function near(db, line, reachM) {

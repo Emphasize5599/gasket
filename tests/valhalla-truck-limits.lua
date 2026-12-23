@@ -53,8 +53,32 @@ end
 check("night opening isn't an exception", { highway = "motorway", ["maxweight:hgv"] = "5 st", ["maxweight:hgv:conditional"] = "yes @ (19:00-06:00)" }, both("maxweight", "5"))
 -- bridges posted for single trucks and for combinations: only what is closed to both is closed
 check("trailer", { ["maxweight:hgv"] = "26 st", ["maxweight:hgv:conditional"] = "40 st @ (trailer)" }, both("maxweight", "40~"))
+check("trailer, single trucks", { ["maxweight:hgv"] = "26 st", ["maxweight:hgv:conditional"] = "40 st @ (trailer)" }, { maxaxles = "13~" })
 check("axles", { ["maxweight:hgv"] = "17", ["maxweight:hgv:conditional"] = "17@(axles=2);27@(axles=3);38@(axles>=5)" }, both("maxweight", "38~"))
 check("seasonal, stricter", { ["maxweight:hgv"] = "20 st", ["maxweight:hgv:conditional"] = "7.5 st @ (Jan 15-Apr 15 AND axles=2)" }, both("maxweight", "20~"))
+-- a limit for single trucks and a higher one for tractor-trailers: the weight limit is the second, and maxaxles stands for the first
+local function split(weight, axles, fields)
+  local want = fields or { maxweight = weight, maxweight_forward = "none", maxweight_backward = "none" }
+  want.maxaxles = axles
+  return want
+end
+check("George Washington Bridge", { highway = "motorway", maxweight = "50000 lbs", ["maxweight:hgv_articulated"] = "80000 lbs", maxheight = "14'0\"" }, split("40", "13"))
+check("as a trailer condition", { maxweight = "25 st", ["maxweight:hgv:conditional"] = "40 st @ (trailer)" }, split("40", "13"))
+check("the tag comes before the condition", { maxweight = "28 st", ["maxweight:hgv_articulated"] = "34 st", ["maxweight:hgv:conditional"] = "37 st @ (trailer)" }, split("34", "14"))
+check("rating", { maxweight = "15 st", ["maxweightrating:hgv_articulated"] = "35 st" }, split("35", "9"))
+check("between two steps counts as the lower", { maxweight = "24 st", ["maxweight:hgv_articulated"] = "35 st" }, split("35", "12"))
+check("below the scale", { maxweight = "5 st", ["maxweight:hgv_articulated"] = "9 st" }, split("9", "5"))
+check("truck-only single limit", { ["maxweight:hgv"] = "20 st", ["maxweight:hgv:conditional"] = "20 st @ (axles=2); 34 st @ (axles>=4)", ["maxweight:hgv_articulated"] = "40 st" }, split(nil, "11~", both("maxweight", "40~")))
+check("both kinds", { maxweight = "23 st", ["maxweight:hgv"] = "36 st", ["maxweight:hgv_articulated"] = "40 st" }, split(nil, "12", both("maxweight", "40~", "40")))
+check("Valhalla's exception stays", { maxweight = "20 st", ["maxweight:conditional"] = "none @ destination", ["maxweight:hgv_articulated"] = "40 st" }, split("40~", "11"))
+check("a real axle limit stays", { maxweight = "20 st", maxaxles = "3", ["maxweight:hgv_articulated"] = "40 st" }, split("40", "3"))
+check("the same for both", { maxweight = "20 st", ["maxweight:hgv_articulated"] = "20 st" }, split("20", "none"))
+check("stricter for tractor-trailers", { maxweight = "40 st", ["maxweight:hgv_articulated"] = "20 st" }, split(nil, "none", both("maxweight", "20~", "40")))
+check("only for tractor-trailers", { ["maxweight:hgv_articulated"] = "15 st" }, split(nil, "none", both("maxweight", "15~")))
+check("length only for tractor-trailers", { ["maxlength:hgv_articulated"] = "48'" }, both("maxlength", "14.63~"))
+check("length, stricter for all", { maxlength = "30'", ["maxlength:hgv_articulated"] = "48'" }, both("maxlength", "none", "9.14"))
+check("length, never raised", { maxlength = "12", ["maxlength:hgv"] = "11", ["maxlength:hgv_articulated"] = "15" }, both("maxlength", "11~", "12"))
+check("no plain number", { maxweight = "20 st", ["maxweight:hgv_articulated"] = "none" }, split("20", "none"))
 -- never low enough to stop a car
 check("closed to all trucks", { ["maxweight:hgv"] = "0", ["maxlength:hgv"] = "4.5" }, both("maxweight", "3~"))
 check("short", { ["maxlength:hgv"] = "4.5" }, both("maxlength", "6~"))
