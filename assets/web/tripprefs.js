@@ -19,7 +19,7 @@
     'arrive', 'arriveSet', 'fullLegs', 'fullEnd', 'evChargers', 'evNetworksOff', 'trafficPreset', 'trafficForecast', 'restRoutes', 'restTraffic',
     'priceReroute', 'minFillOn', 'minFillMode', 'minFillGauge', 'minFillGal', 'minFillPct', 'minFillRulesWin', 'arrivalDefaults', 'phevStart', 'phevStartPct', 'phevPlugs'];
   // top-level settings that shape a trip's plan (Settings → Trip defaults, the Timing tile, rest-stop and EV choices)
-  var TOP_KEYS = ['speed', 'earlyDepartOn', 'earlyDepartMin', 'earlyDepartAutoRaise', 'trafficEnergy', 'limitLookup', 'hourlyHazardApproval',
+  var TOP_KEYS = ['speed', 'earlyDepartOn', 'earlyDepartMin', 'earlyDepartAutoRaise', 'trafficEnergy', 'limitLookup', 'hazardDecline',
     'autoTripPriority', 'evPriceAgeHours', 'evAllowUnknownPrices', 'restSources', 'restDetourMin', 'restHideUnsightly', 'restChargerMode',
     'restChargerTypes', 'restChargerRadius', 'restAtChargerTypes', 'restNearAllowComplimentary', 'restAtAllowComplimentary'];
   // Gasket's own trip settings: what tripui.js starts S.trip with (tests/trip-template checks they agree), plus the

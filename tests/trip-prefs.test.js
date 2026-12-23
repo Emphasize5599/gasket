@@ -7,7 +7,7 @@ const P = require('../assets/web/tripprefs.js');
 for (const k of ['bufferMi', 'bufferFloor', 'minSave', 'maxDetourMin', 'fillUp', 'topUpMi', 'tankPrice', 'altCompare', 'altMinSave', 'avoid', 'costAvoidTolls',
   'restroomPrefer', 'restroomChains', 'restroomNear', 'restroomNearMi', 'arrive', 'fullLegs', 'fullEnd', 'evChargers', 'evNetworksOff', 'trafficPreset', 'restRoutes', 'priceReroute'])
   assert.ok(P.TRIP_KEYS.includes(k), k);
-for (const k of ['speed', 'earlyDepartOn', 'earlyDepartMin', 'trafficEnergy', 'limitLookup', 'evPriceAgeHours', 'restSources', 'restDetourMin', 'hourlyHazardApproval'])
+for (const k of ['speed', 'earlyDepartOn', 'earlyDepartMin', 'trafficEnergy', 'limitLookup', 'evPriceAgeHours', 'restSources', 'restDetourMin', 'hazardDecline'])
   assert.ok(P.TOP_KEYS.includes(k), k);
 // every trip setting collectSafe() (Parameters / Route / Timing) writes is either a preference or the trip's own route/time
 const ui = fs.readFileSync('assets/web/tripui.js', 'utf8');
