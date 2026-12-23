@@ -22,7 +22,7 @@ R.setCombo(c,[v],'widthIn',90);assert.equal(R.of(c).widthIn,null,'narrower than 
 // length and weight are the whole combination's
 R.setCombo(c,[v],'lengthFt',70);v.weightLb=45000;R.setCombo(c,[v],'weightLb',78000);R.setCombo(c,[v],'hazmat',false);R.setCombo(c,[v],'propane',false);
 assert.deepEqual(R.of(c),{heightIn:162,widthIn:102,lengthFt:70,weightLb:78000,hazmat:false,propane:false,missing:[],estimated:['width']});
-const o=T.rig(R.of(c));assert(o.ok&&!o.assumed.length&&o.options.height>=162*.0254&&o.options.weight>=78000*.000453);
+const o=T.rig(R.of(c));assert(o.ok&&!o.assumed.length&&o.options.height===4.11&&o.options.weight>=78000*.000453);
 R.setCombo(c,[v],'lengthFt',50);R.setCombo(c,[v],'weightLb',44000);assert.deepEqual([R.of(c).lengthFt,R.of(c).weightLb],[null,null],'shorter or lighter than its trailer: not believed');
 // out of range or not a number: not entered
 for(const bad of ['162',NaN,0,-5,5000])assert.equal(R.of(car([Object.assign(van(),{heightIn:bad})],{vehicleHeightIn:100})).heightIn,null,String(bad));

@@ -91,6 +91,8 @@ The list is part of the app's image, so **the Umbrel app must be updated to 0.1.
 5. Hopland Grade starts at the OpenStreetMap way that begins about 0.15 miles after the official milepost.
 6. On a map installed with 0.1.3, a bridge tagged after the list was made lets a bus use the higher limit until the next list.
 
+**Known, not corrected: buses on I-580 in Oakland.** Trucks over 4.5 tons are banned between San Leandro and Grand Avenue, but passenger buses and paratransit vehicles are exempt ([Caltrans](https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list), read 2026-12-23). OpenStreetMap is right: `maxweight:hgv=4.5 st` is only for trucks. Our rules put it in Valhalla's field for every vehicle, so a coach goes by I-880: 14.7 miles instead of 10. Correcting it takes two changes: leave buses out of that limit on those 108 road pieces, and let the app's bus check use the road (it treats freeways closed to trucks as closed to buses, docs/BUS_ROUTES.md). Not done for every `maxweight:hgv` road, because many of those are weak bridges.
+
 **Not covered: winter on Teton Pass.** No trailer of any kind is allowed from November 15 to April 1, and that can start earlier. Valhalla's timed closures apply to all trucks, so adding it would also stop box trucks and buses, which are allowed. It needs the phone app: leave the pass out (`exclude_locations`) for a rig with a trailer on those dates. Until then **an empty semi or a pickup with a trailer can still be sent over it in winter**. Drivers of RVs, of anything with a trailer, and of vehicles of 10,000 lb or more must also certify first at [WY 22 Safe Pass](https://safepass.wyoroad.info); the app doesn't say so.
 
 ### What will need a new install

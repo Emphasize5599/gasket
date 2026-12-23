@@ -32,7 +32,7 @@ function map(dir) {
 
 async function drive(base) {
   const post = async (p, b) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return r.json(); };
-  const RIG = { costing: 'truck', costing_options: { truck: { height: 4.12, width: 2.59, length: 21.34, weight: 36.28, axle_count: 5 } } }, bad = [];
+  const RIG = { costing: 'truck', costing_options: { truck: { height: 4.11, width: 2.59, length: 21.34, weight: 36.28, axle_count: 5 } } }, bad = [];
   const used = async (road, lon, time, vehicle) => {
     const r = await post('/route', Object.assign({ locations: [{ lat: road.lat, lon: X.start + 0.001 }, { lat: road.lat, lon }] }, vehicle, time ? { date_time: { type: 3, value: '2026-12-30T' + time } } : {}));
     if (!r.trip) return r.error || 'no route';
