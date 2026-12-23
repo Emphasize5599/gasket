@@ -11,7 +11,7 @@
   /** Everything that changes which roads the rig gets. rig: Rig.of(); tolls: the app's toll settings. */
   function sig(rig, tolls) {
     var t = tolls || {}, p = t.policy || {}, paid = R().tollsAllowed(t);
-    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0]), h = 5381, g = 7;
+    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0].concat(rig.bus ? ['bus'] : [])), h = 5381, g = 7;
     for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; }
     return h.toString(36) + g.toString(36);
   }
@@ -37,10 +37,10 @@
     return out.map(function (x) { return { distanceMeters: x.mi * MI, staticDuration: (x.mi / x.mph * 3600 * k).toFixed(1) + 's', navigationInstruction: { instructions: x.name ? 'Continue on ' + x.name : '' } }; });
   }
   /** The road or two most of it is on. */
-  function title(r) {
+  function title(r, bus) {
     var by = {}; (r.pieces || []).forEach(function (p) { if (p.name && p.use === 'road') by[road(p.name)] = (by[road(p.name)] || 0) + p.to - p.from; });
     var names = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, 2); if (names.length > 1 && by[names[1]] < 0.15 * by[names[0]]) names.pop();
-    return names.join(' and ') || 'Truck route';
+    return names.join(' and ') || (bus ? 'Bus route' : 'Truck route');
   }
   function bridge(b) { return { kind: b.kind, id: b.id, over: b.over || '', under: b.under || '', cm: b.cm, lat: b.lat, lng: b.lng }; }
 
@@ -51,10 +51,10 @@
   function toRaw(r, meta) {
     var F = R(), B = meta.found && meta.found.bridges, st = steps(r), dur = Math.round(r.minutes * 60) + 's', likely = [], unsure = [];
     (r.low && r.low.unsure || []).forEach(function (h) { var l = h.likely ? likely : unsure; if (!l.some(function (x) { return x.id === h.bridge.id; })) l.push(Object.assign(bridge(h.bridge), { mi: h.d / MI })); });
-    return { description: title(r), distanceMeters: r.miles * MI, duration: dur, polyline: { encodedPolyline: F.encode(r.pts, 5) }, legs: [{ distanceMeters: r.miles * MI, duration: dur, steps: st }],
-      truck: { v: VERSION, sig: meta.sig, hasToll: !!r.hasToll, local: meta.local || null, topMph: meta.topMph || null, needIn: meta.found && meta.found.rig ? meta.found.rig.heightIn : null, likely: likely, unsure: unsure,
+    return { description: title(r, meta.bus), distanceMeters: r.miles * MI, duration: dur, polyline: { encodedPolyline: F.encode(r.pts, 5) }, legs: [{ distanceMeters: r.miles * MI, duration: dur, steps: st }],
+      truck: Object.assign(meta.bus ? { bus: true } : {}, { v: VERSION, sig: meta.sig, hasToll: !!r.hasToll, local: meta.local || null, topMph: meta.topMph || null, needIn: meta.found && meta.found.rig ? meta.found.rig.heightIn : null, likely: likely, unsure: unsure,
         avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded), rail: railPart(r.railSaid), bans: meta.found && meta.found.bans || { state: 'missing', date: null },
-        knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null } };
+        knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null }) };
   }
   /** The worst state of the truck routes among these; null when there are none. */
   function worst(raws) { return (raws || []).reduce(function (w, r) { return r && r.truck ? R().worse(w, r.truck.bans || { state: 'old', date: null }) : w; }, null); }
@@ -66,9 +66,10 @@
     missing: ['Roads closed to trucks weren’t checked', 'Your truck map doesn’t say if it has them. Update Gasket Truck Routes on your Umbrel, then ' + AGAIN + '.'],
     old: ['Roads closed to trucks weren’t checked', 'This route was found before Gasket kept track of that. To check, ' + AGAIN + '.']
   };
+  var BUS_BANS = 'Gasket keeps a bus off parkways and freeways that OpenStreetMap marks as closed to trucks, because many of them ban buses too. Your route may use other streets closed to trucks. Some bans aren’t marked. Follow the signs.';
   /** Were roads closed to trucks checked on these routes? In words, for the pages. It never says a route has none. */
-  function bans(raws) { var w = worst(raws); return w && banWords(w); }
-  function banWords(b) { var s = b && BANS[b.state] ? b.state : 'old'; return { state: s, ok: s === 'checked', date: b && b.date || null, title: BANS[s][0], text: BANS[s][1], again: s !== 'checked' }; }
+  function bans(raws) { var w = worst(raws); return w && banWords(w, raws.some(function (r) { return r && r.truck && r.truck.bus; })); }
+  function banWords(b, bus) { var s = b && BANS[b.state] ? b.state : 'old'; return { state: s, ok: s === 'checked', date: b && b.date || null, title: BANS[s][0], text: bus && s === 'checked' ? BUS_BANS : BANS[s][1], again: s !== 'checked' }; }
   /** The planned roads for TruckRoute.planTrip's guide. raws: each trip leg's chosen route; miles: the plan's own length. */
   function guide(raws, miles) {
     if (!raws.length || !raws.every(function (r) { return r && r.truck && r.truck.shape; })) return null;

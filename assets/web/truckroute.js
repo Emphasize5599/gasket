@@ -11,6 +11,7 @@
  *   io.zone({lat,lng})    optional 'America/Chicago': with it, truck bans by time of day are obeyed
  *   io.traffic            optional; what TruckDrive.traffic reads forecasts with, or null when traffic is off
  *   io.valid()            optional; false cancels
+ * A bus: wrap io in busIo(io) first (docs/BUS_ROUTES.md).
  *
  * A leg runs from where the tank was last filled to the next fuel stop. The fuel stop is the link's destination, never
  * one of its stops, so trimming can't drop it. Distances are meters inside, miles and feet in results.
@@ -156,13 +157,15 @@
 
   // ---------- the rig ----------
   var ASSUME = { widthIn: 102, lengthFt: 70, weightLb: 80000 };
+  var ASSUME_BUS = { widthIn: 102, lengthFt: 45, weightLb: 54000 };      // a full-size coach with three axles (docs/BUS_ROUTES.md)
+  function assumed(bus) { return bus ? ASSUME_BUS : ASSUME; }
   function num(v) { return v == null || v === '' || !Number.isFinite(Number(v)) || Number(v) <= 0 ? null : Number(v); }
   /** Rig sizes to Valhalla's truck options (meters, metric tons). No height: no route, because the router would quietly
    *  use its own. Other sizes left out are filled with a full-size US rig and listed in `assumed`. */
   function rig(r) {
-    r = r || {}; var h = num(r.heightIn), out = { ok: h != null, missing: [], assumed: [], heightIn: h, options: null };
+    r = r || {}; var h = num(r.heightIn), out = { ok: h != null, missing: [], assumed: [], heightIn: h, options: null }; if (r.bus) out.bus = true;
     if (h == null) { out.missing.push('height'); }
-    var v = {}; ['widthIn', 'lengthFt', 'weightLb'].forEach(function (k) { v[k] = num(r[k]); if (v[k] == null) { v[k] = ASSUME[k]; out.assumed.push(k.replace(/(In|Ft|Lb)$/, '')); } });
+    var v = {}; ['widthIn', 'lengthFt', 'weightLb'].forEach(function (k) { v[k] = num(r[k]); if (v[k] == null) { v[k] = assumed(r.bus)[k]; out.assumed.push(k.replace(/(In|Ft|Lb)$/, '')); } });
     if (typeof r.hazmat !== 'boolean') out.assumed.push('no hazmat');
     if (!out.ok) return out;
     // rounded up: a rig is never made smaller than it is
@@ -827,7 +830,102 @@
     return { route: function (b) { return ask('route', b); }, trace: function (b) { return ask('trace_attributes', b); } };
   }
 
+  // ---------- a bus ----------
+  /** Roads a bus may not take although the router's bus mode would: checked on every bus route (docs/BUS_ROUTES.md). */
+  var BUS = {
+    closedMi: 0.1,        // this much of a closed parkway or freeway makes a route unusable; less is a crossing or a map error
+    joinMi: 2,            // stretches to check this close together are asked about at once
+    pieceMi: 60,          // and none is longer: the router matches at most 124 mi (200 km) at a time
+    rounds: 3,            // times to ask again without the bus-only roads a route used
+    stopMi: 0.25          // a stop the router puts on a bus-only road is moved to the nearest street on the way, at most this far
+  };
+  /** Parkways (any road called one) and freeways, except interstates: where "no trucks" is taken to mean "no buses" too. */
+  function maybeClosed(e) {
+    var n = e.names || []; if (e.use === 'ramp' || n.some(function (x) { return /^I[ -]?\d/.test(x); })) return false;
+    return e.road_class === 'motorway' || e.road_class === 'trunk' || n.some(function (x) { return /\b(parkway|pkwy)\b/i.test(x); });
+  }
+  /**
+   * io for a bus: the same questions, asked in the router's bus mode. Bus mode also opens busways, and parkways that ban
+   * trucks and buses but are only marked for trucks. So each answer is checked, and one that uses such a road is replaced by the
+   * truck route for a vehicle of the bus's size, which can use neither. A route that can't be checked is replaced too.
+   * io.busCount: {bus, truck, why: {reason: n}} for the log.
+   */
+  function busIo(io) {
+    var count = { bus: 0, truck: 0, why: {} }, seen = new Map();
+    function asBus(body) { var o = Object.assign({}, body.costing_options && body.costing_options.truck); delete o.hazmat; return Object.assign({}, body, { costing: 'bus', costing_options: { bus: o } }); }
+    function gone(e) { return e && e.code === 'cancelled' || io.valid && !io.valid(); }
+    async function edges(pts, costing, match, size) {
+      var b = { encoded_polyline: encode(pts), shape_match: match, costing: costing, units: 'miles', filters: { attributes: ['edge.way_id', 'edge.length', 'edge.names', 'edge.road_class', 'edge.use'], action: 'include' } }; if (size) { b.costing_options = {}; b.costing_options[costing] = size; }
+      var j = await io.trace(b); return j && Array.isArray(j.edges) ? j.edges.filter(function (e) { return e && Number.isFinite(e.length); }) : [];
+    }
+    /** Why a bus shouldn't take this line, or ''. */
+    async function wrong(shape, size) {
+      var pts = decode(shape), line = measure(pts); if (pts.length < 2 || line.length < 30) return '';
+      // a car can't use a busway or a bus gate, so a line it can't follow has one
+      var e = await edges(pts, 'auto', 'edge_walk'); if (!e.length) return 'bus-only';
+      var sum = e.reduce(function (n, x) { return n + x.length; }, 0), k = line.length / (sum || 1), d = 0, look = [];
+      if (Math.abs(k / MI - 1) > 0.05) return 'unchecked';
+      e.forEach(function (x) {
+        var a = d, z = d += x.length * k, l = look[look.length - 1]; if (!maybeClosed(x)) return;
+        if (!(x.way_id > 0)) { look.bad = true; return; }
+        if (!l || a - l.to > BUS.joinMi * MI || z - l.from > BUS.pieceMi * MI) look.push(l = { from: a, to: z, list: [] }); l.to = z; l.list.push(x);
+      });
+      if (look.bad) return 'unchecked';
+      for (var i = 0; i < look.length; i++) {
+        var open = {}; (await edges(slice(line, look[i].from, look[i].to), 'truck', 'map_snap', size)).forEach(function (x) { open[x.way_id] = 1; });
+        if (look[i].list.reduce(function (n, x) { return n + (open[x.way_id] ? 0 : x.length); }, 0) >= BUS.closedMi) return 'closed-to-trucks';
+      }
+      return '';
+    }
+    /** The bus-only roads of this trip: spots for the router to leave out, and stops to move off one, by number. */
+    async function busOnly(trip, size) {
+      var out = { spots: [], stops: {} }; for (var i = 0; i < trip.legs.length; i++) {
+        if (seen.get(trip.legs[i].shape) !== 'bus-only') continue;
+        var pts = decode(trip.legs[i].shape), line = measure(pts), all = await edges(pts, 'bus', 'edge_walk', size), sum = all.reduce(function (n, x) { return n + x.length; }, 0), car = {}, d = 0;
+        var near = all.length ? await edges(pts, 'auto', 'map_snap') : []; if (!near.length) continue; near.forEach(function (x) { car[x.way_id] = 1; });
+        all.forEach(function (x) { x.a = d; d += x.length / (sum || 1) * line.length; x.z = d; });
+        var ok = all.filter(function (x) { return car[x.way_id]; }), first = ok[0], last = ok[ok.length - 1], most = BUS.stopMi * MI; if (!first) continue;
+        if (first.a > 0 && first.a <= most) out.stops[i] = at(line, (first.a + first.z) / 2);
+        if (last.z < line.length && line.length - last.z <= most) out.stops[i + 1] = at(line, (last.a + last.z) / 2);
+        all.forEach(function (x) { if (!car[x.way_id] && !(out.stops[i] && x.z <= first.a) && !(out.stops[i + 1] && x.a >= last.z)) out.spots.push(at(line, (x.a + x.z) / 2)); });
+      }
+      return out;
+    }
+    async function check(trip, size) {
+      try { for (var i = 0; i < trip.legs.length; i++) { var s = trip.legs[i].shape; if (!seen.has(s)) seen.set(s, await wrong(s, size)); if (seen.get(s)) return seen.get(s); } return ''; }
+      catch (e) { if (gone(e)) throw e; return 'unchecked'; }
+    }
+    return Object.assign({}, io, {
+      busCount: count,
+      route: async function (body) {
+        if (body.costing !== 'truck' || !io.trace) return io.route(body);
+        var size = body.costing_options.truck, own = body.exclude_locations || [], out = [], places = body.locations, j, why;
+        for (var n = 0; ; n++) {
+          j = await io.route(asBus(n ? Object.assign({}, body, { locations: places }, out.length ? { exclude_locations: own.concat(out) } : {}) : body)); why = j && j.trip && Array.isArray(j.trip.legs) ? await check(j.trip, size) : 'no-route';
+          if (why !== 'bus-only' || n >= BUS.rounds) break;
+          var more = null; try { more = await busOnly(j.trip, size); } catch (e) { if (gone(e)) throw e; }
+          if (!more || !more.spots.length && !Object.keys(more.stops).length || own.length + out.length + more.spots.length > DEFAULTS.maxExclude) break;
+          places = places.map(function (p, i) { var q = more.stops[i]; if (!q) return p; p = Object.assign({}, p, { lat: q[0], lon: q[1] }); delete p.heading; delete p.heading_tolerance; return p; });
+          out = out.concat(more.spots.map(function (p) { return { lat: +p[0].toFixed(6), lon: +p[1].toFixed(6) }; }));
+        }
+        if (!why) {
+          var good = []; for (var i = 0; i < (j.alternates || []).length; i++) { var a = j.alternates[i]; if (a && a.trip && Array.isArray(a.trip.legs) && !await check(a.trip, size)) good.push(a); }
+          count.bus++; return j.alternates ? Object.assign({}, j, { alternates: good }) : j;
+        }
+        count.truck++; count.why[why] = (count.why[why] || 0) + 1;
+        var b = Object.assign({}, body); delete b.date_time; return io.route(b);      // hours when trucks are banned don't bind a bus
+      },
+      trace: async function (body) {
+        if (body.costing !== 'truck') return io.trace(body);
+        var j = null; try { j = await io.trace(asBus(body)); } catch (e) { if (gone(e)) throw e; }
+        return j && Array.isArray(j.edges) && j.edges.length ? j : io.trace(body);      // a truck route may use a road closed to buses
+      }
+    });
+  }
+
   // ---------- words ----------
+  /** The same words for a bus. The Umbrel app's name (Gasket Truck Routes) and "trucks" stay. */
+  function busWords(s) { return String(s).replace(/\b([Tt])ruck (routes?|roads|router|links|tolls|price)\b/g, function (m, t, w) { return (t === 'T' ? 'Bus ' : 'bus ') + w; }); }
   /** '2027-01-13T17:00' -> 'Wed 5:00 PM' */
   function hour(local) { var d = new Date(local + ':00Z'); return d.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' }) + ' ' + d.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }); }
   function feet(inches) { return Math.floor(inches / 12) + ' ft ' + Math.round(inches % 12) + ' in'; }
@@ -839,10 +937,11 @@
     var checked = [], missing = [], cautions = [], title, R = r.rig || {};
     if (r.ok) {
       title = 'Google Maps followed the truck route when checked';
-      checked.push('Asked for a truck route for ' + feet(R.heightIn) + ' tall, using the height, weight, length and truck limits in OpenStreetMap.');
+      checked.push(R.bus ? 'Asked for a bus route for ' + feet(R.heightIn) + ' tall, using the height, width, weight and length limits in OpenStreetMap. Kept off busways, and off parkways and freeways closed to trucks.' : 'Asked for a truck route for ' + feet(R.heightIn) + ' tall, using the height, weight, length and truck limits in OpenStreetMap.');
       checked.push('Compared Google’s line with it from start to finish: ' + Math.max.apply(null, r.links.map(function (l) { return l.maxFt; })) + ' ft apart at most.');
       checked.push('Range counts the longer of the two: ' + Math.round(r.miles) + ' mi to the fuel stop, about ' + Math.round(r.rangeLeftMi) + ' mi to spare.');
-      if (r.local) { checked.push('Asked about truck bans by time of day for ' + hour(r.local) + ', when this leg starts.'); missing.push('Some roads close to trucks later on the way than that. Only bans that OpenStreetMap lists with plain hours are known.'); }
+      if (R.bus) missing.push('Bus bans that OpenStreetMap doesn’t list aren’t known. The route may use streets closed to trucks, because most of those allow buses.');
+      else if (r.local) { checked.push('Asked about truck bans by time of day for ' + hour(r.local) + ', when this leg starts.'); missing.push('Some roads close to trucks later on the way than that. Only bans that OpenStreetMap lists with plain hours are known.'); }
       else missing.push('Truck bans by time of day weren’t checked.');
       var LB = r.bridges;
       if (LB) {
@@ -867,7 +966,7 @@
       if (r.links.length > 1) cautions.push('This leg needs ' + r.links.length + ' links. Open the next one when you reach ' + (r.links[0].to.label || 'the place where they meet') + '.');
       if (r.links.some(function (l) { return l.ends.length; })) missing.push('The last stretch in or out of a stop differs between the two maps. Look at it before you drive.');
       if (r.links.some(function (l) { return l.endGapFt > 500; })) missing.push('The truck route ends ' + Math.max.apply(null, r.links.map(function (l) { return l.endGapFt; })) + ' ft from the stop. The rest isn’t checked.');
-      missing.push(r.speed.unavailable ? 'Speed limits couldn’t be read.' : 'Speed limits are known for ' + Math.floor(r.speed.share * 100) + '% of the miles. They may be the car limit where trucks have a lower one.');
+      missing.push(r.speed.unavailable ? 'Speed limits couldn’t be read.' : 'Speed limits are known for ' + Math.floor(r.speed.share * 100) + '% of the miles. They may be the car limit where ' + (R.bus ? 'buses' : 'trucks') + ' have a lower one.');
       missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph' + (r.traffic && r.traffic.knownMi > 0 ? ', plus the delay Google or HERE expects for cars at that hour. ' + (r.traffic.unknownMi >= 1 ? 'Traffic isn’t known for ' + Math.round(r.traffic.unknownMi) + ' of its miles.' : '') : ', without traffic. City driving usually takes longer.') + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
       if (r.tolls.has) missing.push(r.tolls.cost == null ? 'This route has tolls. The truck price isn’t known.' + (r.tolls.carPriceIgnored ? ' Car prices don’t apply.' : '') : 'Truck tolls: about $' + r.tolls.cost.toFixed(2) + '.');
     } else {
@@ -886,12 +985,13 @@
     }
     if (R.assumed && R.assumed.length && R.ok) missing.push('Assumed because you didn’t enter it: ' + R.assumed.join(', ') + '.');
     if (r.ok) {
-      missing.push('Low bridges, weight limits and truck bans that aren’t in OpenStreetMap are not known, and railroad bridges are often missing. Posted signs come first.');
+      missing.push('Low bridges, weight limits and ' + (R.bus ? 'bus' : 'truck') + ' bans that aren’t in OpenStreetMap are not known, and railroad bridges are often missing. Posted signs come first.');
       cautions.push('Google Maps may reroute you while you drive, for traffic or a missed turn. It doesn’t know your rig’s size.');
     }
+    if (R.bus) { title = busWords(title); checked = checked.map(busWords); missing = missing.map(busWords); cautions = cautions.map(busWords); }
     return { title: title, checked: checked, missing: missing, cautions: cautions };
   }
 
-  var api = { tripRoads: tripRoads, hours: hours, DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, bridgeLabel: bridgeLabel, worse: worse, decode: decode, encode: encode, measure: measure, at: at, hav: hav, even: even };
+  var api = { tripRoads: tripRoads, hours: hours, DEFAULTS: DEFAULTS, rig: rig, assumed: assumed, busIo: busIo, busWords: busWords, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, bridgeLabel: bridgeLabel, worse: worse, decode: decode, encode: encode, measure: measure, at: at, hav: hav, even: even };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoute = api;
 })(typeof window === 'undefined' ? globalThis : window);
