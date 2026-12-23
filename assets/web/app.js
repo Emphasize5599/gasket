@@ -554,7 +554,7 @@
     stations.forEach(add);
     // This is local app storage, not a network lookup. It covers stations from earlier map searches and saved trips.
     var q=selectedId?all:box;
-    if(!demo&&window.__app&&window.PriceHistory&&PriceHistory.near)PriceHistory.near(q).forEach(add);
+    if(!demo&&window.__app&&window.PriceHistory&&PriceHistory.near)PriceHistory.near(q,true).forEach(add);
     if(!demo&&window.__app&&window.StationStore)StationStore.query(q,'gas').forEach(add);
     return P.mergeSites(P.reconcileStations(out));
   }
@@ -2053,7 +2053,7 @@
   function kvSizes(v){var out=[];if(v&&typeof v==='object')Object.keys(v).forEach(function(k){try{var n=JSON.stringify(v[k]);out.push([k,n?n.length:0]);}catch(e){out.push([k,-1]);}});return out.sort(function(a,b){return b[1]-a[1];}).slice(0,6).map(function(x){return x[0]+':'+x[1];});}
   var KV = {
     get: function (ns, key, maxAgeMs) {
-      try { if (!N.kvGet) return null; var s = N.kvGet(ns, key); if (!s) return null; var o = JSON.parse(s);if(ns==='trips'&&key.startsWith('trip|'))o.v=TripStorage.unpack(o.v);return maxAgeMs && Date.now() - o.t > maxAgeMs ? null : o; } catch (e) { return null; }
+      try { if (!N.kvGet) return null; var t0=performance.now(),s = N.kvGet(ns, key);if(window.GasketStartup&&GasketStartup.read)GasketStartup.read(ns,performance.now()-t0); if (!s) return null; var o = JSON.parse(s);if(ns==='trips'&&key.startsWith('trip|'))o.v=TripStorage.unpack(o.v);return maxAgeMs && Date.now() - o.t > maxAgeMs ? null : o; } catch (e) { return null; }
     },
     put: function (ns, key, v) { if(window.__erasing)return false;try { if(ns==='trips'&&key.startsWith('trip|'))v=TripStorage.pack(v);if (N.kvPut) { var text=JSON.stringify({ t: Date.now(), v: v });if(text.length>KV_MAX_CHARS){KV.tooLarge={namespace:ns,chars:text.length};if(window.FLog)FLog.error('storage','Record too large to save',{namespace:ns,chars:text.length,largest:kvSizes(v)});return false;}KV.tooLarge=null;return N.kvPut(ns, key, text)!==false; } } catch (e) { if(window.FLog)FLog.error('storage','Persistent serialization or bridge failure',{namespace:ns,error:e.name||'Error'}); } return false; },
     clear: function (ns) { try { return N.kvClear ? N.kvClear(ns) : 0; } catch (e) { return 0; } }
@@ -2205,5 +2205,7 @@
   var markRequired=function(){document.querySelectorAll('.need,input[required],select[required]').forEach(function(control){var parent=control.closest('label,.nf,.field'),label=parent&&parent.querySelector('span:first-child,.lbl');if(label&&!label.querySelector('.req')){var star=document.createElement('span');star.className='req';star.textContent='*';star.setAttribute('aria-label','required');label.appendChild(star);}});};
   // once per frame: every DOM change (map markers included) used to re-scan the whole page
   var requiredFrame=0;new MutationObserver(function(){if(!requiredFrame)requiredFrame=requestAnimationFrame(function(){requiredFrame=0;markRequired();});}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','required']});markRequired();
-  if(window.PriceHistory)setTimeout(function(){PriceHistory.seed().catch(function(e){if(window.FLog)FLog.warn('history','Price history seed failed',e.message);});},0);
+  // after the loading screen, never while the page is still starting
+  window.addEventListener('stationhistory',function(){render();});
+  if(window.PriceHistory)window.addEventListener('gasketready',function(){setTimeout(function(){PriceHistory.seed().catch(function(e){if(window.FLog)FLog.warn('history','Price history seed failed',e.message);});},1000);},{once:true});
 })();
