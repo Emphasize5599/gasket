@@ -5665,7 +5665,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(sub.stops.some(function(s){return !s.current&&s.lat==null;}))await websiteRoutes({stops:sub.stops,avoid:sub.avoid});   // only to learn where an address is
     var pts=sub.stops.map(function(s){var p=s.current?A.me():s;return p&&p.lat!=null?{lat:p.lat,lng:p.lng,label:s.label||''}:null;});if(pts.some(function(p){return !p;}))throw new Error('Your location isn’t known yet. Turn on location, or type the address.');
     var at=truckAt&&truckAt[i],got=await truckUI.roads({stops:pts,car:Garage.car(),tolls:truckTolls(),local:at?truckUI.localAt(at,pts[0]):null});
-    if(got.ok)return got.raws;
+    if(got.ok){if(route)route.reused=false;return got.raws;}   // no longer the saved trip's roads
     var e=new Error(got.title+'. '+got.text);e.truck={code:got.code,title:got.title,text:got.text,leg:route&&route.stops.length>2?i:null};throw e;
   }
   function truckRoadsHtml(){
@@ -5699,6 +5699,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   }
   function truckHour(raw,leg){if(!(S.trip.departNow||futureDepart())||!raw||!raw.truck||!route||!route.stops[leg])return null;var at=hzDepart(leg),p=route.stops[leg].current?A.me():route.stops[leg];if(!p||p.lat==null||!Number.isFinite(at))return null;var l=truckUI.localAt(at,p);return {at:at,local:l,key:new Date(l+':00Z').getUTCDay()+l.slice(10,13),text:TruckRoute.hour(l)};}
   function truckHoursHtml(raw,leg){
+    if(leg==null)return '<p class="small">Truck bans by hour are checked for each fuel leg on Departure.</p>';   // a time window: no question for every hour in it
     var t=truckHour(raw,leg);if(!t)return '<p class="small">Truck bans by hour are checked once you set when you leave.</p>';
     var got=(truckBans.get(raw)||{})[t.key];if(!got||got==='asking')return '<p class="small" role="status">Checking truck bans for '+esc(t.text)+'…</p>';
     if(got==='closed')return '<div class="truck-low" role="alert" data-truck-ban><b>Trucks seem to be banned from part of this route around '+esc(t.text)+'</b><p>The router won’t use it at that hour.</p><button type="button" class="btn primary" data-truck-then>Find routes for that time</button></div>';
@@ -6134,7 +6135,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return h;
   }
   function renderHz() {
-    if(windows&&windows.enabled()){var host=$('tHz');if(host){host.innerHTML='<div class="card"><h3>Route hazard screening</h3><p class="lead keep">'+(windows.ready()?'Departure times are ready for planning.':'Preview conditions and exclude departure times for each route.')+'</p><button class="btn tonal" id="twReviewResume">'+(windows.ready()?'Review choices':'Review route hazards')+'</button></div>';host.querySelector('button').onclick=function(){windows.review();};}return;}
+    if(windows&&windows.enabled()){var host=$('tHz');if(host){host.innerHTML='<div class="card"><h3>Route hazard screening</h3><p class="lead keep">'+(windows.ready()?'Departure times are ready for planning.':'Preview conditions and exclude departure times for each route.')+'</p><button class="btn tonal" id="twReviewResume">'+(windows.ready()?'Review choices':'Review route hazards')+'</button></div>'+choiceLists().map(function(l,i){var c=truckHazHtml(l[hzSel(i)],null);return c&&hzLegs()>1?'<div class="sub-h">Leg '+(i+1)+' · '+esc(legName(route,i))+'</div>'+c:c;}).join('');host.querySelector('button').onclick=function(){windows.review();};}return;}
     hereTolls();
     var el = $('tHz'); if (!el) return;
     var n = hzLegs(); if (hzLeg >= n) hzLeg = Math.max(0, n - 1);
@@ -7550,7 +7551,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       drawn = {};
       if (result && onPlan(step)) keepScroll(renderResults);
       if (model && ord(step) >= ST_ADJ && map.hasLayer(layer)) drawRoute();
-    }, close: closeTrip, blChanged: blChanged, discountsChanged: repriceRewards, openStopTile: openStopTile, guard: speedGuard, bufLimits: bufLimits, find: findStops,
+    }, close: closeTrip, blChanged: blChanged, discountsChanged: repriceRewards, openStopTile: openStopTile, guard: speedGuard, bufLimits: bufLimits, find: findStops, addRest: restAddDraft, removeRest: restRemoveDraft, switchTo: function (id) { return compareSwitch(id); }, startNew: function () { return newTrip(''); },
     step: function (k) { collectSafe(); step = k; renderStep(); },
     restHorizon: function (d) { return restHorizon(d); },
     restClock: function () { return restClockState(); },
