@@ -38,9 +38,11 @@
   // ---------- a large vehicle on its own (car editor) ----------
   var LARGE = [['no', 'No'], ['motorhome', 'Motorhome'], ['straight', 'Box truck or other straight truck'], ['semi', 'Semi tractor']], edits = new WeakMap();
   function editOf(c) { var e = edits.get(c); if (!e) edits.set(c, e = {}); return e; }
-  function vehicleHtml(c) {
+  /** known: the kind of vehicle is asked elsewhere (vehicleuse.js), so only its size is shown. */
+  function vehicleHtml(c, known) {
     var R = root.Rig, big = R.large(c), t = c.tires || {}, x = R.combo(c, []), e = editOf(c);
     var h = '<label class="nf wide"><span>Large vehicle<small class="keep">Pick one to get truck routes and enter its size.</small></span><select id="gLarge">' + LARGE.map(function (o) { return '<option value="' + o[0] + '"' + ((big || 'no') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
+    if (known) h = '';
     if (!big) return h;
     return h + '<details class="card g-obs ed-details tz-rig" id="gSize"' + (e.open ? ' open' : '') + '><summary><span>Size without a trailer<small id="gSizeLeft"></small></span></summary>' +
       '<div class="nf wide"><span>Height</span></div><div class="tz-height-row" role="group" aria-label="Height">' + ftIn('gHigh', R.valid('heightIn', t.vehicleHeightIn), 'Height') + '</div>' + err('gHigh') +
@@ -52,8 +54,8 @@
   }
   /** changed() saves; redraw() shows or hides the size section. */
   function bindVehicle(b, c, changed, redraw) {
-    var R = root.Rig, sel = b.querySelector('#gLarge'), e = editOf(c); if (!sel) return;
-    sel.onchange = function () { var v = this.value; if (v === 'no') { delete c.largeVehicle; if (R.large(c)) c.largeVehicle = 'no'; } else { c.largeVehicle = v; e.open = true; } changed(); redraw(); };   // "no" is only stored against a VIN that says otherwise
+    var R = root.Rig, sel = b.querySelector('#gLarge'), e = editOf(c);
+    if (sel) sel.onchange = function () { var v = this.value; if (v === 'no') { delete c.largeVehicle; if (R.large(c)) c.largeVehicle = 'no'; } else { c.largeVehicle = v; e.open = true; } changed(); redraw(); };   // "no" is only stored against a VIN that says otherwise
     if (!b.querySelector('#gSize')) return;
     var f = fields(b, e), show = function () { b.querySelector('#gSizeLeft').textContent = sizeLine(R.of(c, [])); f.paintYesNo(R.combo(c, [])); }, done = function () { show(); changed(); };
     b.querySelector('#gSize').ontoggle = function () { e.open = this.open; };
