@@ -205,6 +205,15 @@
     });
   }
 
+  /** Did the truck map know roads closed to trucks? It says so with each route (docs/VALHALLA_UMBREL.md). No word of it is
+   *  'missing': Gasket Truck Routes 0.1.1, or another server. Only 'checked' is checked. */
+  function bansOf(json) {
+    if (!json || !json.gasket) return { state: 'missing', date: null }; var b = json.gasket.truckBans || {};
+    return { state: b.state === 'checked' || b.state === 'adding' ? b.state : 'not_checked', date: b.state === 'checked' && typeof b.date === 'string' ? b.date : null };
+  }
+  var WORST = ['checked', 'adding', 'not_checked', 'missing', 'old'];      // old: a route saved before this was kept
+  function worse(a, b) { return !a ? b : !b ? a : WORST.indexOf(b.state) > WORST.indexOf(a.state) ? b : a; }
+
   /** Heights along the whole route at even steps, in meters; null when the router has none. */
   function even(high, length) {
     if (high.length < 3 || high[high.length - 1][0] < length * 0.95 || high.every(function (h) { return h[1] === high[0][1]; })) return null;
@@ -348,10 +357,10 @@
         var o = { pts: r.pts, miles: Number.isFinite(r.miles) ? r.miles : measure(r.pts).length / MI, minutes: r.minutes, tolls: r.tolls };
         cache.set(url, o); return o;
       },
-      local: local || null,
+      local: local || null, bans: null,      // the worst state any answer came with
       route: async function (body, anyTime) { live(); count.valhalla++; var j; try { j = await io.route(kept(local && !anyTime ? Object.assign({}, body, { date_time: { type: 3, value: local } }) : body)); } catch (e) { live(); throw new Stop(e && e.code === 'cancelled' ? 'cancelled' : 'router-unavailable', { detail: String(e && e.message || e), code: e && e.code || null }); } live();
         // 442 no path, 170 not connected, 171 no usable road nearby: real answers. Any other error says nothing about the roads.
-        if (j && (j.trip || [442, 170, 171].indexOf(j.error_code) >= 0)) return j; throw new Stop('router-unavailable', { detail: j && j.error || 'no answer', code: j && j.error_code || null }); },
+        if (j && (j.trip || [442, 170, 171].indexOf(j.error_code) >= 0)) { if (j.trip) S.bans = worse(S.bans, bansOf(j)); return j; } throw new Stop('router-unavailable', { detail: j && j.error || 'no answer', code: j && j.error_code || null }); },
       // asked twice: without the road names a bridge the route goes under can't be told from one beside it
       trace: async function (route, options) { if (!io.trace) return null; for (var n = 0; n < 2; n++) { live(); count.valhalla++; try { var j = await io.trace(traceRequest(route.pts, options)); live(); var p = roads(route, j); if (p) return p; } catch (e) { if (e instanceof Stop) throw e; live(); } } return null; },
       /** The roads a piece of Google's line runs on. */
@@ -580,7 +589,7 @@
       if (!out.length && warned.length) { var few = Math.min.apply(null, warned.map(railCount)); out = warned.filter(function (r) { return railCount(r) === few; }).slice(0, most); }
       out.forEach(function (r) { r.railSaid = railSaid(c, [r.rail]); });
       if (!out.length) return blocked ? fail('low-bridge', { bridges: blocked }) : away != null ? fail('ends-away', { gapFt: away }) : fail('no-truck-route');
-      return { ok: true, routes: out, rig: R, requests: S.count, tollPriceUnknown: routes.tollPriceUnknown, bridges: c.B ? { date: c.B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(c.met.values()), crowded: S.crowded, partial: c.needCm > c.B.maxCm } : null };
+      return { ok: true, routes: out, rig: R, requests: S.count, tollPriceUnknown: routes.tollPriceUnknown, bans: S.bans, bridges: c.B ? { date: c.B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(c.met.values()), crowded: S.crowded, partial: c.needCm > c.B.maxCm } : null };
     } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail, code: e.code || null, unknown: !!e.unknown }); throw e; }
   }
   /** Points that hold a route's own roads: up to three, inside its longest plain pieces, in order. */
@@ -724,6 +733,8 @@
         parts.forEach(function (p, i) { var m = new Map(); [p.low, p.googleLow].forEach(function (x) { (x && x.unsure || []).forEach(function (h) { if (h.likely) m.set(h.bridge.id, h.bridge); }); }); out.links[i].likely = Array.from(m.values()); }); var around = new Map(); parts.forEach(function (p) { p.around.forEach(function (b) { if (!met.has(b.id)) around.set(b.id, b); }); });
         out.bridges = { date: B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(met.values()), unsure: Array.from(unsure.values()), likely: Array.from(likely.values()), around: Array.from(around.values()), crowded: S.crowded, partial: needCm > B.maxCm };
       }
+      // roads closed to trucks: the plan's state or the new stretches', whichever is worse
+      var mine = parts.some(function (p) { return p.guided; }) && req.guide.bans || null; out.bans = Object.assign({}, worse(S.bans, mine)); out.bans.plan = !!mine && out.bans.state !== 'checked' && mine.state === out.bans.state;
       // the same for railroad bridges: the ones under this leg, and on which link
       var RC = { RB: RB, railMet: railMet, S: S, needCm: needCm }; out.rail = railSaid(RC, [].concat.apply([], parts.map(function (p) { return p.railOn; }))); parts.forEach(function (p, i) { out.links[i].rail = railSaid(RC, p.railOn).unknown; delete out.links[i].railOn; });
       return out;
@@ -843,6 +854,7 @@
         if (RL.partial) missing.push('The railroad bridge list stops at 15 ft 1 in, so some too low for this rig aren’t in it.');
         missing.push('The bridge lists don’t cover Canada.');
       }
+      if (!r.bans || r.bans.state !== 'checked') missing.push('Roads closed to trucks weren’t checked on all of this leg.');
       if (r.links.length > 1) cautions.push('This leg needs ' + r.links.length + ' links. Open the next one when you reach ' + (r.links[0].to.label || 'the place where they meet') + '.');
       if (r.links.some(function (l) { return l.ends.length; })) missing.push('The last stretch in or out of a stop differs between the two maps. Look at it before you drive.');
       if (r.links.some(function (l) { return l.endGapFt > 500; })) missing.push('The truck route ends ' + Math.max.apply(null, r.links.map(function (l) { return l.endGapFt; })) + ' ft from the stop. The rest isn’t checked.');
@@ -871,6 +883,6 @@
     return { title: title, checked: checked, missing: missing, cautions: cautions };
   }
 
-  var api = { tripRoads: tripRoads, hours: hours, DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, bridgeLabel: bridgeLabel, decode: decode, encode: encode, measure: measure, at: at, hav: hav, even: even };
+  var api = { tripRoads: tripRoads, hours: hours, DEFAULTS: DEFAULTS, rig: rig, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, bridgeLabel: bridgeLabel, worse: worse, decode: decode, encode: encode, measure: measure, at: at, hav: hav, even: even };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoute = api;
 })(typeof window === 'undefined' ? globalThis : window);

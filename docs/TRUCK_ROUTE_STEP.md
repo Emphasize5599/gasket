@@ -117,6 +117,24 @@ For trucks it also needs truck mode, gross weight, height, a tax or emission cla
 the price). Gasket has axles and trailers from Garage, and the weight. Still to find out: whether truck mode is in the free plan, and how
 often its road matches ours within the 3% now required.
 
+## Roads closed to trucks
+
+Gasket Truck Routes 0.1.2 says with each route whether its map has the roads closed to trucks ([VALHALLA_UMBREL.md](VALHALLA_UMBREL.md),
+`gasket.truckBans`). The app keeps that as `truck.bans = {state, date}`: checked, adding, not_checked, missing (no word of it: 0.1.1 or another server)
+or old (a route saved before this). Anything but checked is a red note on Route, Hazards and the truck page, with what to do and Get routes again.
+Checked gets one small line that says what is still not known. No page says a route has no closed roads.
+
+| # | Assumption | Where |
+|---|---|---|
+| 16 | From best to worst: checked, adding, not_checked, missing, old. The worst counts, for a trip and for one search | `WORST` in truckroute.js |
+| 17 | Every route answer in one search counts, those for routes not chosen too. An answer without a route says nothing | `route` in `session`, truckroute.js |
+| 18 | A state the app doesn't know, or `gasket` without one, is not_checked | `bansOf` in truckroute.js |
+| 19 | The page uses its own words for each state. The server's message isn't kept or shown | `BANS` in truckroads.js |
+| 20 | When the plan's own roads are the worst, new links don't help, so the truck page offers new routes. When only the new stretches are, Find it again is enough | `bans.plan` in truckroute.js, `bansHtml` in truckrouteui.js |
+| 21 | Get routes again asks for every stretch, those beside a rest stop too, and never takes them from a saved trip | `refreshRoutes` in tripui.js |
+| 22 | The app doesn't watch for "adding" to finish. The driver asks again | `truckRefresh` in tripui.js |
+| 23 | A saved trip isn't refreshed by itself, and an unchecked route can still be planned and driven, with the note | `truckBansHtml` in tripui.js |
+
 ## What is built
 
 - **truckroads.js** (new, no page or network): the fingerprint, `fits`, the route shape, the planned roads for Departure, and how links and plan compare.
@@ -128,5 +146,5 @@ often its road matches ours within the 3% now required.
 Railroad bridges joined later the same day: `truck.rail` in the route shape, `TruckRoads.bridges(raw).rail` for the cards. The rule and its
 assumptions are in [RAIL_BRIDGES.md](RAIL_BRIDGES.md).
 
-Tests: truck-roads (no page), truck-roads-ui (320 and 448 px, every failure, Route to links) and truck-roads-trips-ui (several stops, comparison,
+Tests: truck-bans and truck-bans-ui (each state on all three pages), truck-roads (no page), truck-roads-ui (320 and 448 px, every failure, Route to links) and truck-roads-trips-ui (several stops, comparison,
 rest stops, time window, new trip). They use a made-up road network and a made-up Umbrel.

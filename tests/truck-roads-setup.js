@@ -10,7 +10,9 @@ module.exports = async (p, dark) => {
     const line = (a, b, bend) => { const n = Math.max(2, Math.ceil(Math.abs(b.lon - a.lon) * 56.6 * 4)), o = []; for (let i = 0; i <= n; i++) { const f = i / n; o.push([a.lat + (b.lat - a.lat) * f + (bend || 0) * Math.max(0, Math.min(1, (f - 0.3) * 20, (0.7 - f) * 20)), a.lon + (b.lon - a.lon) * f]); } return o; }, miles = pts => R.measure(pts).length / MI;
     window.__v = { status: { ok: false, code: 'setup' }, bodies: [], mode: 'ok', ban: false };
     const trip = (L, bend) => { const legs = L.slice(1).map((x, i) => ({ shape: R.encode(line(L[i], x, bend)), summary: {}, maneuvers: [{ begin_shape_index: 0 }] })), m = legs.reduce((n, l) => n + miles(R.decode(l.shape)), 0); return { status: 0, units: 'miles', summary: { length: m, time: m * 60, has_toll: false }, legs }; };
-    Companion.valhalla = async (s, what, body) => {
+    // what the truck map says about roads closed to trucks: __v.bans, or null for an app that doesn't say
+    __v.bans = 'checked'; Companion.valhalla = async (s, what, body) => { const r = await answer(s, what, body); if (r.data && r.data.trip && __v.bans) r.data = Object.assign({ gasket: { truckBans: { state: __v.bans, date: __v.bans === 'checked' ? '2026-12-23' : null, message: null } } }, r.data); return r; };
+    const answer = async (s, what, body) => {
       if (what === 'status') return __v.status;
       if (what === 'route') {
         __v.bodies.push(body); if (__v.mode === 'outside') return { ok: false, code: 'valhalla_area', error: 'Off the map' }; if (__v.mode === 'down') return { ok: false, code: 'network', error: 'No answer' };

@@ -53,9 +53,22 @@
     (r.low && r.low.unsure || []).forEach(function (h) { var l = h.likely ? likely : unsure; if (!l.some(function (x) { return x.id === h.bridge.id; })) l.push(Object.assign(bridge(h.bridge), { mi: h.d / MI })); });
     return { description: title(r), distanceMeters: r.miles * MI, duration: dur, polyline: { encodedPolyline: F.encode(r.pts, 5) }, legs: [{ distanceMeters: r.miles * MI, duration: dur, steps: st }],
       truck: { v: VERSION, sig: meta.sig, hasToll: !!r.hasToll, local: meta.local || null, topMph: meta.topMph || null, needIn: meta.found && meta.found.rig ? meta.found.rig.heightIn : null, likely: likely, unsure: unsure,
-        avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded), rail: railPart(r.railSaid),
+        avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded), rail: railPart(r.railSaid), bans: meta.found && meta.found.bans || { state: 'missing', date: null },
         knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null } };
   }
+  /** The worst state of the truck routes among these; null when there are none. */
+  function worst(raws) { return (raws || []).reduce(function (w, r) { return r && r.truck ? R().worse(w, r.truck.bans || { state: 'old', date: null }) : w; }, null); }
+  var AGAIN = 'get the routes again';
+  var BANS = {
+    checked: ['Roads closed to trucks', 'Your truck map has the closed roads that OpenStreetMap marks. Some aren’t marked, and a route can still use one to reach a stop. Follow the signs.'],
+    adding: ['Roads closed to trucks weren’t checked', 'They’re being added to your truck map now. When that’s done, ' + AGAIN + '.'],
+    not_checked: ['Roads closed to trucks weren’t checked', 'They couldn’t be added to your truck map. Restart Gasket Truck Routes on your Umbrel, then ' + AGAIN + '.'],
+    missing: ['Roads closed to trucks weren’t checked', 'Your truck map doesn’t say if it has them. Update Gasket Truck Routes on your Umbrel, then ' + AGAIN + '.'],
+    old: ['Roads closed to trucks weren’t checked', 'This route was found before Gasket kept track of that. To check, ' + AGAIN + '.']
+  };
+  /** Were roads closed to trucks checked on these routes? In words, for the pages. It never says a route has none. */
+  function bans(raws) { var w = worst(raws); return w && banWords(w); }
+  function banWords(b) { var s = b && BANS[b.state] ? b.state : 'old'; return { state: s, ok: s === 'checked', date: b && b.date || null, title: BANS[s][0], text: BANS[s][1], again: s !== 'checked' }; }
   /** The planned roads for TruckRoute.planTrip's guide. raws: each trip leg's chosen route; miles: the plan's own length. */
   function guide(raws, miles) {
     if (!raws.length || !raws.every(function (r) { return r && r.truck && r.truck.shape; })) return null;
@@ -65,7 +78,7 @@
       if (pts.length && p.length && F.hav(pts[pts.length - 1], p[0]) < 1) p = p.slice(1); pts = pts.concat(p);
     });
     var line = F.measure(pts);
-    return { pts: pts, line: line, miles: miles, hasToll: raws.some(function (r) { return r.truck.hasToll; }), rail: raws.every(function (r) { return r.truck.rail && r.truck.rail.checked; }), minutes: raws.reduce(function (n, r) { return n + parseFloat(r.duration) / 60; }, 0), heights: all ? F.even(high, line.length) : null };
+    return { pts: pts, line: line, miles: miles, hasToll: raws.some(function (r) { return r.truck.hasToll; }), rail: raws.every(function (r) { return r.truck.rail && r.truck.rail.checked; }), bans: worst(raws), minutes: raws.reduce(function (n, r) { return n + parseFloat(r.duration) / 60; }, 0), heights: all ? F.even(high, line.length) : null };
   }
 
   /** How far a leg's links are from the plan's miles for it (detours included). It matters over MI, or over SHARE of the leg
@@ -91,6 +104,6 @@
     return { rail: rail, needIn: t.needIn, checked: t.checked, partial: t.partial, crowded: t.crowded, date: t.listDate, likely: (t.likely || []).map(line), near: (t.unsure || []).map(line), avoided: (t.avoided || []).map(line) };
   }
 
-  var api = { VERSION: VERSION, MOST: MOST, MATTERS: MATTERS, sig: sig, fits: fits, road: road, steps: steps, toRaw: toRaw, guide: guide, against: against, detours: detours, bridges: bridges };
+  var api = { VERSION: VERSION, MOST: MOST, MATTERS: MATTERS, sig: sig, fits: fits, road: road, steps: steps, toRaw: toRaw, guide: guide, against: against, detours: detours, bridges: bridges, bans: bans, banWords: banWords };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoads = api;
 })(typeof window === 'undefined' ? globalThis : window);
