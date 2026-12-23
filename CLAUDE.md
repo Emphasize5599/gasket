@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.668 - railroad bridges and truck bans on truck routes (T14, T1)
+
+Merged trips/rail-bridges (a982c17) and trips/truck-bans-state (d05e34b). The owner's rule lives in inspect/offRail in truckroute.js: too low is never offered, interstates included; unknown height is avoided off interstates however long the detour, all of a route's at once and then one at a time; if none works, the route with the fewest is shown with a red warning. Too-low bridges get the router's 50 spots first. truck.rail and truck.bans keep what was checked; anything unread, missing or older counts as not checked. Real roads took 5 to 60 router questions a trip (docs/RAIL_BRIDGES.md); the time on an Umbrel isn't measured. Assumptions: docs/RAIL_BRIDGES.md A-J, docs/TRUCK_ROUTE_STEP.md 16-23.
+
 ## Gasket Truck Routes 0.1.2 - truck bans on installed maps (T1)
 
 Merged companion/truck-bans (815b7f8). At start bans.js appends changed copies of the affected tiles to valhalla_tiles.tar and repoints its index; the original tiles stay, bans.undo.json restores the file byte for byte, and an interrupted run starts again from the original. It refuses without enough free disk. New installs get the same rules from truck-limits.lua in graph.lua. Every route answer starts with gasket.truckBans; anything but state 'checked' means not checked. Measured: Northeast with hills +1.27 GB, 15-19 s, routes off 7 s, 0 of 143,795 limited roads differ from a new map. Whole US is an estimate (docs/VALHALLA_UMBREL.md).

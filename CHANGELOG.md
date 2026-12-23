@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.668 — 2026-12-22
+
+- Truck routes now stay off railroad bridges listed too low for your rig. They also go around railroad bridges with no known height, except over interstates.
+- If no way around is found, the route is still shown, with a red warning that names each bridge. US only for now.
+- Truck routes say whether roads closed to trucks were checked. Update Gasket Truck Routes on your Umbrel to 0.1.2 to have them checked. Your map doesn't need to be installed again.
+- When something wasn't checked, Get routes again asks your Umbrel for new routes, including the roads beside rest stops.
+- Trips saved before this say in red that these weren't checked, until you get their routes again.
+
 ## 0.0.667 — 2026-12-22
 
 - Garage: on phones, the VIN box now has its own line, so a whole VIN fits. Look up and Scan are below it.
