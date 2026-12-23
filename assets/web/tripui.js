@@ -471,7 +471,11 @@
     mini.on('zoomend moveend',placeEndpointMarks);
     var routeLines=roads.map(function(road){return {pts:road.model.pts};});
     var labels=L.layerGroup().addTo(mini),lineIndex,moving=false,lastReadings=[],lastHazards=[],quietRoads=[],hazardPoints=new WeakMap();
+    var labelTimer=0,labelsOld=false;
+    // Finding clear spots for the labels is slow, so while times scroll past they wait for a pause.
+    function labelsLater(ms){labelsOld=true;clearTimeout(labelTimer);labelTimer=setTimeout(function(){if(labelsOld)paintLabels();},ms);}
     function paintLabels(){
+      clearTimeout(labelTimer);labelsOld=false;
       labels.clearLayers();
       if(moving)return;
       var size=mini.getSize(),occupied=Labels.rectsOf(mini,Array.from(el.querySelectorAll('.tw-endpoint .tend,.leaflet-control-attribution')),5);
@@ -547,9 +551,36 @@
         });
       });
     }
+    // Hazard lines need only the road's points you can tell apart at this zoom, kept per hazard; one line per kind.
+    var roadShapes=[],shapeZoom=null,hazardShapes=new WeakMap(),kindLines={};
+    function roadShape(i){
+      if(roadShapes[i])return roadShapes[i];
+      var m=roads[i].model,q=m.pts.map(function(p,k){var at=mini.project([p.lat,p.lng],shapeZoom);at.k=k;return at;});
+      return roadShapes[i]=L.LineUtil.simplify(q,.7).map(function(at){return {d:m.cum[at.k],ll:[m.pts[at.k].lat,m.pts[at.k].lng]};});
+    }
+    function hazardShape(i,h){
+      var kept=hazardShapes.get(h);if(kept)return kept;
+      var m=roads[i].model;if(!m.cum){kept=hzPoints(m,h.fromMi,h.toMi);hazardShapes.set(h,kept);return kept;}
+      var from=Math.max(0,Math.min(m.totalMi,Number.isFinite(h.fromMi)?h.fromMi:0)),to=Math.max(from,Math.min(m.totalMi,Number.isFinite(h.toMi)?h.toMi:m.totalMi)),a=m.pointAt(from),b=m.pointAt(to);
+      kept=[[a.lat,a.lng]];roadShape(i).forEach(function(p){if(p.d>from&&p.d<to)kept.push(p.ll);});kept.push([b.lat,b.lng]);
+      hazardShapes.set(h,kept);return kept;
+    }
+    function paintHazards(){
+      var zoom=mini.getZoom();if(zoom!==shapeZoom){shapeZoom=zoom;roadShapes=[];hazardShapes=new WeakMap();}
+      var byKind={};
+      lastHazards.forEach(function(list,i){(list||[]).forEach(function(h){var kind=RouteWx.KINDS[h.kind]?h.kind:'alert';(byKind[kind]=byKind[kind]||[]).push(hazardShape(i,h));});});
+      // Draw the most serious overlapping hazards on top.
+      RouteWx.ORDER.slice().reverse().forEach(function(kind){
+        var line=kindLines[kind],segments=byKind[kind];
+        if(!segments){if(line)overlay.removeLayer(line);return;}
+        if(!line)line=kindLines[kind]=L.polyline([],{color:RouteWx.COLORS[kind],weight:6,opacity:.9,lineCap:'butt',interactive:false,className:'tw-hazard-line'});
+        line.setLatLngs(segments);
+        if(overlay.hasLayer(line))line.bringToFront();else line.addTo(overlay);
+      });
+    }
     mini.createPane('tw-event-leaders').style.zIndex=350;
     mini.on('movestart zoomstart',function(){moving=true;labels.clearLayers();lineIndex=null;});
-    mini.on('moveend',function(){moving=false;lineIndex=null;paintLabels();});
+    mini.on('moveend',function(){moving=false;lineIndex=null;if(shapeZoom!==null&&mini.getZoom()!==shapeZoom)paintHazards();paintLabels();});
     if(bounds.isValid())mini.fitBounds(bounds,{padding:[48,48],animate:false});
     placeEndpointMarks();
     paintLabels();
@@ -632,31 +663,20 @@
       if(A.scrollHint)A.scrollHint(pg.querySelector('.sub-body'));
     }
     return {
-      quiet:function(flags){flags=(flags||[]).map(Boolean);if(flags.length===quietRoads.length&&flags.every(function(f,i){return f===quietRoads[i];}))return;quietRoads=flags;paintLabels();},
+      quiet:function(flags){flags=(flags||[]).map(Boolean);if(flags.length===quietRoads.length&&flags.every(function(f,i){return f===quietRoads[i];}))return;quietRoads=flags;labelsLater(0);},
       overlaps:function(i){return !!hazardOverlap(lastReadings[i]&&lastReadings[i].hazards);},
       openComprehensive:openSandwich,
       previewComprehensive:function(readings){if(sandwichRefresh&&sandwichRoad>=0)sandwichRefresh(readings&&readings[sandwichRoad]);},
-      remove:function(){if(sandwichClose)sandwichClose();mini.remove();},
-      forecast:function(readings){
+      remove:function(){clearTimeout(labelTimer);if(sandwichClose)sandwichClose();mini.remove();},
+      // scrolling: departure times are moving past; labels follow once they pause.
+      forecast:function(readings,scrolling){
         if(readings.every(function(reading,i){return reading===lastReadings[i];})&&readings.length===lastReadings.length)return;
         lastReadings=readings;
-        paintLabels();
+        if(scrolling)labelsLater(140);else paintLabels();
         var hazards=readings.map(function(r){return r&&r.hazards;});
         if(hazards.length===lastHazards.length&&hazards.every(function(h,i){return h===lastHazards[i];}))return;
         lastHazards=hazards;
-        overlay.clearLayers();
-        var segments=[];
-        hazards.forEach(function(list,i){
-          (list||[]).forEach(function(h){segments.push({road:i,hazard:h,kind:RouteWx.KINDS[h.kind]?h.kind:'alert'});});
-        });
-        // Draw the most serious overlapping hazards on top.
-        segments.sort(function(a,b){return RouteWx.ORDER.indexOf(b.kind)-RouteWx.ORDER.indexOf(a.kind);});
-        segments.forEach(function(item){
-          var i=item.road,h=item.hazard,segment=hazardPoints.get(h);
-          if(!segment){segment=hzPoints(roads[i].model,h.fromMi,h.toMi);hazardPoints.set(h,segment);}
-          if(segment.length<2)return;
-          L.polyline(segment,{color:RouteWx.COLORS[item.kind],weight:6,opacity:.9,lineCap:'butt',interactive:false,className:'tw-hazard-line'}).addTo(overlay);
-        });
+        paintHazards();
       },
       legend:function(readings,emptyMessage){
         var kinds=new Set();
@@ -832,8 +852,10 @@ var timeline=windowTimeline(o,p),cfg=windows.config(),conditions=[];
           var lm=Traffic.slice(o.model,t.from,t.to),stops=p.stops.filter(function(s){return (s.c.leg||0)===i;}).map(function(s){return {mi:s.c.d-t.from,min:T.stopDelay(o,s)};}).concat((t.estimatedRestStops||[]).map(function(r){return {mi:r.d-t.from,min:r.minutes};})),reading=await windowRead(Object.assign({},row,{depart:t.depart,model:lm,actual:true}),stops),sig=TimeWindows.signature(reading),decision=windows.current().consent.decision(row,sig);
           conditions.push(Object.assign({},t,{routeKey:row.routeKey,signature:sig,reading:reading,raw:row.raw,model:row.model,index:row.index}));
           // An hour you already approved whose forecast moved on asks again only for something extreme (tornado, flooding, tropical storm, a severe warning).
-          if(decision==null&&windows.current().consent.allowed(row)&&!windowExtreme(reading)&&!RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),reading.hazards||[]).tires.length){windows.current().consent.answer({rows:[row],signature:sig},true);decision=true;LG.debug('timing','Forecast changed on an approved hour: accepted (nothing extreme)',{leg:i});}
-          if(decision==null&&(TimeWindows.autoAllowed(reading,S.hourlyHazardApproval,RouteWx.KINDS,lm.totalMi)||!(reading.hazards||[]).length&&!TimeWindows.screeningIssues(reading).length)&&!RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),reading.hazards||[]).tires.length){windows.current().consent.answer({rows:[row],signature:sig},true);decision=true;}
+          // A hazard you picked for automatic decline is never accepted here: it is shown again, crossed out, unless you restored that time.
+          var crossed=decision==null&&windows.declines(row,reading).length>0;
+          if(decision==null&&!crossed&&windows.current().consent.allowed(row)&&!windowExtreme(reading)&&!RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),reading.hazards||[]).tires.length){windows.current().consent.answer({rows:[row],signature:sig},true);decision=true;LG.debug('timing','Forecast changed on an approved hour: accepted (nothing extreme)',{leg:i});}
+          if(decision==null&&!crossed&&!(reading.hazards||[]).length&&!TimeWindows.screeningIssues(reading).length&&!RouteWx.tireRisk(TirePolicy.snapshot(Garage.car(),TireMath),reading.hazards||[]).tires.length){windows.current().consent.answer({rows:[row],signature:sig},true);decision=true;}
           if(decision!==true){if(decision==null)changed.set(TimeWindows.signature({hazards:[]})+'|'+i+'|'+row.routeKey+'|'+row.depart+'|'+sig,Object.assign({},conditions[conditions.length-1],{leg:i,depart:row.depart,actualDepart:t.depart}));return null;}
         }
 return conditions;
