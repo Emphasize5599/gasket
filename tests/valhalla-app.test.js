@@ -68,16 +68,17 @@ const geo = http.createServer((req, res) => {
   if (drop-- > 0) { res.write(part.subarray(0, 100000), () => setTimeout(() => res.destroy(), 50)); return; }
   res.end(part);
 });
-const buildJs = path.join(dir, 'build.js'), serviceJs = path.join(dir, 'service.js'), modeFile = path.join(dir, 'mode'), envFile = path.join(dir, 'env.json'), bordersFile = path.join(dir, 'borders.sqlite'), checkFile = path.join(dir, 'check.json');
-fs.writeFileSync(bordersFile, 'complete borders');
+const buildJs = path.join(dir, 'build.js'), serviceJs = path.join(dir, 'service.js'), modeFile = path.join(dir, 'mode'), envFile = path.join(dir, 'env.json'), bordersFile = path.join(dir, 'borders.sqlite'), checkFile = path.join(dir, 'check.json'), luaFile = path.join(dir, 'graph.lua');
+fs.writeFileSync(bordersFile, 'complete borders'); fs.writeFileSync(luaFile, '-- rules');
 fs.writeFileSync(buildJs, `const fs=require('fs'),path=require('path'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8'),d=path.join(${JSON.stringify(data)},'maps',process.env.path_extension);
 fs.writeFileSync(${JSON.stringify(envFile)},JSON.stringify({serve:process.env.serve_tiles,hills:process.env.build_elevation,admins:process.env.build_admins,curl:process.env.CURL_HOME,py:process.env.PYTHONPATH,borders:fs.readFileSync(path.join(d,'admins.sqlite'),'utf8'),threads:process.env.server_threads,pbf:fs.readdirSync(d)}));fs.writeFileSync('scratch.zip','x');if(process.env.TMPDIR!==process.cwd())process.exit(3);
 console.log('= Build the initial graph. =');
 if(mode==='fail'){console.error('ERROR: valhalla_build_tiles failed; not hashing.');process.exit(1);}
 if(mode==='oom'){console.error('line 12: 77 Killed valhalla_build_tiles');process.exit(137);}
 if(mode==='hang')setInterval(()=>{},1000);
-else setTimeout(()=>{fs.mkdirSync(path.join(d,'valhalla_tiles'));fs.writeFileSync(path.join(d,'valhalla_tiles.tar'),'tar');fs.writeFileSync(path.join(d,'valhalla.json'),JSON.stringify({mjolnir:{},loki:{service:{proxy:'ipc:///tmp/loki'}},httpd:{service:{listen:'tcp://*:8002',loopback:'ipc:///tmp/loopback'}},service_limits:{trace:{max_distance:200000,max_shape:16000,max_alternates:3}}}));},150);`);
+else setTimeout(()=>{fs.mkdirSync(path.join(d,'valhalla_tiles'));fs.writeFileSync(path.join(d,'valhalla_tiles.tar'),'tar');fs.writeFileSync(path.join(d,'valhalla.json'),JSON.stringify({mjolnir:mode==='nolimits'?{}:JSON.parse(fs.readFileSync(path.join(d,'valhalla.json'),'utf8')).mjolnir,loki:{service:{proxy:'ipc:///tmp/loki'}},httpd:{service:{listen:'tcp://*:8002',loopback:'ipc:///tmp/loopback'}},service_limits:{trace:{max_distance:200000,max_shape:16000,max_alternates:3}}}));},150);`);
 const NO_PATH = '{"error_code":442,"error":"No path could be found for input","status_code":400,"status":"Bad Request"}';
+const SAID = '{"gasket":{"truckBans":{"state":"checked","date":"2026-12-21","message":null}},"trip":{"status":0,"summary":{"length":137.10}}}';
 const ANSWER = '{"trip":{"status":0,"summary":{"length":137.10}}}';
 fs.writeFileSync(serviceJs, `const http=require('http'),fs=require('fs'),checking=process.argv[2].endsWith('.check'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8'),STATE={'35.146':mode==='oneside'?'US-AR':'US-TN'};let last='';
 if(checking)fs.writeFileSync(${JSON.stringify(checkFile)},fs.readFileSync(process.argv[2],'utf8'));
@@ -91,7 +92,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   const vport = await free(), checkPort = await free();
   const gport = await listen(geo);
   let sys = Object.assign({ cpus: 4, cpu: 'Test CPU', arch: 'x64', diskTotal: 1000 * GB }, big);
-  const make = () => V.createApp({ data, geofabrik: `http://127.0.0.1:${gport}`, build: [process.execPath, [buildJs]], service: (c, t) => [process.execPath, [serviceJs, c, t]], valhalla: { host: '127.0.0.1', port: vport }, checkPort, borders: bordersFile, timeoutMs: 1500, watchMs: 40, retryMs: 20, pollMs: 40, system: () => sys });
+  const make = () => V.createApp({ data, geofabrik: `http://127.0.0.1:${gport}`, build: [process.execPath, [buildJs]], service: (c, t) => [process.execPath, [serviceJs, c, t]], valhalla: { host: '127.0.0.1', port: vport }, checkPort, borders: bordersFile, lua: luaFile, timeoutMs: 1500, watchMs: 40, retryMs: 20, pollMs: 40, system: () => sys });
   const mode = (m) => fs.writeFileSync(modeFile, m);
   let app = make(); app.boot();
   let ui = await listen(app.ui), gw = await listen(app.gateway);
@@ -152,13 +153,18 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   mode('noborders'); await post('start', { area: 'us-arkansas' }); await until(() => app.state.job.state === 'failed', 'no borders');
   assert.match(app.state.job.error, /doesn't know which country and state.*travel times would be wrong/); assert.equal((await ask(gw, 'GET', '/status')).json.state, 'failed', 'never ready');
 
+  // so is a map built without the truck-only limits
+  mode('nolimits'); await post('start', { area: 'us-arkansas' }); await until(() => app.state.job.state === 'failed', 'no truck limits');
+  assert.match(app.state.job.error, /left out the roads closed to trucks/);
+
   // a good build
   assert.deepEqual(fs.readdirSync(path.join(data, 'maps')), []);
   mode('ok'); assert.equal((await post('start', { area: 'us-arkansas', hills: true })).status, 200);
   await until(() => app.state.ready, 'ready');
   const net = path.join(path.dirname(require.resolve('../umbrel-store/gasket-valhalla/server.js')), 'net'); // time limits for Valhalla's own downloads
-  assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', admins: 'False', borders: 'complete borders', curl: net, py: net, threads: '2', pbf: ['admins.sqlite', 'us-arkansas.osm.pbf', 'work'] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(envFile, 'utf8')), { serve: 'False', hills: 'True', admins: 'False', borders: 'complete borders', curl: net, py: net, threads: '2', pbf: ['admins.sqlite', 'us-arkansas.osm.pbf', 'valhalla.json', 'work'] });
   const cfg = JSON.parse(fs.readFileSync(app.state.current.config, 'utf8'));
+  assert.equal(cfg.mjolnir.graph_lua_name, luaFile, 'built with the truck-only limits');
   assert.equal(cfg.httpd.service.listen, `tcp://127.0.0.1:${vport}`, 'Valhalla listens only inside the container'); assert.equal(cfg.httpd.service.loopback, 'ipc:///tmp/loopback');
   const chk = JSON.parse(fs.readFileSync(checkFile, 'utf8'));
   assert.deepEqual([chk.httpd.service.listen, chk.httpd.service.loopback, chk.loki.service.proxy], [`tcp://127.0.0.1:${checkPort}`, 'ipc:///tmp/loopback_check', 'ipc:///tmp/loki_check'], 'the check can\'t disturb the map in use');
@@ -171,7 +177,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   assert.equal(r.json.warning, null); assert.equal(page.els.old.hidden, true);
 
   // the gateway: Valhalla's answers and errors unchanged, only three requests, clear limits
-  r = await ask(gw, 'POST', '/route', route); assert.equal(r.status, 200); assert.equal(r.text, ANSWER, 'byte for byte');
+  r = await ask(gw, 'POST', '/route', route); assert.equal(r.status, 200); assert.equal(r.text, SAID, 'Valhalla\'s own answer, with the truck bans said in front');
   r = await ask(gw, 'POST', '/route', JSON.stringify({ fail: 1, locations: [{ lat: 34.7, lon: -92.3 }] })); assert.equal(r.status, 400); assert.equal(r.text, NO_PATH);
   assert.equal((await ask(gw, 'POST', '/trace_attributes', '{"shape":[{"lat":34.7,"lon":-92.3}]}')).json.got, '/trace_attributes');
   for (const [m, u] of [['GET', '/route?json={}'], ['POST', '/route?x=1'], ['POST', '/sources_to_targets'], ['GET', '/tile/1/2/3'], ['POST', '/status'], ['GET', '/local/status'], ['POST', '/route/../status'], ['GET', '/']]) assert.equal((await ask(gw, m, u, m === 'POST' ? '{}' : null)).status, 404, m + ' ' + u);
@@ -195,7 +201,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   app = make(); app.boot(); ui = await listen(app.ui); gw = await listen(app.gateway); await until(() => app.state.ready, 'ready after restart');
   local = (await ask(ui, 'GET', '/local/status')).json; assert.match(local.failed.error, /restarted during the build/);
   page = await drawPage(local); assert.match(page.els.detail.textContent, /Installing US South failed/);
-  assert.equal((await ask(gw, 'POST', '/route', route)).text, ANSWER);
+  assert.equal((await ask(gw, 'POST', '/route', route)).text, SAID);
   // a map installed by 0.1.0 has no borders: it keeps working, says so, and nothing starts by itself
   await app.close(); app.ui.close(); app.gateway.close();
   const cur = path.join(data, 'current.json'), old = JSON.parse(fs.readFileSync(cur, 'utf8')); delete old.borders; fs.writeFileSync(cur, JSON.stringify(old)); fs.rmSync(path.join(data, 'job.json'), { force: true });
@@ -204,8 +210,10 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
   page = await drawPage((await ask(ui, 'GET', '/local/status')).json); assert.equal(page.els.old.hidden, false); assert.match(page.els.oldText.textContent, /downloads the map again \(about 101 MB\)/);
   page.els.again.onclick(); assert.equal(page.posts.length, 0, 'choosing it starts nothing'); assert.equal(page.els.hills.checked, true); assert.equal(page.els.install.disabled, false); assert.equal(page.els.install.textContent, 'Install Arkansas');
   await sleep(100); assert.equal(seen.length, asked, 'no download by itself'); assert.equal(app.state.job, null);
+  // a map installed by 0.1.1 gets the truck bans without a new install: tests/valhalla-bans.test.js
   // and a replacement swaps the map
   mode('ok'); await post('start', { area: 'us-south' }); await until(() => app.state.ready && app.state.current.area === 'us-south', 'swapped'); assert.equal(fs.readdirSync(path.join(data, 'maps')).length, 1);
+  assert.equal((await ask(gw, 'GET', '/status')).json.warning, null, 'the notice goes away');
   await app.close(); app.ui.close(); app.gateway.close(); geo.close(); geo.closeAllConnections();
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('Gasket Truck Routes: page, install, failures, restart and gateway passed');

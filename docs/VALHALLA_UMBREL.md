@@ -18,9 +18,45 @@ Pick one area that covers the whole trip. Areas can't be combined, so a trip fro
 
 The app uses half the processor cores at low priority. It stops an install when the disk is nearly full or memory stays nearly used up for a minute. Map files are left out of Umbrel backups because they can be downloaded again. **Hill data** stores each road's steepness; the heights themselves are deleted afterwards.
 
-## If you installed a map with version 0.1.0
+## If your map was installed by an earlier version
 
-Its travel times are too long and some routes are worse, because the map didn't know which country and state its roads are in. Update the app to 0.1.1, open it, tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB); the download isn't kept after an install. The old map keeps working meanwhile. Nothing reinstalls by itself.
+**A map from 0.1.1 needs nothing from you.** When the updated app starts it adds the roads closed to trucks to the installed map. Nothing is downloaded and the map isn't built again; hill data stays. Truck routes keep working meanwhile, marked as not checked, and stop for a few seconds at the end. The app's page then says "Roads closed to trucks are checked". If it can't be done, the map is put back as it was and keeps working, and the page, the status and every route say those roads are not checked. Restarting the app tries again.
+
+A map from 0.1.0 gets the same, but its travel times stay too long because it doesn't know which country and state its roads are in. That can only be fixed by installing it again: tap **Choose (your area) again** in the notice, then **Install**. The whole area is downloaded again (Arkansas about 101 MB). The old map keeps working meanwhile. Nothing reinstalls by itself.
+
+### How the bans are added (`bans.js`)
+
+- **The map file:** one tar with an index (which tile sits where) followed by the tiles. Valhalla 3.9 finds tiles only through the index. Changed copies of the affected tiles are added at the end of the file, then the index is pointed at them. The original tiles are never touched. A running Valhalla doesn't notice the added tiles, so it only has to stop for the last step, the index.
+- **The list:** `bans.json` holds what `truck-limits.lua` adds, by OpenStreetMap way and direction. It is made by building the US and Canada's tagged roads twice, with and without our rules, and keeping the difference (`tools/valhalla-bans.sh`). The list of 2026-12-23 has 26,958 roads in 527 map tiles (1.4 MB). So both ways follow the same rules.
+- **Long hops:** Valhalla also stores shortcuts over several roads. One that passes a banned road gets the same limits.
+- **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Before the switch everything is read back. After it, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it before Valhalla may open it, and begins again. If even that fails, no routes are given and the page says so. A newer list also starts from the original.
+- **Refused:** another Valhalla version's map, an unexpected tile layout, an unreadable list, or less free disk space than the changed tiles of this map need (worked out before anything is written).
+- **Canada maps without the bans** (0.1.1, or when adding them failed) and the public server read `delivery @ (hours)` backwards. With a departure time, a truck may use such a road during its delivery-only hours, is kept off it when it is open, and finds no route to a stop on it then. This affects about 300 main road segments, nearly all around Montreal, and no road of any size in the US.
+- **Other delivery rules are ignored everywhere:** `delivery @ (axles>2)` or `(weight>32000lbs)`, without hours, isn't read by Valhalla or by our rules. About 700 US road segments have one, most of them in Delaware.
+- **Limit:** the list goes by way number. A road that was split or redrawn in OpenStreetMap after your map's date can be missed until the next install.
+
+Measured on GitHub's test machines (fast disk), maps installed with the published 0.1.1:
+
+| Map | Roads on the list | Added to the map file | Time | Routes off |
+| --- | --- | --- | --- | --- |
+| New Mexico, 0.24 GB | 422 | 0.06 GB | under 2 s | not measured |
+| US Northeast with hill data, 2.87 GB | 1,367 | 1.27 GB | 15 to 19 s | 7 s |
+
+**Whole US with hill data (estimate, not measured):** about 5 to 6 GB added, from the 490 or so US tiles on the list at the 11 MB each that the Northeast's took. One to two minutes on a fast disk, about 5 on a slow one, with routes off for some seconds at the end.
+
+Compared with a map built new with today's rules: the same limits on every road (4,883 and 143,795 roads with limits, 0 different) and on every long hop, and the same route for 448 and 912 test trips (through, delivery, pickup, at 08:00, long and by car). Six kills while the Northeast map was being written all ended in the same file after the next start.
+
+### What will need a new install
+
+| Change | New install? | Hill data |
+| --- | --- | --- |
+| Limits, delivery hours or closures on roads the map already has | No, a new list is enough | kept |
+| Newer roads and names from OpenStreetMap | Yes | read again |
+| Another or larger area | Yes | read again |
+| A Valhalla version with a new map format (its first number changes, or the format does) | Yes | read again |
+| Rules that decide which roads exist, their class, speeds or borders | Yes | read again |
+
+Grades are stored in the map, and the downloaded heights are deleted after an install. Heights don't change, so a later version could keep them between installs and skip that download. It would cost disk space all the time, so it isn't done now.
 
 ## Measured
 
@@ -31,11 +67,14 @@ On 2026-12-22, on GitHub's test machines (4 cores, 16 GB of memory, fast disk), 
 | Arkansas, hill data | 0.1 GB | 1 min 8 s | about 0.8 GB | 2.0 GB | 0.24 GB | 134 MB |
 | US Northeast, hill data | 1.8 GB | 23 min (10 of them downloading) | about 2.8 GB | 15.3 GB | 2.9 GB | 269 MB |
 | US Northeast, no hill data (0.1.0) | 1.8 GB | 19 min (7 of them downloading) | about 2.9 GB | 13.2 GB | 2.8 GB | 249 MB |
-Travel times with the borders, against the public Valhalla server for the same truck: Harrison to Conway 113 minutes on both (175 with 0.1.0), Harrisburg to Newark 164 on both (171 with 0.1.0).
+| Canada, no hill data | 6.5 GB | 35 min (20 of them downloading) | about 2.8 GB | 15.0 GB | 2.0 GB | 223 MB |
+| New Mexico, no hill data (test only) | 0.1 GB | 1 min 18 s | about 1.0 GB | 1.4 GB | 0.24 GB | not measured |
+
+Travel times with the borders, against the public Valhalla server for the same truck: Harrison to Conway 113 minutes on both (175 with 0.1.0), Harrisburg to Newark 164 on both (171 with 0.1.0), Ottawa to Montreal 133 on both, through Ontario and Quebec.
 
 Truck routes through the companion: Little Rock to Fayetteville, 192 miles, in 0.10 s; Harrisburg to Newark, 161 miles, in 0.14 s. `trace_attributes` along each whole route gave a speed limit for 99% and 98% of the distance.
 
-The Canada install test (6.5 GB) was still running when 0.1.1 was published. Larger areas haven't been measured, nor has a real Umbrel or an ARM machine. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building, more with hills (2 GB more for the Northeast; larger, emptier areas need more for their size). Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
+Larger areas haven't been measured, nor has a real Umbrel or an ARM machine. The page's figures for those are estimates: about 7 times the download plus 1 GB of disk while building (Canada needed much less: 2.3 times), more with hills (2 GB more for the Northeast; larger, emptier areas need more for their size). Published reports for the lower 48 states: 5 h 16 min with 20 GB of memory, 1 h 30 min with 40 GB.
 
 ## Request and answer format
 
@@ -47,7 +86,7 @@ Same address and `Authorization: Bearer <token>` as `/v1/read`. Exact paths only
 | `POST /v1/valhalla/trace_attributes` | Valhalla's own `/trace_attributes` JSON, unchanged |
 | `GET /v1/valhalla/status` | none |
 
-A good answer is HTTP 200 with Valhalla's JSON, byte for byte. Valhalla's own errors also pass unchanged, with a number in `error_code`. Our errors are `{"error": "a sentence to show", "code": "..."}`:
+A good answer is HTTP 200 with Valhalla's JSON. A route has one addition in front, `"gasket": {"truckBans": {state, date, message}}`, the same as in the status; everything else is byte for byte. Valhalla's own errors also pass unchanged, with a number in `error_code`. Our errors are `{"error": "a sentence to show", "code": "..."}`:
 
 | HTTP | `code` | Meaning |
 | --- | --- | --- |
@@ -63,9 +102,34 @@ A good answer is HTTP 200 with Valhalla's JSON, byte for byte. Valhalla's own er
 
 `/route` is checked against the map's outline before Valhalla runs. `/trace_attributes` is checked only after Valhalla fails.
 
-Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times), or null. `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
+Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress, truckBans}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times, or truck bans that could not be added), or null. `truckBans.state` is `checked`, `adding` or `not_checked`, with a sentence in `message` when it isn't `checked`. **An app must treat anything but `checked` as not checked, including an answer without `gasket`** (Gasket Truck Routes 0.1.1, or the public server). `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
 
 On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/companion.js`. It never rejects.
+
+## Truck bans by time of day
+
+OpenStreetMap writes these as `hgv:conditional`. Valhalla stores them in every map and uses them only when the request has a time. Without one, they are all ignored and the road counts as open.
+
+Send `"date_time": {"type": 3, "value": "2026-12-29T23:30"}`, local time. **Not type 1 or 2:** on trips under 500 km they switch off the truck-only limits above (seen with type 1 on Tramway Boulevard; type 2 from the source). Type 3 uses one moment for the whole trip, so a long trip needs a time for each leg.
+
+Tested on the public server (3.9.3 source read too) with an 80,000 lb truck, type 3, at noon and 1:00 or 23:30:
+
+| Tag | Meaning | What Valhalla does | |
+| --- | --- | --- | --- |
+| `no @ (23:00-07:00)` | closed at those hours | the same | Right. Eastgate Parkway, Glen Cove Road |
+| `destination @ (20:00-06:00)` | only trips that end there at those hours | the same | Right. West Jefferson Boulevard |
+| `local @ (07:00-19:00)` | only local trips at those hours | closed to all trucks at those hours | Too strict. Dale Evans Parkway |
+| `delivery @ (19:00-07:00)` | only deliveries at those hours, free otherwise | open only at those hours: backwards (Sherbrooke Est, Montreal) | **Fixed in 0.1.2:** the map stores it as `destination` |
+| `delivery @ (axles>=5 AND 07:00-19:00)` | the same, for 5 axles or more | open only at those hours, for all trucks: backwards (Boulevard Monseigneur-Langlois) | Fixed in 0.1.2, but it counts for any number of axles |
+
+From the source, not tested:
+
+- `delivery @` in `motor_vehicle:conditional` or `access:conditional`, which are for all vehicles, is still read backwards.
+- Days and dates with the hours (`Mo-Fr 05:00-09:00`) are obeyed. Public holidays, sunrise and sunset are not.
+- A condition next to a time is dropped, so `no @ (weight>3.5 AND 20:00-06:00)` closes the road to every truck at those hours.
+- A condition without a time does nothing: `no @ (width >= 102")`, `no @ (axles>2)`, `no @ (length>30')`, `destination @ (weight>12)`.
+- `yes @ (19:00-06:00)` on a road with `hgv=no` stays closed at all hours. So does a truck-only limit that is lifted at night (`maxweight:hgv:conditional=yes @ (19:00-06:00)`).
+- A limit that applies only at some hours (`maxweight:hgv:conditional=7.5 @ (22:00-06:00)`) is ignored.
 
 ## How it is put together
 
@@ -75,10 +139,16 @@ On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/
 - **Between apps:** umbrelOS puts every app on one Docker network and names containers `<app>_<service>_1` (checked in its source, `docker-compose.common.yml` and `app.ts`), so the companion uses `gasket-valhalla_web_1:8002`. Other apps on the Umbrel could reach that gateway too; it can only answer routes.
 - **Country and state borders:** Valhalla sets speeds and access rules by country and state. One area's download doesn't hold its whole country's border. Valhalla then drops the country, and every state with it, so all roads get slow default speeds. The image therefore carries a complete borders database for the US, Canada, Mexico and Greenland, and every install uses it instead of building one. It is made from `tools/valhalla-borders/borders.osm.pbf`, which `make.sh` beside it rebuilds from Geofabrik's North America file plus the borders around far US islands, fetched from OpenStreetMap. Building the image needs `--build-context borderfile=tools/valhalla-borders` and fails if a country or state is missing.
 - **Border check:** before a new map is put into use, the app asks it for the country and state at one to four known places, on both sides of a border where the area has one. A wrong answer fails the install and keeps the old map.
+- **Truck-only limits** (T1): OpenStreetMap marks many roads closed to trucks as a limit for trucks only, such as `maxweight:hgv=5 st`. Valhalla reads only limits for all vehicles. `truck-limits.lua`, added to Valhalla's own `graph.lua` when the image is built, also reads `maxweight:hgv`, `maxweightrating:hgv`, `maxweightrating` and `maxlength:hgv`, with `:forward` and `:backward`. The limit for all vehicles stays separate and both are checked, so the stricter one counts.
+  - *Units:* "5 st" and "10000 lbs" are short tons; Valhalla turns those into tonnes on US roads. Outside the US, a limit written in pounds or short tons is read about 10% too high, and in the US one written in tonnes about 10% too low. Valhalla does the same with its own limits.
+  - *Single trucks and combinations:* "26 st" with "40 st @ (trailer)" is read as 40, because the 26 is for trucks without a trailer. A heavy single truck isn't kept off that road.
+  - *Cars:* Valhalla applies these limits to cars too, so none is set below 3 tons or 6 m.
+  - *Pickup and delivery:* a trip that starts or ends on such a road is allowed to use it, except motorways. Valhalla then lets it stay on connected banned roads for as long as it likes, and nothing in the answer says so. In Albuquerque (127 deliveries), about 1 in 10 drove 3 miles or more on banned roads. Without this exception 42% of them found no route at all.
+  - *No legal way:* if Valhalla finds no route, it tries again ignoring these limits (not on motorways). That was 4 of 191 trips passing through Albuquerque. Those 191 trips drove 130 miles on banned roads before the change and 6 after.
 - **Stalled downloads:** a map download with no data for 60 seconds is dropped and resumed. Valhalla's own scripts have no such limit, so `net/` adds one of 30 seconds with retries.
 - **Trace limits** are raised from Valhalla's defaults (200 km, 16,000 points) to 5,000 km and 200,000 points, so a whole trip fits in one request.
 - **Also downloaded during an install:** time zone outlines (77 MB) and default speeds from GitHub, and hill data if chosen.
 
 ## Testing
 
-`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.
+`tests/valhalla-app.test.js` and `tests/valhalla-companion.test.js` use stand-ins. `tests/valhalla-bans.test.js` adds the bans to a real map made with 0.1.1 (`tests/fixtures/valhalla`) and compares every road with one built by today's rules. `tools/valhalla-smoke.sh` is the real check: it needs Docker, installs an area and routes a truck through the companion's server in a second container. It can also check the travel time and which states the route crosses: Harrison to Conway must take about 113 minutes, all in Arkansas. `tools/valhalla-truck-bans.sh` installs New Mexico and checks that an 80,000 lb truck stays off Albuquerque's Paseo del Norte and Tramway Boulevard, while a car and a light truck still use them. `tools/valhalla-truck-hours.sh` installs a small made-up map and drives it inside and outside the hours of a ban; with `UPGRADE_FROM` it installs the map with the published 0.1.1 first and then updates the app on the same folder. `tests/valhalla-truck-limits.lua` runs the tag rules through Valhalla's own `graph.lua` (needs LuaJIT). `tools/valhalla-stall-test.sh` checks that a stalled download gives up. The `valhalla-image` workflow runs it on every push that touches the app, and publishes from `main` only.

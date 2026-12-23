@@ -106,6 +106,7 @@
     if (c) {
       d.push('Map from ' + (s.mapDate ? s.mapDate.slice(0, 10) : 'an unknown date') + ', ' + gb(c.mapBytes) + (s.elevation ? ', with hill data' : '') + '.');
       if (m) d.push('Measured here: ' + time(m.seconds) + ' to install' + (m.peakMem ? ', about ' + gb(m.peakMem) + ' of memory' : '') + (m.peakDisk ? ' and ' + gb(m.peakDisk) + ' of disk at most' : '') + '.');
+      if (s.truckBans) d.push(s.truckBans.state === 'checked' ? 'Roads closed to trucks are checked' + (s.truckBans.date ? ' (as of ' + s.truckBans.date + ')' : '') + '.' : s.truckBans.message);
       if (s.building) d.push('It keeps working while ' + s.building.name + ' is installed.');
       if (s.failed && !s.failed.stopped) d.push('Installing ' + s.failed.name + ' failed: ' + s.failed.error);
       if (s.serviceError) d.push('Last problem: ' + s.serviceError);

@@ -531,7 +531,7 @@ SOFTWARE.
 
 ## Valhalla 3.9.3 (truck routes on your Umbrel, not in the phone app)
 
-The optional Umbrel app Gasket Truck Routes runs the unmodified official Valhalla image (https://github.com/valhalla/valhalla). MIT License. Copyright (c) 2018 Valhalla contributors. Copyright (c) 2015-2017 Mapillary AB, Mapzen. Its license text ships inside that project. The image also contains Node.js (MIT License, https://github.com/nodejs/node).
+The optional Umbrel app Gasket Truck Routes runs the official Valhalla image (https://github.com/valhalla/valhalla). Its programs are unmodified; its road rules file (`graph.lua`) has Gasket's truck-only limits added at the end. MIT License. Copyright (c) 2018 Valhalla contributors. Copyright (c) 2015-2017 Mapillary AB, Mapzen. Its license text ships inside that project. The image also contains Node.js (MIT License, https://github.com/nodejs/node).
 
 Truck routes come from map data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright), downloaded from Geofabrik. Time zone outlines come from timezone-boundary-builder (ODbL, from OpenStreetMap). Hill data, if chosen, comes from the Terrain Tiles public data set (https://registry.opendata.aws/terrain-tiles/), which credits its own sources.
 
