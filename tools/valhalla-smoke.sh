@@ -24,14 +24,15 @@ last=
 while :; do
   s=$(local_status); st=$(jq -r .state <<<"$s"); step=$(jq -r '.building.step // ""' <<<"$s")
   [ "${step%% (*}" = "$last" ] || { last=${step%% (*}; echo "$(date -u +%T) $step"; }
-  [ "$st" = ready ] && break
+  # after an install the limits OpenStreetMap lacks are added, which takes a few seconds
+  [ "$st" = ready ] && [ "$(jq -r .truckBans.state <<<"$s")" != adding ] && break
   if [ "$(jq -r '.failed.error // ""' <<<"$s")" ]; then jq .failed <<<"$s"; docker logs --tail 80 "$WEB"; exit 1; fi
   sleep 2
 done
 echo "== ready"; jq -c '{area,mapDate,elevation,valhalla,current}' <<<"$(local_status)"
 docker exec "$WEB" sh -c 'ls -la /data/maps/*/; ps -o user= -p 1; cat /proc/1/cmdline | tr "\0" " "'; echo
 docker stats --no-stream --format 'idle after build: {{.MemUsage}}' "$WEB"
-TRUCK='"costing":"truck","costing_options":{"truck":{"height":4.11,"width":2.6,"length":22,"weight":36.3,"axle_count":5}}'
+TRUCK='"costing":"truck","costing_options":{"truck":{"height":4.11,"width":2.59,"length":22,"weight":36.28,"axle_count":5}}'
 echo "== status through the companion"; ask status | tee /tmp/status; echo; grep -q '"state":"ready"' /tmp/status
 echo "== truck route $FROM to $TO"
 /usr/bin/time -f 'took %es' curl -s -o /tmp/route.json -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:3001/v1/valhalla/route" -d "{\"locations\":[$(loc "$FROM"),$(loc "$TO")],$TRUCK,\"units\":\"miles\"}"

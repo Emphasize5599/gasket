@@ -11,7 +11,7 @@
   /** Everything that changes which roads the rig gets. rig: Rig.of(); tolls: the app's toll settings. */
   function sig(rig, tolls) {
     var t = tolls || {}, p = t.policy || {}, paid = R().tollsAllowed(t);
-    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0].concat(rig.bus ? ['bus'] : [])), h = 5381, g = 7;
+    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [])), h = 5381, g = 7;
     for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; }
     return h.toString(36) + g.toString(36);
   }

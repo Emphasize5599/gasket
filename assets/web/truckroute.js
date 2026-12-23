@@ -168,11 +168,22 @@
     var v = {}; ['widthIn', 'lengthFt', 'weightLb'].forEach(function (k) { v[k] = num(r[k]); if (v[k] == null) { v[k] = assumed(r.bus)[k]; out.assumed.push(k.replace(/(In|Ft|Lb)$/, '')); } });
     if (typeof r.hazmat !== 'boolean') out.assumed.push('no hazmat');
     if (!out.ok) return out;
-    // rounded up: a rig is never made smaller than it is
-    out.options = { height: up(h * 0.0254), width: up(v.widthIn * 0.0254), length: up(v.lengthFt * 0.3048), weight: up(v.weightLb * 0.00045359237), hazmat: r.hazmat === true };
+    // No size is rounded up (the owner's decision, 2026-12-23). Each is rounded as Valhalla rounds the signs, so a rig exactly
+    // at a limit passes: an 8'6" sign is stored as 2.59 m, and 102 in rounded up (2.60) was refused by every one of them
+    // (docs/TRUCK_ROUTES_AND_WIND.md). One inch, one foot or 100 lb over is still refused.
+    out.options = { height: asSign(h * 0.0254), width: asSign(v.widthIn * 0.0254), length: asSign(v.lengthFt * 0.3048), weight: tonsAsSign(v.weightLb), hazmat: r.hazmat === true };
+    // Many bridges have a higher weight limit for tractor-trailers. Without this the Umbrel's map holds a truck to the one for
+    // single trucks. It is also what Valhalla assumes, so other servers answer the same.
+    if (r.semi === true && !r.bus) out.options.axle_count = 5;
     return out;
   }
-  function up(v) { return Math.ceil(v * 100 - 1e-6) / 100; }
+  /** Valhalla rounds a signed length to the centimeter, then stores whole centimeters by cutting a 32-bit number: 53'2" is
+   *  16.21 m and stored as 1620. */
+  function asSign(v) { return cut(Math.round(v * 100) / 100) / 100; }
+  function cut(v) { var f = Math.fround; return Math.trunc(f(f(v) * 100)); }
+  /** A US weight sign is kept in hundredths of a short ton first, then in metric tons at 0.907 (not 0.90718): 80,000 lb is
+   *  stored as 36.28, and a rig sent as 36.29 was refused there. */
+  function tonsAsSign(lb) { return Math.round(Math.fround(cut(Math.round(lb / 20) / 100) * Math.fround(0.907))) / 100; }
 
   function point(p) {
     var o = { lat: +p.lat, lon: +p.lng };

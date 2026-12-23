@@ -16,6 +16,49 @@ through and see what they're okay with."
 - After stops are planned (`windowConditions`), a picked hazard at the real driving times brings the time back crossed out.
   Restore it there, or leave it and it stays out.
 
+## No working A/C
+Owner: "maybe we can add a broken ac auto decline section for hazards."
+
+`hazardDecline.noAc = {on, maxF, kinds}`, missing until it is touched, which reads as off. It counts only while it is on **and** the
+trip's vehicle has no working A/C (`Climate`: marked broken, or "No air conditioning fitted"). That is asked every time, so another
+vehicle in a comparison, or A/C marked broken or fixed, changes the crossed-out times from the forecasts already read.
+
+- **Temperature limit**: a time is crossed out when it feels hotter than the limit anywhere on the road, at the hour you'd be there.
+  The reason gives the hottest such place: "No A/C: feels like 101°F near Amarillo".
+- **Wet weather** (rain, thunderstorms, flooding, tropical storm) and **Fog**: with no A/C to dry the air, the windows fog up.
+- Restoring, "Ignore within N miles", templates, saved and shared trips work as for the other kinds.
+- Off, with a vehicle without A/C: one line above the departure times points to the setting. No pop-up.
+
+**Where the numbers come from.** No new requests. A reading now keeps `temps` for each forecast point (up to 20 miles apart): air
+temperature, feels-like, and the nearest town. Humidity and the town were already in the National Weather Service's answers and
+were thrown away; Open-Meteo gets one more field in the same request. Checked on both services on 2026-12-23.
+
+**Feels-like** is the National Weather Service heat index: air temperature and humidity, in the shade, light wind. It is never shown
+below the air temperature, though the index can be in very dry air. The main formula was read at weather.gov/ama/heatindex, and
+gives the safety page's own example (96°F, 65% → 121°F). NOAA's formula page refused to open, so the simple formula below 80°F and
+the two humidity corrections are from general knowledge of that page and were not read again.
+
+**Sun isn't in it.** NWS says full sun can add up to 15°F. The forecasts Gasket reads have no sunshine figure, and how much gets into
+a moving car with open windows depends on the car, so the setting says this in words and leaves the margin to the limit you pick.
+
+**The suggested limit, 85°F, is a judgement**, not an official figure for cars. NWS puts "Danger" at 103°F; 15°F of sun on 88°F in the
+shade reaches it, and 85 is a little under that. It is also inside NWS "Caution" (80–90°F, fatigue with long exposure). Gasket's own
+Heat hazard starts at 93°F of air temperature. This is a comfort and planning limit, not medical advice.
+
+### Assumptions
+1. Only above the limit counts; at it is fine. Compared in whole degrees, as shown. 50 to 120°F; empty means no limit.
+2. A point stands for the road halfway to the next one, like the other hazards. One hot point is enough.
+3. A missing temperature is neither hot nor cool: it doesn't cross the time out, and the time says "Temperature not checked" instead
+   of looking clear. The same when humidity is missing between 80°F and the limit. Below 80°F humidity adds too little to matter.
+4. Snow and ice aren't "wet weather" here: the heater dries cold air, and A/C mostly doesn't run near freezing.
+5. A kind you already decline for every vehicle isn't named a second time for the A/C.
+6. National Weather Service heat warnings aren't read for this; the temperatures are.
+7. The town is the nearest one within 25 miles, only where the National Weather Service gave the forecast (about 6 days ahead);
+   otherwise the mile. Grid squares saved before this version (kept 30 days) have no town yet.
+8. An hour you approved can turn out over the limit at the real driving times, or after rests or a traffic refresh. It is asked
+   again then, though no hazard changed. After you accept, those times count as restored.
+9. It crosses out departure times, so it needs time windows. A trip with an exact departure time has none to cross out.
+
 ## The old setting
 `S.hourlyHazardApproval` listed kinds to let through: the opposite. It is never read as this setting; everyone starts with
 nothing picked. Trip defaults, saved trips and shared `.gasket` files carry `hazardDecline`; the old key in one is ignored.

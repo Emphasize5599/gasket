@@ -20,7 +20,14 @@
 {"id":"length/coach","car":"demo-coach","from":[36.946,-121.7354],"to":[37.0124,-121.6271],"tests":"A 45 ft limit for trucks","expect":{"mode":"any","miles":[14,45]},"needs":"gasket-map"},
 {"id":"length/artic","car":"demo-artic","from":[36.946,-121.7354],"to":[37.0124,-121.6271],"tests":"A 45 ft limit for trucks","expect":{"mode":"any","miles":[14,45]},"needs":"gasket-map"},
 {"id":"length-unmapped/npr","car":"demo-npr","from":[38.973,-123.1164],"to":[39.043,-122.9158],"tests":"A 39 ft limit OpenStreetMap does not have (CA 175)","expect":{"mode":"truck","miles":[18,22],"use":["CA 175"]}},
-{"id":"length-unmapped/semi","car":"demo-semi","from":[38.973,-123.1164],"to":[39.043,-122.9158],"tests":"A 39 ft limit OpenStreetMap does not have (CA 175)","knownGap":"CA 175 has no length limit in OpenStreetMap, so no router built on it can know (T1 in TODO.md)","expect":{"mode":"truck","miles":[25,120]}},
+{"id":"length-unmapped/semi","car":"demo-semi","from":[38.973,-123.1164],"to":[39.043,-122.9158],"tests":"A 39 ft limit OpenStreetMap does not have (CA 175)","expect":{"mode":"truck","miles":[25,120],"avoid":["CA 175"]},"needs":"gasket-map"},
+{"id":"bridge-limits/semi-east","car":"demo-semi","from":[40.8545,-73.97],"to":[40.846,-73.933],"tests":"A bridge with one weight limit for single trucks and a higher one for tractor-trailers (George Washington Bridge)","expect":{"mode":"truck","miles":[2,4],"use":["I 95"]},"needs":"gasket-map"},
+{"id":"bridge-limits/semi-west","car":"demo-semi","from":[40.846,-73.933],"to":[40.8545,-73.97],"tests":"The same bridge the other way","expect":{"mode":"truck","miles":[2,4],"use":["I 95"]},"needs":"gasket-map"},
+{"id":"bridge-limits/f650","car":"demo-f650","from":[40.8545,-73.97],"to":[40.846,-73.933],"tests":"A single truck under the lower limit of that bridge","expect":{"mode":"truck","miles":[2,4],"use":["I 95"]}},
+{"id":"bridge-limits/hunts-point","car":"demo-semi","from":[40.7282,-74.0776],"to":[40.8095,-73.8803],"tests":"Jersey City to Hunts Point over the George Washington Bridge","expect":{"mode":"truck","miles":[20,25],"use":["I 95"]},"needs":"gasket-map"},
+{"id":"width/coach","car":"demo-coach","from":[40.775,-74.04],"to":[40.756,-73.995],"tests":"A tunnel signed exactly as wide as the bus, 8 ft 6 in (Lincoln Tunnel)","expect":{"mode":"any","miles":[3.5,5.5],"use":["Lincoln Tunnel"]}},
+{"id":"weight-unmapped/semi","car":"demo-semi","from":[43.47,-110.79],"to":[43.603,-111.111],"tests":"A 60,000 lb limit OpenStreetMap does not have (WY 22, Teton Pass)","expect":{"mode":"truck","miles":[75,120],"notThrough":[43.4974,-110.9545]},"needs":"gasket-map"},
+{"id":"weight-unmapped/f650","car":"demo-f650","from":[43.47,-110.79],"to":[43.603,-111.111],"tests":"A 60,000 lb limit OpenStreetMap does not have (WY 22, Teton Pass)","expect":{"mode":"truck","miles":[22,25],"use":["WY 22"]}},
 {"id":"truck-ban/car","car":"car","from":[35.3229,-83.8074],"to":[35.7565,-83.9705],"tests":"A road closed to all trucks","expect":{"mode":"car","miles":[55,60],"avoid":["Cherohala"]}},
 {"id":"truck-ban/semi","car":"demo-semi","from":[35.3229,-83.8074],"to":[35.7565,-83.9705],"tests":"A road closed to all trucks","expect":{"mode":"truck","miles":[88,97],"use":["Cherohala"]}},
 {"id":"hazmat/semi","car":"demo-semi","from":[39.6296,-106.0713],"to":[39.7061,-105.6975],"tests":"A tunnel closed to hazardous loads","expect":{"mode":"truck","miles":[22,26],"use":["I 70"],"through":[39.6785,-105.9195]}},
@@ -29,8 +36,10 @@
 {"id":"weight/npr","car":"demo-npr","from":[35.1836,-106.676],"to":[35.1745,-106.586],"tests":"A weight limit for trucks only","expect":{"mode":"truck","notThrough":[35.182373,-106.641291]},"needs":"gasket-map"},
 {"id":"weight/semi","car":"demo-semi","from":[35.1836,-106.676],"to":[35.1745,-106.586],"tests":"A weight limit for trucks only","expect":{"mode":"truck","notThrough":[35.182373,-106.641291]},"needs":"gasket-map"},
 {"id":"tolls/semi","car":"demo-semi","from":[40.2732,-76.8867],"to":[40.4406,-79.9959],"tests":"A toll road","expect":{"mode":"truck","miles":[195,225],"use":["I 76"],"toll":true}},
-{"id":"bridge-list/semi","car":"demo-semi","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge only the federal list knows is low (13 ft 9 in)","expect":{"mode":"truck","bridgeWarning":true}},
-{"id":"bridge-list/daycab","car":"demo-daycab","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge only the federal list knows is low (13 ft 9 in)","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"bridge-low/semi","car":"demo-semi","from":[41.6848,-86.329],"to":[41.688,-86.316],"tests":"A bridge only the federal list knows is low (13 ft 6 in)","expect":{"mode":"truck","bridgeWarning":true}},
+{"id":"bridge-low/daycab","car":"demo-daycab","from":[41.6848,-86.329],"to":[41.688,-86.316],"tests":"A bridge only the federal list knows is low (13 ft 6 in)","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"bridge-list/semi","car":"demo-semi","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge listed at 13 ft 9 in: exactly the semi with its 3 in margin, so not low","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"bridge-list/daycab","car":"demo-daycab","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge listed at 13 ft 9 in: exactly the semi with its 3 in margin, so not low","expect":{"mode":"truck","bridgeWarning":false}},
 {"id":"no-route/semi","car":"demo-semi","from":[45.7772,-84.7278],"to":[45.8492,-84.6189],"tests":"No way there for any truck","expect":{"mode":"none"}}
 ]
 }

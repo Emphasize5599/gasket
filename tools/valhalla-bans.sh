@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes umbrel-store/gasket-valhalla/bans.json: what truck-limits.lua adds, road by road, for maps built without it.
 # The tagged roads are built into a small map twice, with our rules and with Valhalla's own, and the difference is kept.
+# Afterwards run tools/valhalla-semi-limits.js, which adds the limits for tractor-trailers and the sourced ones.
 # Needs Docker, Node, osmium-tool, about 20 GB of disk and an hour or less, mostly downloading.
 # usage: tools/valhalla-bans.sh <Gasket Truck Routes image> <out.json> <area.osm.pbf or Geofabrik path>...
 #   e.g. tools/valhalla-bans.sh gasket-valhalla:test bans.json north-america/us north-america/canada

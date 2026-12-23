@@ -76,7 +76,8 @@ console.log('= Build the initial graph. =');
 if(mode==='fail'){console.error('ERROR: valhalla_build_tiles failed; not hashing.');process.exit(1);}
 if(mode==='oom'){console.error('line 12: 77 Killed valhalla_build_tiles');process.exit(137);}
 if(mode==='hang')setInterval(()=>{},1000);
-else setTimeout(()=>{fs.mkdirSync(path.join(d,'valhalla_tiles'));fs.writeFileSync(path.join(d,'valhalla_tiles.tar'),'tar');fs.writeFileSync(path.join(d,'valhalla.json'),JSON.stringify({mjolnir:mode==='nolimits'?{}:JSON.parse(fs.readFileSync(path.join(d,'valhalla.json'),'utf8')).mjolnir,loki:{service:{proxy:'ipc:///tmp/loki'}},httpd:{service:{listen:'tcp://*:8002',loopback:'ipc:///tmp/loopback'}},service_limits:{trace:{max_distance:200000,max_shape:16000,max_alternates:3}}}));},150);`);
+else setTimeout(()=>{fs.mkdirSync(path.join(d,'valhalla_tiles'));{const m=Buffer.alloc(1024);m.write('index.bin',0);m.write('00000000020',124);m.writeUInt32LE(1,520);fs.writeFileSync(path.join(d,'valhalla_tiles.tar'),m);} // an index with one far tile
+fs.writeFileSync(path.join(d,'valhalla.json'),JSON.stringify({mjolnir:mode==='nolimits'?{}:JSON.parse(fs.readFileSync(path.join(d,'valhalla.json'),'utf8')).mjolnir,loki:{service:{proxy:'ipc:///tmp/loki'}},httpd:{service:{listen:'tcp://*:8002',loopback:'ipc:///tmp/loopback'}},service_limits:{trace:{max_distance:200000,max_shape:16000,max_alternates:3}}}));},150);`);
 const NO_PATH = '{"error_code":442,"error":"No path could be found for input","status_code":400,"status":"Bad Request"}';
 const SAID = '{"gasket":{"truckBans":{"state":"checked","date":"2026-12-21","message":null}},"trip":{"status":0,"summary":{"length":137.10}}}';
 const ANSWER = '{"trip":{"status":0,"summary":{"length":137.10}}}';
@@ -176,6 +177,7 @@ if(j.sleep)return;if(j.fail){r.writeHead(400);r.end('${NO_PATH}');return;}r.end(
 
   assert.equal(r.json.warning, null); assert.equal(page.els.old.hidden, true);
 
+  await until(() => app.state.current.bans && app.state.ready, 'the limits OpenStreetMap lacks were looked for');
   // the gateway: Valhalla's answers and errors unchanged, only three requests, clear limits
   r = await ask(gw, 'POST', '/route', route); assert.equal(r.status, 200); assert.equal(r.text, SAID, 'Valhalla\'s own answer, with the truck bans said in front');
   r = await ask(gw, 'POST', '/route', JSON.stringify({ fail: 1, locations: [{ lat: 34.7, lon: -92.3 }] })); assert.equal(r.status, 400); assert.equal(r.text, NO_PATH);

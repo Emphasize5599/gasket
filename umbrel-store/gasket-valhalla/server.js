@@ -10,6 +10,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const { truckStep } = require('./bans.js');
 
 const GB = 1e9;
 const MAX_REQUEST = 2 * 1024 * 1024;
@@ -21,8 +22,21 @@ const VALHALLA_VERSION = '3.9.3';
 const BORDERS = 1;
 const OLD_MAP = 'This map was installed by an earlier version that left out country and state borders, so travel times are too long and some routes are worse. Install it again to fix that.';
 // Maps installed before app 0.1.2 don't have the weight and length limits that are only for trucks, and have delivery-only
-// hours the wrong way round (truck-limits.lua). bans.js adds them to such a map when the app starts, without a new install.
-const TRUCK_LIMITS = 1;
+// hours the wrong way round (truck-limits.lua). Maps installed with 0.1.2 (truckLimits 1) don't have the limits for
+// tractor-trailers. No map has the limits OpenStreetMap lacks, or the lower limits for buses on those bridges. bans.js adds what is missing when the app starts, or right
+// after an install, without a new install.
+const TRUCK_LIMITS = 2;
+const partsFor = (map) => (!map || !map.truckLimits ? 'all' : map.truckLimits < 2 ? 'semi' : 'sourced');
+/** Bridges with a higher limit for tractor-trailers let those over: they come with axle_count. Any other truck, and any request
+ *  that doesn't say (an older app), is held to the limit for single trucks (bans.js). True when it changed something. */
+function asSingleTruck(body) {
+  if (body.costing !== 'truck') return false;
+  const all = body.costing_options && typeof body.costing_options === 'object' ? body.costing_options : (body.costing_options = {});
+  const t = all.truck && typeof all.truck === 'object' ? all.truck : (all.truck = {});
+  if (t.axle_count != null) return false;
+  t.axle_count = truckStep(Number(t.weight) > 0 ? Number(t.weight) : 21.77); // Valhalla's own weight when none is given
+  return true;
+}
 
 // bytes = size on 2026-12-22, shown as "about" until the live size is read.
 // check = places [lat, lon, country, state] a finished map must know; pairs sit on either side of a border.
@@ -234,13 +248,12 @@ function createApp(options) {
   function truckBans() {
     const c = s.current, b = c && c.bans;
     if (!c) return null;
-    if (c.truckLimits >= TRUCK_LIMITS) return { state: 'checked', date: (c.mapDate || c.builtAt || '').slice(0, 10) || null, message: null };
-    if (b && b.version) return { state: 'checked', date: b.version, message: null };
+    if (b && b.version) return { state: 'checked', date: (c.truckLimits ? c.mapDate || c.builtAt || '' : b.version).slice(0, 10) || null, message: null };
     return { state: s.adding ? 'adding' : 'not_checked', date: null, message: s.adding ? 'Roads closed to trucks are being added to your map, so they are not checked yet. Routes work meanwhile.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
   }
   /** Runs bans.js. beforeSwitch is awaited just before the map file starts pointing at the changed tiles. */
   const patcher = (map, what, beforeSwitch) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'bans.js'), path.join(map, 'valhalla_tiles.tar'), o.bans, path.join(map, 'bans.undo.json'), what], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(__dirname, 'bans.js'), path.join(map, 'valhalla_tiles.tar'), o.bans, path.join(map, 'bans.undo.json'), what, partsFor(s.current)], { stdio: ['pipe', 'pipe', 'pipe'] });
     const t = setTimeout(() => child.kill('SIGKILL'), o.patchMs);
     let out = '', err = '', asked = false;
     s.patch = child;
@@ -277,7 +290,7 @@ function createApp(options) {
   }
   async function addBans() {
     const c = s.current;
-    if (!c || c.truckLimits >= TRUCK_LIMITS) { serve(); return; }
+    if (!c) { serve(); return; }
     s.broken = null;
     const map = path.join(MAPS, c.dir), save = (bans) => { s.adding = false; if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
     const undoFile = path.join(map, 'bans.undo.json'), left = () => s.closing || s.current !== c;
@@ -291,7 +304,7 @@ function createApp(options) {
       }
     };
     let want = null;
-    try { want = JSON.parse(fs.readFileSync(o.bans, 'utf8')).version; } catch (e) { /* the patcher says so */ }
+    try { const l = JSON.parse(fs.readFileSync(o.bans, 'utf8')); want = l.version && l.version + (l.revision ? '/' + l.revision : ''); } catch (e) { /* the patcher says so */ }
     if (want && c.bans && c.bans.version === want) { serve(); return; }
     // While this runs nothing is recorded: if it is cut short, the next start begins again from the original map.
     s.adding = true; c.bans = null; writeJson(CURRENT, c);
@@ -305,7 +318,7 @@ function createApp(options) {
       await checkBans(r.samples);
       if (left()) return;
       save({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes });
-      console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB, routes off for ${((Date.now() - off) / 1000).toFixed(1)} s`);
+      console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB, routes off for ${off ? ((Date.now() - off) / 1000).toFixed(1) : 0} s`);
     } catch (e) {
       if (left()) return;
       console.error('Truck bans not added:', e.message);
@@ -534,7 +547,7 @@ function createApp(options) {
       job.state = 'done';
       s.job = null; fs.rmSync(JOB, { force: true });
       sweep();
-      serve();
+      addBans();
     } catch (e) {
       job.state = 'failed'; job.stopped = e instanceof Stop; job.error = e.message || 'The build failed.';
       fs.rmSync(dir, { recursive: true, force: true });
@@ -626,6 +639,7 @@ function createApp(options) {
       return true;
     };
     if (action === 'route' && offMap()) return;
+    if (asSingleTruck(body)) raw = JSON.stringify(body);
     if (s.active >= MAX_ACTIVE) { send(res, 429, { error: 'The truck route server is busy. Try again in a moment.', code: 'valhalla_busy' }); return; }
     s.active += 1;
     try {

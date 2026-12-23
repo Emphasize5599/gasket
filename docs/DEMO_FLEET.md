@@ -201,7 +201,8 @@ Expected results are for the demo as added. **Checked** says what ran on 2026-12
 | Nothing in the way | `demo-semi`, `demo-tanker`, Little Rock to Memphis | I-40, about 138 mi | router |
 | Parkway closed to trucks | `demo-semi`, `demo-npr`, `demo-classc`, Fort Lee NJ to Nanuet NY | I-87, 25.5 mi. A car takes the Palisades, 20.7 mi | router |
 | Low bridge (12 ft 4 in) | Durham NC, W Main St to S Gregson St | `demo-semi` goes around. `demo-daycab`, `demo-npr` and `demo-f650` go under | router |
-| Bridge only the federal list knows is low (13 ft 9 in) | `demo-semi`, west to south side of South Bend IN, US 20/31 | A low bridge warning for Locust Road, so the app looks for a way around. None for `demo-daycab` | router, plus Gasket's list; the way around: no |
+| Bridge only the federal list knows is low (13 ft 6 in) | `demo-semi`, Ardmore Trail under Mayflower Road, South Bend IN | A low bridge warning, so the app looks for a way around. None for `demo-daycab` | router, plus Gasket's list; the way around: no |
+| Bridge exactly as high as needed (13 ft 9 in) | `demo-semi`, west to south side of South Bend IN, US 20/31 | No warning: 13 ft 6 in and the 3 in margin just fit | router, plus Gasket's list |
 | Truck ban | `demo-semi`, Robbinsville NC to Maryville TN | Cherohala Skyway, 92 mi. A car takes US 129, 57 mi | router |
 | Length limit (45 ft) | CA 152 over Hecker Pass, Watsonville to Gilroy | `demo-semi`, `demo-coach`, `demo-artic` go around. `demo-npr`, `demo-classc` drive it | router, and it misses this limit as expected. Only the Umbrel's map has it |
 | Length limit OpenStreetMap lacks (39 ft) | `demo-semi`, CA 175, Hopland to Lakeport | Should go around. `demo-npr` may drive it | **Known gap, fails everywhere**: the router sends the semi over it. T1 in TODO.md |

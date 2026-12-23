@@ -26,13 +26,13 @@ const ask = async (R, ways, mode) => { const w = router(R, ways), io = T.busIo(w
 
 (async () => {
   // ---- its size ----
-  let r = T.rig(RIG); assert.deepEqual(r.options, { height: 3.66, width: 2.6, length: 13.72, weight: 24.5, hazmat: false }, '45 ft and 54,000 lb'); assert.deepEqual(r.assumed, ['width', 'length', 'weight', 'no hazmat']);
+  let r = T.rig(RIG); assert.deepEqual(r.options, { height: 3.66, width: 2.59, length: 13.72, weight: 24.49, hazmat: false }, '45 ft and 54,000 lb'); assert.deepEqual(r.assumed, ['width', 'length', 'weight', 'no hazmat']);
   assert.equal(T.rig({ heightIn: 144, bus: true, lengthFt: 60 }).options.length, 18.29, 'an articulated bus is as long as you say'); assert.equal(T.rig({ heightIn: 144 }).options.length, 21.34, 'a truck is still 70 ft');
   assert.equal(T.rig({ bus: true }).ok, false, 'its height is never assumed');
 
   // ---- an ordinary road: bus mode, and nothing asked in truck mode ----
   const plain = { bus: [[A, 12]], truck: [[A, 14]] }, pick = b => b.costing; let x = await ask(pick, plain);
-  assert.equal(x.miles, 12); assert.deepEqual(x.routes.map(b => b.costing), ['bus']); assert.deepEqual(x.routes[0].costing_options, { bus: { height: 3.66, width: 2.6, length: 13.72, weight: 24.5 } }, 'all four sizes, no hazmat'); assert.deepEqual(x.io.busCount, { bus: 1, truck: 0, why: {} });
+  assert.equal(x.miles, 12); assert.deepEqual(x.routes.map(b => b.costing), ['bus']); assert.deepEqual(x.routes[0].costing_options, { bus: { height: 3.66, width: 2.59, length: 13.72, weight: 24.49 } }, 'all four sizes, no hazmat'); assert.deepEqual(x.io.busCount, { bus: 1, truck: 0, why: {} });
   x = await ask(pick, plain, { tollFree: true }); assert.equal(x.routes[0].costing_options.bus.exclude_tolls, true, 'still toll-free');
 
   // ---- closed to trucks: a parkway or freeway is kept closed, a street and an interstate aren't ----

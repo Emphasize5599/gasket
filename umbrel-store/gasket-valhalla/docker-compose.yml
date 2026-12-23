@@ -9,7 +9,7 @@ services:
   # The Gasket Companion reaches this container as gasket-valhalla_web_1:8002 on Umbrel's own network.
   # Valhalla has no login, so that port is never published: the companion checks the phone's token first.
   web:
-    image: ghcr.io/emphasize5599/gasket-valhalla:0.1.2
+    image: ghcr.io/emphasize5599/gasket-valhalla:0.1.3
     restart: on-failure
     init: true
     stop_grace_period: 30s

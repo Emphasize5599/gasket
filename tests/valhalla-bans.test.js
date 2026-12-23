@@ -22,6 +22,32 @@ refused(LIST, 100, /disk space/); refused({ version: 'x', tiles: [], ways: {} },
 const tile = Number(OLD.readBigUInt64LE([...Array(3).keys()].map((k) => 512 + k * 16).find((p) => OLD.readUInt32LE(p + 8) === LIST.tiles[0])));
 refused(LIST, 1e9, /another version of Valhalla/, (m) => { m[tile + 16] = 0x34; }); refused(LIST, 1e9, /unexpected size/, (m) => { m[tile + 224] ^= 1; }); refused(LIST, 1e9, /no index/, (m) => { m[0] = 0x78; }); fs.writeFileSync(at('b.tar'), OLD);
 
+// ---- limits for tractor-trailers, on a map built with 0.1.2's rules ----
+// Way 14 (Weight Road, west half) is 5 t for every truck there. Way 15 is its east half; one long hop runs over both.
+const limitsOf = (file) => { const fd = fs.openSync(file, 'r'), ix = B.readIndex(fd), out = {}; for (const e of ix.at.values()) { const b = B.readTile(fd, e), t = B.parse(b); for (const r of B.restrictions(b, t)) { const p = t.edgeAt + r.edge * B.EDGE, k = B.isShortcut(b, p) ? 'hop' : B.wayId(b, B.infoAt(b, t, p)); (out[k] = out[k] || []).push(r.type + (r.type === 4 && r.modes === 8 ? 't' : r.type === 4 && !(r.modes & 8) ? 'b' : '') + ':' + r.value); } } fs.closeSync(fd); for (const k in out) out[k] = [...new Set(out[k])].sort().join(' '); return out; };
+const SEMI = (raise, ways, sourced) => Object.assign({}, LIST, { revision: 2, semi: { tiles: LIST.tiles, raise, ways: ways || {} }, sourced: { tiles: LIST.tiles, ways: sourced || {}, roads: [] } });
+const both = (type, value) => [[1, type, 72, 0, value], [0, type, 72, 0, value]], put = (list, parts, from = NEW) => { fs.rmSync(at('undo'), { force: true }); fs.writeFileSync(at('s.tar'), from); const r = B.apply(at('s.tar'), list, at('undo'), 1e9, null, parts); return Object.assign(limitsOf(at('s.tar')), { r }); };
+const before = limitsOf(at('new.tar')); assert.equal(before[14], '4:500'); assert.equal(before[15], undefined); assert.equal(before.hop, '4:500');
+const RAISE = { 14: ['3628', 8, 1, '500', '500'] };
+let l = put(SEMI(RAISE), 'semi'); assert.deepEqual([l[14], l.hop, l.r.edges], ['4b:500 4t:3628 9:8', '4b:500 4t:3628 9:8', 2], 'the tractor-trailer limit, and the one for single trucks as axles');
+assert.deepEqual([l[2], l[6]], [before[2], before[6]], 'other roads stay as they were'); B.undo(at('s.tar'), at('undo')); assert(fs.readFileSync(at('s.tar')).equals(NEW), 'undo: byte for byte');
+l = put(SEMI(RAISE), 'all', OLD); assert.deepEqual([l[14], l.hop], ['4b:500 4t:3628 9:8', '4b:500 4t:3628 9:8'], 'the same on a map without any truck-only limits');
+l = put(SEMI(RAISE, {}, { 15: both(4, '1000') }), 'semi'); assert.deepEqual([l[14], l[15], l.hop], ['4b:500 4t:3628 9:8', '4:1000', '4:1000 4b:500 4t:1000 9:8'], 'a long hop keeps the lowest limit left on it');
+l = put(SEMI({ 14: ['3628', 8, 1, '600', '600'] }), 'semi'); assert.deepEqual([l[14], l.r.tiles], ['4:500', 0], 'another value than expected stays'); assert.equal(fs.existsSync(at('undo')), false);
+l = put(SEMI(RAISE, { 15: both(3, '1463') }, { 15: both(3, '1189') }), 'sourced'); assert.deepEqual([l[14], l[15]], ['4:500', '3:1189'], 'a map with the new rules: nothing is raised');
+l = put(SEMI({ 14: ['500', 6, 1, '300', '200'] }), 'sourced'); assert.deepEqual([l[14], l.hop], ['4b:300 4t:500 9:6', '4b:300 4t:500 9:6'], 'there only buses get the lower limit back');
+l = put(Object.assign(SEMI(RAISE), { later: { ways: 1 }, semi: undefined, sourced: undefined }), 'all', OLD); assert.equal(l[14], '4:500', 'an older list, or parts this version does not know');
+// single trucks: over the limit refused, at it let through, and no step of the scale is ever too generous
+for (const [limit, truck, ok] of [[2268, 22.68, true], [2268, 22.69, false], [2268, 11.79, true], [2086, 20.86, false], [2086, 19.95, true], [500, 4, false], [3628, 36.28, false], [3628, 32.65, true]]) assert.equal(B.truckStep(truck) <= B.roadStep(limit), ok, limit + ' / ' + truck);
+for (let s = 300; s < 5000; s += 7) for (let w = 200; w < 5000; w += 13) if (B.truckStep(w / 100) <= B.roadStep(s)) assert(w <= s, w + ' over ' + s);
+assert(B.roadStep(1) === 5 && B.truckStep(90) === 20, 'a tractor-trailer (5) passes all, and Valhalla takes 2 to 20');
+const RULES = fs.readFileSync('umbrel-store/gasket-valhalla/truck-limits.lua', 'utf8').match(/STEPS = \{(.*?)\}/)[1]; assert.equal(RULES.replace(/\s/g, ''), fs.readFileSync('umbrel-store/gasket-valhalla/bans.js', 'utf8').match(/STEPS = \[(.*?)\]/)[1].replace(/\s/g, ''), 'the same scale in both');
+// the published list
+const REAL = JSON.parse(fs.readFileSync('umbrel-store/gasket-valhalla/bans.json', 'utf8')), GWB = REAL.semi.raise;
+for (const w of [8028082, 49032026, 1339765260, 1339765258]) assert.deepEqual(GWB[w], ['3628', 13, 0, '2268', '2268'], 'George Washington Bridge');
+for (const [w, r] of Object.entries(GWB)) assert(r[1] >= 5 && r[1] <= 19 && r.slice(3).every((v) => +v < +r[0]), w); for (const p of ['all', 'semi', 'sourced']) B.pick(REAL, p);
+assert.equal(REAL.sourced.roads.length, 2); assert.deepEqual(REAL.sourced.ways[185218266][0], [1, 3, 72, 0, '1189']); assert.deepEqual(REAL.sourced.ways[989701853][0], [1, 4, 72, 0, '2721']); fs.rmSync(at('undo'), { force: true });
+
 // ---- cut short at every write: power cut (half of it written) or full disk ----
 const cli = (...a) => spawnSync(process.execPath, ['umbrel-store/gasket-valhalla/bans.js', at('c.tar'), at('list.json'), at('undo'), ...a], { encoding: 'utf8' });
 const good = () => { const fd = fs.openSync(at('c.tar'), 'r'), index = B.readIndex(fd); for (const e of index.at.values()) B.parse(B.readTile(fd, e)); fs.closeSync(fd); };
@@ -45,8 +71,8 @@ const data = at('data'), map = path.join(data, 'maps/us-1'), tar = path.join(map
 const STATE = { area: 'us', name: 'United States', dir: 'us-1', config: path.join(map, 'valhalla.json'), borders: 1, elevation: true, mapDate: '2026-12-21T00:00:00.000Z', builtAt: '2026-12-22T00:00:00.000Z', mapBytes: OLD.length, measured: {} };
 const reset = () => { fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(map, { recursive: true }); fs.writeFileSync(tar, OLD); fs.writeFileSync(path.join(map, 'area.poly'), 'x\n1\n -80 40\n -70 40\n -70 50\n -80 50\nEND\nEND\n'); fs.writeFileSync(cur, JSON.stringify(STATE)); };
 fs.writeFileSync(at('service.js'), `const http=require('http'),fs=require('fs'),mode=fs.readFileSync(${JSON.stringify(modeFile)},'utf8');let drop=2;
-http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{if(q.url==='/status')return r.end('{"version":"3.9.3"}');if(q.url==='/locate'){if(drop-->0)return q.socket.destroy(); // a passing connection problem
-const p=JSON.parse(b).locations[0],w={45.65:14,45.5:2,45.55:6}[p.lat];return r.end(JSON.stringify([{edges:[{edge_info:{way_id:w},access_restrictions:mode==='blind'?[]:[{type:'max_weight'}]}]}]));}r.end('{"trip":{"a":1}}');});}).listen(+process.argv[2],'127.0.0.1');`);
+http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{if(q.url==='/status')return r.end('{"version":"3.9.3"}');if(q.url==='/route'||q.url==='/trace_attributes')fs.writeFileSync(${JSON.stringify(at('asked'))},b);if(q.url==='/locate'){if(drop-->0)return q.socket.destroy(); // a passing connection problem
+const p=JSON.parse(b).locations[0],w={45.65:[14,15],45.5:[2],45.55:[6]}[p.lat];return r.end(JSON.stringify([{edges:w.map(way_id=>({edge_info:{way_id},access_restrictions:mode==='blind'?[]:[{type:'max_weight'}]}))}]));}r.end('{"trip":{"a":1}}');});}).listen(+process.argv[2],'127.0.0.1');`);
 (async () => {
   const free = async () => { const f = http.createServer(); await new Promise((r) => f.listen(0, '127.0.0.1', r)); const p = f.address().port; await new Promise((r) => f.close(r)); return p; };
   let app, gw;
@@ -80,8 +106,18 @@ const p=JSON.parse(b).locations[0],w={45.65:14,45.5:2,45.55:6}[p.lat];return r.e
   fs.writeFileSync(path.join(map, 'bans.undo.json'), undoText); await start(); await settled(); assert.equal((await status()).truckBans.state, 'checked'); await stop(); reset();
   // and the next start tries again
   fs.writeFileSync(modeFile, 'ok'); await start(); await settled(); assert.equal((await status()).truckBans.state, 'checked'); await stop();
-  // a map built with today's rules is left alone
-  reset(); fs.writeFileSync(cur, JSON.stringify(Object.assign({}, STATE, { truckLimits: 1 }))); await start(); await settled(); assert(fs.readFileSync(tar).equals(OLD)); assert.deepEqual((await status()).truckBans, { state: 'checked', date: '2026-12-21', message: null }); await stop();
+  // a map installed with 0.1.2 gets the tractor-trailer limits, one with today's rules only the ones from official pages
+  reset(); fs.writeFileSync(cur, JSON.stringify(Object.assign({}, STATE, { truckLimits: 1 }))); fs.writeFileSync(tar, NEW); fs.writeFileSync(bans, JSON.stringify(SEMI(RAISE, {}, { 15: both(4, '1000') }))); await start(); await settled(); assert.equal(limitsOf(tar)[14], '4b:500 4t:3628 9:8'); assert.equal(limitsOf(tar)[15], '4:1000'); assert.deepEqual((await status()).truckBans, { state: 'checked', date: '2026-12-21', message: null }); await stop();
+  reset(); fs.writeFileSync(cur, JSON.stringify(Object.assign({}, STATE, { truckLimits: 2 }))); fs.writeFileSync(tar, NEW); await start(); await settled(); assert.deepEqual([limitsOf(tar)[14], limitsOf(tar)[15]], ['4:500', '4:1000']); await stop();
+  // patched by 0.1.2 with the first list: put back, then done with this one
+  reset(); B.apply(tar, LIST, path.join(map, 'bans.undo.json')); fs.writeFileSync(cur, JSON.stringify(Object.assign({}, STATE, { bans: { version: LIST.version } }))); await start(); await settled(); assert.equal(limitsOf(tar)[14], '4b:500 4t:3628 9:8'); await stop();
+  // nothing on this map: no switch, no undo file, still checked
+  reset(); fs.writeFileSync(cur, JSON.stringify(Object.assign({}, STATE, { truckLimits: 2 }))); fs.writeFileSync(bans, JSON.stringify(SEMI(RAISE))); await start(); await settled(); assert.deepEqual(files(), ['area.poly', 'valhalla_tiles.tar']); assert.equal((await status()).truckBans.state, 'checked');
+  // a request that doesn't say it is a tractor-trailer is held to the limit for single trucks
+  const sent = async (body, to = '/route') => { await fetch(gw + to, { method: 'POST', body: JSON.stringify(Object.assign({ locations: [{ lat: 45, lon: -74 }] }, body)) }); return JSON.parse(fs.readFileSync(at('asked'), 'utf8')); };
+  const truck = (t) => ({ costing: 'truck', costing_options: { truck: t } });
+  assert.equal((await sent(truck({ weight: 22.68 }))).costing_options.truck.axle_count, 13); assert.equal((await sent(truck({ weight: 22.68 }), '/trace_attributes')).costing_options.truck.axle_count, 13); assert.equal((await sent(truck({ weight: 36.28, axle_count: 5 }))).costing_options.truck.axle_count, 5); assert.equal((await sent({ costing: 'truck' })).costing_options.truck.axle_count, 13); assert.deepEqual(await sent({ costing: 'auto' }), { locations: [{ lat: 45, lon: -74 }], costing: 'auto' });
+  await stop();
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('Truck bans on an installed map: added, undone, interrupted, refused and reported');
   process.exit(0);

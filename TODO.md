@@ -30,7 +30,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 
 | No. | Subject | Status |
 |---|---|---|
-| T1 | Roads closed to trucks | Truck Routes 0.1.2 adds the bans to the installed map by itself, no new install (docs/VALHALLA_UMBREL.md); 26,958 roads, US and Canada. On the owner's Umbrel: the whole US took about 2 minutes, and the Albuquerque test passes; the extra disk space (estimate 5 to 6 GB) wasn't read. The app shows whether a route was checked since 0.0.668. Known gaps: Valhalla ignores the limits without saying so when there is no legal route, and may stay on banned roads for miles near a stop. Later: tell the driver the miles on banned roads; add our own sourced limits for roads OpenStreetMap lacks (first: CA-175, 39 ft) through the same list as bans.json, no Valhalla fork needed |
+| T1 | Roads closed to trucks | Truck Routes 0.1.2 adds the bans to the installed map by itself, no new install (docs/VALHALLA_UMBREL.md); 26,958 roads, US and Canada. On the owner's Umbrel: the whole US took about 2 minutes, and the Albuquerque test passes; the extra disk space (estimate 5 to 6 GB) wasn't read. The app shows whether a route was checked since 0.0.668. Known gaps: Valhalla ignores the limits without saying so when there is no legal route, and may stay on banned roads for miles near a stop. Later: tell the driver the miles on banned roads; keep rigs with a trailer off Teton Pass (WY 22) from November 15 to April 1, in the app, and mention its Safe Pass certificate. Truck Routes 0.1.3 adds limits for tractor-trailers and our own sourced limits: CA 175 (39 ft) and WY 22 (60,000 lb) |
 | T2 | Truck drive times in cities | Released in 0.0.663. Compared with Google's car times, not real truck drives |
 | T3 | Rig size without a trailer | Shipped 0.0.665. Needs a phone check |
 | T4 | Towing mileage: the driver's own mpg with the trailer | Shipped 0.0.665 (docs/TOWING_MILEAGE.md). Needs real fill-ups to check |
@@ -43,7 +43,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 | T11 | Engine and gearing efficiency | Dropped by the owner 2026-12-22: average mileage already includes shifting and throttle |
 | T12 | Learning from real fill-ups | Not started. Corrects whatever the subjects above get wrong |
 | T13 | DEF use and cost | Shipped 0.0.665: gallons and refill stops, no prices (owner 2026-12-22). Untagged big-chain truck stops count as "probably has DEF, check first" (coordinator decision, docs/DEF.md). |
-| T14 | Railroad bridges, and all bridges in Canada | US: shipped 0.0.668 (docs/RAIL_BRIDGES.md). 24,841 bridges, 31% with a height; off interstates an unknown height is avoided (owner 2026-12-22). Needs phone checks. Search time on the Umbrel: Chicago - Cleveland 54 s, Dallas - Denver 32 s. Canada: look for a dataset, else later |
+| T14 | Railroad bridges, and all bridges in Canada | US: shipped 0.0.668 (docs/RAIL_BRIDGES.md). 24,841 bridges, 32% with a height (four more states, Dalhart and four Montana bridges in 0.0.677); off interstates an unknown height is avoided (owner 2026-12-22). Needs phone checks. Search time on the Umbrel: Chicago - Cleveland 54 s, Dallas - Denver 32 s. Canada: look for a dataset, else later |
 | T15 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
 | T16 | Low road bridges, US | Shipped 0.0.661 |
 | T17 | Station scouting for rigs | Shipped 0.0.660 |
