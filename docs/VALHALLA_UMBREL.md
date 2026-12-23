@@ -34,6 +34,15 @@ A map from 0.1.0 gets the same, but its travel times stay too long because it do
 - **Canada maps without the bans** (0.1.1, or when adding them failed) and the public server read `delivery @ (hours)` backwards. With a departure time, a truck may use such a road during its delivery-only hours, is kept off it when it is open, and finds no route to a stop on it then. This affects about 300 main road segments, nearly all around Montreal, and no main road in the US.
 - **Limit:** the list goes by way number. A road that was split or redrawn in OpenStreetMap after your map's date can be missed until the next install.
 
+Measured on GitHub's test machines (fast disk), maps installed with the published 0.1.1:
+
+| Map | Roads on the list | Added to the map file | Time | Routes off |
+| --- | --- | --- | --- | --- |
+| New Mexico, 0.24 GB | 422 | 0.06 GB | under 2 s | not measured |
+| US Northeast with hill data, 2.87 GB | 1,367 | 1.27 GB | 15 to 19 s | 7 s |
+
+Compared with a map built new with today's rules: the same limits on every road (4,883 and 143,795 roads with limits, 0 different) and on every long hop, and the same route for 448 and 912 test trips (through, delivery, pickup, at 08:00, long and by car). Six kills while the Northeast map was being written all ended in the same file after the next start.
+
 ### What will need a new install
 
 | Change | New install? | Hill data |
