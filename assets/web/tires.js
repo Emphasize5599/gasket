@@ -8,14 +8,18 @@
   /** A new tire's tread depth in 32nds of an inch, by type (typical, when the maker's figure isn't known). */
   function newDepth(type) {
     var t = String(type || '').toLowerCase();
+    if (heavyType(t)) return /drive/.test(t) ? 26 : /trailer/.test(t) ? 12 : 18;      // truck and bus tires start much deeper
     return /mud/.test(t) ? 15 : /terrain|off/.test(t) ? 13 : /winter|snow|ice|studless/.test(t) ? 12 : /summer|ultra high|max performance/.test(t) ? 9 : 10;
   }
+  /** Truck and bus tires, by where they go. Their makers give no mileage warranty. */
+  function heavyType(type) { return /^commercial (steer|drive|all-position|trailer)/i.test(String(type || '')); }
   /** Miles a set should last: the maker's mileage warranty, else the wear rating x 100, else 50,000. */
   function lifeMiles(t) {
     if (+t.warrantyMi > 0) return +t.warrantyMi;
     if (t.utqg && +t.utqg.tw > 0) return Math.max(25000, Math.min(90000, +t.utqg.tw * 100));
     var type=String(t.type||'').toLowerCase();
     // Broad planning assumptions, not tested/model-specific tire lifetimes.
+    if(heavyType(type))return /drive/.test(type)?250000:120000;
     return /racetrack|competition|drag racing/.test(type)?10000:/extreme|max performance/.test(type)?25000:/summer|ultra high/.test(type)?30000:/winter|snow|ice/.test(type)?35000:/mud|maximum traction/.test(type)?40000:/touring|highway/.test(type)?60000:50000;
   }
   /** -> { depth (32nds), measured } or null. Wear runs from new down to 2/32 over the expected life; skipped rotations wear
@@ -80,8 +84,14 @@
     var tc = function (s) { return s.toLowerCase().replace(/(^|[\s\-\/])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }); };
     return { brand: SPELL[b] || tc(b), model: n.slice(b.length).trim() };
   }
-  /** "195/65-15", "195/65 R15", "p195/65r15" -> "195/65R15" (or '' if it isn't a size). */
-  function normSize(s) { var m = /(\d{3})\s*\/\s*(\d{2})\s*(?:-|Z?R)?\s*(\d{2})/i.exec(String(s || '')); return m ? m[1] + '/' + m[2] + 'R' + m[3] : ''; }
+  /** "195/65-15", "195/65 R15", "p195/65r15" -> "195/65R15"; a truck's "295/75 R22.5" and "11 R 22.5" too ('' if it isn't a size). */
+  function normSize(s) {
+    s = String(s || '');
+    var m = /(\d{3})\s*\/\s*(\d{2})\s*(?:-|Z?R)?\s*(\d{2}(?:\.5)?)/i.exec(s); if (m) return m[1] + '/' + m[2] + 'R' + m[3];
+    m = /^\s*(\d{1,2}(?:\.\d{2})?)\s*(?:-|R)\s*(\d{2}(?:\.5)?)(?![\d.])/i.exec(s); return m ? m[1] + 'R' + m[2] : '';
+  }
+  /** A size Tire Rack's catalog can be asked for (truck and bus sizes aren't in it). */
+  function catalogSize(s) { return /^\d{3}\/\d{2}R\d{2}$/.test(normSize(s)); }
   // ---------- each corner ----------
   var CORNERS = [{ k: 'lf', name: 'Driver front', short: 'Driver front' }, { k: 'rf', name: 'Passenger front', short: 'Pass. front' },
     { k: 'lr', name: 'Driver rear', short: 'Driver rear' }, { k: 'rr', name: 'Passenger rear', short: 'Pass. rear' }];
@@ -93,10 +103,14 @@
    */
   function positions(t) {
     t = t || {}; upgrade(t);
-    var C = t.corners || {};
+    var C = t.corners || {}, more = extraAxles(t), one = more.length ? 'Rear axle 1' : 'Rear', r = more.length ? 'rear axle 1' : 'rear';
     var P = [{ k: 'lf', name: 'Driver front', group: 'Front', unit: t }, { k: 'rf', name: 'Passenger front', group: 'Front', unit: t }];
-    if (C.dually) P.push({ k: 'lr', name: 'Driver rear, outer', group: 'Rear', unit: t }, { k: 'lri', name: 'Driver rear, inner', group: 'Rear', unit: t }, { k: 'rri', name: 'Passenger rear, inner', group: 'Rear', unit: t }, { k: 'rr', name: 'Passenger rear, outer', group: 'Rear', unit: t });
-    else P.push({ k: 'lr', name: 'Driver rear', group: 'Rear', unit: t }, { k: 'rr', name: 'Passenger rear', group: 'Rear', unit: t });
+    if (C.dually) P.push({ k: 'lr', name: 'Driver ' + r + ', outer', group: one, unit: t }, { k: 'lri', name: 'Driver ' + r + ', inner', group: one, unit: t }, { k: 'rri', name: 'Passenger ' + r + ', inner', group: one, unit: t }, { k: 'rr', name: 'Passenger ' + r + ', outer', group: one, unit: t });
+    else P.push({ k: 'lr', name: 'Driver ' + r, group: one, unit: t }, { k: 'rr', name: 'Passenger ' + r, group: one, unit: t });
+    more.forEach(function (ax, i) {
+      var n = i + 2, g = 'Rear axle ' + n;
+      axleKeys(n, ax.dual).forEach(function (k) { P.push({ k: k, name: (/^r\dl/.test(k) ? 'Driver' : 'Passenger') + ' rear axle ' + n + (/o$/.test(k) ? ', outer' : /i$/.test(k) ? ', inner' : ''), group: g, unit: t }); });
+    });
     hooked(t).forEach(function (tr) {
       for (var a = 1; a <= (tr.axles || 1); a++) {
         var g = (tr.name || 'Trailer') + (tr.axles > 1 ? ', axle ' + a : ''), b = tr.id + ':a' + a;
@@ -105,6 +119,18 @@
       }
     });
     return P;
+  }
+  /** Axles behind the first rear one (semis, coaches, bendy buses): corners.axles = [{ dual }], at most two. The first rear axle
+   *  keeps its own keys, so tires saved before this read the same. */
+  function extraAxles(t) { var a = t && t.corners && t.corners.axles; return Array.isArray(a) ? a.slice(0, 2).map(function (x) { return { dual: !!(x && x.dual) }; }) : []; }
+  /** The tire keys of rear axle n (2 or 3), driver side first, outer to inner to outer. */
+  function axleKeys(n, dual) { return (dual ? ['lo', 'li', 'ri', 'ro'] : ['l', 'r']).map(function (s) { return 'r' + n + s; }); }
+  /** Every pair of duals on the vehicle itself -> [{ side, axle, outer, inner }]. */
+  function dualPairs(t) {
+    var more = extraAxles(t), out = [], add = function (axle, a, b, c, d) { out.push({ side: 'driver', axle: axle, outer: a, inner: b }, { side: 'passenger', axle: axle, outer: d, inner: c }); };
+    if (t && t.corners && t.corners.dually) add(more.length ? 'rear axle 1' : 'rear', 'lr', 'lri', 'rri', 'rr');
+    more.forEach(function (x, i) { if (x.dual) add.apply(null, ['rear axle ' + (i + 2)].concat(axleKeys(i + 2, true))); });
+    return out;
   }
   /** The trailers whose tires count: in tow mode, the ones hooked up. */
   function hooked(t) { return t && t.towMode ? (t.trailers || []).filter(function (x) { return x.hooked; }) : []; }
@@ -120,7 +146,9 @@
   }
   /** Nominal top-down tire footprint in feet, not measured tread or a clearance/safety specification. */
   function tireFootprint(size) {
-    var m=/^(\d{3})\/(\d{2})R(\d{2})$/.exec(normSize(size)), known=!!m&&+m[1]>0&&+m[2]>0&&+m[3]>0;
+    var s=normSize(size),truck=/^(\d{1,2}(?:\.\d{2})?)R(\d{2}(?:\.5)?)$/.exec(s);
+    // "11R24.5": 11 in wide, its sidewall about 86% of that (an 11R22.5 is 41.5 in tall)
+    var m=truck?['',truck[1]*25.4,86,truck[2]]:/^(\d{3})\/(\d{2})R(\d{2}(?:\.5)?)$/.exec(s), known=!!m&&+m[1]>0&&+m[2]>0&&+m[3]>0;
     if(!known)m=['','205','75','15'];
     return {width:+m[1]/304.8,diameter:(+m[3]*25.4+2*(+m[1])*(+m[2])/100)/304.8,known:known};
   }
@@ -194,15 +222,17 @@
   function sameDone(t){return sameNeeds(t).concat(t&&!(t.corners&&t.corners.split)&&!dotOk((t.tread||{}).dot)?['dot']:[]);}
   /** How a tire's tread is known: 'depth' (you measured it) or 'miles' (estimated from its miles, warranty and rotation). */
   function modeOf(t) { var c=t.corners||{};if(c.mode)return c.mode==='depth'?'depth':'miles';return Object.keys(c).some(function(k){return c[k]&&c[k].depth>0;})?'depth':'miles'; }
+  /** This tire's answers are measured depths (not miles): the vehicle's choice, or its trailer's own. */
+  function byDepth(t, p) { return p.unit && p.unit.split ? p.unit.mode === 'depth' : modeOf(t) === 'depth'; }
   /** A tire's warranty: its own, else its car's or trailer's tire details. */
   function warrantyOf(e, unit) { return +(e && e.warrantyMi) > 0 ? +e.warrantyMi : +(unit && unit.warrantyMi) > 0 ? +unit.warrantyMi : 0; }
   /** What's still needed for one tire: [] when it's complete. */
   function needs(t, p) {
     var e = (t.corners || {})[p.k] || {};
-    if (!p.unit.split&&modeOf(t) === 'depth') return +e.depth > 0 ? [] : ['depth'];
+    if (byDepth(t, p)) return +e.depth > 0 ? [] : ['depth'];
     var out = [];
     if (e.miles === '' || e.miles == null || !(+e.miles >= 0)) out.push('miles');
-    if (!warrantyOf(e, p.unit)) out.push('warranty');
+    if (!warrantyOf(e, p.unit) && !heavyType(e.type || p.unit.type)) out.push('warranty');
     if (!e.rotated) out.push('rotated');
     return out;
   }
@@ -214,9 +244,9 @@
   function depthAt(t, p, drive) {
     if(!p.trailer&&!(t.corners&&t.corners.split))return sameDepth(t,p.k,drive);
     var e = (t.corners || {})[p.k] || {};
-    if (!p.unit.split&&modeOf(t) === 'depth') return +e.depth > 0 ? +e.depth : null;
+    if (byDepth(t, p)) return +e.depth > 0 ? +e.depth : null;
     if (needs(t, p).length) return null;
-    var u = p.unit || {}, est = estimate({ type: e.type || u.type, warrantyMi: warrantyOf(e, u), utqg: e.utqg || u.utqg, tread: { mode: 'miles', miles: +e.miles, rotated: e.rotated } });
+    var u = p.unit || {}, est = estimate({ type: e.type || u.type, newDepth: e.newDepth || (e.type ? 0 : u.newDepth), warrantyMi: warrantyOf(e, u), utqg: e.utqg || u.utqg, tread: { mode: 'miles', miles: +e.miles, rotated: e.rotated } });
     return est ? est.depth : null;
   }
   /** The four corners' tread when your tires aren't all the same: { lf, rf, lr, rr } (numbers, or null when not given). */
@@ -229,7 +259,7 @@
   /** The shallowest tire (any position), or null. */
   function worst(t) {
     if (!t) return null;
-    var got = positions(t).filter(function(p){return t.corners&&t.corners.split||p.trailer&&p.unit.split;}).map(function (p) { return { k: p.k, name: p.name, depth: depthAt(t, p),measured:!p.unit.split&&modeOf(t)==='depth' }; }).filter(function (x) { return x.depth != null; });
+    var got = positions(t).filter(function(p){return t.corners&&t.corners.split||p.trailer&&p.unit.split;}).map(function (p) { return { k: p.k, name: p.name, depth: depthAt(t, p),measured:byDepth(t,p) }; }).filter(function (x) { return x.depth != null; });
     return got.length ? got.sort(function (a, b) { return a.depth - b.depth; })[0] : null;
   }
   /**
@@ -651,7 +681,7 @@
     var c = 1 / (1 + RR_E.city * (ratio - 1)), h = 1 / (1 + RR_E.hwy * (ratio - 1));
     return { city: c, hwy: h, comb: 1 / (0.55 / c + 0.45 / h) };
   }
-  var TireMath = { dotDate:dotDate,dotOk:dotOk,ageYears:ageYears,spareDot:spareDot,ageStatus:ageStatus,forThisCar:forThisCar,sentenceKind:sentenceKind,variantOf:variantOf,leadOverruled:leadOverruled,sameNeeds:sameNeeds,sameDepth:sameDepth,newDepth: newDepth, lifeMiles: lifeMiles, estimate: estimate, status: status, split: split, normSize: normSize, ROT: ROT,
+  var TireMath = { extraAxles:extraAxles,axleKeys:axleKeys,dualPairs:dualPairs,heavyType:heavyType,catalogSize:catalogSize,byDepth:byDepth,dotDate:dotDate,dotOk:dotOk,ageYears:ageYears,spareDot:spareDot,ageStatus:ageStatus,forThisCar:forThisCar,sentenceKind:sentenceKind,variantOf:variantOf,leadOverruled:leadOverruled,sameNeeds:sameNeeds,sameDepth:sameDepth,newDepth: newDepth, lifeMiles: lifeMiles, estimate: estimate, status: status, split: split, normSize: normSize, ROT: ROT,
     CORNERS: CORNERS, corners: corners, worst: worst, positions: positions, missing: missing, needs: needs, depthAt: depthAt, hooked: hooked, warrantyOf: warrantyOf, rotation: rotation, treadDiff: treadDiff, TD_LIMIT: TD_LIMIT, fuelOf: fuelOf, fuelScore: fuelScore, parseSpare: parseSpare, spareLead: spareLead, leadTip: leadTip, optTip: optTip, instead: instead, spareClauses: spareClauses, pickSpare: pickSpare, spareTip: spareTip, tipFacts: tipFacts, SPARE_EX: SPARE_EX, TIP_EX: TIP_EX,
     rrOf: rrOf, rrRatio: rrRatio, rrMileage: rrMileage, RR_E: RR_E,
     hue: hue, trFacts: trFacts, rankModels: rankModels, modelsToAsk: modelsToAsk, pickVersion: pickVersion, twGood: twGood, tracGood: tracGood, tempGood: tempGood, depthGood: depthGood };
@@ -677,7 +707,7 @@
   // Baseline categories from Tire Rack's category/results filters (2026-10-15).
   // Always union with the live catalog: a future category must not disappear.
   var TYPES = ['All-season','All-weather (snow-rated)','Summer','Winter','All-terrain','Mud-terrain','Touring all-season',
-    'Passenger All-Season','Standard Touring All-Season','Grand Touring All-Season','Grand Touring Summer','Crossover/SUV Touring All-Season','Highway All-Season','Commercial All-Season',
+    'Passenger All-Season','Standard Touring All-Season','Grand Touring All-Season','Grand Touring Summer','Crossover/SUV Touring All-Season','Highway All-Season','Commercial All-Season','Commercial Steer','Commercial Drive','Commercial All-Position','Commercial Trailer',
     'Extreme Performance Summer','Max Performance Summer','Ultra High Performance Summer','Ultra High Performance All-Season','High Performance Summer','High Performance All-Season','Street/Sport Truck All-Season','Street/Sport Truck Summer',
     'On-Road All-Terrain','Off-Road All-Terrain','Commercial All-Terrain','Rugged All-Terrain','Off-Road Maximum Traction',
     'Studless Ice & Snow','Studdable Winter / Snow','Performance Winter / Snow','Light Truck/SUV Studless Ice & Snow','Light Truck/SUV Studdable Winter / Snow','Light Truck/SUV Performance Winter / Snow',
@@ -698,7 +728,7 @@
   function carQ(c, v) { return 'autoMake=' + encodeURIComponent((trOf(c) && trOf(c).make) || c.make) + '&autoYear=' + encodeURIComponent(c.year) + '&autoModel=' + encodeURIComponent(v.model) + (v.clar ? '&autoModClar=' + encodeURIComponent(v.clar) : ''); }
   function sizeUrl(c, v) { return TR + 'SelectTireSize.jsp?' + carQ(c, v); }
   function listUrl(c, size) {
-    var m = /(\d{3})\/(\d{2})R(\d{2})/.exec(size); if (!m) return '';
+    var m = /^(\d{3})\/(\d{2})R(\d{2})$/.exec(size); if (!m) return '';      // not a truck's R22.5: Tire Rack has none
     // The replacement catalog is by size. Vehicle cookies/clarifiers can otherwise narrow it to an OE subset.
     return TR + 'TireSearchResults.jsp?width=' + m[1] + '/&ratio=' + m[2] + '&diameter=' + m[3];
   }
@@ -964,7 +994,7 @@
     });
   }
 
-  function isRear(k) { return /^(lr|rr|lri|rri)$/.test(k); }
+  function isRear(k) { return /^(lr|rr|lri|rri|r[23](l|r|lo|li|ri|ro))$/.test(k); }
   /** A tire's size: its trailer's, or the car's (the rear axle's own when the car has more than one size). */
   function sizeAt(t, p) { return p.trailer ? normSize((p.unit || {}).size) : isRear(p.k) && t.multiSize ? normSize(t.sizeRear) : normSize(t.size); }
   /** The car's tire size isn't filled in (both when it has more than one): the rest of its tire details waits for it. */
@@ -1039,9 +1069,10 @@
     spare: 'A <b>full-size</b> spare can stay on. A <b>compact</b> (temporary) spare is for about 70 miles at no more than 50 mph, and it usually needs 60 psi. A <b>repair kit</b> (sealant and a pump) fixes small punctures in the tread, not sidewall cuts or blowouts. <b>Run-flat</b> tires keep going about 50 miles at up to 50 mph after a puncture. Check under the trunk floor (or under a truck\'s bed) to be sure.'
   };
   function hasDetails(t) { return !!(t.size || t.brand || t.type); }
-  function depthOpts(cur, max, plain) {
+  function depthOpts(cur, max, plain, narrow) {
     var a = []; for (var d = max || 12; d >= 1; d--) a.push(d);
-    return '<option value="">Pick…</option>' + a.map(function (d) { return '<option value="' + d + '"' + (+cur === d ? ' selected' : '') + '>' + d + '/32 in' + (plain ? '' : d === 4 ? ' (quarter test)' : d === 2 ? ' (penny test)' : '') + '</option>'; }).join('');
+    if (+cur > 0 && a.indexOf(+cur) < 0) a = a.concat(+cur).sort(function (x, y) { return y - x; });      // a saved half (3.5) still shows
+    return '<option value="">Pick…</option>' + a.map(function (d) { return '<option value="' + d + '"' + (+cur === d ? ' selected' : '') + '>' + d + (narrow ? '/32' : '/32 in') + (plain ? '' : d === 4 ? ' (quarter test)' : d === 2 ? ' (penny test)' : '') + '</option>'; }).join('');
   }
   /** The two answers under the size: all four tires alike (one tread answer) or each one on its own. */
   function sameHtml(split) {
@@ -1051,9 +1082,11 @@
       '<button type="button" role="radio" data-same="0" aria-checked="' + !!split + '" class="' + (split ? 'on' : '') + '">My tires are different</button>' + q(Q.diff) + '</div>' +
       '<div class="tipbox tz-same-tip"><div><b>Tip:</b> Same brand and model, but put on more than 5,000 miles apart? Pick “My tires are different.”</div></div>';
   }
+  /** The deepest tread to offer: a new truck drive tire has about 26 to 32/32 in. */
+  function deepest(type, big) { return heavyType(type) || big && !/mud|terrain/i.test(type || '') ? 32 : /mud|terrain/i.test(type || '') ? 15 : 12; }
   /** All the same: one tread answer (estimated from miles, or measured). */
   function carWear(c,t) {
-    var q=A.qBtn,r=t.tread,h='',deep = /mud|terrain/i.test(t.type || '') ? 15 : 12;
+    var q=A.qBtn,r=t.tread,h='',deep = deepest(t.type,bigVehicle(c));
     h += '<div class="seg2" id="tzMode"><button data-mode="miles" class="' + (r.mode !== 'measure' ? 'on' : '') + '">Estimate it</button><button data-mode="measure" class="' + (r.mode === 'measure' ? 'on' : '') + '">I measured it</button></div>';
     if (r.mode === 'measure') h += '<label class="nf wide"><span>Shallowest groove' + q(Q.measure) + '</span><select id="tzDepth">' + depthOpts(r.depth, deep) + '</select></label>';
     else h += '<div class="grid2"><label class="nf"><span>Miles on these tires<span class="req">*</span>' + q(Q.miles) + '</span><input required type="number" inputmode="numeric" min="0" step="1000" id="tzMiles" placeholder="e.g. 20000" value="' + esc(r.miles === '' || r.miles == null ? '' : r.miles) + '"></label>' +
@@ -1070,8 +1103,8 @@
   function agePhrase(a) { return a == null ? '' : a < 1 ? 'under a year old' : a.toFixed(a < 10 ? 1 : 0).replace(/\.0$/, '') + ' years old'; }
   /** Not all the same: each tire on its own (tread depth or its miles), and where they should go. */
   function carEach(c,t) {
-    var q=A.qBtn,C=t.corners||{},dual=duallyState(c),h='',deep = /mud|terrain/i.test(t.type || '') ? 15 : 12;
-    if (dual !== 'no' || C.dually) h += '<div class="field tz-sw"><div class="lbl">Dual rear wheels (dually)<small>' + (dual === 'yes' ? (c.vin?'Your VIN says your truck has them.':'Specified for this vehicle.') : 'Four tires on the rear axle, two on each side.') + '</small></div>' +
+    var q=A.qBtn,C=t.corners||{},dual=duallyState(c),h='',big=bigVehicle(c),deep = deepest(t.type,big);
+    if (!axleChoice(c,t) && (dual !== 'no' || C.dually)) h += '<div class="field tz-sw"><div class="lbl">Dual rear wheels (dually)<small>' + (dual === 'yes' ? (c.vin?'Your VIN says your truck has them.':'Specified for this vehicle.') : 'Four tires on the rear axle, two on each side.') + '</small></div>' +
       '<label class="switch"><input type="checkbox" id="tzDually"' + (C.dually ? ' checked' : '') + '><span></span></label></div>';
     // Only this car's tires belong here; every trailer has its own editor.
     var miss = missing(t).filter(function(p){return !p.trailer;}), byMiles = modeOf(t) === 'miles';
@@ -1081,15 +1114,19 @@
     if (miss.length) h += '<div class="tz-miss" id="tzMiss"><b>' + miss.length + ' tire' + (miss.length === 1 ? ' is' : 's are') + ' missing ' + (byMiles ? 'details' : 'a tread depth or date made') + '</b>' +
       '<p>Tires that aren\'t all the same only tell you anything when every tire is filled in: one unknown tire could be the worn one. Fill ' + (miss.length === 1 ? 'it' : 'them') + ' in, or discard your tire changes to go on.</p>' +
       '<button type="button" class="btn tonal sm caution" id="tzDiscard">Discard tire changes</button></div>';
-    var rot = rotation(corners(t), (c.info && c.info.drive) || '', C.dually ? { lri: depthAt(t, { k: 'lri', unit: t }), rri: depthAt(t, { k: 'rri', unit: t }) } : null);
-    if (rot) {
-      var cd = corners(t);
+    // an estimate can reach 0: that's a worn-out tire, not a missing answer
+    var worn = corners(t); if (worn) Object.keys(worn).forEach(function (k) { if (worn[k] === 0) worn[k] = 0.5; });
+    var rot = rotation(worn, (c.info && c.info.drive) || '', C.dually ? { lri: depthAt(t, { k: 'lri', unit: t }), rri: depthAt(t, { k: 'rri', unit: t }) } : null);
+    if (big) {
+      dualPairs(t).forEach(function (x) { var at = function (k) { return depthAt(t, { k: k, unit: t }); }, o = at(x.outer), n = at(x.inner); if (o != null && n != null && Math.abs(o - n) > 4) h += '<div class="tz-diff warn"><b>Duals don’t match</b><p>The ' + x.side + '-side duals on ' + (x.axle === 'rear' ? 'the rear' : esc(x.axle)) + ' differ by ' + Math.abs(o - n) + '/32 in of tread. Keep a pair within about 4/32 in, or the deeper one carries the load and wears out fast.</p></div>'; });
+    } else if (rot) {
+      var cd = worn;
       h += '<div class="tz-rot ' + rot.kind + '"><b>' + (rot.kind === 'replace' ? 'Replace before rotating' : rot.kind === 'move' ? 'Move these tires' : 'Where they are is fine') + '</b>' +
         (rot.moves.length ? '<ul>' + rot.moves.map(function (m) { return '<li>' + esc(cname(m.from)) + ' → ' + esc(cname(m.to)) + ' <small>(' + cd[m.from] + '/32 in)</small></li>'; }).join('') + '</ul>' : '') +
         rot.notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + (!(c.info && c.info.drive) ? '<p class="tz-xnote">Add your drive (front-, rear- or all-wheel) under About this car for advice that fits it.</p>' : '') + '</div>';
     } else if (!miss.length) h += '<div class="lead small keep">Fill in all four corners and Gasket says which tires should go where.</div>';
-    treadDiff(corners(t), c.info && c.info.drive).forEach(function (x) { h += '<div class="tz-diff ' + x.level + '"><b>' + esc(x.title) + '</b><p>' + esc(x.text) + '</p>' + (x.fix ? '<p class="tz-fix">' + esc(x.fix) + '</p>' : '') + '</div>'; });
-    h += whyRow('back', 'Why the better tires go on the back', 'Understeer vs oversteer on a wet curve');
+    if (!big) treadDiff(worn, c.info && c.info.drive).forEach(function (x) { h += '<div class="tz-diff ' + x.level + '"><b>' + esc(x.title) + '</b><p>' + esc(x.text) + '</p>' + (x.fix ? '<p class="tz-fix">' + esc(x.fix) + '</p>' : '') + '</div>'; });
+    if (!big) h += whyRow('back', 'Why the better tires go on the back', 'Understeer vs oversteer on a wet curve');
     return h;
   }
   function draw() {
@@ -1180,7 +1217,8 @@
       '<label class="nf"><span>Temperature</span><select id="' + pre + 'Temp">' + ['', 'A', 'B', 'C'].map(function (g) { return '<option value="' + g + '"' + ((u.temp || '') === g ? ' selected' : '') + '>' + (g || '—') + '</option>'; }).join('') + '</select></label></div>';
   }
   /** Type -> brand -> model from Tire Rack's list for a size (selects), or typed when there's no list. */
-  function pickHtml(L, x, pre) {
+  function pickHtml(L, x, pre, size) {
+    var typedOnly = !L.length && !!normSize(size) && !catalogSize(size);      // truck and bus sizes: no catalog to choose from
     var types = uniq(L.map(function(y){return y.type;}).concat(TYPES,x.type||[])).filter(function(v,i,a){return a.findIndex(function(t){return catalogKey(t)===catalogKey(v);})===i;}).sort();
     // a tire type picked: only the brands and models of that type (when the catalog says the type)
     var typed = x.type && x.type !== 'Other' ? L.filter(function (y) { return catalogKey(y.type) === catalogKey(x.type); }) : [];
@@ -1205,7 +1243,7 @@
     var back = function (kind) { return '<button type="button" class="btn tonal sm" id="' + pre + kind + 'Catalog">Choose from catalog</button>'; };
     return '<div class="tz-pick">'+
       '<label class="nf"><span>Brand</span>' + (otherBrand || !brands.length ? '<input type="text" id="' + pre + 'BrandT" maxlength="30" placeholder="Brand" value="' + esc((x.brand || '').trim()) + '">' + (brands.length ? back('Brand') : '') : '<select id="' + pre + 'Brand">' + opts(brands, cur(brands, x.brand), 'Brand') + '</select>') + '</label>' +
-      '<label class="nf"><span>Model</span><select id="' + pre + 'Model"'+(!models.length?' disabled':'')+'>'+ '<option value="">'+(chooseVariant?'Choose rating for '+esc(x.model):models.length?'Model':'Choose a catalog brand first')+'</option>'+modelOpts.map(function(o){var v=typeof o==='string'?o:o.v,l=typeof o==='string'?o:o.l;return '<option value="'+esc(v)+'"'+(v===modelValue?' selected':'')+'>'+esc(l)+'</option>';}).join('')+'</select></label>'+ '<label class="nf"><span>Type<small>Auto-selects when brand and model are selected</small>' + A.qBtn(Q.type) + '</span><select id="' + pre + 'Type">' + opts(types, cur(types, x.type), 'Type') + '</select></label></div>';
+      (typedOnly ? '<label class="nf"><span>Model</span><input type="text" id="' + pre + 'ModelT" maxlength="40" placeholder="Model" value="' + esc(x.model || '') + '"></label>' : '<label class="nf"><span>Model</span><select id="' + pre + 'Model"'+(!models.length?' disabled':'')+'>'+ '<option value="">'+(chooseVariant?'Choose rating for '+esc(x.model):models.length?'Model':'Choose a catalog brand first')+'</option>'+(x.model&&otherModel?'<option value="'+esc(x.model)+'" selected>'+esc(x.model)+'</option>':'')+modelOpts.map(function(o){var v=typeof o==='string'?o:o.v,l=typeof o==='string'?o:o.l;return '<option value="'+esc(v)+'"'+(v===modelValue?' selected':'')+'>'+esc(l)+'</option>';}).join('')+'</select></label>')+ '<label class="nf"><span>Type<small>Auto-selects when brand and model are selected</small>' + A.qBtn(Q.type) + '</span><select id="' + pre + 'Type">' + opts(types, cur(types, x.type), 'Type') + '</select></label></div>';
   }
   /** The car's tire details: size (Tire Rack's factory size), type -> brand -> model, wear rating, warranty, fuel /10. */
   function carDetails(c, t) {
@@ -1244,13 +1282,14 @@
     // no size yet: what Tire Rack still needs from you (your version, a failed lookup) comes first, then the size box
     h += t.size ? hs + hv : hv + hs;
     var C = t.corners || {}, locked = sizeMissing(c);
+    if (axleChoice(c, t)) h += axleHtml(t);
     // everything else about the tires starts from their size: locked (grayed) until it's filled in
     if (locked) h += '<p class="lead small keep tz-lock-note" id="tzLockNote">Enter your tire size' + (multi ? 's' : '') + ' first: the rest of your tire details starts from ' + (multi ? 'them' : 'it') + '.</p><fieldset class="tz-locked" disabled>';
     if (!multi) h += sameHtml(C.split);
     if (!C.split && !multi) {
       h += carWear(c, t);
       if (busy[c.id] === 'list') h += window.__app.ldBar('Finding the tires made in ' + t.size);
-      h += pickHtml(L, t, 'tz');
+      h += pickHtml(L, t, 'tz', t.size);
       if (t.size && t.list && t.list.failed) h += '<div class="lead small keep">' + (L.length ? 'The tire list may be incomplete.' : 'Couldn\'t get Tire Rack\'s list for ' + esc(t.size) + '. Type the brand and model, and the wear rating from the tire\'s side.') + '</div>';
       if (t.size && L.length && !busy[c.id] && !t.list.failed) h += '<button type="button" class="btn tonal sm" id="tzRefresh">Refresh Tire Rack catalog</button>';
       h += '<div class="nf wide"><span>Wear rating' + q(Q.utqg) + '</span>' + utqgHtml(t.utqg, 'tz') + (t.utqgSrc === 'tirerack' ? '<div class="lead small keep">Wear rating and warranty from Tire Rack.</div>' : '') + '</div>';
@@ -1263,6 +1302,15 @@
         dotField('tzSpareDot', sp.dot, 'your spare', sdd ? 'Optional. Without its code, age is estimated from week 1 of ' + sdd.year + '. Enter the actual code for a more accurate age.' : 'Optional. Last 4 digits of the DOT code on its sidewall.').replace('were made', 'was made') + '</section>';
     }
     return h;
+  }
+  /** Big trucks, buses and motorhomes say how many axles they have (anything else only if it already has more than one behind). */
+  function bigVehicle(c) { return !!(root.Rig && Rig.large(c)); }
+  function axleChoice(c, t) { return bigVehicle(c) || extraAxles(t).length > 0; }
+  function axleHtml(t) {
+    var more = extraAxles(t), all = [{ dual: !!(t.corners || {}).dually }].concat(more), chip = function (attrs, on, text) { return '<button type="button" ' + attrs + ' class="' + (on ? 'on' : '') + '" aria-pressed="' + !!on + '">' + text + '</button>'; };
+    return '<div class="tz-cfg tz-axles" id="tzAxles"><span>Rear axles' + A.qBtn('Axles behind the front one, on the vehicle itself. A semi and most coaches have two; a trailer’s axles are on its own page.') + '</span><div class="chips mini">' +
+      [1, 2, 3].map(function (n) { return chip('data-axn="' + n + '"', all.length === n, n); }).join('') + '</div>' +
+      all.map(function (x, i) { return '<span>' + (all.length > 1 ? 'Rear axle ' + (i + 1) : 'Tires on it') + '</span><div class="chips mini">' + chip('data-axd="' + i + '" data-dual="0"', !x.dual, '2') + chip('data-axd="' + i + '" data-dual="1"', x.dual, '4 (dual)') + '</div>'; }).join('') + '</div>';
   }
   /** A row that opens a submenu: title, one line under it, and an arrow (empty: outlined, nothing filled in yet). */
   function subRow(id, key, title, sub, empty) {
@@ -1344,29 +1392,42 @@
     var x=(t.corners||{})[p.k]||{},need=needAll(t,p),w=warrantyOf(x,p.unit);
     if(need.length&&(x.miles===''||x.miles==null)&&!x.rotated&&!(+x.warrantyMi>0)&&!x.dot)return 'Specify';      // nothing entered on this tire yet
     if(need.length)return 'Needs '+need.map(function(n){return {miles:'miles',warranty:'warranty',rotated:'rotation',dot:'date made'}[n];}).join(', ');
-    return Number(x.miles).toLocaleString()+' mi · '+(w/1000)+'k warranty · ~'+depthAt(t,p)+'/32';
+    return Number(x.miles).toLocaleString()+' mi · '+(w?(w/1000)+'k warranty · ':'')+'~'+depthAt(t,p)+'/32';
+  }
+  /** Under an axle's measured tires: what they are (one line when they're all alike). */
+  function ownModels(C,ks,u) {
+    var usual=[u.brand,u.model].filter(Boolean).join(' '),L=ks.map(function(k){var x=C[k]||{};return [x.brand,x.model].filter(Boolean).join(' ')||usual;});
+    if(!L.some(Boolean))return '';
+    var who=function(k){return (/(^l[fr]|^r\dl|:a\dl)/.test(k)?'Driver':'Passenger')+(/i$/.test(k)?' inner':/o$/.test(k)||ks.length===4?' outer':'')+': ';};
+    return '<p class="tz-own">'+(L.every(function(s){return s===L[0];})?esc(L[0]):L.map(function(s,i){return s&&who(ks[i])+esc(s);}).filter(Boolean).join('<br>'))+'</p>';
   }
   function carTireRows(c,t,byMiles,deep) {
     var C=t.corners||{},P=positions(t).filter(function(p){return !p.trailer;}),h='<div class="tz-tr-tires tz-car-tires">';
-    ['front','rear'].forEach(function(axle){['driver','passenger'].forEach(function(side){
-      var dual=axle==='rear'&&C.dually,keys=axle==='front'?(side==='driver'?['lf']:['rf']):dual?(side==='driver'?['lr','lri']:['rri','rr']):(side==='driver'?['lr']:['rr']);
+    var more=extraAxles(t),axles=['front','rear'].concat(more.map(function(x,i){return i+2;}));
+    axles.forEach(function(axle){['driver','passenger'].forEach(function(side){
+      var n=+axle,dual=n?more[n-2].dual:axle==='rear'&&C.dually,all=n?axleKeys(n,dual):axle==='front'?['lf','rf']:dual?['lr','lri','rri','rr']:['lr','rr'],half=all.length/2,keys=side==='driver'?all.slice(0,half):all.slice(half);
       var need1=!dual&&needAll(t,P.filter(function(p){return p.k===keys[0];})[0]).length;
-      h+='<section class="tz-tr-side'+(dual?' dual':'')+'"><div class="tz-tr-side-label">'+(axle==='front'?'Front':'Rear')+', '+side+' side'+(need1?'<span class="req" aria-label="required">*</span>':'')+'</div><div class="tz-gl">';
+      h+='<section class="tz-tr-side'+(dual?' dual':'')+'"><div class="tz-tr-side-label">'+(axle==='front'?'Front':more.length?'Rear axle '+(n||1):'Rear')+', '+side+' side'+(need1?'<span class="req" aria-label="required">*</span>':'')+'</div><div class="tz-gl">';
       keys.forEach(function(k){var p=P.filter(function(p){return p.k===k;})[0],need=needAll(t,p);
-        h+='<div class="nf tz-c">'+(dual?'<span>'+(k==='lri'||k==='rri'?'Inner':'Outer')+(need.length?'<span class="req" aria-label="required">*</span>':'')+'</span>':'');
-        h+=byMiles?'<button type="button" class="tz-tire" data-tire="'+k+'" aria-label="Specify '+esc(p.name)+'"><span>'+esc(tireLine(t,p))+'</span>'+GO+'</button>':'<select data-corner="'+k+'" aria-label="'+esc(p.name)+'">'+depthOpts((C[k]||{}).depth,deep,true)+'</select><input class="tz-dot-in" data-dot="'+k+'" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Made: 2319" aria-label="'+esc(p.name)+': DOT date code (week and year made)" value="'+esc((C[k]||{}).dot||'')+'"'+(dotOk((C[k]||{}).dot)?'':' aria-invalid="true"')+'>';
+        h+='<div class="nf tz-c">'+(dual?'<span>'+(k==='lri'||k==='rri'||/^r\d[lr]i$/.test(k)?'Inner':'Outer')+(need.length?'<span class="req" aria-label="required">*</span>':'')+'</span>':'');
+        h+=byMiles?'<button type="button" class="tz-tire" data-tire="'+k+'" aria-label="Specify '+esc(p.name)+'"><span>'+esc(tireLine(t,p))+'</span>'+GO+'</button>':'<select data-corner="'+k+'" aria-label="'+esc(p.name)+'">'+depthOpts((C[k]||{}).depth,deep,true,dual)+'</select><input class="tz-dot-in" data-dot="'+k+'" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Made: 2319" aria-label="'+esc(p.name)+': DOT date code (week and year made)" value="'+esc((C[k]||{}).dot||'')+'"'+(dotOk((C[k]||{}).dot)?'':' aria-invalid="true"')+'>';
         h+='</div>';
       });h+='</div></section>';
-    });});return h+'</div>';
+    if(!byMiles&&side==='passenger')h+=ownModels(C,all,t);});});return h+'</div>';
+  }
+  function trailerDepth(t,tr,p) {
+    var x=(t.corners||{})[p.k]||{},ok=dotOk(x.dot);
+    return '<select data-tr-corner="'+esc(p.k)+'" aria-label="'+esc(p.name)+'">'+depthOpts(x.depth,deepest(x.type||tr.type,bigVehicle(G().car())),true,tr.per===4)+'</select><input class="tz-dot-in" data-tr-dot="'+esc(p.k)+'" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Made: 2319" aria-label="'+esc(p.name)+': DOT date code (week and year made)" value="'+esc(x.dot||'')+'"'+(ok?'':' aria-invalid="true"')+'>';
   }
   function trailerTireRows(tr) {
-    var t=tires(G().car()), P=trailerPositions(t,tr), h='<div class="tz-tr-tires">';
+    var t=tires(G().car()), P=trailerPositions(t,tr), measured=tr.mode==='depth', h='<div class="seg2" id="ttBy">'+[['miles','By mileage'],['depth','By tread depth']].map(function(o){return '<button type="button" data-tr-by="'+o[0]+'" class="'+((o[0]==='depth')===measured?'on':'')+'">'+o[1]+'</button>';}).join('')+'</div><div class="tz-tr-tires">';
     for(var a=1;a<=(tr.axles||1);a++)['driver','passenger'].forEach(function(side){
       var dual=tr.per===4, prefix=tr.id+':a'+a, keys=dual?(side==='driver'?['lo','li']:['ri','ro']):(side==='driver'?['l']:['r']);
       h+='<section class="tz-tr-side'+(dual?' dual':'')+'"><div class="tz-tr-side-label">'+esc((tr.name||'Trailer')+', axle '+a+', '+side+' side')+(!dual&&needs(t,P.filter(function(pos){return pos.k===prefix+keys[0];})[0]).length?'<span class="req">*</span>':'')+'</div><div class="tz-gl">';
       keys.forEach(function(s,j){var p=P.filter(function(pos){return pos.k===prefix+s;})[0];
-        h+='<div class="nf tz-c">'+(dual?'<span>'+((s==='li'||s==='ri')?'Inner':'Outer')+(needs(t,p).length?'<span class="req">*</span>':'')+'</span>':'')+'<button type="button" class="tz-tire" data-tr-tire="'+esc(p.k)+'" aria-label="Specify '+esc(p.name)+'"><span>'+esc(tireLine(t,p))+'</span>'+GO+'</button></div>';
+        h+='<div class="nf tz-c">'+(dual?'<span>'+((s==='li'||s==='ri')?'Inner':'Outer')+(needs(t,p).length?'<span class="req">*</span>':'')+'</span>':'')+(measured?trailerDepth(t,tr,p):'<button type="button" class="tz-tire" data-tr-tire="'+esc(p.k)+'" aria-label="Specify '+esc(p.name)+'"><span>'+esc(tireLine(t,p))+'</span>'+GO+'</button>')+'</div>';
       });h+='</div></section>';
+      if(measured&&side==='passenger')h+=ownModels(t.corners||{},(dual?['lo','li','ri','ro']:['l','r']).map(function(s){return prefix+s;}),tr);
     });
     return h+'</div>';
   }
@@ -1525,7 +1586,7 @@
     if (!tr.split) {
     h += '<div class="trailer-common">';
     if (tr.size && sizeBusy[tr.size]) h += window.__app.ldBar('Finding the tires made in ' + tr.size);
-    h += pickHtml(L, tr, p);
+    h += pickHtml(L, tr, p, tr.size);
     h += '<div class="nf wide"><span>Wear rating' + A.qBtn(Q.utqg) + '</span>' + utqgHtml(tr.utqg, p) + '</div>';
     h += '<label class="nf wide"><span>Maker\'s mileage warranty' + A.qBtn(Q.warranty) + '</span><input type="number" inputmode="numeric" min="0" step="5000" id="' + p + 'Warranty" placeholder="e.g. 40000" value="' + esc(+tr.warrantyMi > 0 ? tr.warrantyMi : '') + '"></label>';
     h += '</div>';
@@ -1626,6 +1687,10 @@
       $$('Size').onchange = set(function () { var v = normSize(this.value); if (this.value.trim() && !v) { A.toast && A.toast('A tire size looks like 205/75R15.'); return; } tr.size = v; if (v) sizeList(v, function () { if (pg && pg.isConnected) fill(true); }); });
       bindPick(b, p, tr, function () { return sizeList(tr.size); }, set);
       b.querySelectorAll('[data-tr-split]').forEach(function(button){button.onclick=set(function(){tr.split=button.dataset.trSplit==='true';t.corners=t.corners||{};if(!t.corners.mode)t.corners.mode='miles';});});
+      b.querySelectorAll('[data-tr-by]').forEach(function(x){x.onclick=set(function(){if(x.dataset.trBy==='depth')tr.mode='depth';else delete tr.mode;});});
+      var own=function(k,v){t.corners=t.corners||{};t.corners[k]=Object.assign({},t.corners[k],v);};
+      b.querySelectorAll('[data-tr-corner]').forEach(function(s){s.onchange=set(function(){own(s.dataset.trCorner,{depth:parseFloat(s.value)||'',t:Date.now()});});});
+      b.querySelectorAll('[data-tr-dot]').forEach(function(s){s.onchange=set(function(){own(s.dataset.trDot,{dot:s.value.replace(/\D/g,'').slice(0,4)});});});
       b.querySelector('#ttSymmetrical').onchange=set(function(){if(!layoutEdit.draft)return;var checked=this.checked;updateLayout(function(current){var z=current.geometry;z.symmetric=checked;if(z.symmetric)z.leftFt=z.rightFt=(z.leftFt+z.rightFt)/2;});});
       b.querySelectorAll('.tz-tr-dimensions input').forEach(function(input){input.onchange=set(function(){if(!layoutEdit.draft)return;var value=+this.value,id=this.id;if(!Number.isFinite(value)||value<.25||value>200){A.toast('Enter a body measurement between 0.25 and 200 feet.');return;}updateLayout(function(current){delete current.geometryNote;var z=current.geometry;if(id==='ttLength')z.lengthFt=value;else if(id==='ttWidth')z.leftFt=z.rightFt=value/2;else z[id==='ttLeft'?'leftFt':'rightFt']=value;});});});
       b.querySelector('#ttLengthLock').onclick=function(){if(b.contains(document.activeElement))document.activeElement.blur();if(layoutEdit.draft){Object.assign(tr,layoutData(layoutPreview(tr,layoutEdit)));layoutEdit.draft=null;save();}else layoutEdit.draft=layoutData(tr);fill();onChange();};
@@ -1670,7 +1735,7 @@
   /** Tire Rack's tires in a size (for a trailer or one tire): kept for a month; -> items, or [] while it's looked up. */
   var sizeBusy = {}, sizeMem = {}, sizeMiss = {};
   function sizeList(size, then) {
-    size = normSize(size); if (!size) return [];
+    size = normSize(size); if (!catalogSize(size)) return [];
     if (sizeMem[size]) return sizeMem[size];
     if(sizeMiss[size]&&Date.now()-sizeMiss[size]<RETRY_H*36e5)return [];
     var kv = A.KV, cacheKey = 'v' + CATALOG_VERSION + '|' + size, o = kv && kv.get('trlist', cacheKey, LIST_DAYS * 864e5);
@@ -1766,10 +1831,10 @@
       var w = warrantyOf(x, u);
       var lookup='<details class="tz-det" id="tpLook"'+(lookupOpen?' open':'')+'><summary><span>Look this tire up (recommended)<small>Pick its brand and model to fill in the warranty.</small></span></summary>'+
         (sz ? '<div class="lead small keep tz-src" id="tpSizeNote">Tires in ' + esc(sz) + (p.trailer ? ', the trailer\'s size.' : ', your ' + (isRear(p.k) && t.multiSize ? 'rear' : t.multiSize ? 'front' : 'car\'s') + ' tire size.') + '</div>' :
-          '<div class="lead small keep" id="tpSizeNote">Enter the ' + (p.trailer ? 'trailer\'s' : 'car\'s') + ' tire size in its tire details to look this tire up.</div>') + pickHtml(L,x,'tp')+'</details>';
+          '<div class="lead small keep" id="tpSizeNote">Enter the ' + (p.trailer ? 'trailer\'s' : 'car\'s') + ' tire size in its tire details to look this tire up.</div>') + pickHtml(L,x,'tp',sz)+'</details>';
       return lookup+
         '<label class="nf wide"><span>Miles on this tire<span class="req" aria-label="required">*</span></span><input type="number" inputmode="numeric" min="0" step="1000" id="tpMiles" placeholder="e.g. 20000" value="' + esc(x.miles === '' || x.miles == null ? '' : x.miles) + '"></label>' +
-        '<label class="nf wide"><span>Maker\'s mileage warranty<span class="req" aria-label="required">*</span>' + A.qBtn(Q.warranty) + '</span><input type="number" inputmode="numeric" min="0" step="5000" id="tpWarranty" placeholder="' + esc(+u.warrantyMi > 0 ? u.warrantyMi : 'e.g. 60000') + '" value="' + esc(w || '') + '"></label>' +
+        (heavyType(x.type || u.type) && !w ? '<div class="lead small keep">Truck and bus tires have no mileage warranty, so the tread left is a rough guess from its miles. Measuring it is better.</div>' : '<label class="nf wide"><span>Maker\'s mileage warranty' + (heavyType(x.type || u.type) ? '' : '<span class="req" aria-label="required">*</span>') + A.qBtn(Q.warranty) + '</span><input type="number" inputmode="numeric" min="0" step="5000" id="tpWarranty" placeholder="' + esc(+u.warrantyMi > 0 ? u.warrantyMi : 'e.g. 60000') + '" value="' + esc(w || '') + '"></label>') +
         (+x.warrantyMi > 0 || !(+u.warrantyMi > 0) ? '' : '<div class="lead small keep">From the ' + (p.trailer ? 'trailer\'s' : 'car\'s') + ' tire details. Change it if this tire is a different one.</div>') +
         '<label class="nf wide"><span>Rotated regularly?<span class="req" aria-label="required">*</span>' + A.qBtn(Q.rotate) + '</span><select id="tpRot">' + rotOpts(x.rotated) + '</select></label>' +
         dotField('tpDot', x.dot, 'this tire').replace('were made', 'was made') +
@@ -1783,7 +1848,7 @@
       var b = pg.querySelector('.sub-body'),old=b.querySelector('#tpLook');if(old)lookupOpen=old.open;b.innerHTML = body();
       var set = function (fn) { return function () { fn.call(this);if(p.trailer){var tr=(t.trailers||[]).filter(function(tr){return tr.id===p.trailer;})[0];if(tr)normalizeTrailer(tr,t.corners);} save(); fill(); }; };
       b.querySelector('#tpMiles').onchange = set(function () { x.miles = this.value === '' ? '' : Math.max(0, parseInt(this.value, 10) || 0); });
-      b.querySelector('#tpWarranty').onchange = set(function () { x.warrantyMi = Math.max(0, parseInt(this.value, 10) || 0); });
+      if (b.querySelector('#tpWarranty')) b.querySelector('#tpWarranty').onchange = set(function () { x.warrantyMi = Math.max(0, parseInt(this.value, 10) || 0); });
       b.querySelector('#tpRot').onchange = set(function () { x.rotated = this.value; });
       b.querySelector('#tpDot').onchange = set(function () { x.dot = this.value.replace(/\D/g, '').slice(0, 4); });
       bindPick(b, 'tp', x, function () { var sz = sizeAt(t, p); return t.list&&t.list.size===sz&&t.list.items?t.list.items:sizeList(sz); }, set);
@@ -1793,6 +1858,8 @@
   }
   function bindCarWear(b,c,t,set,refresh) {
     var find=function(id){return b.querySelector('#'+id);};
+    b.querySelectorAll('[data-axn]').forEach(function (x) { x.onclick = set(function () { var a = extraAxles(t), n = +x.dataset.axn - 1; while (a.length < n) a.push({ dual: !!C().dually }); a.length = n; if (n) C().axles = a; else delete C().axles; }); });
+    b.querySelectorAll('[data-axd]').forEach(function (x) { x.onclick = set(function () { var i = +x.dataset.axd, on = x.dataset.dual === '1'; if (!i) { C().dually = on; return; } var a = extraAxles(t); a[i - 1].dual = on; C().axles = a; }); });
     b.querySelectorAll('#tzMode [data-mode]').forEach(function (b) { b.onclick = set(function () { t.tread = Object.assign({}, t.tread, { mode: b.dataset.mode }); }); });
     if (find('tzDepth')) find('tzDepth').onchange = set(function () { t.tread.depth = parseFloat(this.value) || ''; t.tread.t = Date.now(); });
     if (find('tzMiles')) find('tzMiles').onchange = set(function () { t.tread.miles = this.value === '' ? '' : Math.max(0, parseInt(this.value, 10) || 0); t.tread.t = Date.now(); });
@@ -2207,9 +2274,9 @@
   function wheelSvg(c, t, carOnly) {
     var C = t.corners || {}, P = positions(t), num = {};
     P.forEach(function (p, n) { num[p.k] = n + 1; });
-    var W = 140, du = !!C.dually, body = du ? 'M52 10 Q70 2 88 10 L90 60 L100 64 L100 104 Q70 112 40 104 L40 64 L50 60 Z' : 'M50 10 Q70 2 90 10 L92 102 Q70 110 48 102 Z';
+    var W = 140, more = extraAxles(t), back = more.length * 22, du = !!C.dually || more.some(function (x) { return x.dual; }), body = back ? 'M50 10 Q70 2 90 10 L90 60 L98 64 L98 ' + (104 + back) + ' Q70 ' + (112 + back) + ' 42 ' + (104 + back) + ' L42 64 L50 60 Z' : du ? 'M52 10 Q70 2 88 10 L90 60 L100 64 L100 104 Q70 112 40 104 L40 64 L50 60 Z' : 'M50 10 Q70 2 90 10 L92 102 Q70 110 48 102 Z';
     var h = '<path d="' + body + '" class="il-body"/><rect x="56" y="22" width="28" height="16" rx="4" class="il-glass"/><rect x="56" y="' + (du ? 46 : 74) + '" width="28" height="' + (du ? 10 : 12) + '" rx="3" class="il-glass"/>' +
-      (du ? '<rect x="50" y="62" width="40" height="38" rx="3" class="tz-bed"/>' : '') + '<path d="M70 0 L75 7 L65 7 Z" class="il-front"/>';
+      (du ? '<rect x="50" y="62" width="40" height="' + (38 + back) + '" rx="3" class="tz-bed"/>' : '') + '<path d="M70 0 L75 7 L65 7 Z" class="il-front"/>';
     var wheel = function (k, x, y, width, diameter) {
       width=width||10;diameter=diameter||16;
       var d = depthAt(t, P.filter(function (p) { return p.k === k; })[0] || { k: k, unit: t },c.info&&c.info.drive), f = d != null ? depthGood(d) : null;
@@ -2220,9 +2287,10 @@
     };
     var tags={};
     h += wheel('lf', 44, 26) + wheel('rf', 96, 26);
-    if (du) h += wheel('lr', 30, 86) + wheel('lri', 42, 86) + wheel('rri', 98, 86) + wheel('rr', 110, 86);
-    else h += wheel('lr', 44, 84) + wheel('rr', 96, 84);
-    var H = 116, top = 108,topX=70, towing=!carOnly&&hooked(t).length>0;
+    if (C.dually) h += wheel('lr', 30, 86) + wheel('lri', 42, 86) + wheel('rri', 98, 86) + wheel('rr', 110, 86);
+    else h += back ? wheel('lr', 42, 86) + wheel('rr', 98, 86) : wheel('lr', 44, 84) + wheel('rr', 96, 84);
+    more.forEach(function (x, i) { var y = 108 + i * 22, xs = x.dual ? [30, 42, 98, 110] : [42, 98]; axleKeys(i + 2, x.dual).forEach(function (k, j) { h += wheel(k, xs[j], y); }); });
+    var H = 116 + back, top = 108 + back,topX=70, towing=!carOnly&&hooked(t).length>0;
     // the spare, lying on its side: behind the car, or beside it on the right while a trailer takes the space behind
     var sk = spareKind(t), primary=sk==='full'||sk==='compact', extra=t.extraSparesEnabled&&t.extraSpares&&t.extraSpares.length;
     if (sk === 'full' || sk === 'compact') {
