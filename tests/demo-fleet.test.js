@@ -53,9 +53,9 @@ for (const t of trips) {
   for (const [k, v, low] of [['height', r.heightIn * .0254, .015], ['length', r.lengthFt * .3048, .015], ['weight', r.weightLb * .00045359237, .015], ['width', r.widthIn * .0254, .015]]) assert(o[k] >= v - low - 1e-9 && o[k] < v + .011, t.id + ' ' + k);   // rounded as the signs are
   assert.equal(o.axle_count, r.semi ? 5 : undefined, t.id);
 }
-const got = { mode: 'truck', miles: 25, toll: false, roads: ['I 87 North'], bridges: [], near: () => 5000 }, want = { mode: 'truck', miles: [24, 27], use: ['I 87'], avoid: ['Palisades'], bridgeWarning: false };
+const got = { mode: 'truck', miles: 25, toll: false, roads: ['I 87 North'], bridges: [], weight: { kind: 'none', names: [] }, near: () => 5000 }, want = { mode: 'truck', miles: [24, 27], use: ['I 87'], avoid: ['Palisades'], bridgeWarning: false, weightLimit: 'none' };
 assert.deepEqual(compare(want, got), []); assert.deepEqual(compare({ mode: 'none' }, { mode: 'none' }), []);
-for (const change of [{ mode: 'bus' }, { mode: 'none' }, { miles: 28 }, { roads: ['I 95'] }, { roads: ['I 87', 'Palisades Parkway'] }, { bridges: ['X'] }]) assert.equal(compare(want, Object.assign({}, got, change)).length, 1, JSON.stringify(change));
+for (const change of [{ mode: 'bus' }, { mode: 'none' }, { miles: 28 }, { roads: ['I 95'] }, { roads: ['I 87', 'Palisades Parkway'] }, { bridges: ['X'] }, { weight: { kind: 'over', names: ['X'] } }]) assert.equal(compare(want, Object.assign({}, got, change)).length, 1, JSON.stringify(change));
 
 // ---------- updating ----------
 const old = () => JSON.parse(fs.readFileSync('tests/fixtures/demo-set-2.json', 'utf8'));   // as 0.0.673 saved them, after looking at each one

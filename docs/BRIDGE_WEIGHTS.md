@@ -1,104 +1,113 @@
-# Bridge weight limits on main roads (proposal, nothing built yet)
+# Bridge weight limits on truck routes
 
-Measured 2026-12-23. Federal list: National Bridge Inventory (NTAD copy, edited 2025-08-11), bridges marked "posted for load" (item 41 = P). OpenStreetMap: every road with a weight limit tag. State lists: read the same day.
+Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted bridge weight limits, for bridges the rig drives across. It works without an Umbrel update.
 
-## The gap
+| File | What it does |
+|---|---|
+| `tools/gen-bridge-weights.js` | makes the list; sources and their on/off switches are at the top |
+| `assets/web/bridgeweights-data.js` | the list, 67 KB (30 KB zipped), loaded only when a truck route is searched |
+| `assets/web/bridgeweights.js` | which limit is this rig's, and which bridges a route drives across |
+| `assets/web/lowbridges.js` | matching a route to a bridge (`crossing`, `near`), shared with low bridges |
+| `tests/bridge-weights.test.js` | tests |
 
-"Covered" means a road with a weight limit in OpenStreetMap within 150 m. By chance alone that happens for 1.7% of points.
+## What the app does
 
-| Road class | Posted | Covered | Not covered | ...and rated below legal loads |
-|---|---|---|---|---|
-| 01 interstate, rural | 172 | 16 | 156 | 54 |
-| 11 interstate, urban | 275 | 135 | 140 | 76 |
-| 12 other freeway | 168 | 69 | 99 | 58 |
-| 02 principal, rural | 415 | 91 | 324 | 221 |
-| 14 principal, urban | 670 | 194 | 476 | 302 |
-| 06 minor arterial, rural | 1,137 | 261 | 876 | 683 |
-| 16 minor arterial, urban | 1,551 | 412 | 1,139 | 770 |
-| **Main roads** | **4,388** | **1,178 (27%)** | **3,210** | **2,164** |
-| 07 major collector, rural | 9,830 | 1,096 | 8,734 | 7,193 |
-| 17 collector, urban | 1,947 | 484 | 1,463 | 1,032 |
+1. **Certain and over the limit:** kept off, like a low bridge. If every route crosses one, no route is offered and the page says why. A Google Maps link that crosses one isn't offered either.
+2. **Probably over the limit:** no detour. A red alert, a line at that link, and a question before the link opens.
+3. **Posted, tons not known:** one line under "Watch for": "may have a posted weight limit; the tons aren't known". Never a detour.
+4. Exactly at the limit passes. One pound over doesn't. The rig's weight is never rounded; limits are shown in tons and pounds.
+5. Where OpenStreetMap has the limit, the router already keeps the rig off. The route then never crosses that bridge, so nothing is said twice.
+6. Truck links saved before this version are asked again once. Trips with older saved truck roads say that weight limits weren't checked.
 
-Six main road bridges and three on class 07 have no usable position. Where OpenStreetMap and a state both give tons (164 main road bridges), 127 agree within a ton.
+"Certain" needs all of these: the route's own bridge matches in place and direction, the road's name fits, the limit is for this kind of vehicle, the source isn't warn-only, and no bridge right beside it on the same road has another limit or none.
 
-Most uncovered and rated below legal loads: Georgia 206, Puerto Rico 192, Kentucky 163, Arkansas 125, Mississippi 112, Louisiana 109, Washington 95, Texas 92, Oregon 76, Virginia 66, Michigan 65, South Carolina 65, Illinois 61, Tennessee 55, Ohio 52, Pennsylvania 50, Missouri 43, New York 41.
+## Which limit applies
 
-## "Posted" is not one thing
-
-- Arkansas, I-55: 34 tons for 4-axle single trucks, no limit listed for tractor-trailers.
-- Montana: most signs on state roads are for emergency vehicles only (sign R12-6).
-- Missouri: 450 of 500 are rated for full legal loads (item 70 = 5). Its 2018 list says many bridges are restricted by axles or speed instead.
-- The federal rating doesn't settle it: in 12 states, 30 of 264 bridges rated for full legal loads have a combination limit under 40 tons.
-
-## Sources with posted tons
-
-Matched to a federal bridge within 200 m. All tons are US short tons.
-
-| Source | Main road bridges with tons | Truck types | Terms | Use |
-|---|---|---|---|---|
-| Kentucky, KYTC Bridge Weight Limits | 73 | one gross limit, or 4 types | CC0, public domain | yes |
-| Pennsylvania, PennDOT Pennsylvania Bridges | 90 | single, combination | "informational and planning purposes" | yes |
-| Minnesota, MnDOT Bridges | 26 | single, semi, double | no restriction, credit appreciated | yes |
-| Illinois, IDOT State Ton Structures | 38 | single, 3S1, 3S2 | liability disclaimer only | yes |
-| Wisconsin, WisDOT Weight Restricted Bridges | 9 | one limit for all | liability disclaimer, "not intended to be used for navigation" | yes, with that caveat |
-| Kansas, KDOT Posted Bridges | 5 | three limits, A to C | liability disclaimer | yes, once A to C are confirmed |
-| Georgia, GDOT Restricted Bridges | 202 | H, tandem, HS, 3S2, timber, piggyback | none stated | coordinator decides |
-| Arkansas, ARDOT Bridges_WeightRestrictions | 96 | 2-axle to 4-axle, truck-trailer | none stated | coordinator decides |
-| New York, NYSDOT Structures | 59 | one limit for all | none stated | coordinator decides |
-| North Carolina, NCDOT primary list, Dec 2026 | 9 | single, tractor-trailer | none found | coordinator decides |
-| Oregon, Route Map 8, 2026-05-13 | not matched | SU4-SU7, 3, 3S2, 3-3 | site terms, nothing about the list | coordinator decides |
-| Mississippi, State Aid county files | not matched, county bridges | gross, H, HS | not checked | later |
-| Alabama, report of 2020-11-15 | not matched, 2 pages | seven types | "All rights reserved" on the site | leave out |
-| Missouri, list of 2018-09-21 | not matched | one limit | none found | warn only |
-| Virginia, VDOT | 81 | single, semi | "for use in performing the official business of the Commonwealth" | leave out unless VDOT agrees |
-| Texas, TxDOT | - | - | passing it on is forbidden | leave out |
-| Louisiana, DOTD | - | - | needs a login | leave out |
-
-"None stated" is not permission. Ten bridges matched a list from a neighboring state (7 in New Jersey), so state borders need a check when the list is made.
-
-No list with tons found yet: Puerto Rico, Mississippi state roads, Washington, Michigan, South Carolina (its public list has no tons), Tennessee, Ohio (percent of legal load only), Massachusetts, West Virginia, Vermont, Wyoming.
-
-OpenStreetMap stays out of the app's list. Its license (ODbL) would make a list built from it share-alike, and the router already obeys those limits.
-
-## Proposed design
-
-**List.** A new `assets/web/bridgeweights-data.js`, made by `tools/gen-bridge-weights.js` from the federal positions and names plus the state tons. Per bridge: position, length, names, tons for a 2-axle truck, a single truck with 3 or more axles and a combination (blank = no limit for that type), source and year.
-
-**Which limit applies.**
-
-| Vehicle in the app | Limit |
+| Vehicle | Limit |
 |---|---|
 | Tractor with its trailer | combination |
-| Tractor alone, box, dump, tanker, motorhome, bus up to 33,000 lb | 2-axle, else single |
-| The same over 33,000 lb | single, 3 or more axles |
-| Pickup or single truck with a trailer | combination for the whole weight; warn if only a single limit is known and the whole weight is over it |
+| Tractor alone, box, dump, tanker, motorhome, bus: 2 axles | 2-axle single |
+| The same, 3 or more axles | single with 3 or more |
+| Pickup or single truck with a trailer | combination, for the whole weight. If the sign only has a single limit and the whole weight is over it: a warning |
 
-A limit for all vehicles applies to everyone. Emergency-vehicle limits are never used. Blank never stops anyone. Over the limit is avoided, exactly at it passes, nothing is rounded up.
+A limit for all vehicles applies to everyone. A blank stops nobody, so a limit for single trucks never stops a semi. Emergency-vehicle limits aren't used.
 
-**What the app does.**
+The axles come from Garage when it has them (`corners.axles`). Otherwise up to 33,000 lb counts as 2 axles and more as 3.
 
-1. Limit known and the rig is over it: keep off, like a low bridge. If every route crosses one, say so.
-2. Tons unknown: say nothing, except when the federal operating rating is under 20 metric tons, the road isn't a freeway and the rig is heavier than the rating. That is 312 of the 2,675 main road bridges with no tons anywhere (before leaving out Virginia). In five states with good lists, 130 of the 154 such bridges with known tons had a combination limit under 40, and 150 had a single limit under 27. Another 105 had no tons, so some warnings will be wrong. Freeways are left out because ratings there look unreliable (I-24 over the Tennessee River: 15.6).
-3. Data from 2020 or older: warn, never avoid, and only while the federal list still says posted and shows no rebuild since.
+## Sources
 
-**Matching.** Use `crossing()` in lowbridges.js, which already decides whether a route drives over a listed bridge. It needs two small changes by its owner: export `crossing`, and let `near()` take a test instead of comparing `cm`. A weight limit has no best lane, so `laneCm` stays empty. `sure` is avoided, `likely` warns, the rest is silent.
+Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-08-11, public domain. Road classes 01, 02, 06, 07, 11, 12, 14, 16 and 17. Tons: state lists, all in US short tons, read 2026-12-23.
 
-## Size and gain
+**On**
 
-| | Bridges with tons | Combination limit under 40 | ...not in OpenStreetMap | Size, zipped |
-|---|---|---|---|---|
-| Main roads | 697 (616 without Virginia) | 290 | 183 | 33 KB, 16 KB |
-| Adding 07 and 17 | +1,332 | +676 | +445 | +61 KB, +27 KB |
-| Every posted bridge, main roads | 4,388 | | | 185 KB, 82 KB |
-| Every posted bridge, 07 and 17 | +11,777 | | | +491 KB, +202 KB |
+| Source | Limits read | On these roads | Terms, as stated |
+|---|---|---|---|
+| [Kentucky, KYTC Bridge Weight Limits](https://maps.kytc.ky.gov/arcgis/rest/services/Apps/BridgeWeightLimits_Ext_Prd/MapServer/1) | 2,856 | 366 | CC0, public domain |
+| [Pennsylvania, PennDOT bridges](https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0) | 2,141 | 214 | open data, "informational and planning purposes" |
+| [Minnesota, MnDOT Bridges](https://webgis.dot.state.mn.us/65agsf1/rest/services/sdw_infra/BRIDGES/FeatureServer/0) | 1,212 | 215 | no restriction, credit appreciated |
+| [Illinois, IDOT truck permit routes, State Ton Structures](https://gis1.dot.illinois.gov/arcgis/rest/services/Permits/TruckPermitRoutes/MapServer/12) | 84 | 57 | liability disclaimer only |
+| [Wisconsin, WisDOT weight restricted bridges](https://dotmaps.wi.gov/arcgis/rest/services/agohub/WEIGHT_RESTRICTED_BRIDGES/MapServer/0) | 455 | 43 | liability disclaimer, "not intended to be used for navigation" |
+| [Kansas, KDOT Posted Bridges](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0) | 64 | 48 | liability disclaimer. **Warns only**, see assumption 7 |
 
-Recommended: main roads and classes 07 and 17, but only bridges with tons. The smaller roads add more real limits than the main ones for little space. No unknown-tons warnings there: 1,849 would qualify.
+The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
-## Assumptions and doubts
+**Off.** None of these says that its list may be passed on. Nothing of them is in the app or this repository. To turn one on: set `on: true` in the generator, run it, and write its terms here.
 
-1. A state bridge within 200 m of a federal one is the same bridge. Two bridges side by side can be mixed up.
-2. Kentucky's tons per truck type are its "required" posting. Use them only where it marks the sign as compliant.
-3. 33,000 lb as the line between 2 and 3 axles is a guess from the weight class; the app doesn't know the axles.
-4. For this count, single trucks got the lowest of the single limits. The real list keeps them apart.
-5. The federal copy is from 2025. About 10,000 of the 12,233 state rows are not near one of these bridges: mostly smaller local roads, but also signs newer than that copy. Those weren't sorted by road class.
-6. State lists change; each needs a date, and the list a yearly refresh.
+| Source | Ready? |
+|---|---|
+| Georgia, GDOT Restricted Bridges | yes |
+| Arkansas, ARDOT Bridges_WeightRestrictions | yes |
+| New York, NYSDOT Structures | yes |
+| North Carolina, NCDOT primary list, Dec 2026 | yes |
+| Oregon, Route Map 8, 2026-05-13 | no: the list has no positions, so it needs a reader |
+| Missouri, MoDOT list of 2018-09-21 | yes, warns only. No terms found on modot.org |
+
+**Left out:** Virginia (for official state business only), Texas (passing it on is forbidden), Louisiana (needs a login), Alabama ("All rights reserved", 2020). OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
+
+No list with tons found: Puerto Rico, Mississippi state roads, Washington, Michigan, South Carolina, Tennessee, Ohio (percent of legal load only), Massachusetts, West Virginia, Vermont, Wyoming.
+
+## What is in the list
+
+- 879 bridges with tons: 282 on main roads, 597 on collectors (07 and 17). 503 have a combination limit under 40 tons.
+- 16 of them only ever warn, and 24 have a bridge beside them with another limit or none.
+- 73 aren't marked posted in the federal copy. The state's list is newer, so they stay.
+- 456 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- For 40 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
+
+The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby and those in lists that are now off. Neither may shape this list, so the same rule gives 456.
+
+## The gap this closes, and what stays
+
+Of 4,388 posted bridges on main roads, 1,178 (27%) have a weight limit in OpenStreetMap within 150 m. Classes 07 and 17 have 11,777 more. So for most states the app still knows nothing.
+
+"Posted" alone is no warning for a tractor-trailer: Arkansas posts I-55 for 4-axle single trucks only, and most Montana signs are for emergency vehicles.
+
+## Checked on real roads
+
+On the public Valhalla server, 2026-12-23.
+
+- **Matching:** 60 random picks from the bridges with a combination limit under 40 tons (a few came up twice; Kansas left out), a short car route aimed over each. 40 routes crossed the bridge: 19 were certain, 19 probable, 2 silent. The other 20 took another road. The two silent ones had a listed position 29 and 40 m from the road.
+- **Way around, semi at 80,000 lb:** US 45/52 west of Peotone IL (35 tons) 6.4 mi instead of 1.7; CR 3 over Lime Creek MN (26 tons) 5.7 instead of 1.7; CR 2 over the Crow River MN (24 tons) 6.7 instead of 2.1.
+- **Not said twice:** US 45 over Opossum Creek KY and the Tyrone bridge on US 62 KY: the router goes around by itself and the app says nothing.
+- **Interstates:** 14 listed bridges have a freeway class. Five have a combination limit under 40 tons, and only one of those is an interstate itself: I-71 south over Beargrass Creek KY, 30 tons, warn only because the bridge beside it has no limit. I-535 between Duluth and Superior is listed at 40 tons by both states, so 80,000 lb passes.
+- **Demo trips:** the six `weight-list`, `weight-exact`, `weight-warn` and `weight-maybe` trips in `tests/fixtures/demo-trips.json` come out as expected. They check the router's first answer; see [DEMO_FLEET.md](DEMO_FLEET.md).
+
+## Assumptions
+
+1. A state bridge with the same number as a federal one is the same bridge. Without a number (Kansas), it must be within 200 m and on the same road.
+2. Bridges beside each other on the same road can't be told apart by a route's line, so if their limits differ, the app only warns.
+3. 33,000 lb is the line between 2 and 3 axles when Garage has no axle data.
+4. A rig without a weight counts as 80,000 lb (a bus 54,000), as for the router. The page says so.
+5. Kentucky: the tons are the "required" posting, used only where the state marks the sign as compliant. The limits for longer single trucks (SU5 to SU7) and emergency vehicles aren't used.
+6. Pennsylvania: only status P (posted). Without a combination limit, its one limit counts for everyone. The same goes for Minnesota, whose limit for doubles isn't used.
+7. Kansas doesn't explain its columns A, B and C. They are read as single, tractor-trailer and truck with trailers, the order of the usual sign. That is a guess, so Kansas only warns.
+8. Illinois: the combination limit is the one for 5 axles or more (3S2). A 4-axle combination may have a lower one.
+9. Wisconsin: "20 TON" counts for all vehicles. Texts like "15-20-30 TON" and closed bridges are skipped.
+10. A bridge listed twice with different tons keeps the lower ones and only warns.
+
+## Doubts
+
+- Lists have mistakes and signs change. The federal copy is from 2025; read the lists again once a year.
+- Many short bridges aren't bridges on the map. Those come out as "probably" instead of being avoided.
+- Limits "for 4-axle single trucks" and similar have no place in the app: it knows 2, or 3 and more.
+- Nobody compared these limits with real signs, and nothing here ran on a phone.
