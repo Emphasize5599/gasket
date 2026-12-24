@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.687 — 2026-12-24
+
+- Truck routes: a clearly quicker route now comes first. Las Vegas to Phoenix started with one that was 53 miles and 43 minutes longer.
+- Fixed: a truck on I-89 in Vermont counted as driving under bridges it drives over. 209 bridges had both roads in one name, most of them in Vermont and Ohio.
+- 36 low bridges listed under an interstate were checked one by one. Most of the heights belong to a smaller road beside or beneath it, so the interstate stays open there, for example the Massachusetts Turnpike at Weston and I-10 in Houston. The smaller road is still avoided.
+- Iowa: 222 bridges with a posted weight limit instead of 60. On 10 of the old ones the limit for a semi was too high.
+
 ## 0.0.686 — 2026-12-24
 
 - More bridge weight limits from the states' own lists, now 5,923 bridges (4,510 before): new or better lists for Louisiana, Nebraska, North Carolina, Virginia, West Virginia, Illinois, North Dakota, Montana, Delaware, Vermont and Alabama.

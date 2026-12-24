@@ -219,7 +219,7 @@ motorhome, box truck or semi. Nothing is asked until the
 driver taps Find truck route. Files: truckrouteui.js, truckroute.js, lowbridges.js, truckdrive.js; tests truck-route,
 low-bridges, truck-drive, truck-route-ui.
 
-**Bridge list.** National Bridge Inventory, copy last edited 2025-08-11, corrected with the 2026 file and state lists ([BRIDGE_UPDATES.md](BRIDGE_UPDATES.md)): 19,736 bridges over a road listed under 15 ft 1 in,
+**Bridge list.** National Bridge Inventory, copy last edited 2025-08-11, corrected with the 2026 file and state lists ([BRIDGE_UPDATES.md](BRIDGE_UPDATES.md)): 19,738 bridges over a road listed under 15 ft 1 in,
 made by tools/gen-low-bridges.js. With 2,620 bridges whose own framing is low above their deck ([LOW_FRAMING.md](LOW_FRAMING.md)) it ships in the app (991 KB) because it's small enough not to need a
 download, and is loaded only when a truck route is searched for. It has no heights for railroad bridges (they have their own list: [RAIL_BRIDGES.md](RAIL_BRIDGES.md)) and doesn't cover
 Canada. The rig plus 3 in must fit. Two excluded points go on the lower road, 20 m either side of the crossing; at most 50

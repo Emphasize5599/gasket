@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.687 - Quicker truck route first, roads beneath bridges, Iowa's tons
+
+Merged bridges/route-check e080573. `quickFirst()` in truckroute.js: a route quicker by 5 minutes and 3% goes first, never one with more bridges that probably don't fit, and not one with higher or unknown tolls unless time matters most. "A OVER B" names and tools/bridge-roads.json (38 bridges settled by hand, each with a source): docs/BRIDGE_UPDATES.md rules 15-17. Iowa joins three sources: docs/BRIDGE_WEIGHTS.md assumption 32. Not done: Tennessee, Alabama, Colorado and New Jersey report trucks under names we don't read (same file, last section).
+
 ## 0.0.686 - State bridge lists from a search of all 50 states
 
 Merged bridges/recent-updates 19cea96. All by the owner's word in the Bridges session on 2026-12-24: Missouri's current list avoids (the 30 limits known only from 2018 still warn), Louisiana, Virginia and Alabama are in, TxDOT's second list fills gaps only, I-25 heights read off the signs. Sources of every state: docs/BRIDGE_SOURCES.md. lowbridges-data.js was rebuilt with the `mistake()` rule of 0.0.685.
