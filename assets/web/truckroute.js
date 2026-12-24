@@ -248,7 +248,7 @@
     if (Math.abs(scale / MI - 1) > 0.05) return null;      // not this route
     return e.map(function (x) {
       var a = d; d += x.length * scale; var n = x.end_node || {}, limit = Number(x.speed_limit);
-      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', density: Number.isFinite(x.density) ? x.density : null, delay: n.transition_time > 0 && n.transition_time < 600 ? n.transition_time : 0, toll: !!x.toll, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
+      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', density: Number.isFinite(x.density) ? x.density : null, delay: n.transition_time > 0 && n.transition_time < 600 ? n.transition_time : 0, toll: !!x.toll, unpaved: !!x.unpaved, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
         bad: /ramp|turn_channel|roundabout|ferry|parking|driveway|service|alley|drive_thru/.test(x.use || '') || !!x.internal_intersection || !!x.roundabout || !!x.tunnel,
         junction: (n.intersecting_edges || []).some(function (q) { return q && q.driveability && q.driveability !== 'none'; }) || !!n.fork || !!n.type && n.type !== 'street_intersection' };
     });
@@ -609,12 +609,14 @@
       }
       // one under a railroad bridge of unknown height is shown only when there is no other: those with the fewest
       if (!out.length && warned.length) { var few = Math.min.apply(null, warned.map(railCount)); out = warned.filter(function (r) { return railCount(r) === few; }).slice(0, most); }
-      out = quickFirst(out, pref.priority === 'time');
+      out = mainFirst(out, pref.priority === 'time', opt.backRoadMin);
       out.forEach(function (r) { r.railSaid = railSaid(c, [r.rail]); r.loadSaid = loadSaid(c, [r.load]); });
       if (!out.length) return blocked ? fail('low-bridge', { bridges: blocked }) : away != null ? fail('ends-away', { gapFt: away }) : fail('no-truck-route');
       return { ok: true, routes: out, rig: R, requests: S.count, tollPriceUnknown: routes.tollPriceUnknown, bans: S.bans, bridges: c.B ? { date: c.B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(c.met.values()), crowded: S.crowded, partial: c.needCm > c.B.maxCm } : null };
     } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail, code: e.code || null, unknown: !!e.unknown }); throw e; }
   }
+  function toll(r) { return r.tolls && r.tolls.cost != null ? r.tolls.cost : r.hasToll ? Infinity : 0; }
+  function doubts(r) { return (r.low ? r.low.unsure.filter(function (h) { return h.likely; }).length : 0) + (r.load ? r.load.likely.length : 0) + (r.rail ? r.rail.unknown.length : 0); }
   /**
    * The router can put a route first that takes far longer by the posted limits (Las Vegas to Phoenix by way of I-10: 53
    * miles and 43 minutes more). One that is clearly quicker, by 5 minutes and 3%, goes first, unless its tolls are higher
@@ -622,10 +624,28 @@
    * first on purpose.
    */
   function quickFirst(list, timeFirst) {
-    function toll(r) { return r.tolls && r.tolls.cost != null ? r.tolls.cost : r.hasToll ? Infinity : 0; }
-    function doubts(r) { return (r.low ? r.low.unsure.filter(function (h) { return h.likely; }).length : 0) + (r.load ? r.load.likely.length : 0) + (r.rail ? r.rail.unknown.length : 0); }
     var best = list[0]; list.forEach(function (r) { if (doubts(r) <= doubts(best) && best.minutes - r.minutes >= Math.max(5, best.minutes * 0.03) && (timeFirst || toll(r) <= toll(best))) best = r; });
     return best && best !== list[0] ? [best].concat(list.filter(function (r) { return r !== best; })) : list;
+  }
+  /**
+   * Back roads: OpenStreetMap's tertiary and smaller roads, and any that aren't paved. Around Hopland Grade (CA 175) a 26
+   * mile route with 19 miles of them saved 4 minutes over 49 miles of highway (owner, 2026-12-24: a rig should save about
+   * 10 minutes for that). On 21 ordinary trips between cities the first route had 1.3 miles of them at most.
+   * -> miles, or null when the roads couldn't be read.
+   */
+  var BACK = /^(tertiary|unclassified|residential|service_other)$/, BACK_MORE = 3;
+  function backMiles(r) { return r.pieces && r.pieces.length ? r.pieces.reduce(function (n, p) { return n + (p.unpaved || BACK.test(p.cls) && p.use !== 'ferry' ? p.to - p.from : 0); }, 0) / MI : null; }
+  /** Minutes back roads have to save to go first: 0 = any, Infinity = never first. Anything odd: 10. */
+  function backMin(v) { return v === 'never' || v === Infinity ? Infinity : v !== '' && v != null && +v >= 0 && +v <= 120 ? +v : 10; }
+  /**
+   * The routes in order. One with 3 more miles of back roads than another goes after it when it saves less than `save` minutes,
+   * unless the other has more bridges that probably don't fit, or higher tolls while time isn't what matters most.
+   * r.back = {mi, over}: over marks those, so the planner doesn't take them by itself either.
+   */
+  function mainFirst(list, timeFirst, save) {
+    save = backMin(save); list.forEach(function (r) { r.back = { mi: backMiles(r), over: false }; });
+    if (save > 0) list.forEach(function (r) { r.back.over = r.back.mi != null && list.some(function (m) { return m.back.mi != null && r.back.mi - m.back.mi >= BACK_MORE && m.minutes - r.minutes < save && doubts(m) <= doubts(r) && (timeFirst || toll(m) <= toll(r)); }); });
+    return quickFirst(list.filter(function (r) { return !r.back.over; }), timeFirst).concat(quickFirst(list.filter(function (r) { return r.back.over; }), timeFirst));
   }
   /** Points that hold a route's own roads: up to three, inside its longest plain pieces, in order. */
   function holds(r) {
@@ -1051,6 +1071,6 @@
     return { title: title, checked: checked, missing: missing, cautions: cautions };
   }
 
-  var api = { tripRoads: tripRoads, wayBlocked: wayBlocked, hours: hours, DEFAULTS: DEFAULTS, rig: rig, assumed: assumed, busIo: busIo, busWords: busWords, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, bridgeLabel: bridgeLabel, worse: worse, decode: decode, encode: encode, measure: measure, at: at, hav: hav, even: even, quickFirst: quickFirst };
+  var api = { tripRoads: tripRoads, wayBlocked: wayBlocked, hours: hours, DEFAULTS: DEFAULTS, rig: rig, assumed: assumed, busIo: busIo, busWords: busWords, request: request, parse: parse, compare: compare, place: place, roads: roads, hops: hops, speedLimits: speedLimits, link: link, tollsAllowed: tollsAllowed, companionIo: companionIo, planLeg: planLeg, planTrip: planTrip, describe: describe, hour: hour, bridgeLabel: bridgeLabel, worse: worse, decode: decode, encode: encode, measure: measure, at: at, hav: hav, even: even, quickFirst: quickFirst, mainFirst: mainFirst, backMin: backMin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoute = api;
 })(typeof window === 'undefined' ? globalThis : window);

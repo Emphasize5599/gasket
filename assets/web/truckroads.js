@@ -57,8 +57,10 @@
     return { description: title(r, meta.bus), distanceMeters: r.miles * MI, duration: dur, polyline: { encodedPolyline: F.encode(r.pts, 5) }, legs: [{ distanceMeters: r.miles * MI, duration: dur, steps: st }],
       truck: Object.assign(meta.bus ? { bus: true } : {}, { v: VERSION, sig: meta.sig, hasToll: !!r.hasToll, local: meta.local || null, topMph: meta.topMph || null, needIn: meta.found && meta.found.rig ? meta.found.rig.heightIn : null, likely: likely, unsure: unsure,
         avoided: B ? B.avoided.concat(r.around || []).map(bridge) : [], checked: !!B && !!r.pieces, across: true, listDate: B ? B.date : null, partial: !!(B && B.partial), crowded: !!(B && B.crowded), rail: railPart(r.railSaid), weights: loadPart(r.loadSaid), bans: meta.found && meta.found.bans || { state: 'missing', date: null },
-        knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null }) };
+        back: r.back && r.back.mi != null ? { mi: Math.round(r.back.mi * 10) / 10, over: r.back.over } : null, knownMi: r.time ? r.time.knownMi : null, accessMi: r.accessMi, shape: F.encode(r.pts, 6), heights: r.heights ? { every: r.heights.every, list: r.heights.list.map(function (z) { return Math.round(z * 10) / 10; }) } : null }) };
   }
+  /** How many of these routes take back roads that save too little time (TruckRoute.mainFirst). */
+  function backs(raws) { return (raws || []).filter(function (r) { return r && r.truck && r.truck.back && r.truck.back.over; }).length; }
   /** The worst state of the truck routes among these; null when there are none. */
   function worst(raws) { return (raws || []).reduce(function (w, r) { return r && r.truck ? R().worse(w, r.truck.bans || { state: 'old', date: null }) : w; }, null); }
   var AGAIN = 'get the routes again';
@@ -111,6 +113,6 @@
     return { across: !!t.across, says: (root.LowBridges || require('./lowbridges.js')).meets(t.likely || []), rail: rail, weights: weights, needIn: t.needIn, checked: t.checked, partial: t.partial, crowded: t.crowded, date: t.listDate, likely: (t.likely || []).map(line), near: (t.unsure || []).map(line), avoided: (t.avoided || []).map(line) };
   }
 
-  var api = { VERSION: VERSION, MOST: MOST, MATTERS: MATTERS, sig: sig, fits: fits, road: road, steps: steps, toRaw: toRaw, guide: guide, against: against, detours: detours, bridges: bridges, bans: bans, banWords: banWords };
+  var api = { VERSION: VERSION, MOST: MOST, MATTERS: MATTERS, sig: sig, fits: fits, road: road, steps: steps, toRaw: toRaw, guide: guide, against: against, detours: detours, bridges: bridges, bans: bans, banWords: banWords, backs: backs };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRoads = api;
 })(typeof window === 'undefined' ? globalThis : window);

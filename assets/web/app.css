@@ -2692,6 +2692,7 @@ details:not([open]) > summary .sum-edit { display:none; }
 .basic-trip #tSrc,
 .basic-trip #tVia,
 .basic-trip #tAvoid,
+.basic-trip #tBackRoads,
 .basic-trip #tRouteCharging,
 .basic-trip .trip-other-routes,
 .basic-trip #tAutoTrip,

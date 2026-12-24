@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.689 — 2026-12-24
+
+- Truck routes: main roads come first unless back roads save enough time. "Use back roads", below "Avoid tolls" on the Route step and in your trip template, sets how much: 10 minutes unless you change it. The automatic planner follows it too. Around Hopland Grade in California, a truck now gets 49 miles of highway first instead of 26 miles with 19 of them on back roads, which was 4 minutes quicker.
+- Two low spots added: the Exit 19 ramp under I-95 at Wells, Maine (13 ft 4 in) and Valley Parkway under SR 237 near Cleveland (11 ft 8 in).
+
 ## 0.0.688 — 2026-12-24
 
 - Truck routes open up on main roads where a bridge had no known height or a wrong one, after its signs were looked at in Street View: US 74 west of Charlotte, GA 400 and GA 13 in Atlanta, US 35 and US 23 in Chillicothe, US 97 in Bend, US 49 south of Jackson, US 231 in Alabama, US 460 in Virginia, US 87/287 north of Amarillo, the lower level of I-35 in Austin and others. Atlanta to Cumming is 11 miles shorter for a 13 ft 6 in truck.

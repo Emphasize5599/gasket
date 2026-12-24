@@ -134,6 +134,9 @@ Checked gets one small line that says what is still not known. No page says a ro
 | 21 | Get routes again asks for every stretch, those beside a rest stop too, and never takes them from a saved trip | `refreshRoutes` in tripui.js |
 | 22 | The app doesn't watch for "adding" to finish. The driver asks again | `truckRefresh` in tripui.js |
 | 23 | A saved trip isn't refreshed by itself, and an unchecked route can still be planned and driven, with the note | `truckBansHtml` in tripui.js |
+| 24 | Back roads are OpenStreetMap's tertiary and smaller roads, and unpaved ones. A route counts as using them when it has 3 more miles than another one; less is just the way to a stop | `BACK`, `BACK_MORE` in truckroute.js |
+| 25 | Such a route goes after the other one unless it saves the minutes chosen (10 unless changed), before traffic. Not when the other has more bridges that probably don't fit, or higher tolls while time isn't what matters most | `mainFirst` in truckroute.js |
+| 26 | The automatic planner takes such a route only when no approved combination has fewer of them. A saved trip keeps its routes until you get them again. When the router offers only one route, it is used as it is | `backs` in tripui.js and truckroads.js |
 
 ## What is built
 

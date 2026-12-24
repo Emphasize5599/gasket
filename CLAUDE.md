@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.689 - Back roads only when they save enough
+
+Owner, 2026-12-24: 10 minutes, "a clean way to make it part of the user's traffic preferences section". It is `S.trip.backRoadMin` (tripprefs.js, so also per template), drawn by `drawBackRoads` in tripui.js; the order is `mainFirst` in truckroute.js, assumptions 24-26 in docs/TRUCK_ROUTE_STEP.md. Truck Routes 0.1.4 works on the owner's Umbrel (whole US, bans "checked" on 2026-12-24). Two low roads that mixed federal records hid: docs/BRIDGE_UPDATES.md rule 18.
+
 ## Truck Routes 0.1.4 (2026-12-24, no app release) - Truck bans settle on every map
 
 Merged maps/truck-bans-0.1.4 (83e8536): docs/VALHALLA_UMBREL.md. bans.json revision 3. Released on the owner's word before the large-map runs ("Truck bans on real maps", 51676372800 and 51678497478) had finished: when released, no map as large as the whole US had been tried, and the Castle Hill Ave height only on made-up maps. A failed update puts the old map back, without bans.

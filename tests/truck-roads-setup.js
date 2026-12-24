@@ -19,7 +19,7 @@ module.exports = async (p, dark) => {
         if (__v.mode === 'none' || __v.ban && body.date_time) return { ok: false, code: 'valhalla_error', error: 'No path', data: { error_code: 442, error: 'No path' } };
         const d = { trip: trip(body.locations) }; if (body.alternates) d.alternates = [{ trip: trip(body.locations, 0.12) }]; return { ok: true, data: d };
       }
-      const pts = R.decode(body.encoded_polyline); return { ok: true, data: { units: 'miles', edges: [{ length: miles(pts), use: 'road', names: [pts.some(q => q[0] > 35.05) ? 'US 64' : 'US 70'], speed_limit: 55, toll: false, road_class: 'primary', traversability: 'both', end_node: { intersecting_edges: [] } }] } };
+      const pts = R.decode(body.encoded_polyline); return { ok: true, data: { units: 'miles', edges: [{ length: miles(pts), use: 'road', names: [pts.some(q => q[0] > 35.05) ? 'US 64' : 'US 70'], speed_limit: 55, toll: false, road_class: __v.small && !pts.some(q => q[0] > 35.05) ? 'tertiary' : 'primary', traversability: 'both', end_node: { intersecting_edges: [] } }] } };
     };
     Object.defineProperty(window, '__gmapsAnswer', { get() { const q = new URL(__gmapsUrl).searchParams, x = s => { const [a, b] = s.split(',').map(Number); return { lat: a, lon: b }; }; if (!q.get('origin')) return { routes: [{ via: 'I-40', pts: line({ lat: 35, lon: -92 }, { lat: 35, lon: lng(300) }), miles: 300, minutes: 280, tolls: false }] }; const P = [q.get('origin'), ...(q.get('waypoints') || '').split('|').filter(Boolean), q.get('destination')].map(x), pts = [].concat(...P.slice(1).map((b, i) => line(P[i], b))); return { routes: [{ via: 'I-40', pts, miles: miles(pts), minutes: 60, tolls: false }] }; } });
     A.S.companionUrl = 'https://umbrel.test:8421'; A.S.companionToken = 't';

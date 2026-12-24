@@ -1254,7 +1254,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
             // station when it's applied. A sampled pool that can't make the trip retries with all of them (0.0.439).
             var full=o.cands,sample=T.previewCandidates(o);o.cands=sample;o._full=full;var p=await planAsync(o,valid,10);if((!p.ok||p.firstDip)&&sample.length<full.length&&valid()){o.cands=full;p=await planAsync(o,valid,10);}if(!p.ok||p.firstDip)return null;var saved=KIND()==='gas'?sel.reduce(function(n,k,i){return n+(recommendationTimeSaved.get(RouteChoices.key(i,lists[i][k]))||0);},0):0;return {cost:choiceCost({plan:p,startGal:base.startGal})+(toll.cost||0),minutes:routeMin({model:m,res:{plan:p,opts:o}})-saved,opts:o,plan:p};},
           progress:function(n){if(optEta)optEta.progress(optDone+n);progress('Optimizing approved trip '+(checked+1)+' / '+it.total+' · '+n+' settings checked');}});
-        if(!valid())return;checked++;optDone+=optPer;if(optEta)optEta.progress(optDone);if(routeBest&&AutoTrip.better(routeBest,best,priority))best=Object.assign(routeBest,{sel:sel.slice(),candidates:g});await breathe();
+        if(!valid())return;checked++;optDone+=optPer;if(optEta)optEta.progress(optDone);var backs=window.TruckRoads?TruckRoads.backs(sel.map(function(k,i){return lists[i][k];})):0;if(routeBest&&(!best||backs<best.backs||backs===best.backs&&AutoTrip.better(routeBest,best,priority)))best=Object.assign(routeBest,{sel:sel.slice(),candidates:g,backs:backs});await breathe();
       }
       if(!valid())return;
       if(!best){var noPlan=Error('No approved route meets your reserve floor and toll preferences.');noPlan.noPlan=true;throw noPlan;}
@@ -2228,7 +2228,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       '<div class="field col"><div class="lbl">To<span class="req" aria-label="required">*</span></div><input type="text" id="tTo" placeholder="Address or place" value="' + esc(t.to) + '"></div></div>' +
       '<div id="tParsed"></div>' + (tmpl ? '<h3>Avoid</h3>' : '') +
       '<div class="chips" id="tAvoid">' + ['tolls', 'highways', 'ferries'].map(function (k) {
-        return '<button data-av="' + k + '" class="' + (t.avoid[k] ? 'on' : '') + '">Avoid ' + k + '</button>'; }).join('') + '</div>' +
+        return '<button data-av="' + k + '" class="' + (t.avoid[k] ? 'on' : '') + '">Avoid ' + k + '</button>'; }).join('') + '</div><div id="tBackRoads"></div>' +
       '<div class="field"><div class="lbl">Round trip'+(t.returnTo?' back to '+esc(stopName(t.returnTo)):'')+'<small>Comes back to '+(t.returnTo?'where you first started':'the start')+'. The way back is its own leg, so you pick its roads too.</small></div>' + sw('tRound', !!t.returnTrip) + '</div>' +
       '</div><div id="tTruckRoads"></div><div id="tRouteGo"></div>' + (KIND()==='ev'?routeChargingHtml(t):'') +
         '<div class="card trip-other-routes"><h3>Other routes</h3><div class="field"><div class="lbl">Check Google\'s other routes too<small>After choosing your routes in Hazards, decide Yes or No for every remaining option. Only approved alternatives are searched, after your primary choices.</small></div>'+sw('tAltCmp',t.altCompare)+'</div><div class="field"><div class="lbl">Compare roads to and from added rest stops<small>Off by default: legs to and from a rest stop you add keep the road you were on, with no other routes to review. Turn on, then Get routes, to review Google\'s other roads there too.</small></div>'+sw('tRestRoutes',!!t.restRoutes)+'</div><div class="field"><div class="lbl">Remember alternative-route answers for this vehicle<small>Off by default. Saved trips only; a new trip always asks again. Forecasts change—review answers after an hour.</small></div>'+sw('tRememberRoutes',Garage.car().rememberRouteChoices===true)+'</div><div class="grid2'+(t.altCompare?'':' hidden')+'" id="tAltBox">'+num('tAltSave','Worth switching if it saves at least ($)',t.altMinSave,0.01,'for the whole trip')+'<span></span></div></div>'+
@@ -2371,6 +2371,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (b.dataset.av === 'tolls' && !b.classList.contains('on') && !await tollAvoidAsk()) return;
       b.classList.toggle('on'); collectSafe(); model = null; replay = null; result = null; autoRoute = false; renderInfo();   // changed options: Get routes again by hand
     };
+    drawBackRoads();
     if (tmpl) return;   // the template has no route to read or fetch
     renderStops(); renderInfo();
     if (srcOf() === 'link' && t.link && !route) readLink().then(autoRoutes); else autoRoutes();
@@ -5798,7 +5799,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   async function truckAlts(sub,i){
     if(sub.stops.some(function(s){return !s.current&&s.lat==null;}))await websiteRoutes({stops:sub.stops,avoid:sub.avoid});   // only to learn where an address is
     var pts=sub.stops.map(function(s){var p=s.current?A.me():s;return p&&p.lat!=null?{lat:p.lat,lng:p.lng,label:s.label||''}:null;});if(pts.some(function(p){return !p;}))throw new Error('Your location isn’t known yet. Turn on location, or type the address.');
-    var at=truckAt&&truckAt[i],got=await truckUI.roads({stops:pts,car:Garage.car(),tolls:truckTolls(),local:at?truckUI.localAt(at,pts[0]):null});
+    var at=truckAt&&truckAt[i],got=await truckUI.roads({stops:pts,car:Garage.car(),tolls:truckTolls(),backRoadMin:S.trip.backRoadMin,local:at?truckUI.localAt(at,pts[0]):null});
     if(got.ok){if(route)route.reused=false;return got.raws;}   // no longer the saved trip's roads
     var e=new Error(got.title+'. '+got.text);e.truck={code:got.code,title:got.title,text:got.text,leg:route&&route.stops.length>2?i:null};throw e;
   }
@@ -5813,7 +5814,16 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return truckPickHtml(h);
   }
   function truckPickHtml(h){var car=S.trip.truckRoads==='car';return busSay('<div class="card" id="tRoadsKind"><h3>Roads</h3><div class="seg2" role="group" aria-label="Which roads to plan on"><button type="button" data-roads="truck" aria-pressed="'+!car+'" class="'+(car?'':'on')+'">Truck routes</button><button type="button" data-roads="car" aria-pressed="'+car+'" class="'+(car?'on':'')+'">Car routes</button></div>'+h+'</div>');}
+  /** Back roads, next to what to avoid: for a rig that gets truck routes, in a trip and in a template. */
+  function drawBackRoads(){
+    var el=$('tBackRoads');if(!el)return;var on=!!(window.TruckRoads&&truckUI&&window.Garage&&KIND()==='gas'&&needsTruck(Garage.car()))&&S.trip.truckRoads!=='car',now=on?TruckRoute.backMin(S.trip.backRoadMin):null,key=on?String(now):'';
+    if(el.dataset.now===key)return;el.dataset.now=key;if(!on){el.innerHTML='';return;}
+    var o=[[0,'Any time they’re faster'],[5,'If they save 5 minutes'],[10,'If they save 10 minutes'],[20,'If they save 20 minutes'],[30,'If they save 30 minutes'],[Infinity,'Only when there’s no other way']];if(!o.some(function(x){return x[0]===now;}))o.push([now,'If they save '+now+' minutes']);
+    el.innerHTML='<label class="nf"><span>Use back roads</span><select id="tBackMin">'+o.map(function(x){return '<option value="'+(x[0]===Infinity?'never':x[0])+'"'+(x[0]===now?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></label><p class="small">Small local roads your rig may use, but main roads are easier. This decides which truck route comes first.</p>';
+    $('tBackMin').onchange=function(){if(busy){el.dataset.now='';drawBackRoads();return;}collectSafe();S.trip.backRoadMin=this.value==='never'?'never':+this.value;el.dataset.now=String(TruckRoute.backMin(S.trip.backRoadMin));A.save();if(tmpl)return;var had=!!model;if(had){model=null;replay=null;result=null;autoRoute=false;}renderInfo();};
+  }
   function drawTruckRoads(){
+    drawBackRoads();
     var el=$('tTruckRoads');if(!el)return;var html=truckRoadsHtml();if(el.dataset.html===html)return;el.dataset.html=html;el.innerHTML=html;
     el.querySelectorAll('[data-roads]').forEach(function(b){b.onclick=function(){if(busy||(S.trip.truckRoads==='car')===(b.dataset.roads==='car'))return;collectSafe();if(b.dataset.roads==='car')S.trip.truckRoads='car';else delete S.trip.truckRoads;A.save();var had=!!(model||truckFail);roadsDrop();renderInfo();if(had)getRoutes();};});
     el.querySelectorAll('[data-truck-retry]').forEach(function(b){b.onclick=function(){if(busy)return;roadsDrop();renderInfo();getRoutes();};});
