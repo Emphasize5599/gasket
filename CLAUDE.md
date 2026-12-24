@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.686 - State bridge lists from a search of all 50 states
+
+Merged bridges/recent-updates 19cea96. All by the owner's word in the Bridges session on 2026-12-24: Missouri's current list avoids (the 30 limits known only from 2018 still warn), Louisiana, Virginia and Alabama are in, TxDOT's second list fills gaps only, I-25 heights read off the signs. Sources of every state: docs/BRIDGE_SOURCES.md. lowbridges-data.js was rebuilt with the `mistake()` rule of 0.0.685.
+
 ## 0.0.685 - Newer bridge numbers for every state; impossible heights
 
 Merged bridges/recent-updates 65f0915 (docs/BRIDGE_UPDATES.md, tools/bridge-updates.json: one line per correction, delete to undo). Owner told the Bridges session on 2026-12-23 to use Oklahoma, Texas and Washington. Missouri stays warn only.

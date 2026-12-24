@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.686 — 2026-12-24
+
+- More bridge weight limits from the states' own lists, now 5,923 bridges (4,510 before): new or better lists for Louisiana, Nebraska, North Carolina, Virginia, West Virginia, Illinois, North Dakota, Montana, Delaware, Vermont and Alabama.
+- Truck routes now go around 97 posted bridges in Missouri instead of only warning about them.
+- 310 more railroad bridges in Texas have a known height, and 127 more low bridges are listed.
+- I-25 in Denver uses the heights on its signs, so it stays open to 13 ft 6 in trucks.
+
 ## 0.0.685 — 2026-12-24
 
 - Newer official bridge heights and weight limits for every state in the lists, from the 2026 federal file and newer state lists. Gasket now has 4,510 bridges with a weight limit (2,190 before) and 2,171 railroad bridges with an official height (1,444 before).

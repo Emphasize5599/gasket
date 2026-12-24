@@ -12,7 +12,7 @@ const durham = map.filter(b => Math.hypot(b.lat - 35.99902, b.lng + 78.91008) < 
 const spot = (lat, lng) => map.filter(b => Math.abs(b.lat - lat) < 0.0003 && Math.abs(b.lng - lng) < 0.0004), ft = b => b.cm / 30.48;
 const dalhart = spot(36.0664, -102.52211).filter(b => b.under === 'US 87'); assert.ok(dalhart.length && dalhart.every(b => Math.abs(ft(b) - 15.25) < 0.01), 'Dalhart after the road was lowered: ' + JSON.stringify(dalhart));
 for (const [lat, lng] of [[48.23922, -113.56921], [46.06578, -108.85716], [46.30044, -109.06643], [47.4641, -111.13008]]) assert.ok(spot(lat, lng).some(b => Math.abs(ft(b) - 15) < 0.01 && /^No height sign/.test(b.source)), 'Montana ' + lat);
-for (const who of ['Missouri DOT', 'Indiana DOT', 'Colorado DOT', 'Kansas DOT']) assert.ok(map.some(b => b.source === who), who);
+for (const who of ['Missouri DOT', 'Indiana DOT', 'Colorado DOT', 'Kansas DOT', 'Texas DOT']) assert.ok(map.some(b => b.source === who), who);
 assert.ok(map.every(b => !b.interstate || b.freeway) && map.some(b => b.freeway && !b.interstate) && map.some(b => b.ramp));
 
 // the rule

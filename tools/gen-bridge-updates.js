@@ -9,8 +9,8 @@ const OLD = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FAC
 const ST = { AL: 1, AK: 2, AZ: 4, AR: 5, CA: 6, CO: 8, CT: 9, DE: 10, DC: 11, FL: 12, GA: 13, HI: 15, ID: 16, IL: 17, IN: 18, IA: 19, KS: 20, KY: 21, LA: 22, ME: 23, MD: 24, MA: 25, MI: 26, MN: 27, MS: 28, MO: 29, MT: 30, NE: 31, NV: 32, NH: 33, NJ: 34, NM: 35, NY: 36, NC: 37, ND: 38, OH: 39, OK: 40, OR: 41, PA: 42, RI: 44, SC: 45, SD: 46, TN: 47, TX: 48, UT: 49, VT: 50, VA: 51, WA: 53, WV: 54, WI: 55, WY: 56, PR: 72 };
 const NAME = Object.fromEntries(Object.entries(ST).map(([k, v]) => [v, k]));
 
-/** Weight limits from the federal file: not for states with a list of their own (it is newer), nor for those the owner left out. */
-const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO'], LEFT_OUT = ['VA', 'LA', 'AL'];
+/** Weight limits from the federal file: not for states with a list of their own (it is newer; Louisiana's and Virginia's signs show other tons than the file). */
+const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO', 'LA', 'VA'];
 
 const SOURCES = {
   N: { name: 'National Bridge Inventory 2026 (FHWA)', date: '2026-08-04', link: 'https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm' },
@@ -20,14 +20,29 @@ const SOURCES = {
   D: { name: 'District of Columbia bridge clearances', link: 'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Transportation_WebMercator/MapServer/3' },
   P: { name: 'Pennsylvania DOT bridges', link: 'https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0' },
   W: { name: 'Washington State DOT bridges', link: 'https://data.wsdot.wa.gov/arcgis/rest/services/Shared/BridgeData/MapServer/2' },
-  K: { name: 'Oklahoma DOT bridges', link: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0', also: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0' }
+  K: { name: 'Oklahoma DOT bridges', link: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0', also: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0' },
+  I: { name: 'Indiana DOT bridge clearances', link: 'https://gis.indot.in.gov/ro/rest/services/DOT/INDOT_RH_BRIDGE_CLEARANCE/MapServer/0' },
+  Y: { name: 'Kentucky Transportation Cabinet bridges', link: 'https://services2.arcgis.com/CcI36Pduqd0OR4W9/arcgis/rest/services/Kentucky_Bridge_Locations_view/FeatureServer/0' },
+  L: { name: 'Louisiana DOTD bridges', link: 'https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0' },
+  U: { name: 'Utah DOT bridges', link: 'https://maps.udot.utah.gov/central/rest/services/UDOT/UDOTBridgesOpenData/MapServer/0' },
+  E: { name: 'Delaware DOT bridges', link: 'https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0' },
+  A: { name: 'Iowa DOT bridges', link: 'https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer/3' },
+  V: { name: 'Virginia DOT bridges', link: 'https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0' },
+  S: { name: 'Kansas DOT vertical clearances', link: 'https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Vertical_Clearances/MapServer/0' },
+  T: { name: 'Texas DOT bridges', link: 'https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0' },
+  R: { name: 'Colorado DOT vertical clearances', link: 'https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Bridges_Vertical_Clearance/FeatureServer/0' },
+  G: { name: 'Height signs on the bridge, seen in Google Street View', date: '2026-12-24', link: 'https://www.google.com/maps' }
 };
 const RR = /\bR\.?R\.?\b|RAIL ?ROAD|RIALROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bCSXT?\b|CONRAIL|NORFOLK ?(&|AND)? ?S|\bNS\b|\bUPRR\b|\bMETRO ?RAIL\b/i;
 /** What isn't a road a truck drives on. */
 const NO_ROAD = /\bBIKE|\bPED|WALK|\bPATH\b|\bTRAIL|\bRIVER$|\bCREEK$|\bVENT\b|CONVE?YO?R|TUNNEL$/i;
 const day = t => new Date(t - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const ffii = v => v > 400 && v < 3000 ? Math.floor(v / 100) + v % 100 / 12 : null, iso = t => t ? new Date(t).toISOString().slice(0, 10) : '';
-/** One state row -> {no, way: 'u' beneath | 'a' above its own deck, ft, lat, lng, u, o, rail, date} or null. */
+const usDay = s => { const m = /^(\d+)\/(\d+)\/(\d{4})/.exec(s || ''); return m ? m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') : ''; };
+const feetIn = s => { const m = /^\s*(\d+)\s*'\s*(?:(\d+)\s*(?:"|''))?/.exec(s || ''); return m ? +m[1] + (+m[2] || 0) / 12 : 0; };
+/** One state row -> {no, way: 'u' beneath | 'a' above its own deck, ft, lat, lng, u, o, rail, date} or null. known: only for bridges the federal file has, and beneath only where it has a road there;
+ *  gaps: only where no height at all is known; clear: undated and with bridges that are long gone, so only for a bridge the federal file still has under that number and doesn't measure at 15 ft 1 in or more, and for tunnels, which it doesn't list; norail: its railroad bridges are read by gen-rail-bridges.js.
+ *  less: cm the state already takes off its measured height; lane, freeway: of that road, when the list says so. A third item is what to ask the server for. */
 const STATE = {
   CT: ['C', r => /Highway/.test(r.ServiceUnderBridgeDescription || '') && { no: r.BridgeStructureNumber, way: 'u', ft: r.MinVertClearanceUnderFt_NBI54B + (r.MinVertClearanceUnderIN_NBI54B || 0) / 12, u: r.FeatureCrossed_NBI6A, o: r.FacilityCarried_NBI7, rail: /^2/.test(r.ServiceOnBridgeDescription || ''), date: iso(r.InspectionDate_NBI90) }],
   OH: ['O', r => ({ no: r.SFN, way: 'u', ft: r.MINVRT_UND, u: RR.test(r.INVENT_FEA) || /^UNDER/.test(r.INVENT_FEA) ? '' : r.INVENT_FEA, o: r.STR_LOC_CA, rail: RR.test(r.STR_LOC_CA), date: iso(r.INSP_DT) })],
@@ -37,8 +52,29 @@ const STATE = {
   // ON_UNDER 2 is a bridge over a state road that isn't the state's own, mostly railroads. Measured heights are feet and inches (1407), the others feet
   OK: ['K', r => { const no = (r.NBI_NO + '0000000000').padStart(15, '0'), ft = ffii(+r.MIN_MEASUR), under = / UND(ER)?$/.test((r.FEATURE_IN || '').trim()), at = { no, lat: r.LATITUDE_DD, lng: r.LONGITUDE_DD, u: r.FEATURE_IN, o: r.FACILITY_C, date: '', rail: RR.test(r.FACILITY_C) };
     return r.ON_UNDER === '2' ? { ...at, way: 'u', ft: ft || r.VERT_CL_IN } : r.ON_UNDER === '1' && (under ? ft && { ...at, way: 'u', ft } : !RR.test(r.FACILITY_C) && { ...at, way: 'a', ft: r.VERT_CL_IN, known: true }); }],
-  PA: ['P', r => ({ no: r.BRKEY, way: 'a', ft: r.VCLROVER, u: r.FEATINT, o: r.FACILITY, date: iso(r.INSPDATE), known: true })]
+  PA: ['P', r => ({ no: r.BRKEY, way: 'a', ft: r.VCLROVER, u: r.FEATINT, o: r.FACILITY, date: iso(r.INSPDATE), known: true })],
+  // one row a direction and road beneath; the lowest counts
+  IN: ['I', r => ({ no: r.NBITEXT || r.NBI_NUMBER, way: 'u', ft: r.MIN_VERT_C, u: r.FEAT_CROSS, o: r.BRIDGE_ID, date: iso(r.DATE_EDITED), known: true })],
+  KY: ['Y', r => ({ no: r.BR_BRIDGEID, way: 'u', ft: r.HWY_MINVERTICALCLEARANCE, u: r.RT_DESCR, o: r.BR_FACILITYCARRIED, date: iso(r.BRINSP_DATECOMPLETED), known: true }), { where: 'HWY_MINVERTICALCLEARANCE>0', outFields: 'BR_BRIDGEID,HWY_MINVERTICALCLEARANCE,RT_DESCR,BR_FACILITYCARRIED,BRINSP_DATECOMPLETED' }],
+  LA: ['L', r => r.RefVerticalClearance === 'H' && { no: r.StructureNumber, way: 'u', ft: r.VerticalClearanceUnder, u: r.FeatureIntersected, o: r.FacilityCarried, rail: r.ServiceOnBridge == 2, date: iso(r.LastInspectionDate_UTC), known: true }],
+  UT: ['U', r => !/NLIS/.test(r.OWNER_NAME || '') && { no: r.STRUCTURE_NUMBER, way: 'u', ft: r.MIN_VERT_CLEARANCE_UNDER, u: '', o: r.FACILITY, date: iso(r.INSPECTION_DATE), known: true }],
+  DE: ['E', r => /Highway/.test(r.UNDERCLR_FEATURE_DESC || '') && { no: r.BRIDGE_ID, way: 'u', ft: r.MIN_VERT_FT_UNDER_RDWAY, u: r.FEATURE_INTRSCTD, o: r.FACILITY_CARRIED, date: '', known: true }],
+  // a row a road, in the new federal format, straight from the inspectors' system every night
+  IA: ['A', r => /^[BC]$/.test(r.BF02) && { no: r.BID01, way: r.BF02 === 'B' ? 'u' : 'a', ft: r.BH13, lane: r.BH12, freeway: r.BF02 === 'B' && /^[12]$/.test(r.BH01), u: r.BF03, o: '', date: iso(r.last_edited_date), known: true }, { where: "BF01 LIKE 'H%'", outFields: 'BID01,BF01,BF02,BF03,BH01,BH12,BH13,last_edited_date', returnGeometry: 'false' }],
+  VA: ['V', r => ({ no: r.FEDERAL_STRUCTURE_ID, way: 'u', ft: feetIn(r.VERTICAL_CLEARANCE_UNDER), less: 7.62, u: r.FEATURES_INTERSECTED, o: r.FACILITY, date: iso(r.INSPDATE), known: true }), { where: "STRUCTURE_LOCATION_TYPE_CD='MST'", outFields: 'FEDERAL_STRUCTURE_ID,FACILITY,FEATURES_INTERSECTED,INSPDATE,VERTICAL_CLEARANCE_UNDER' }],
+  KS: ['S', r => { const l = [1, 2, 3, 4, 5, 6].map(i => feetIn(r['VERT_CLEAR' + i])).filter(x => x > 0); return l.length && { no: r.STR_BRIDGE_ID, way: 'u', ft: Math.min(...l), less: 10.16, u: r.FTCR_DESCR, o: r.FUNC_DESCR, date: '', known: true }; }],
+  // the owner's decision of 2026-12-24: only for what no other list has. 2 = a railroad on top, 3 = people on foot, 5 and up = a road and something else
+  TX: ['T', r => { const at = { no: r.BRDG_ID, lat: +r.LAT_DD || undefined, lng: +r.LONG_DD || undefined, u: (r.FEAT_INTSECTD || '').trim(), o: (r.FACLTY_CARRD_BY_STRUC || '').trim(), date: usDay(r.INSPT_DT), gaps: true }, on = r.SRVS_TYPE_ON_BRDG;
+    return r.REF_FEAT_MIN_VERT_CLRNC === 'H' && r.MIN_VERT_UNDR_CLRNC_FT > 0 ? { ...at, way: 'u', ft: r.MIN_VERT_UNDR_CLRNC_FT, rail: on === '2', freeway: on === '2' && /^(01|11|12)$/.test(r.INV_RTE_FUNCL_CLASS) } : /^[14-8]$/.test(on) && { ...at, way: 'a', ft: r.MIN_VERT_CLEAR_DECK_FT }; },
+    { outFields: 'BRDG_ID,LAT_DD,LONG_DD,FEAT_INTSECTD,FACLTY_CARRD_BY_STRUC,INSPT_DT,SRVS_TYPE_ON_BRDG,REF_FEAT_MIN_VERT_CLRNC,MIN_VERT_UNDR_CLRNC_FT,MIN_VERT_CLEAR_DECK_FT,INV_RTE_FUNCL_CLASS' }],
+  // The minimum is often the shoulder under an arch: over I-25 at Speer Boulevard the list has 12 ft 8 in, the signs 12-5 over the shoulder and 14-6 over the left lane. The maximum tells the two apart.
+  // "A over B": B is the road beneath, whatever highway the row is filed under. Tunnels have no "over".
+  CO: ['R', r => { const t = r.Feature_intersected || '', m = /^(.*?) over (.*)$/i.exec(t), hw = (r.Highway_Type_and_Number || '').replace('-', ' '), at = { no: r.Bridge_Name, way: 'u', ft: r.Minimum_Clearance__inches_ / 12, lane: r.Maximum_Clearance__inches_ / 12, date: '', clear: true, norail: true };
+    if (/tunnel/i.test(t)) { const under = m ? m[2] : hw; return { ...at, tunnel: true, u: under, o: m ? m[1] : t }; } if (!m || /\b(RVR|RIVER|CREEK)\b/i.test(m[2])) return null;
+    return { ...at, u: m[2], o: m[1], rail: RR.test(m[1]), freeway: /^I[ -]?\d/.test(m[2]) }; }]
 };
+/** Signs read one at a time, for bridges where the lists disagree. The lowest one over a lane, not the ones over the shoulder. [state, number, ft, in, month of the picture]. All signs: docs/BRIDGE_UPDATES.md. */
+const SEEN = [['CO', 'E-16-EW', 14, 6, '2026-08'], ['CO', 'E-16-EO', 14, 6, '2026-08'], ['CO', 'F-16-DA', 14, 6, '2026-08'], ['CO', 'F-16-UA', 14, 0, '2025-06'], ['CO', 'D-20-G_MINOR', 13, 10, '2026-04']];
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function get(u, q) { for (let i = 0; ; i++) try { const j = await (await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(90000) })).json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; } catch (e) { if (i > 3) throw e; await wait(4000); } }
@@ -104,9 +140,11 @@ function decide(was, b, across) {
   if (b.cm - was > SURE && !b.worked) return { keep: 'much higher, no work on the bridge listed' };
   return { now: b.cm };
 }
+/** A sign with several limits is one entry in the federal file: "G|A|D" with "16|8|8". -> one entry a limit. */
+const apart = ep => ep.flatMap(e => { const k = String(e[1] || '').split('|'), v = String(e[2] == null ? '' : e[2]).split('|'); return k.length === v.length ? k.map((x, i) => [e[0], x, v[i]]) : []; });
 /** Tons on the sign for ordinary trucks. Only gross (G) and truck (T) limits; emergency vehicles and single trucks with 4 axles or more aren't used. */
 function signs(ep) {
-  const G = ep.filter(e => (e[1] === 'G' || e[1] === 'T') && +e[2] >= 1 && +e[2] <= 80), t = c => G.filter(e => c.includes(e[0])).map(e => +e[2]), least = l => l.length ? Math.min(...l) : null;
+  const G = apart(ep).filter(e => (e[1] === 'G' || e[1] === 'T') && +e[2] >= 1 && +e[2] <= 80), t = c => G.filter(e => c.includes(e[0])).map(e => +e[2]), least = l => l.length ? Math.min(...l) : null;
   const t3 = least(t(['3'])), tc = least(t(['3S2', '3-3'])); if (t3 == null && tc == null) return null;
   return G.every(e => e[1] === 'G' && +e[2] === +G[0][2]) && t3 != null && tc != null ? [t3, t3, tc] : [null, t3, tc];      // the same gross limit for all is for everyone
 }
@@ -140,11 +178,12 @@ function build(old, fresh, states, railAt) {
     // weight limits: the same bridge, with a sign that is up
     if (!r || !near || shared.get(r.id).size > 1 || !r.ps) continue; const st = NAME[s], posted = v(o, 'OPEN_CLOSED_POSTED_041') === 'P';
     if (posted && r.ps[1] === 'PO' && ['02', '06', '14', '16'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { out.open.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins)]); tally(s).opened++; }
-    const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || LEFT_OUT.includes(st) || !(c >= 1 && c <= 5)) continue;
+    const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || !(c >= 1 && c <= 5)) continue;
     const w = signs(r.ep); if (w) { out.weights.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins), ...w, +(+v(o, 'LATDD')).toFixed(5), +(+v(o, 'LONGDD')).toFixed(5), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), clean(v(o, 'FEATURES_DESC_006A'), 24), clean(v(o, 'FACILITY_CARRIED_007'), 40)]); tally(s).tons++; }
   }
   // which signs of Texas are for ordinary trucks: its own list doesn't say
-  fresh.forEach(r => { if (r.s !== ST.TX || shared.get(r.id).size > 1) return; const e = r.ep.filter(x => x[1] && +x[2]); if (e.length) out.texas[r.id.trim()] = e.some(x => ['3', '3S2', '3-3'].includes(x[0])) ? 'o' : 'x'; });
+  const signed = new Set(old.r.filter(o => +v(o, 'STATE_CODE_001') === ST.TX && v(o, 'OPEN_CLOSED_POSTED_041') === 'P').map(o => num(v(o, 'STRUCTURE_NUMBER_008'))));
+  fresh.forEach(r => { if (r.s !== ST.TX || shared.get(r.id).size > 1) return; const e = apart(r.ep).filter(x => x[1] && +x[2]); if (e.length) out.texas[r.id.trim()] = e.some(x => ['3', '3S2', '3-3'].includes(x[0])) ? 'o' : 'x'; else if (r.ps && r.ps[1] === 'PO' && signed.has(num(r.id))) out.texas[r.id.trim()] = 'n'; });
   // Missouri's list of 2018 is older than some of its bridges: a new one stands there now, without a sign
   const built = fresh.filter(r => r.s === ST.MO && r.yb >= 2019 && r.ps && !/^(PP|C)/.test(r.ps[1] || ''));
   for (const o of old.r) if (+v(o, 'STATE_CODE_001') === ST.MO && v(o, 'OPEN_CLOSED_POSTED_041') === 'P') {
@@ -161,14 +200,23 @@ function build(old, fresh, states, railAt) {
   for (const k in STATE) if (states[k]) {
     const [src, row] = STATE[k], s = ST[k], t = tally(s);
     for (const raw of states[k]) {
-      const r = row(raw); if (!r || !(r.ft > 0) || r.ft >= 60) continue; r.no = known.get(s + '|' + num(r.no)) || String(r.no); const cm = cmFt(r.ft), la = r.lat ?? raw._y, ln = r.lng ?? raw._x, key = s + r.way + num(r.no), was = now.has(key) ? now.get(key) : undefined;
-      if (r.rail && la && railAt(la, ln)) { if (cm > 200) { out.rail.push([src, +(+la).toFixed(5), +(+ln).toFixed(5), cm, clean(r.u, 28), r.date || states.read[k]]); t.rail++; } continue; }
+      const r = row(raw); if (!r || !(r.ft > 0) || r.ft >= 60) continue; r.no = known.get(s + '|' + num(r.no)) || String(r.no); const cm = cmFt(r.ft), fr = at.get(s + '|' + num(r.no)), la = r.lat ?? raw._y ?? (fr && fr.la), ln = r.lng ?? raw._x ?? (fr && fr.ln), key = s + r.way + num(r.no), was = now.has(key) ? now.get(key) : undefined;
+      if (r.rail && la && railAt(la, ln)) { if (cm > 200 && !r.norail) { out.rail.push([src, +(+la).toFixed(5), +(+ln).toFixed(5), cm, clean(r.u, 28), r.date || states.read[k]]); t.rail++; } continue; }
       if (cm >= LIMIT && !(was < LIMIT)) continue; if (was === undefined && (!la || r.known || beside(la, ln, cm))) continue; if (!(was < LIMIT) && r.way === 'u' && (NO_ROAD.test(r.u) || RR.test(r.u))) continue;
-      const e = decide(was === undefined ? null : was, { cm, lane: null, later: false }, r.way === 'a'); if (e.keep) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, was ?? null, cm, e.keep]); continue; } if (e.now == null) continue;
+      if (r.gaps && was != null || r.clear && was >= LIMIT) continue;
+      if (r.clear && !r.tunnel) { if (!fr || num(fr.id) !== num(r.no)) continue; const h = roads(fr.f, 'u'); if (h && h.cm >= LIMIT) continue; }
+      if (r.less && was != null && was - cm <= r.less + SAME) continue;
+      const fh = (r.known || r.clear || r.gaps) && r.way === 'u' && fr && shared.get(fr.id).size === 1 ? roads(fr.f, 'u') : null;      // what the federal file knows about the road beneath
+      if (r.known && r.way === 'u' && was == null && fr && !fr.f.some(x => x[0] && x[0][0] === 'H' && x[1] === 'B')) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, null, cm, 'no road beneath in the federal file']); continue; }
+      const e = decide(was === undefined ? null : was, { cm, lane: r.lane ? cmFt(Math.min(r.lane, 99)) : fh ? fh.lane : null, freeway: r.freeway || !!(fh && fh.freeway), later: false }, r.way === 'a'); if (e.keep) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, was ?? null, cm, e.keep]); continue; } if (e.now == null) continue;
       const i = out.heights.findIndex(x => x[2] === String(s).padStart(2, '0') && x[1] === r.way && num(x[3]) === num(r.no)); t[was < LIMIT ? 'stateChanged' : 'stateAdded']++; now.set(key, cm); if (la) put(la, ln, cm);
       if (i >= 0 && Math.abs(cm - out.heights[i][4]) <= SAME) { out.kept.push(['N', r.way, out.heights[i][2], r.no, out.heights[i][4], out.heights[i][5], 'higher, but the state’s own list still has the old height']); t.higher--; t.kept++; t.stateChanged--; now.set(key, out.heights[i][4]); out.heights.splice(i, 1); }
       else if (i >= 0) { const x = out.heights[i]; x[0] = src; x[5] = cm; x[7] = r.date || states.read[k]; } else if (was < LIMIT || la) out.heights.push(entry(src, r.way, s, r.no, was ?? null, cm, null, r.date || states.read[k], la, ln, 0, r.u, r.o, '02'));
     }
+  }
+  for (const [k, no, ft, inch, date] of SEEN) {
+    const s = ST[k], st = String(s).padStart(2, '0'), key = s + 'u' + num(no), was = now.get(key), cm = cmFt(ft + inch / 12), i = out.heights.findIndex(x => x[2] === st && x[1] === 'u' && num(x[3]) === num(no)); if (was == null || cm >= was && !(i >= 0 && out.heights[i][0] === 'R')) continue; now.set(key, cm);      // a sign that was read counts, whatever the lists say; upward only over Colorado's undated list
+    if (i >= 0) { const x = out.heights[i]; x[0] = 'G'; x[5] = cm; x[7] = date; } else { out.heights.push(entry('G', 'u', s, known.get(s + '|' + num(no)), was, cm, null, date)); tally(s).stateChanged++; }
   }
   return { out, table: T };
 }
@@ -177,7 +225,7 @@ async function main() {
   const [dir, ...geo] = process.argv.slice(2); if (!dir) throw Error('Give a folder for the downloads'); fs.mkdirSync(dir, { recursive: true }); const file = n => path.join(dir, n), load = n => JSON.parse(fs.readFileSync(file(n), 'utf8'));
   for (const g of geo) await (fs.statSync(g).isDirectory() ? slimBook : slim)(g, file('n26-' + path.basename(g).replace(/\W.*$/, '') + '.jsonl'));
   if (!fs.existsSync(file('nbi25.json'))) { const rows = []; for (let at = 0; ; at += 2000) { const j = await get(NBI + '/query', { where: '1=1', outFields: OLD.join(), returnGeometry: 'false', orderByFields: 'OBJECTID', resultOffset: at, resultRecordCount: 2000 }); rows.push(...j.features.map(f => OLD.map(k => f.attributes[k]))); if (j.features.length < 2000) break; } fs.writeFileSync(file('nbi25.json'), JSON.stringify({ f: OLD, r: rows })); }
-  const states = { read: {} }; for (const k in STATE) { const f = 'st-' + k + '.json'; if (!fs.existsSync(file(f))) fs.writeFileSync(file(f), JSON.stringify([].concat(...await Promise.all([SOURCES[STATE[k][0]].link, SOURCES[STATE[k][0]].also].filter(Boolean).map(u => layer(u, k === 'CT' ? { returnGeometry: 'false', returnCentroid: 'true' } : k === 'OK' ? { outFields: 'ESRI_OID,NBI_NO,ON_UNDER,FACILITY_C,FEATURE_IN,VERT_CL_IN,MIN_MEASUR,LATITUDE_DD,LONGITUDE_DD', returnGeometry: 'false' } : {})))))); states[k] = load(f); states.read[k] = SOURCES[STATE[k][0]].date = day(fs.statSync(file(f)).mtimeMs); }
+  const states = { read: {} }; for (const k in STATE) { const f = 'st-' + k + '.json'; if (!fs.existsSync(file(f))) fs.writeFileSync(file(f), JSON.stringify([].concat(...await Promise.all([SOURCES[STATE[k][0]].link, SOURCES[STATE[k][0]].also].filter(Boolean).map(u => layer(u, STATE[k][2] ? STATE[k][2] : k === 'CT' ? { returnGeometry: 'false', returnCentroid: 'true' } : k === 'OK' ? { outFields: 'ESRI_OID,NBI_NO,ON_UNDER,FACILITY_C,FEATURE_IN,VERT_CL_IN,MIN_MEASUR,LATITUDE_DD,LONGITUDE_DD', returnGeometry: 'false' } : {})))))); states[k] = load(f); states.read[k] = SOURCES[STATE[k][0]].date = day(fs.statSync(file(f)).mtimeMs); }
   const seen = new Set(), fresh = fs.readdirSync(dir).filter(f => /^n26-.*\.jsonl$/.test(f)).flatMap(f => fs.readFileSync(file(f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).reverse().filter(b => { const k = b.s + '|' + b.id; return !seen.has(k) && seen.add(k); });      // a state's own file and the national one: once
   const rail = require('../assets/web/railbridges.js').open(require('../assets/web/railbridges-data.js')), g = new Map(); rail.list.filter(b => !b.approx).forEach(b => { const k = Math.floor(b.lat * 200) + ',' + Math.floor(b.lng * 200); (g.get(k) || g.set(k, []).get(k)).push(b); });
   const railAt = (la, ln) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((g.get((Math.floor(la * 200) + i) + ',' + (Math.floor(ln * 200) + j)) || []).some(b => dist(la, ln, b.lat, b.lng) < 120)) return true; return false; };
@@ -186,5 +234,5 @@ async function main() {
   fs.writeFileSync(file('kept.json'), lines(out.kept)); fs.writeFileSync(file('table.json'), JSON.stringify(table));
   console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open', 'replaced'].map(k => [k, out[k].length])));
 }
-module.exports = { decide, signs, build, SOURCES };
+module.exports = { decide, signs, build, SOURCES, STATE };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

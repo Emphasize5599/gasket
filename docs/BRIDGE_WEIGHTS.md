@@ -5,7 +5,7 @@ Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted b
 | File | What it does |
 |---|---|
 | `tools/gen-bridge-weights.js` | makes the list; sources and their on/off switches are at the top |
-| `assets/web/bridgeweights-data.js` | the list, 170 KB (71 KB zipped), loaded only when a truck route is searched |
+| `assets/web/bridgeweights-data.js` | the list, 305 KB (124 KB zipped), loaded only when a truck route is searched |
 | `assets/web/bridgeweights.js` | which limit is this rig's, and which bridges a route drives across |
 | `assets/web/lowbridges.js` | matching a route to a bridge (`crossing`, `near`), shared with low bridges |
 | `tests/bridge-weights.test.js` | tests |
@@ -50,7 +50,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 | [Kansas, KDOT Posted Bridges](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0) | 64 | 48 | liability disclaimer. **Warns only**, see assumption 7 |
 
 | [Connecticut, CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0), updated nightly | 31 | 13 | disclaimer only |
-| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 747 | 628 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
+| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 823 | 449 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
@@ -61,13 +61,35 @@ The rest of each list is on smaller roads or didn't match a federal bridge; thos
 | [Georgia, GDOT Restricted Bridges](https://enterprisegis.dot.ga.gov/hosting/rest/services/RestrictedBridges/MapServer/0) | 1,810 | 710 | none stated |
 | [Arkansas, ARDOT Bridges_WeightRestrictions](https://gis.ardot.gov/referenced/rest/services/BridgeOperations/Bridges_WeightRestrictions/FeatureServer/0) | 616 | 316 | none stated on the list; ARDOT's map portal says use is at your own risk |
 | [New York, NYSDOT Structures](https://gisportalny.dot.ny.gov/hostingny/rest/services/Asset/NYSDOT_Structures/FeatureServer/0) | 646 | 130 | "welcome to freely download and use" it, at your own risk; the user agrees to **indemnify the state** against claims. Mentions re-use, says nothing about passing it on |
-| [North Carolina, NCDOT primary list, Dec 2026](https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf) | 52 | 33 | none on the list. [NCDOT's site](https://www.ncdot.gov/about-us/how-we-operate/policy-process/Pages/terms-use.aspx) allows copying and passing on **for non-commercial use, unaltered**. Gasket takes the numbers out of the list |
+| [North Carolina, NCDOT Structures](https://gis11.services.ncdot.gov/arcgis/rest/services/NCDOT_Structures/MapServer/0), all roads, published again every night | 2,003 | 209 | disclaimer only: made for emergency response, may not be current. NCDOT's twin layer, NCDOT_DynamicStructures, says it is for NCDOT staff only and isn't used |
+| [North Carolina, NCDOT primary list, Dec 2026](https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf) | 52 | 1 | the source until 2026-12-24; now only for a bridge the layer above doesn't have. None on the list. [NCDOT's site](https://www.ncdot.gov/about-us/how-we-operate/policy-process/Pages/terms-use.aspx) allows copying and passing on **for non-commercial use, unaltered**. Gasket takes the numbers out of the list |
 | [Oregon, ODOT Route Map 8](https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/17), layer dated 2026-11-18 | 11 | 11 | none stated |
-| [Missouri, MoDOT list of 2018-09-21](https://www.modot.org/media/20416) | 265 | 111 | none found on modot.org; the owner decided on 2026-12-23 to include it. **Warns only**, because it is old. 30 of the 111 are used: the layer below has 68, and 13 bridges were replaced by new ones since |
-| [Missouri, MoDOT Restricted Structures](https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0), the layer behind MoDOT's own service | 139 | 97 | none stated. **Warns only** until the owner decides. See assumption 18 |
+| [Missouri, MoDOT list of 2018-09-21](https://www.modot.org/media/20416) | 265 | 111 | none found on modot.org; the owner decided on 2026-12-23 to include it. **Warns only**, because it is old. 30 of the 111 are used: the layer below has 68, and 13 bridges were replaced by new ones since. MoDOT's own link (modot.org/bridgelimits) still gave this file on 2026-12-24, and no newer list with tons was found. In the 2026 federal file, 17 of the 30 are still posted, 4 no longer are, 2 are new bridges of 2025, and 7 have no clear match; it has no tons for any of them |
+| [Missouri, MoDOT Restricted Structures](https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0), the layer behind MoDOT's own service | 139 | 97 | none stated. Avoided since the owner's decision of 2026-12-24 (warned only before). See assumption 18 |
 | Oklahoma, ODOT bridges [on](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0) and [off](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0) the state system, edited 2026-12-21 | 5,809 | 1,478 | "Authorized reference use only." |
-| [Texas, TxDOT load restricted bridges](https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0), 2026-05-30 | 713 | 181 | copyright TxDOT, "for informational purposes only". Other TxDOT layers also forbid passing them on without written consent |
+| [Texas, TxDOT load restricted bridges](https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0), 2026-05-30 | 713 | 214 | copyright TxDOT, "for informational purposes only". Other TxDOT layers also forbid passing them on without written consent |
+| [Texas, TxDOT Bridges](https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0), edited 2025-09-02 | 2,185 | 8 | "Copyright 2022", no commercial use, no passing on without TxDOT's written consent. On by the owner's decision of 2026-12-24, only for bridges the list above doesn't have |
 | [Washington, WSDOT truck restrictions](https://wsdot.com/travel/real-time/truck-restrictions), live | 4 | 4 | none seen on the page |
+
+**On since 2026-12-24, by the owner's decision:** facts such as tons have no copyright, and what the lists say about themselves is written down here.
+
+| Source | Limits read | On these roads | Terms, as stated |
+|---|---|---|---|
+| [Alabama, ALDOT Bridge Posting Report](https://www.dot.state.al.us/business/permits/pdf/BridgePostingReport.pdf) of 2022-12-15, state-owned bridges only | 6 | 4 | none in the report. ALDOT's web pages say "Copyright © … All rights reserved" |
+| [Louisiana, DOTD Bridge Information](https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0), updated 2026-12-04 | 1,825 | 484 | none stated; readable without a login. DOTD's separate [Posted_Bridges](https://maps.dotd.la.gov/gdw/rest/services/Bridges/Posted_Bridges/MapServer) service asks for one and wasn't used |
+| [Virginia, VDOT bridges and culverts](https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0), 2026-11-10, the layer behind VDOT's public truck map | 1,047 | 207 | "VDOT's digital data files are for use in performing the official business of the Commonwealth of Virginia. VDOT Divisions set all policy on the allowable uses of this data." At your own risk. Says nothing about passing it on |
+
+**On since 2026-12-24: live layers from the search of all 50 states** ([BRIDGE_SOURCES.md](BRIDGE_SOURCES.md)), the first four in place of the federal file, which still fills the gaps.
+
+| Source | Limits read | On these roads | Terms, as stated |
+|---|---|---|---|
+| [Nebraska, NDOT Posted Bridges](https://gis.ne.gov/dot/rest/services/PostedBridgesDOT/MapServer/0), edited 2026-10-30 | 3,078 | 307 | "public dataset", credit appreciated |
+| [West Virginia, WVDOH Bridge Restrictions](https://gis.transportation.wv.gov/arcgis/rest/services/Projects/Bridge_Restrictions/MapServer/0) | 711 | 190 | none stated |
+| [North Dakota, NDDOT bridge inventory](https://services1.arcgis.com/EDijJFsQQwgz8X53/arcgis/rest/services/bridge_gdb/FeatureServer/0), edited 2026-12-21 | 616 | 56 | general reference, as is |
+| [Montana, MDT Bridges](https://gis.mtmdt.us/hosting/rest/services/Hosted/Bridges/FeatureServer/0), 2026-12-02 | 279 | 16 | as is |
+| [Illinois, IDOT local bridges](https://gis1.dot.illinois.gov/arcgis/rest/services/GAI/ObstructionsRestrictions/MapServer/13) | 657 | 90 | none stated |
+| [Delaware, DelDOT bridges](https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0) | 34 | 11 | as is, at your own risk |
+| [Vermont, VTrans bridges](https://maps.vtrans.vermont.gov/arcgis/rest/services/Layers/Bridges/FeatureServer/0), made in 2021 | 134 | 9 | none stated. **Warns only**, because it is old |
 
 To take one out again: `on: false` in the generator, and run it.
 
@@ -77,17 +99,19 @@ To take one out again: `on: false` in the generator, and run it.
 
 **Oregon** publishes Route Map 8 as a [list](https://www.oregon.gov/odot/Forms/Motcarr/8121List.pdf) with mile points (May 2026) and as a map layer with positions and bridge numbers (November 2026). The layer is used, so nothing had to be guessed from mile points. All 11 bridges with a limit for ordinary trucks matched a federal bridge by number. The other 438 rows only limit emergency vehicles, single trucks with 4 to 7 axles, or oversize permits, and aren't used.
 
-**Left out:** Virginia (for official state business only), Louisiana (needs a login), Alabama ("All rights reserved", 2020). OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
+**Alabama, Louisiana and Virginia against the 2026 federal file.** Louisiana: the file has tons for 946 bridges, but they don't fit the signs (44 to 54 tons where the sign says 10-15 or 15-25), so only the state's tons are used. Virginia: other states use the same bridge numbers; of 93 bridges that seem to have tons, only 21 have a number of their own. Where VDOT and the file both have tons, 3 of 11 differ. VDOT's are used. 463 of VDOT's posted bridges are marked posted in the file too, without ordinary tons; 346 are marked open there, and VDOT's limit stays. Alabama: only one federal limit fits a bridge of ours (LIDAR RD, 5 tons); it is used next to the state's.
 
-No state list with tons found (the federal file has some for a few of them): Puerto Rico, Mississippi state roads, Michigan, South Carolina, Tennessee, Ohio (percent of legal load only), Massachusetts, West Virginia, Vermont, Wyoming.
+**Left out:** OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
+
+No state list with tons found (the federal file has some for a few of them): see the table of all states in [BRIDGE_SOURCES.md](BRIDGE_SOURCES.md).
 
 ## What is in the list
 
-- 4,510 bridges with tons: 1,166 on main roads, 3,344 on collectors (07 and 17). 2,853 have a combination limit under 40 tons.
-- 223 of them only ever warn (127 in Missouri, 34 in Texas), and 168 have a bridge beside them with another limit or none.
-- 598 aren't marked posted in the federal copy. The state's list is newer, so they stay.
-- 367 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
-- For 93 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
+- 5,923 bridges with tons: 1,559 on main roads, 4,364 on collectors (07 and 17) or without a class. 3,997 have a combination limit under 40 tons.
+- 192 of them only ever warn (55 in Louisiana, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska, 6 in Texas), and 219 have a bridge beside them with another limit or none.
+- 715 aren't marked posted in the federal copy. The state's list is newer, so they stay.
+- 307 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- For 279 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
 The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby, which may not shape this list.
 
@@ -124,15 +148,25 @@ On the public Valhalla server, 2026-12-23.
 12. Georgia: H is the 2-axle truck, type 3 the 3-axle one, and a combination gets the lower of HS and 3S2. Log-truck limits aren't used. "Posted with restrictive loads" counts as posted.
 13. New York gives one number per bridge. It counts for everyone.
 14. New York lists ramps under their own number; the federal copy names them after the road they leave. They are called "RAMP …" here, so that the 16 tons of a ramp from I-87 don't close I-87.
-15. North Carolina: 99 means no limit for that kind. Its positions have 3 decimals, so within 150 m the federal position is used. The list has primary routes only; secondary roads aren't in it.
+15. North Carolina: 99 means no limit for that kind. Its positions have 3 decimals, so within 150 m the federal position is used. The map layer has all roads; the older PDF had primary routes only. Rows named CLOSED and rows with 0 tons are skipped. The state's county numbers follow the federal ones except for four: McDowell comes before Macon, Madison and Martin in the federal list and after them in the state's. Without that, 37 limits would have gone to a bridge in the wrong county.
 16. Oregon: 3S2 and 3-3 are combinations (the lower counts), type 3 a single truck with 3 axles. Two-axle trucks only get limits "for all vehicles". Oregon's internal highway numbers (HWY 3 is OR 43) are left out of road names.
 
 17. Connecticut: single and all-vehicle limits count for 2 and 3 axles; semitrailer, 3S2 and all-vehicle limits for combinations (the lowest). Its 4-axle limit isn't used.
-18. Missouri's layer has no date. It marks a bridge closed that the federal file says closed on 2025-12-31, so it is newer than that. It gives one number per bridge and doesn't explain it. Where the federal file has both, the number is usually the combination's; a single truck's limit can be lower, and the app then doesn't know. Where the layer and the 2018 list differ (21 of 86 shared bridges), the layer counts.
+18. Missouri's layer has no date. It marks a bridge closed that the federal file says closed on 2025-12-31, so it is newer than that. It gives one number per bridge and doesn't explain it. Where the federal file has both, the number is usually the combination's; a single truck's limit can be lower, and the app then doesn't know. 86 of the 97 are posted in the federal file too; 7 are marked open there, and the state's limit stays. I-49 north over Center Creek Overflow (25 tons), I-44 and I-70 (40 tons) have a bridge beside them with another limit or none, so those only warn. Where the layer and the 2018 list differ (21 of 86 shared bridges), the layer counts.
 
 19. Oklahoma writes three numbers in a row, like 151825. They are read as single truck, semi and truck with trailer; NA means no limit for that kind. The combination gets the lower of the last two. Oklahoma doesn't explain it. The federal file has tons for only 4 of these bridges. One has the same three in this order (15, 18, 25), in two the state's are lower, and in one its 23 for a single truck is higher than the federal 15. The state's list counts. Most signs have the same number three times, so the order rarely matters. Only bridges with the sign up are used. One sign, 123456, looks made up and is skipped.
-20. Texas gives thousands of pounds (084 = 42 tons). Only gross limits (codes 3 and 9) are used, for every kind of truck. The codes aren't explained; where the federal file has tons too, 364 of 368 agree. Axle limits aren't used: the app has no place for them.
+20. Texas gives thousands of pounds (084 = 42 tons). Only gross limits (codes 3 and 9) are used, for every kind of truck. The codes aren't explained; where the federal file has tons too, 364 of 368 agree. Axle limits aren't used: the app has no place for them. TxDOT's second list is read the same way (codes 3 and 9), and not at all where the 2026 federal file calls the bridge open.
 21. Washington: only bridges where WSDOT gives tons for ordinary trucks: US 101 over the Hoquiam River (25 single, 36 semi), SR 529 over the Snohomish River (25 single, 36 semi), SR 548 over Dakota Creek (15) and S 129th St over I-5 (22 single, 35 semi; I-5 itself has no limit there). The other rows limit axles, permits or 105,500 lb. WSDOT lists state roads only; the rest of Washington comes from the federal file.
+22. Alabama's report has a legend. Two-axle trucks get the lower of "H truck" and "two axle", 3 or more axles the lower of "tri axle" and "concrete truck", combinations the lower of "18 wheeler" and "six axle". Only AL 212 over the Coosa River in Wetumpka limits a semi (30 tons). The report is from 2022; the federal file still marks the bridges posted in 2026, without tons. Two of the six aren't in the federal copy under their number.
+23. Louisiana writes the sign as text. 15-25 means 15 tons for single trucks and 25 for combinations, as DOTD's sign rule [EDSM I.1.1.8](https://dotd.la.gov/media/vpznathx/edsm_i_1_1_8-with-transmittal-letter.pdf) says; 05--- is 5 tons for all. 30-XX and 35-XX are read as no number for combinations; the signs of that rule with 30 or 35 for single trucks have 44 for combinations. Rows that give a limit but call the bridge open only warn (55).
+24. Virginia: one number for all, or one for single trucks and one for semis. The limits for 4 to 7 axles and for emergency vehicles aren't used. Rows for the road underneath are skipped. 13 bridges whose position and road name both disagree with the federal copy are left out.
+25. Nebraska: "30G" is a gross limit for everyone. Otherwise there is one number each for single trucks, semis and trucks with trailers; a combination gets the lower of the last two. The list has no road names, so a position more than 100 m off only warns (20), and 14 bridges more than 500 m off are left out.
+26. West Virginia: Gr counts for everyone, H for 2 axles, T3 for 3, and a combination gets the lower of HS and 3S. SU isn't used. Many of its signs are dated before the federal file's.
+27. Montana: R12-1 is a gross limit, R12-5 has one for single trucks, semis and trucks with trailers. Signs for emergency vehicles aren't used.
+28. North Dakota gives one number. It counts for everyone: 561 of its bridges have the same gross limit in the federal file. Numbers on bridges that are open aren't signs and aren't used.
+29. Nebraska, West Virginia, Montana, North Dakota and Delaware: where the federal file has tons for the same bridge, the lower number of each kind counts, unless the state's sign has a later date.
+30. Illinois's local list has the same columns as its state list and is read the same way (assumption 8).
+31. Vermont's layer was made in 2021. It only warns, and only where the federal list still calls the bridge posted.
 
 ## Doubts
 
