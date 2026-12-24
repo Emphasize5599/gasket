@@ -61,6 +61,7 @@ function assign(rows, roads) {
     const x = by.get(key(r.STATE_CODE_001, r.STRUCTURE_NUMBER_008)); if (!x || cm(r.VERT_CLR_UND_054B) !== x.was) { out.push(r); return; } used.add(x); if (x.drop) return;
     out.push({ ...r, FEATURES_DESC_006A: x.under, clear: x.clear, VERT_CLR_UND_054B: (x.cm || x.was) / 100 }); (x.also || []).forEach(([u, h]) => out.push({ ...r, FEATURES_DESC_006A: u, VERT_CLR_UND_054B: h / 100 }));
   });
+  roads.filter(x => x.add).forEach(x => { used.add(x); out.push({ STATE_CODE_001: x.state, STRUCTURE_NUMBER_008: x.id, FEATURES_DESC_006A: x.under, FACILITY_CARRIED_007: x.add.over, VERT_CLR_UND_054B: x.cm / 100, LATDD: x.add.lat, LONGDD: x.add.lng, STRUCTURE_LEN_MT_049: x.add.len }); });      // a low place no list has
   return { rows: out, used: used.size, off: roads.filter(x => !used.has(x)).map(x => x.state + ' ' + x.id) };
 }
 

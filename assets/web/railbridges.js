@@ -13,7 +13,7 @@
   'use strict';
   var RAD = Math.PI / 180, CELL = 0.05, low = root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null);
   function rows(text, make) { var la = 0; return text ? text.split('~').map(function (s) { var p = s.split('|'); la += parseInt(p[0], 36); return make(p, la / 1e5, parseInt(p[1], 36) / 1e5); }) : []; }
-  var FROM = { i: 'Illinois DOT', w: 'Washington State DOT', m: 'Missouri DOT', d: 'Indiana DOT', c: 'Colorado DOT', k: 'Kansas DOT', t: 'Connecticut DOT', o: 'Ohio DOT', e: 'Minnesota DOT', b: 'District of Columbia', h: 'Oklahoma DOT', x: 'Texas DOT', f: 'Public notices and news', u: 'No height sign; the state signs 15 ft or less', n: 'National Bridge Inventory' }, MAP = 'OpenStreetMap', FRA = 'FRA crossing inventory';
+  var FROM = { i: 'Illinois DOT', w: 'Washington State DOT', m: 'Missouri DOT', d: 'Indiana DOT', c: 'Colorado DOT', k: 'Kansas DOT', t: 'Connecticut DOT', o: 'Ohio DOT', e: 'Minnesota DOT', b: 'District of Columbia', h: 'Oklahoma DOT', x: 'Texas DOT', f: 'Public notices and news', u: 'No height sign; the state signs 15 ft or less', y: 'No height sign seen; one is required with less than 1 ft over the legal truck height', n: 'National Bridge Inventory' }, MAP = 'OpenStreetMap', FRA = 'FRA crossing inventory';
   function open(d) {
     if (!d || !d.osm) return null;
     var grid = new Map(), at = new Map(), list = rows(d.osm, function (p, lat, lng) {
