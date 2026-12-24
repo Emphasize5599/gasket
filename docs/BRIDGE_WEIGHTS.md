@@ -5,7 +5,7 @@ Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted b
 | File | What it does |
 |---|---|
 | `tools/gen-bridge-weights.js` | makes the list; sources and their on/off switches are at the top |
-| `assets/web/bridgeweights-data.js` | the list, 129 KB (55 KB zipped), loaded only when a truck route is searched |
+| `assets/web/bridgeweights-data.js` | the list, 136 KB (57 KB zipped), loaded only when a truck route is searched |
 | `assets/web/bridgeweights.js` | which limit is this rig's, and which bridges a route drives across |
 | `assets/web/lowbridges.js` | matching a route to a bridge (`crossing`, `near`), shared with low bridges |
 | `tests/bridge-weights.test.js` | tests |
@@ -51,7 +51,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
-**On since 2026-12-23, by the owner's decision.** Their pages don't plainly allow passing the list on. The owner named these five to be in the app and in this public repository.
+**On since 2026-12-23, by the owner's decision.** Their pages don't plainly allow passing the list on. The owner named these six to be in the app and in this public repository.
 
 | Source | Limits read | On these roads | Terms, as stated |
 |---|---|---|---|
@@ -60,12 +60,11 @@ The rest of each list is on smaller roads or didn't match a federal bridge; thos
 | [New York, NYSDOT Structures](https://gisportalny.dot.ny.gov/hostingny/rest/services/Asset/NYSDOT_Structures/FeatureServer/0) | 646 | 130 | "welcome to freely download and use" it, at your own risk; the user agrees to **indemnify the state** against claims. Mentions re-use, says nothing about passing it on |
 | [North Carolina, NCDOT primary list, Dec 2026](https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf) | 52 | 33 | none on the list. [NCDOT's site](https://www.ncdot.gov/about-us/how-we-operate/policy-process/Pages/terms-use.aspx) allows copying and passing on **for non-commercial use, unaltered**. Gasket takes the numbers out of the list |
 | [Oregon, ODOT Route Map 8](https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/17), layer dated 2026-11-18 | 11 | 11 | none stated |
+| [Missouri, MoDOT list of 2018-09-21](https://www.modot.org/media/20416) | 265 | 111 | none found on modot.org. **Warns only**, because it is old |
 
 To take one out again: `on: false` in the generator, and run it.
 
 **Why North Carolina stays in** (owner told of the terms, 2026-12-23; not legal advice). Gasket takes bridge numbers, places and tons, which are facts, and not the state's document or its layout. Facts have no copyright (Feist v. Rural, 499 U.S. 340, 1991). North Carolina law calls public records the property of the people (G.S. 132-1(b)); its section that lets an agency forbid commercial use of map data names counties and cities, not the state (G.S. 132-10). NCDOT's terms speak of images, documents and other information and don't say that using the site means agreeing to them. No case about this list was found, and courts have differed on states' own maps (County of Suffolk v. First American, 2d Cir. 2001; Microdecisions v. Skinner, Fla. 2004). Written permission from NCDOT's Office of Communications would settle it, and matters more if Gasket is ever offered commercially.
-
-**Off:** Missouri, MoDOT list of 2018-09-21. It is ready and would only warn. No terms found on modot.org, and the owner didn't name it.
 
 **Oregon** publishes Route Map 8 as a [list](https://www.oregon.gov/odot/Forms/Motcarr/8121List.pdf) with mile points (May 2026) and as a map layer with positions and bridge numbers (November 2026). The layer is used, so nothing had to be guessed from mile points. All 11 bridges with a limit for ordinary trucks matched a federal bridge by number. The other 438 rows only limit emergency vehicles, single trucks with 4 to 7 axles, or oversize permits, and aren't used.
 
@@ -75,10 +74,10 @@ No list with tons found: Puerto Rico, Mississippi state roads, Washington, Michi
 
 ## What is in the list
 
-- 2,079 bridges with tons: 728 on main roads, 1,351 on collectors (07 and 17). 997 have a combination limit under 40 tons.
-- 41 of them only ever warn, and 91 have a bridge beside them with another limit or none.
+- 2,190 bridges with tons: 739 on main roads, 1,451 on collectors (07 and 17). 1,095 have a combination limit under 40 tons.
+- 152 of them only ever warn, and 95 have a bridge beside them with another limit or none.
 - 180 aren't marked posted in the federal copy. The state's list is newer, so they stay.
-- 410 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- 408 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
 - For 93 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
 The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby, which may not shape this list.

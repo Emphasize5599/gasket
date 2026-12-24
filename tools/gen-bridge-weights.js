@@ -91,9 +91,9 @@ const SOURCES = {
       const s = String(r.WEIGHT_RES), t = k => { const m = new RegExp('(\\d+) tons ' + k + '(?![\\w-])', 'i').exec(s); return m && tons(m[1]); }, e = t('for all vehicles');
       return r._g && { id: r.BRIDGE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE || { '02592': 'BRIDGE OF THE GODS', '06645': 'HOOD RIVER BRIDGE' }[r.BRIDGE_ID.trim()] || r.BRIDGE_NAM).replace(/^([A-Z]+)-(?=\d)/, '$1 '), under: '', ...(e ? all(e) : { t2: null, t3: t('Type 3'), tc: least(t('Type 3S2'), t('Type 3-3')) }) }; } },
 
-  // ---- off: the owner didn't name it ----
-  // A list of 2018 can only warn. Its page states no terms either (docs/BRIDGE_WEIGHTS.md), so it is off with the others.
-  MO: { on: false, warn: true, st: '29', name: 'Missouri MoDOT 2018', noPlaces: true, read: () => pdf('https://www.modot.org/media/20416'),
+  // ---- also on by the owner's decision of 2026-12-23 ----
+  // A list of 2018 can only warn. Its page states no terms (docs/BRIDGE_WEIGHTS.md).
+  MO: { on: true, warn: true, st: '29', name: 'Missouri MoDOT 2018', noPlaces: true, read: () => pdf('https://www.modot.org/media/20416'),
     row: r => { const m = /^[A-Z]\d{4} (IS|US|MO|RT|LP|BU|SP|RP) ?(\S+) (.+?) (\d\d)$/.exec(r.line); return m && { id: null, over: m[1].replace('IS', 'I') + ' ' + m[2], tail: m[3], under: '', ...all(tons(m[4])) }; } }
 };
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.684 — 2026-12-23
+
+- Bridge weight limits for six more states: Georgia, Arkansas, New York, North Carolina, Oregon and Missouri. Gasket now knows the limits of 2,190 bridges in 12 states, up from 879 in six.
+- Missouri's list is from 2018, so its 111 bridges only give a warning. They never cause a detour.
+
 ## 0.0.683 — 2026-12-23
 
 - Planning keeps its speed while your screen is off or another app is open. Before, it slowed to a crawl.
