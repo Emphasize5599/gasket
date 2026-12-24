@@ -1,6 +1,6 @@
 // Newer official numbers for listed bridges (tools/gen-bridge-updates.js, bridge-updates.json): what may change an old limit. docs/BRIDGE_UPDATES.md.
 const assert = require('assert'), path = require('path'), web = path.join(__dirname, '../assets/web');
-const { decide, signs, build, SOURCES } = require('../tools/gen-bridge-updates.js'), L = require('../tools/gen-low-bridges.js'), G = require('../tools/gen-bridge-weights.js'), U = require('../tools/bridge-updates.json');
+const { decide, signs, build, SOURCES, STATE } = require('../tools/gen-bridge-updates.js'), L = require('../tools/gen-low-bridges.js'), G = require('../tools/gen-bridge-weights.js'), U = require('../tools/bridge-updates.json');
 
 // lower counts, whenever it was measured
 assert.deepEqual(decide(420, { cm: 400, lane: 400 }), { now: 400 }); assert.deepEqual(decide(420, { cm: 416 }), {}, 'tenths of a foot: the same');
@@ -28,6 +28,14 @@ assert.deepEqual(run([old('0012', 4.3)], [neu('12', 13)]).heights, [['N', 'u', '
 assert.equal(run([old('0012', 4.3)], [neu('12', 13, { la: 41.02 })]).heights.length, 0, 'the same number somewhere else is another bridge'); assert.equal(run([old('0012', 4.3)], []).heights.length, 0, 'missing from the new list: stays');
 assert.deepEqual(run([old('A', 4.3)], [neu('B', 13, { pv: 'A' })]).heights.map(h => [h[3], h[5]]), [['A', 396]], 'renumbered'); assert.equal(run([old('A', 4.3)], [neu('B', 14.1)]).heights.length, 0, 'the same height at the same place under a new number isn’t added twice');
 assert.equal(run([], [neu('B', 14.1)]).heights.length, 1);
+
+// the live state lists of 2026-12-24
+{ const ia = (r, n, o) => build({ f: F, r: o || [old('0012', 4.3)] }, n || [neu('12', 14.1)], { read: { IA: '2026-12-24' }, IA: [].concat(r) }, () => false).out, row = (ft, more) => ({ BID01: '0012', BF01: 'H02', BF02: 'B', BF03: 'ELM ST', BH01: '5', BH12: ft, BH13: ft, ...more });
+  assert.deepEqual(ia(row(13)).heights.map(h => [h[0], h[4], h[5]]), [['A', 430, 396]], 'lower counts'); assert.equal(ia(row(15)).heights.length, 0, 'higher is only noted'); assert.equal(ia(row(10.8, { BH01: '1', BH12: 18.8 })).heights.length, 0, 'the edge of an interstate');
+  assert.equal(ia(row(13, { BID01: '99' })).heights.length, 0, 'a bridge the federal file doesn’t have'); const rail = neu('12', 14.1, { f: [['H01', 'C', 'US 9', '3', 99.9, 99.9], ['W01', 'B', 'MILL CREEK', null, null, null]] }); assert.equal(ia(row(13), [rail], [old('0012', 0)]).heights.length, 0, 'no road beneath');
+  // Virginia writes 3 in less than it measured, Kansas 4 in: the same height
+  const va = s => STATE.VA[1]({ FEDERAL_STRUCTURE_ID: '1', VERTICAL_CLEARANCE_UNDER: s }); assert.deepEqual([va("13' 10''").ft.toFixed(3), va("14'").ft, va(null).ft], ['13.833', 14, 0]); assert.equal(STATE.KS[1]({ VERT_CLEAR1: '14\'10"', VERT_CLEAR2: '14\'2"' }).ft.toFixed(3), '14.167');
+  assert.ok(!STATE.UT[1]({ OWNER_NAME: 'NLIS: No Longer in Service' })); assert.ok(!STATE.LA[1]({ RefVerticalClearance: 'R', VerticalClearanceUnder: 14 }), 'over a railroad'); }
 
 // the file in this folder: every change is sourced, dated and can be undone
 assert.ok(U.heights.length > 1500 && U.rail.length > 300 && U.weights.length > 400); for (const h of U.heights) assert.ok(SOURCES[h[0]] && /^[ua]$/.test(h[1]) && h[5] >= 150 && h[5] !== h[4] && (h.length === 8 ? h[4] < 460 : h[5] < 460 && h[8] > 13), JSON.stringify(h));

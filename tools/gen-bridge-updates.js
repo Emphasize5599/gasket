@@ -20,14 +20,24 @@ const SOURCES = {
   D: { name: 'District of Columbia bridge clearances', link: 'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Transportation_WebMercator/MapServer/3' },
   P: { name: 'Pennsylvania DOT bridges', link: 'https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0' },
   W: { name: 'Washington State DOT bridges', link: 'https://data.wsdot.wa.gov/arcgis/rest/services/Shared/BridgeData/MapServer/2' },
-  K: { name: 'Oklahoma DOT bridges', link: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0', also: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0' }
+  K: { name: 'Oklahoma DOT bridges', link: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0', also: 'https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0' },
+  I: { name: 'Indiana DOT bridge clearances', link: 'https://gis.indot.in.gov/ro/rest/services/DOT/INDOT_RH_BRIDGE_CLEARANCE/MapServer/0' },
+  Y: { name: 'Kentucky Transportation Cabinet bridges', link: 'https://services2.arcgis.com/CcI36Pduqd0OR4W9/arcgis/rest/services/Kentucky_Bridge_Locations_view/FeatureServer/0' },
+  L: { name: 'Louisiana DOTD bridges', link: 'https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0' },
+  U: { name: 'Utah DOT bridges', link: 'https://maps.udot.utah.gov/central/rest/services/UDOT/UDOTBridgesOpenData/MapServer/0' },
+  E: { name: 'Delaware DOT bridges', link: 'https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0' },
+  A: { name: 'Iowa DOT bridges', link: 'https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer/3' },
+  V: { name: 'Virginia DOT bridges', link: 'https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0' },
+  S: { name: 'Kansas DOT vertical clearances', link: 'https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Vertical_Clearances/MapServer/0' }
 };
 const RR = /\bR\.?R\.?\b|RAIL ?ROAD|RIALROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bCSXT?\b|CONRAIL|NORFOLK ?(&|AND)? ?S|\bNS\b|\bUPRR\b|\bMETRO ?RAIL\b/i;
 /** What isn't a road a truck drives on. */
 const NO_ROAD = /\bBIKE|\bPED|WALK|\bPATH\b|\bTRAIL|\bRIVER$|\bCREEK$|\bVENT\b|CONVE?YO?R|TUNNEL$/i;
 const day = t => new Date(t - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const ffii = v => v > 400 && v < 3000 ? Math.floor(v / 100) + v % 100 / 12 : null, iso = t => t ? new Date(t).toISOString().slice(0, 10) : '';
-/** One state row -> {no, way: 'u' beneath | 'a' above its own deck, ft, lat, lng, u, o, rail, date} or null. */
+const feetIn = s => { const m = /^\s*(\d+)\s*'\s*(?:(\d+)\s*(?:"|''))?/.exec(s || ''); return m ? +m[1] + (+m[2] || 0) / 12 : 0; };
+/** One state row -> {no, way: 'u' beneath | 'a' above its own deck, ft, lat, lng, u, o, rail, date} or null. known: only for bridges the federal file has, and beneath only where it has a road there;
+ *  less: cm the state already takes off its measured height; lane, freeway: of that road, when the list says so. A third item is what to ask the server for. */
 const STATE = {
   CT: ['C', r => /Highway/.test(r.ServiceUnderBridgeDescription || '') && { no: r.BridgeStructureNumber, way: 'u', ft: r.MinVertClearanceUnderFt_NBI54B + (r.MinVertClearanceUnderIN_NBI54B || 0) / 12, u: r.FeatureCrossed_NBI6A, o: r.FacilityCarried_NBI7, rail: /^2/.test(r.ServiceOnBridgeDescription || ''), date: iso(r.InspectionDate_NBI90) }],
   OH: ['O', r => ({ no: r.SFN, way: 'u', ft: r.MINVRT_UND, u: RR.test(r.INVENT_FEA) || /^UNDER/.test(r.INVENT_FEA) ? '' : r.INVENT_FEA, o: r.STR_LOC_CA, rail: RR.test(r.STR_LOC_CA), date: iso(r.INSP_DT) })],
@@ -37,7 +47,17 @@ const STATE = {
   // ON_UNDER 2 is a bridge over a state road that isn't the state's own, mostly railroads. Measured heights are feet and inches (1407), the others feet
   OK: ['K', r => { const no = (r.NBI_NO + '0000000000').padStart(15, '0'), ft = ffii(+r.MIN_MEASUR), under = / UND(ER)?$/.test((r.FEATURE_IN || '').trim()), at = { no, lat: r.LATITUDE_DD, lng: r.LONGITUDE_DD, u: r.FEATURE_IN, o: r.FACILITY_C, date: '', rail: RR.test(r.FACILITY_C) };
     return r.ON_UNDER === '2' ? { ...at, way: 'u', ft: ft || r.VERT_CL_IN } : r.ON_UNDER === '1' && (under ? ft && { ...at, way: 'u', ft } : !RR.test(r.FACILITY_C) && { ...at, way: 'a', ft: r.VERT_CL_IN, known: true }); }],
-  PA: ['P', r => ({ no: r.BRKEY, way: 'a', ft: r.VCLROVER, u: r.FEATINT, o: r.FACILITY, date: iso(r.INSPDATE), known: true })]
+  PA: ['P', r => ({ no: r.BRKEY, way: 'a', ft: r.VCLROVER, u: r.FEATINT, o: r.FACILITY, date: iso(r.INSPDATE), known: true })],
+  // one row a direction and road beneath; the lowest counts
+  IN: ['I', r => ({ no: r.NBITEXT || r.NBI_NUMBER, way: 'u', ft: r.MIN_VERT_C, u: r.FEAT_CROSS, o: r.BRIDGE_ID, date: iso(r.DATE_EDITED), known: true })],
+  KY: ['Y', r => ({ no: r.BR_BRIDGEID, way: 'u', ft: r.HWY_MINVERTICALCLEARANCE, u: r.RT_DESCR, o: r.BR_FACILITYCARRIED, date: iso(r.BRINSP_DATECOMPLETED), known: true }), { where: 'HWY_MINVERTICALCLEARANCE>0', outFields: 'BR_BRIDGEID,HWY_MINVERTICALCLEARANCE,RT_DESCR,BR_FACILITYCARRIED,BRINSP_DATECOMPLETED' }],
+  LA: ['L', r => r.RefVerticalClearance === 'H' && { no: r.StructureNumber, way: 'u', ft: r.VerticalClearanceUnder, u: r.FeatureIntersected, o: r.FacilityCarried, rail: r.ServiceOnBridge == 2, date: iso(r.LastInspectionDate_UTC), known: true }],
+  UT: ['U', r => !/NLIS/.test(r.OWNER_NAME || '') && { no: r.STRUCTURE_NUMBER, way: 'u', ft: r.MIN_VERT_CLEARANCE_UNDER, u: '', o: r.FACILITY, date: iso(r.INSPECTION_DATE), known: true }],
+  DE: ['E', r => /Highway/.test(r.UNDERCLR_FEATURE_DESC || '') && { no: r.BRIDGE_ID, way: 'u', ft: r.MIN_VERT_FT_UNDER_RDWAY, u: r.FEATURE_INTRSCTD, o: r.FACILITY_CARRIED, date: '', known: true }],
+  // a row a road, in the new federal format, straight from the inspectors' system every night
+  IA: ['A', r => /^[BC]$/.test(r.BF02) && { no: r.BID01, way: r.BF02 === 'B' ? 'u' : 'a', ft: r.BH13, lane: r.BH12, freeway: r.BF02 === 'B' && /^[12]$/.test(r.BH01), u: r.BF03, o: '', date: iso(r.last_edited_date), known: true }, { where: "BF01 LIKE 'H%'", outFields: 'BID01,BF01,BF02,BF03,BH01,BH12,BH13,last_edited_date', returnGeometry: 'false' }],
+  VA: ['V', r => ({ no: r.FEDERAL_STRUCTURE_ID, way: 'u', ft: feetIn(r.VERTICAL_CLEARANCE_UNDER), less: 7.62, u: r.FEATURES_INTERSECTED, o: r.FACILITY, date: iso(r.INSPDATE), known: true }), { where: "STRUCTURE_LOCATION_TYPE_CD='MST'", outFields: 'FEDERAL_STRUCTURE_ID,FACILITY,FEATURES_INTERSECTED,INSPDATE,VERTICAL_CLEARANCE_UNDER' }],
+  KS: ['S', r => { const l = [1, 2, 3, 4, 5, 6].map(i => feetIn(r['VERT_CLEAR' + i])).filter(x => x > 0); return l.length && { no: r.STR_BRIDGE_ID, way: 'u', ft: Math.min(...l), less: 10.16, u: r.FTCR_DESCR, o: r.FUNC_DESCR, date: '', known: true }; }]
 };
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -161,10 +181,13 @@ function build(old, fresh, states, railAt) {
   for (const k in STATE) if (states[k]) {
     const [src, row] = STATE[k], s = ST[k], t = tally(s);
     for (const raw of states[k]) {
-      const r = row(raw); if (!r || !(r.ft > 0) || r.ft >= 60) continue; r.no = known.get(s + '|' + num(r.no)) || String(r.no); const cm = cmFt(r.ft), la = r.lat ?? raw._y, ln = r.lng ?? raw._x, key = s + r.way + num(r.no), was = now.has(key) ? now.get(key) : undefined;
+      const r = row(raw); if (!r || !(r.ft > 0) || r.ft >= 60) continue; r.no = known.get(s + '|' + num(r.no)) || String(r.no); const cm = cmFt(r.ft), fr = at.get(s + '|' + num(r.no)), la = r.lat ?? raw._y ?? (fr && fr.la), ln = r.lng ?? raw._x ?? (fr && fr.ln), key = s + r.way + num(r.no), was = now.has(key) ? now.get(key) : undefined;
       if (r.rail && la && railAt(la, ln)) { if (cm > 200) { out.rail.push([src, +(+la).toFixed(5), +(+ln).toFixed(5), cm, clean(r.u, 28), r.date || states.read[k]]); t.rail++; } continue; }
       if (cm >= LIMIT && !(was < LIMIT)) continue; if (was === undefined && (!la || r.known || beside(la, ln, cm))) continue; if (!(was < LIMIT) && r.way === 'u' && (NO_ROAD.test(r.u) || RR.test(r.u))) continue;
-      const e = decide(was === undefined ? null : was, { cm, lane: null, later: false }, r.way === 'a'); if (e.keep) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, was ?? null, cm, e.keep]); continue; } if (e.now == null) continue;
+      if (r.less && was != null && was - cm <= r.less + SAME) continue;
+      const fh = r.known && r.way === 'u' && fr && shared.get(fr.id).size === 1 ? roads(fr.f, 'u') : null;      // what the federal file knows about the road beneath
+      if (r.known && r.way === 'u' && was == null && fr && !fr.f.some(x => x[0] && x[0][0] === 'H' && x[1] === 'B')) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, null, cm, 'no road beneath in the federal file']); continue; }
+      const e = decide(was === undefined ? null : was, { cm, lane: r.lane ? cmFt(Math.min(r.lane, 99)) : fh ? fh.lane : null, freeway: r.freeway || !!(fh && fh.freeway), later: false }, r.way === 'a'); if (e.keep) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, was ?? null, cm, e.keep]); continue; } if (e.now == null) continue;
       const i = out.heights.findIndex(x => x[2] === String(s).padStart(2, '0') && x[1] === r.way && num(x[3]) === num(r.no)); t[was < LIMIT ? 'stateChanged' : 'stateAdded']++; now.set(key, cm); if (la) put(la, ln, cm);
       if (i >= 0 && Math.abs(cm - out.heights[i][4]) <= SAME) { out.kept.push(['N', r.way, out.heights[i][2], r.no, out.heights[i][4], out.heights[i][5], 'higher, but the state’s own list still has the old height']); t.higher--; t.kept++; t.stateChanged--; now.set(key, out.heights[i][4]); out.heights.splice(i, 1); }
       else if (i >= 0) { const x = out.heights[i]; x[0] = src; x[5] = cm; x[7] = r.date || states.read[k]; } else if (was < LIMIT || la) out.heights.push(entry(src, r.way, s, r.no, was ?? null, cm, null, r.date || states.read[k], la, ln, 0, r.u, r.o, '02'));
@@ -177,7 +200,7 @@ async function main() {
   const [dir, ...geo] = process.argv.slice(2); if (!dir) throw Error('Give a folder for the downloads'); fs.mkdirSync(dir, { recursive: true }); const file = n => path.join(dir, n), load = n => JSON.parse(fs.readFileSync(file(n), 'utf8'));
   for (const g of geo) await (fs.statSync(g).isDirectory() ? slimBook : slim)(g, file('n26-' + path.basename(g).replace(/\W.*$/, '') + '.jsonl'));
   if (!fs.existsSync(file('nbi25.json'))) { const rows = []; for (let at = 0; ; at += 2000) { const j = await get(NBI + '/query', { where: '1=1', outFields: OLD.join(), returnGeometry: 'false', orderByFields: 'OBJECTID', resultOffset: at, resultRecordCount: 2000 }); rows.push(...j.features.map(f => OLD.map(k => f.attributes[k]))); if (j.features.length < 2000) break; } fs.writeFileSync(file('nbi25.json'), JSON.stringify({ f: OLD, r: rows })); }
-  const states = { read: {} }; for (const k in STATE) { const f = 'st-' + k + '.json'; if (!fs.existsSync(file(f))) fs.writeFileSync(file(f), JSON.stringify([].concat(...await Promise.all([SOURCES[STATE[k][0]].link, SOURCES[STATE[k][0]].also].filter(Boolean).map(u => layer(u, k === 'CT' ? { returnGeometry: 'false', returnCentroid: 'true' } : k === 'OK' ? { outFields: 'ESRI_OID,NBI_NO,ON_UNDER,FACILITY_C,FEATURE_IN,VERT_CL_IN,MIN_MEASUR,LATITUDE_DD,LONGITUDE_DD', returnGeometry: 'false' } : {})))))); states[k] = load(f); states.read[k] = SOURCES[STATE[k][0]].date = day(fs.statSync(file(f)).mtimeMs); }
+  const states = { read: {} }; for (const k in STATE) { const f = 'st-' + k + '.json'; if (!fs.existsSync(file(f))) fs.writeFileSync(file(f), JSON.stringify([].concat(...await Promise.all([SOURCES[STATE[k][0]].link, SOURCES[STATE[k][0]].also].filter(Boolean).map(u => layer(u, STATE[k][2] ? STATE[k][2] : k === 'CT' ? { returnGeometry: 'false', returnCentroid: 'true' } : k === 'OK' ? { outFields: 'ESRI_OID,NBI_NO,ON_UNDER,FACILITY_C,FEATURE_IN,VERT_CL_IN,MIN_MEASUR,LATITUDE_DD,LONGITUDE_DD', returnGeometry: 'false' } : {})))))); states[k] = load(f); states.read[k] = SOURCES[STATE[k][0]].date = day(fs.statSync(file(f)).mtimeMs); }
   const seen = new Set(), fresh = fs.readdirSync(dir).filter(f => /^n26-.*\.jsonl$/.test(f)).flatMap(f => fs.readFileSync(file(f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).reverse().filter(b => { const k = b.s + '|' + b.id; return !seen.has(k) && seen.add(k); });      // a state's own file and the national one: once
   const rail = require('../assets/web/railbridges.js').open(require('../assets/web/railbridges-data.js')), g = new Map(); rail.list.filter(b => !b.approx).forEach(b => { const k = Math.floor(b.lat * 200) + ',' + Math.floor(b.lng * 200); (g.get(k) || g.set(k, []).get(k)).push(b); });
   const railAt = (la, ln) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((g.get((Math.floor(la * 200) + i) + ',' + (Math.floor(ln * 200) + j)) || []).some(b => dist(la, ln, b.lat, b.lng) < 120)) return true; return false; };
@@ -186,5 +209,5 @@ async function main() {
   fs.writeFileSync(file('kept.json'), lines(out.kept)); fs.writeFileSync(file('table.json'), JSON.stringify(table));
   console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open', 'replaced'].map(k => [k, out[k].length])));
 }
-module.exports = { decide, signs, build, SOURCES };
+module.exports = { decide, signs, build, SOURCES, STATE };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
