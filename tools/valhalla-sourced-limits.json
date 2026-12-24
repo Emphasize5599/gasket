@@ -3,5 +3,9 @@
   "roads": [
     {"name":"CA 175, Hopland Grade, California","type":"length","feet":39,"rule":"No vehicles or combinations over 39 feet, from MEN 5.40 (5.4 miles east of US 101) to LAK 8.19 (north junction with CA 29).","source":"https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list","checked":"2026-12-23","note":"Starts at the OpenStreetMap way that begins about 0.15 mi after milepost 5.40.","ways":[185218266,10265838,1444596588,1444596587],"tiles":[23152,369089,369097,371977]},
     {"name":"WY 22, Teton Pass, Wyoming","type":"weight","pounds":60000,"rule":"60,000 lb maximum at all times between Wilson and the Idaho state line (milepost 6.0 to 17.49).","source":"https://whp.wyo.gov/commercial-carrier/mountain-road-information","checked":"2026-12-23","note":"Also shown on https://wyoroad.info. Starts just west of Wilson. The winter ban on trailers is not in here: docs/VALHALLA_UMBREL.md.","ways":[108816392,108816137,108816421,108816155,989701855,108816373,108816028,989701854,989701853],"tiles":[23896,383585,383593]}
+  ],
+  "aboutHeights": "Height tags that are known to be wrong. Only a map that has exactly tagged (cm) on that way gets value (cm); any other value is left alone. value is what fits, rounded down.",
+  "heights": [
+    {"name":"I-95 (Cross Bronx Expressway) eastbound under Castle Hill Ave, New York","way":950301343,"tag":"12'2\"","tagged":371,"value":421,"rule":"12'2\" is the sign over the shoulder. The left lane's sign says 12'10\"; the middle lane has none. New York State posts 1 ft less than measured, so 13 ft 10 in.","source":"Google Street View, picture of 2026-09, read by the owner","checked":"2026-12-24","note":"The 2026 federal bridge file has 15 to 16 ft in the usable lane.","tiles":[23248]}
   ]
 }

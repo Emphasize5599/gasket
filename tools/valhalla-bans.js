@@ -2,10 +2,12 @@
 // Makes and checks the truck ban list for installed maps (umbrel-store/gasket-valhalla/bans.js).
 //   list <with our rules.tar> <without.tar> <version> <out.json>   what our rules add, road by road
 //   apply <map.tar> <list.json>                                     adds it to a map
+//   hops <map.tar>                                                 is a long hop ever looser than a road under it?
 //   compare <a.tar> <b.tar>                                         are the limits on every road the same?
+//   heights <map.tar> <cm> <south,west,north,east>                 main roads there with a lower height limit
 const fs = require('fs');
 const B = require('../umbrel-store/gasket-valhalla/bans.js');
-const [cmd, a, b, c, d] = process.argv.slice(2);
+const [cmd, a, b, c, d] = require.main === module ? process.argv.slice(2) : [];
 
 function* edges(file) {
   const fd = fs.openSync(file, 'r'), index = B.readIndex(fd);
@@ -18,6 +20,24 @@ function* edges(file) {
 }
 const rec = (r) => [r.type, r.modes, r.except, String(r.value)];
 const tileOf = (key, level) => { const [lat, lon] = key.split(',').map((x) => x / 1e6), s = [4, 1, 0.25][level]; return (Math.floor((lat + 90) / s) * (360 / s) + Math.floor((lon + 180) / s)) * 8 + level; };
+
+/** Long hops against the roads under them. Every limit that lasts, for every kind of vehicle it is for. */
+function hops(a) {
+  const LASTING = [1, 2, 3, 4, 5, 9], under = new Map(); let checked = 0, limits = 0, strict = 0; const bad = [];
+  for (const { id, t, p, by } of edges(a)) if ((id & 7) < 2) for (const [n, rs] of by) {
+    const e = p.edgeAt + n * B.EDGE, own = rs.filter((r) => LASTING.includes(r.type)); if (B.isShortcut(t, e) || !own.length) continue;
+    const i = B.infoAt(t, p, e), s = B.shape(t, i, B.isForward(t, e)), k = (id & 7) + ' ' + s[0]; if (!under.has(k)) under.set(k, []); under.get(k).push({ s: s.join(' '), n: s.length, way: B.wayId(t, i), own });
+  }
+  for (const { id, t, p, by } of edges(a)) if ((id & 7) < 2) for (let n = 0; n < p.edges; n++) {
+    const e = p.edgeAt + n * B.EDGE; if (!B.isShortcut(t, e)) continue;
+    const s = B.shape(t, B.infoAt(t, p, e), B.isForward(t, e)), roads = []; s.forEach((x, k) => { for (const r of under.get((id & 7) + ' ' + x) || []) if (r.n <= s.length - k && s.slice(k, k + r.n).join(' ') === r.s) roads.push(r); });
+    checked++; const have = by.get(n) || [];
+    for (const r of roads) for (const q of r.own) for (let bit = 1; bit < 4096; bit *= 2) if (q.modes & bit) { limits++; if (!have.some((h) => h.type === q.type && h.modes & bit && h.value <= q.value && h.except <= q.except)) { bad.push(`hop from ${s[0]} to ${s[s.length - 1]}: way ${r.way} has ${rec(q).join(':')}, the hop ${have.map((h) => rec(h).join(':')).join(' ') || 'nothing'}`); bit = 4096; } }
+    if (roads.length && have.some((h) => h.type === 4 && h.modes & 8 && !roads.some((r) => r.own.some((q) => q.type === 4 && q.modes & 8 && q.value <= h.value)))) strict++;
+  }
+  return { checked, limits, strict, bad };
+}
+module.exports = { hops };
 
 if (cmd === 'list') {
   const read = (file, places) => {
@@ -38,6 +58,18 @@ if (cmd === 'list') {
   const t0 = Date.now(), list = JSON.parse(fs.readFileSync(b, 'utf8')), before = fs.statSync(a).size;
   const r = B.apply(a, list, a + '.undo');
   console.log(JSON.stringify(Object.assign(r, { mapBytes: before, ms: Date.now() - t0, peakMemoryMB: Math.round(process.resourceUsage().maxRSS / 1024) })));
+} else if (cmd === 'hops') {
+  const h = hops(a);
+  console.log(`long hops ${h.checked}, limits of roads under them ${h.limits}, looser than a road: ${h.bad.length}, stricter for trucks than every road: ${h.strict}`);
+  h.bad.slice(0, 12).forEach((s) => console.log('  ' + s)); if (h.bad.length) process.exitCode = 1;
+} else if (cmd === 'heights') {
+  const [s, w, n, o] = c.split(',').map((x) => x * 1e6), out = new Map();
+  for (const { id, t, p, by } of edges(a)) if ((id & 7) === 0) for (const [k, rs] of by) {
+    const e = p.edgeAt + k * B.EDGE, low = rs.filter((r) => r.type === 1 && r.value < BigInt(b)); if (!low.length) continue;
+    const i = B.infoAt(t, p, e), l = B.shape(t, i, B.isForward(t, e)), at = l.find((x) => { const [y, z] = x.split(',').map(Number); return y >= s && y <= n && z >= w && z <= o; }); if (!at) continue;
+    const key = (B.isShortcut(t, e) ? 'long hop' : 'way ' + B.wayId(t, i)) + ' ' + (B.isForward(t, e) ? 'forward' : 'backward') + ' ' + low.map((r) => Number(r.value) / 100 + ' m').join('/'); if (!out.has(key)) out.set(key, l[0] + ' to ' + l[l.length - 1]);
+  }
+  console.log(`${out.size} main road pieces and long hops with less than ${b / 100} m there`); for (const [k, v] of out) console.log('  ' + k + ', ' + v);
 } else if (cmd === 'compare') {
   const sum = (file) => {
     const m = new Map(); let shortcuts = 0, limited = 0, tiles = 0;
