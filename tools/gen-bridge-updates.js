@@ -108,7 +108,7 @@ function signs(ep) {
 }
 
 function build(old, fresh, states, railAt) {
-  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], kept: [] };
+  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], replaced: [], kept: [] };
   fresh.forEach(r => { (shared.get(r.id) || shared.set(r.id, new Set()).get(r.id)).add(r.s); at.set(r.s + '|' + num(r.id), r); }); fresh.forEach(r => { const k = r.s + '|' + num(r.pv); if (num(r.pv) && !at.has(k)) at.set(k, r); });
   const tally = s => T[s] = T[s] || { low: 0, lower: 0, higher: 0, kept: 0, same: 0, noHeight: 0, notFound: 0, elsewhere: 0, added: 0, closed: 0, rebuilt: 0, stateChanged: 0, stateAdded: 0, rail: 0, tons: 0, opened: 0, newest: '' };
   // the national file mixes up bridges of two states with the same number: only the piece with this bridge's own road names counts
@@ -138,6 +138,12 @@ function build(old, fresh, states, railAt) {
     if (posted && r.ps[1] === 'PO' && ['02', '06', '14', '16'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { out.open.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins)]); tally(s).opened++; }
     const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || LEFT_OUT.includes(st) || !(c >= 1 && c <= 5)) continue;
     const w = signs(r.ep); if (w) { out.weights.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins), ...w, +(+v(o, 'LATDD')).toFixed(5), +(+v(o, 'LONGDD')).toFixed(5), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), clean(v(o, 'FEATURES_DESC_006A'), 24), clean(v(o, 'FACILITY_CARRIED_007'), 40)]); tally(s).tons++; }
+  }
+  // Missouri's list of 2018 is older than some of its bridges: a new one stands there now, without a sign
+  const built = fresh.filter(r => r.s === ST.MO && r.yb >= 2019 && r.ps && !/^(PP|C)/.test(r.ps[1] || ''));
+  for (const o of old.r) if (+v(o, 'STATE_CODE_001') === ST.MO && v(o, 'OPEN_CLOSED_POSTED_041') === 'P') {
+    const no = String(v(o, 'STRUCTURE_NUMBER_008')).trim(), r = at.get(ST.MO + '|' + num(no)); if (r && num(r.id) === num(no)) continue;      // the old bridge is still there
+    const n = built.find(b => dist(b.la, b.ln, v(o, 'LATDD'), v(o, 'LONGDD')) < 100 && b.f.some(x => x[1] === 'C' && alike(x[2], v(o, 'FACILITY_CARRIED_007')) >= .5) && b.f.some(x => x[1] === 'B' && alike(x[2], v(o, 'FEATURES_DESC_006A')) >= .5)); if (n) out.replaced.push(['29', no, String(n.yb), n.id]);
   }
   // bridges the older copy doesn't have at all
   for (const r of fresh) if (!known.has(r.s + '|' + num(r.id)) && shared.get(r.id).size === 1) for (const way of ['u', 'a']) {
@@ -170,9 +176,9 @@ async function main() {
   const rail = require('../assets/web/railbridges.js').open(require('../assets/web/railbridges-data.js')), g = new Map(); rail.list.filter(b => !b.approx).forEach(b => { const k = Math.floor(b.lat * 200) + ',' + Math.floor(b.lng * 200); (g.get(k) || g.set(k, []).get(k)).push(b); });
   const railAt = (la, ln) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((g.get((Math.floor(la * 200) + i) + ',' + (Math.floor(ln * 200) + j)) || []).some(b => dist(la, ln, b.lat, b.lng) < 120)) return true; return false; };
   const { out, table } = build(load('nbi25.json'), fresh, states, railAt), lines = l => '[\n' + l.map(x => JSON.stringify(x)).join(',\n') + '\n]';
-  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + '}\n');
+  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + ',\n"replaced":' + lines(out.replaced) + '}\n');
   fs.writeFileSync(file('kept.json'), lines(out.kept)); fs.writeFileSync(file('table.json'), JSON.stringify(table));
-  console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open'].map(k => [k, out[k].length])));
+  console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open', 'replaced'].map(k => [k, out[k].length])));
 }
 module.exports = { decide, signs, build, SOURCES };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

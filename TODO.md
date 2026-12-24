@@ -49,7 +49,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 | T17 | Station scouting for rigs | Shipped 0.0.660 |
 | T18 | Truck routes at the Route step | Shipped 0.0.667 (docs/TRUCK_ROUTE_STEP.md). Needs phone checks. Left: truck toll prices from HERE (is truck mode in the free plan?) |
 | T19 | Bridges with low framing above their own deck | Shipped 0.0.681 (docs/LOW_FRAMING.md), 2,476 US bridges. Needs phone checks. Canada not covered |
-| T20 | Weight limits on main road bridges | Shipped 0.0.682 (docs/BRIDGE_WEIGHTS.md): 879 bridges with tons from six states, 456 with unknown tons. Needs phone checks. Waiting for the owner: six states that state no terms (GA, AR, NY, NC, OR, MO). Read the lists again once a year |
+| T20 | Weight limits on main road bridges | Shipped 0.0.682, six more states 0.0.684 (docs/BRIDGE_WEIGHTS.md): 2,190 bridges with tons from 12 states, 408 with unknown tons. Needs phone checks. In progress (branch bridges/recent-updates): recent changes in every state, weights and clearances. Read the lists again once a year |
 | T21 | Closed bridges | Not started. 3,587 in the US inventory; first check how many the map misses |
 
 76. [ ] **Trip planning while towing (next milestone, owner 2026-12-21).** Trip plans ignore trailers today: tow mode only affects tire warnings and crosswind advice. Remaining: count a hooked trailer in fuel use, range and fuel stops (from its size and weight, or the driver's own towing mileage), then take the "range doesn't include towing yet" note out of the Stations step (stationscoutui.js). First: test ordinary planning with an EPA-rated diesel (2024 Silverado 1500 2WD 3.0L, EPA id 46815).

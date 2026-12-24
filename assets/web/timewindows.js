@@ -101,9 +101,10 @@
       allowed:function(row){return roads.get(row.leg+'|'+row.routeKey)===true&&this.decision(row)===true;},
       clear:function(){roads.clear();answers.clear();}};
   }
+  function rest(){return typeof UiWork!=='undefined'&&UiWork.pause?UiWork.pause():new Promise(function(r){setTimeout(r,0);});}   // not slowed down while Gasket is hidden (uiwork.js)
   async function readings(config){
     var out=[],next=0,jobs=config.rows.filter(function(r){return config.consent.roadAllowed(r.leg,r.routeKey);}),valid=config.valid||function(){return true;};
-    async function lane(){while(next<jobs.length&&valid()){var row=jobs[next++],reading;await new Promise(function(done){setTimeout(done,0);});if(!valid())return;try{reading=await config.read(row,{valid:valid,progress:function(frac){if(config.detail)config.detail(out.length,jobs.length,row,frac);}});}catch(e){reading={error:String(e.message||e),hazards:[]};}if(!valid())return;out.push(Object.assign({},row,{reading:reading,signature:signature(reading)}));if(config.progress)config.progress(out.length,jobs.length);}}
+    async function lane(){while(next<jobs.length&&valid()){var row=jobs[next++],reading;await rest();if(!valid())return;try{reading=await config.read(row,{valid:valid,progress:function(frac){if(config.detail)config.detail(out.length,jobs.length,row,frac);}});}catch(e){reading={error:String(e.message||e),hazards:[]};}if(!valid())return;out.push(Object.assign({},row,{reading:reading,signature:signature(reading)}));if(config.progress)config.progress(out.length,jobs.length);}}
     await Promise.all([lane(),lane()]);return valid()?out:null;
   }
   function better(a,b,priority,early){if(!a)return false;if(!b)return true;if(early&&Number.isFinite(a.depart)&&Number.isFinite(b.depart)&&a.depart!==b.depart)return a.depart<b.depart;var keys=priority==='time'?['minutes','weather','cost','waitMinutes']:['cost','weather','minutes','waitMinutes'];for(var i=0;i<keys.length;i++){var av=Number.isFinite(a[keys[i]])?a[keys[i]]:Infinity,bv=Number.isFinite(b[keys[i]])?b[keys[i]]:Infinity,d=av-bv;if(Math.abs(d)>1e-7)return d<0;}return a.depart<b.depart;}
@@ -140,10 +141,10 @@
       var counts={};byLeg.push(counts);function reject(why){counts[why]=(counts[why]||0)+1;rejected[why]=(rejected[why]||0)+1;}
       var next=[],rows=c.legs[i].filter(function(r){return c.consent.allowed(r);});
       for(var j=0;j<rows.length;j++){
-        if(!valid())return null;if(Date.now()-slice>8){await new Promise(function(done){setTimeout(done,0);});slice=Date.now();}
+        if(!valid())return null;if(Date.now()-slice>8){await rest();slice=Date.now();}
         var row=rows[j],estimate=c.estimate(row),candidates=[],parents=i?previous:[{path:[],arrive:row.depart,depart:row.depart,cost:0,weather:0,penalty:0,delay:0}];
         for(var k=0;k<parents.length;k++){
-          if(k%256===0&&Date.now()-slice>8){await new Promise(function(done){setTimeout(done,0);});slice=Date.now();if(!valid())return null;}var p=parents[k];if(i&&row.depart+slotWidth(row)<=p.path[p.path.length-1].depart){reject('chronology');continue;}
+          if(k%256===0&&Date.now()-slice>8){await rest();slice=Date.now();if(!valid())return null;}var p=parents[k];if(i&&row.depart+slotWidth(row)<=p.path[p.path.length-1].depart){reject('chronology');continue;}
           var delay=(p.delay||0)+(Number.isFinite(row.trafficDelay)?row.trafficDelay:0);if(c.earlyEnabled&&!Number.isFinite(row.trafficDelay)){reject('forecast');continue;}if(c.earlyEnabled&&delay>c.delayMinutes+1e-7){reject('trafficDelay');continue;}var dw=c.departWindows&&c.departWindows[i],start=i?Math.max(p.arrive,row.depart):row.depart,drive=start+estimate.minutes*60000,rr=c.restRange?c.restRange(i,{depart:start,arrive:drive}):null,rlo=drive+(rr&&rr.min||0)*60000,rhi=drive+(rr&&rr.max||0)*60000,window=c.arrivals&&c.arrivals[i],arrival=window?Math.min(rhi,Math.max(rlo,window.start)):rlo,wait=i?Math.max(0,start-p.arrive)/60000:0,allow=c.waits&&c.waits[i-1]||0;
           var penalty=p.penalty+Math.max(0,start-(row.depart+slotWidth(row)-1))/60000+(dw?Math.max(0,dw.start-start,start-dw.end)/60000:Math.max(0,wait-allow));if(window)penalty+=Math.max(0,window.start-rhi,rlo-window.end)/60000;
           candidates.push({path:p.path.concat([row]),depart:p.depart,arrive:arrival,cost:p.cost+estimate.cost,minutes:(arrival-p.depart)/60000,weather:p.weather+weatherScore(row.reading),penalty:penalty,delay:delay});
@@ -155,7 +156,7 @@
     return {candidates:keepLabels(previous,c.limit||48,c,true),screened:screened,total:total,rejected:rejected,byLeg:byLeg,blockedLeg:previous.length?null:byLeg.length};
   }
   async function recommend(c){
-    var ranked=await shortlist(c);if(!ranked)return null;var valid=c.valid||function(){return true;},best=null,verified=[],checked=0,review=[],seenPlans=new Set();
+    var ranked=await shortlist(c);if(!ranked)return null;var valid=c.valid||function(){return true;},best=null,verified=[],checked=0,review=[],crossed=[],seenPlans=new Set();
     function prefer(a,b){
       if(c.minimumTraffic&&b){var delay=Math.ceil(a.trafficDelay-1e-7)-Math.ceil(b.trafficDelay-1e-7);if(delay)return delay<0;}
       return better(a,b,c.priority,c.earlyEnabled);
@@ -163,13 +164,28 @@
     var next=0,width=Math.max(1,Math.min(3,c.width||1)),initial=c.initial||16;
     async function lane(){while(next<ranked.candidates.length&&valid()){
       if(best&&next>=initial)break;var path=ranked.candidates[next++].path,key=c.planKey?c.planKey(path):path.map(function(r){return r.routeKey+'|'+r.depart;}).join(';');if(seenPlans.has(key))continue;seenPlans.add(key);var candidate=await c.plan(path);checked++;if(!valid())return;
-      if(candidate&&candidate.review){if(!review.length)review=candidate.review;}else if(candidate){verified.push(candidate);if(prefer(candidate,best))best=candidate;}
+      if(candidate&&candidate.review){if(!review.length)review=candidate.review;}else if(candidate&&candidate.crossed)crossed.push(candidate);else if(candidate){verified.push(candidate);if(prefer(candidate,best))best=candidate;}
       if(c.planProgress)c.planProgress(checked,best,ranked.candidates.length);
     }}
-    await Promise.all(Array.from({length:width},lane));
-    if(!valid())return null;
-    verified.sort(function(a,b){return prefer(a,b)?-1:prefer(b,a)?1:0;});
-    if(c.refine){best=null;var limit=c.finalists||2;for(var j=0;j<verified.length&&(j<limit||c.minimumTraffic&&!best)&&valid();j++){var refined=await c.refine(verified[j].path);if(refined&&!refined.review&&prefer(refined,best))best=refined;else if(refined&&refined.review){review=review.concat(refined.review);if(!best)break;}if(c.refineProgress)c.refineProgress(j+1);}}
+    // A trip crossed by a hazard you decline automatically already has its answer (0.0.683): it is passed over for the next one.
+    // Only when every trip is crossed out are they shown, together, so you can restore one.
+    for(;;){
+      await Promise.all(Array.from({length:width},lane));
+      if(!valid())return null;
+      verified.sort(function(a,b){return prefer(a,b)?-1:prefer(b,a)?1:0;});
+      if(!c.refine)break;
+      best=null;var limit=c.finalists||2,passed=0,ask=false;
+      for(var j=0;j<verified.length&&(j<limit+passed||c.minimumTraffic&&!best)&&valid();j++){
+        var refined=await c.refine(verified[j].path);
+        if(refined&&refined.crossed){crossed.push(refined);passed++;}
+        else if(refined&&!refined.review&&prefer(refined,best))best=refined;
+        else if(refined&&refined.review){review=review.concat(refined.review);if(!best){ask=true;break;}}
+        if(c.refineProgress)c.refineProgress(j+1);
+      }
+      if(best||ask||!passed||next>=ranked.candidates.length||!valid())break;
+      verified=[];initial=next+width;
+    }
+    if(!best&&!review.length)review=crossed.slice(0,8).reduce(function(all,x){return all.concat(x.crossed);},[]);
     return valid()?{best:best,checked:checked,screened:ranked.screened,shortlisted:ranked.candidates.length,screening:ranked,review:best?[]:review}:null;
   }
   function count(legs,consent){var previous=[];legs.forEach(function(list,i){var rows=list.filter(function(r){return consent.allowed(r);}).slice().sort(function(a,b){return a.depart-b.depart;}),at=0,sum=0;previous=rows.map(function(row){if(!i)return {depart:row.depart,n:1};while(at<previous.length&&previous[at].depart<row.depart+slotWidth(row))sum+=previous[at++].n;return {depart:row.depart,n:sum};});});return previous.reduce(function(n,r){return n+r.n;},0);}

@@ -36,6 +36,7 @@
   }
   /** What crosses this time out automatically: [] for a time you restored. */
   function declines(row,reading){var hits=hazardHits(row,reading);return hits.length&&restored(row)?[]:hits;}
+  function declining(){var r=A.S.hazardDecline;return !!(acOn()||r&&r.kinds&&r.kinds.length);}
   // brief: for many times together, where each one's own temperature would be a long list.
   function hitNames(hits,brief){return Array.from(new Set(hits.map(function(h){var name=root.RouteWx&&RouteWx.KINDS[h.kind]?RouteWx.KINDS[h.kind][0]:h.kind;return brief&&h.kind==='noac'?'too hot without A/C':h.noAc?TimeWindows.noAcText(h,name):name;}))).join(', ');}
   // Asked for every row during a search, so it looks only at the row's own key; excluded() also finds its slot.
@@ -655,7 +656,7 @@
    if(how==='depart'){if(leg===0){if(!w.depart||!w.depart.end)return null;w.depart.end=shift(w.depart.end,ms);if(w.departInput)delete w.departInput;}else{var e=c.destinations&&c.destinations[leg-1];if(!e||!e.leaveEnd)return null;e.leaveEnd=shift(e.leaveEnd,ms);delete e.leaveInput;}A.save();return 'Latest departure moved '+minutes+' min later';}
    if(how==='rest'&&c.planningMode==='overnight'){c.overnight=Overnight.defaults(c.overnight);c.overnight.preferred=(+c.overnight.preferred||480)+minutes;A.save();return 'Longest nightly rest is now '+Math.round(c.overnight.preferred/6)/10+' h';}
    return null;}
-  return {allowPast:allowPast,bindPast:bindPast,excluded:excluded,declines:declines,earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){return rows.length?review(rows):Promise.resolve(true);},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
+  return {allowPast:allowPast,bindPast:bindPast,excluded:excluded,declines:declines,declining:declining,earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){return rows.length?review(rows):Promise.resolve(true);},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
  }
  root.WindowPlanning={init:init};
 })(window);

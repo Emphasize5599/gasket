@@ -17,8 +17,8 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 | Low bridges the road goes under | 18,745 | 19,549 (763 changed, 987 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,614 (83 changed, 184 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,064 |
-| Posted weight limits with tons | 2,079 | 2,785 (693 from the federal file, 13 from Connecticut) |
-| Marked posted, tons unknown | 410 | 379 |
+| Posted weight limits with tons | 2,079 | 2,912 (693 from the federal file, 13 from Connecticut, 127 from Missouri) |
+| Marked posted, tons unknown | 410 | 376 |
 
 For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer are.
 
@@ -36,9 +36,10 @@ For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer a
 
 **Weights from the federal file**
 
-1. Used only for states without a list of their own, and not for Missouri, Virginia, Texas, Louisiana and Alabama, which the owner left out.
+1. Used only for states without a list of their own, and not for Virginia, Texas, Louisiana and Alabama, which the owner left out. Missouri has its own lists, so the federal tons aren't used there either.
 2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
 3. "No longer posted" only removes a note about unknown tons. It never removes a limit.
+4. Missouri's 2018 list gives way to MoDOT's undated but newer layer. 13 of its limits are gone because a new bridge (2019 or later, not posted) stands within 100 m on the same road over the same thing (`replaced` in the file).
 
 ## Sources
 
@@ -50,6 +51,7 @@ For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer a
 | [Minnesota MnDOT bridges](https://webgis.dot.state.mn.us/65agsf1/rest/services/sdw_infra/BRIDGES/MapServer/0) | 2026-07-07 | no restriction, credit appreciated | clearances, railroad bridges |
 | [District of Columbia clearances](https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Transportation_WebMercator/MapServer/3) | 2026-05 | CC BY 4.0 | clearances, railroad bridges |
 | [Washington WSDOT bridges](https://data.wsdot.wa.gov/arcgis/rest/services/Shared/BridgeData/MapServer/2) | 2026-12-23 | planning use only; the user agrees to **indemnify WSDOT** | clearances, railroad bridges |
+| [Missouri MoDOT Restricted Structures](https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0) | undated, newer than 2025-12-31, read 2026-12-24 | none stated | weights, warn only |
 | [Pennsylvania PennDOT bridges](https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0) | 2026-11-23 | informational and planning purposes | clearances |
 
 The older copy of the low bridge list is the federal one of June 2025, edited 2025-08-11. The federal site answered with an error all day, so its 2026 files were read from the Internet Archive (copies of 2026-11-08).
@@ -128,7 +130,7 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 
 Checked with the 2026 file and nothing to change for clearances: Alaska, Delaware, New Mexico, Puerto Rico. No height changed, and only a few bridges were added, in Arizona, Georgia, Kansas, Michigan, South Carolina and South Dakota. Arizona, New Mexico, New Jersey, Maine, Rhode Island and Pennsylvania have many bridges the new file doesn't clearly match; those are unchanged.
 
-**Weights:** Kentucky, Pennsylvania, Minnesota, Illinois, Wisconsin, Kansas, Georgia, Arkansas, New York, North Carolina and Oregon keep their own lists, read the same day. No newer list with tons was found for Hawaii, Puerto Rico, South Carolina, Mississippi's state roads and Massachusetts. The others were not searched one by one; for them only the federal file was used.
+**Weights:** Missouri: a newer source was found, see rule 4. MoDOT's list of weight restricted bridges of [May 2023](https://www.modot.org/media/45673) names 900 bridges but no tons, so it isn't used. Kentucky, Pennsylvania, Minnesota, Illinois, Wisconsin, Kansas, Georgia, Arkansas, New York, North Carolina and Oregon keep their own lists, read the same day. No newer list with tons was found for Hawaii, Puerto Rico, South Carolina, Mississippi's state roads and Massachusetts. The others were not searched one by one; for them only the federal file was used.
 
 ## Where it stays thin
 

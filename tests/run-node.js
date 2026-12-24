@@ -64,7 +64,7 @@ release.push('menu-labels');
 release.push('energygraph');
 release.push('chargepoint-loading');
 release.push('startup-ui');
-release.push('kv-store','traffic','traffic-ui','timewindows','windowplanning-ui','traffic-energy','traffic-energy-ui','hourly-weather','hourly-approval-ui','basic-trip-ui','window-recommendations','window-performance','window-form-ui','planning-policy','planning-policy-ui');
+release.push('kv-store','traffic','traffic-ui','timewindows','windowplanning-ui','traffic-energy','traffic-energy-ui','hourly-weather','hourly-approval-ui','basic-trip-ui','window-recommendations','window-performance','slow-planning','window-form-ui','planning-policy','planning-policy-ui');
 release.push('datetimepicker','hazard-decline','hazard-decline-ui','no-ac-decline','no-ac-decline-ui','summary-map-scroll-ui');
 release.push('carorder','car-order-ui','trim-before-engine-ui','epa-first-pick-ui','gas-menus-ui','lookup-status-ui','steady-tap-ui');
 release.push('phev','phev-ui','epa-offline-ui');

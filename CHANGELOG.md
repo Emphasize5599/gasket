@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.684 — 2026-12-23
+
+- Bridge weight limits for six more states: Georgia, Arkansas, New York, North Carolina, Oregon and Missouri. Gasket now knows the limits of 2,190 bridges in 12 states, up from 879 in six.
+- Missouri's list is from 2018, so its 111 bridges only give a warning. They never cause a detour.
+
+## 0.0.683 — 2026-12-23
+
+- Planning keeps its speed while your screen is off or another app is open. Before, it slowed to a crawl.
+- Fuel stops for big tanks are planned several times faster. In testing the plan cost at most 15 cents more on trips of about $1,200.
+- A departure time that would meet a hazard you decline automatically is skipped, and Gasket tries the next one. Before, it stopped to ask and started the search again. It now asks only when every checked time is crossed out.
+- Traffic for the way there and the way back is read at the same time, and a finished plan is reused for 45 minutes instead of 10.
+
 ## 0.0.682 — 2026-12-23
 
 - Truck routes now check posted bridge weight limits: 879 bridges in Kentucky, Pennsylvania, Minnesota, Illinois, Wisconsin and Kansas. Gasket goes around a bridge your rig is certainly too heavy for, and warns when it isn't sure. Limits for single trucks don't stop a tractor-trailer.

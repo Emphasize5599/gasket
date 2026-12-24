@@ -10,9 +10,10 @@
 (function (root) {
   'use strict';
   var HOUR = 3600e3, sliceStarted=0;
+  function rest(){return typeof UiWork!=='undefined'&&UiWork.pause?UiWork.pause():new Promise(function(r){setTimeout(r,0);});}   // not slowed down while Gasket is hidden (uiwork.js)
   async function cooperate(valid){
     if(valid&&!valid())throw Error('Weather reading cancelled');
-    if(Date.now()-sliceStarted>=8){await new Promise(function(done){setTimeout(done,0);});sliceStarted=Date.now();}
+    if(Date.now()-sliceStarted>=8){await rest();sliceStarted=Date.now();}
     if(valid&&!valid())throw Error('Weather reading cancelled');
   }
   function decode(body,opts){var cache=opts&&opts.parsed,hit=cache&&cache.get(body);if(hit)return hit;var v=JSON.parse(body);if(cache){if(cache.size>=256)cache.delete(cache.keys().next().value);cache.set(body,v);}return v;}

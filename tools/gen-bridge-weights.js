@@ -96,9 +96,13 @@ const SOURCES = {
     read: async () => (await get('https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0/query', { where: 'PostedLdSingleUnit_6000034>0 OR PostedLoadSemiTrlr_6000036>0 OR PostedLoad3S2_6000040>0 OR PostedLoadAll_6000042>0', outFields: 'BridgeStructureNumber,FacilityCarried_NBI7,FeatureCrossed_NBI6A,PostedLdSingleUnit_6000034,PostedLoadSemiTrlr_6000036,PostedLoad3S2_6000040,PostedLoadAll_6000042', returnGeometry: 'false', returnCentroid: 'true', outSR: 4326 })).features.map(f => ({ ...f.attributes, _g: f.centroid })),
     row: r => { const all = tons(r.PostedLoadAll_6000042), one = least(tons(r.PostedLdSingleUnit_6000034), all); return r._g && { id: r.BridgeStructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried_NBI7, under: r.FeatureCrossed_NBI6A, t2: one, t3: one, tc: least(tons(r.PostedLoadSemiTrlr_6000036), tons(r.PostedLoad3S2_6000040), all) }; } },
 
-  // ---- off: the owner didn't name it ----
-  // A list of 2018 can only warn. Its page states no terms either (docs/BRIDGE_WEIGHTS.md), so it is off with the others.
-  MO: { on: false, warn: true, st: '29', name: 'Missouri MoDOT 2018', noPlaces: true, read: () => pdf('https://www.modot.org/media/20416'),
+  // ---- also on by the owner's decision of 2026-12-23 ----
+  // The layer behind MoDOT's own map: no date, no terms, one number a bridge (a combination's, as far as the federal file tells). Its numbers replace those of 2018. Warns only until the owner decides.
+  MO26: { on: true, warn: true, st: '29', name: 'Missouri MoDOT', key: s => s,
+    read: () => layer('https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0', '1=1', 'STRUCTURE_ID,BRIDGE_NO,ROUTE,FEATURE,POSTING_CATEGORY', 'SS_BRIDGE_ID'),
+    row: r => r._g && { id: r.STRUCTURE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE).replace(/^IS /, 'I '), under: r.FEATURE, ...all(tons(r.POSTING_CATEGORY)) } },
+  // A list of 2018 can only warn. Its page states no terms (docs/BRIDGE_WEIGHTS.md).
+  MO: { on: true, warn: true, st: '29', name: 'Missouri MoDOT 2018', noPlaces: true, older: 'MO26', read: () => pdf('https://www.modot.org/media/20416'),
     row: r => { const m = /^[A-Z]\d{4} (IS|US|MO|RT|LP|BU|SP|RP) ?(\S+) (.+?) (\d\d)$/.exec(r.line); return m && { id: null, over: m[1].replace('IS', 'I') + ' ' + m[2], tail: m[3], under: '', ...all(tons(m[4])) }; } }
 };
 
@@ -133,7 +137,7 @@ const sameRoad = (a, b) => named([a.over], b.over) || named([b.over], a.over);
 function build(nbi, lists, newer = { weights: [], open: [] }) {
   const fed = nbi.filter(r => r.LATDD > 13 && r.LATDD < 72 && r.LONGDD < -60 && r.RECORD_TYPE_005A === '1').map(r => ({ st: r.STATE_CODE_001, no: String(r.STRUCTURE_NUMBER_008).trim(), lat: r.LATDD, lng: r.LONGDD, len: Math.round(Math.min(999, r.STRUCTURE_LEN_MT_049 || 0)),
     over: roadName(r.STATE_CODE_001, r.FACILITY_CARRIED_007), under: clean(r.FEATURES_DESC_006A, 24), cls: r.FUNCTIONAL_CLASS_026, posted: r.OPEN_CLOSED_POSTED_041 === 'P', rebuilt: +r.YEAR_RECONSTRUCTED_106 || 0, rating: r.OPERATING_RATING_064 }));
-  const by = new Map(fed.map(b => [b.st + b.no, b])), around = gridOf(fed), count = {}, got = new Map();
+  const by = new Map(fed.map(b => [b.st + b.no, b])), around = gridOf(fed), gone = new Set((newer.replaced || []).map(x => x[0] + x[1])), count = {}, got = new Map();
   Object.keys(lists).forEach(k => {
     const S = SOURCES[k], n = count[k] = { rows: 0, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
     lists[k].forEach(raw => {
@@ -150,6 +154,8 @@ function build(nbi, lists, newer = { weights: [], open: [] }) {
       if (!b) { n.smallRoadOrUnmatched++; return; }
       const over = r.ramp ? clean((/\bRAMP\b/.test(r.over) ? '' : 'RAMP ') + r.over, 60) : b.over.includes(r.over) || sameRoad(b, r) || !r.over ? b.over : clean([b.over, r.over].filter(Boolean).join(' / '), 60);
       const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2, t3: r.t3, tc: r.tc, warn: !!S.warn || far > 100 && !sameRoad(b, r) }, old = got.get(b);
+      if (S.older && gone.has(b.st + b.no)) { n.rebuilt = (n.rebuilt || 0) + 1; return; }      // a new bridge stands there since
+      if (old && old.src === S.older) { n.replaced = (n.replaced || 0) + 1; return; }      // the state's newer list has it
       if (old) { ['t2', 't3', 'tc'].forEach(f => { if (old[f] !== o[f]) old.warn = true; old[f] = least(old[f], o[f]); }); return; }      // listed twice with other tons: the lower one, and only a warning
       got.set(b, o);
     });

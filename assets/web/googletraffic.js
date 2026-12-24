@@ -76,6 +76,7 @@
  function read(body,clock,m){var best=null;parse(body,clock).forEach(function(p){var x=match(p,m);if(!best||x.coverage>best.coverage)best=x;});if(!best||best.coverage<.7){var e=Error('Google forecast follows different roads ('+Math.round((best?best.coverage:0)*100)+'% matched)');e.details=best&&best.match;throw e;}return best;}
  function mismatch(best){var e=Error('Google forecast follows different roads ('+Math.round((best?best.coverage:0)*100)+'% matched)');e.details=best&&best.match;e.mismatch=true;return e;}
  // minCover 0 keeps a partly matched profile: its unmatched stretches are already forecast:false gaps at the route's own time.
+ function rest(){return typeof UiWork!=='undefined'&&UiWork.pause?UiWork.pause():new Promise(function(r){setTimeout(r,0);});}   // not slowed down while Gasket is hidden (uiwork.js)
  var projections=new Map();
  // Google's points come in road order, so each is first looked for just past the last one's match; a point not on
  // that stretch (within the .015 mi the matcher uses) falls back to the whole-piece search.
@@ -84,7 +85,7 @@
   for(var i=Math.max(1,hint-2);i<m.pts.length&&m.cum[i-1]<=limit;i++){var a=m.pts[i-1],b=m.pts[i],ax=a.lng*kx,ay=a.lat*ky,dx=b.lng*kx-ax,dy=b.lat*ky-ay,L2=dx*dx+dy*dy,t=L2>0?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L2)):0,qx=ax+t*dx-px,qy=ay+t*dy-py,off=Math.sqrt(qx*qx+qy*qy);if(!best||off<best.offset)best={along:m.cum[i-1]+t*(m.cum[i]-m.cum[i-1]),offset:off,seg:i};}
   return best&&best.offset<=.015?best:null;}
  async function projectShared(m,p,valid){var key=T.encodePolyline(m.pts)+'|'+m.totalMi+'|'+T.encodePolyline(p.pts),job=projections.get(key);if(!job){job=(async function(){return projectAll(m,p);})();projections.set(key,job);job.catch(function(){if(projections.get(key)===job)projections.delete(key);});while(projections.size>128)projections.delete(projections.keys().next().value);}return job;}
- async function projectAll(m,p){var rows=[],hint=-1;for(var k=0;k<p.pts.length;k++){var x=hint>0?follow(m,p.pts[k],hint,k?p.cum[k]-p.cum[k-1]:0):null;if(!x){x=T.project(m,p.pts[k]);x.seg=x.offset<=.015?segAt(m,x.along):-1;}hint=x.seg;rows.push(x);if(k%128===127)await new Promise(function(r){setTimeout(r,0);});}return rows;}
+ async function projectAll(m,p){var rows=[],hint=-1;for(var k=0;k<p.pts.length;k++){var x=hint>0?follow(m,p.pts[k],hint,k?p.cum[k]-p.cum[k-1]:0):null;if(!x){x=T.project(m,p.pts[k]);x.seg=x.offset<=.015?segAt(m,x.along):-1;}hint=x.seg;rows.push(x);if(k%128===127)await rest();}return rows;}
  async function readAsync(body,clock,m,valid,minCover){var sources=parse(body,clock),best=null;if(minCover==null)minCover=.7;
   for(var i=0;i<sources.length;i++){var p=sources[i],projected=await projectShared(m,p,valid);if(valid&&!valid())throw Error('Traffic lookup cancelled');var x=match(p,m,projected);if(!best||x.coverage>best.coverage)best=x;}
   if(!best||best.coverage<minCover||!(best.coverage>0))throw mismatch(best);return best;
@@ -99,7 +100,7 @@
   var a=T.project(cached,m.pts[0]),b=T.project(cached,m.pts[m.pts.length-1]);if(a.offset>.015||b.offset>.015||b.along<=a.along||Math.abs(t-ob.depart-cached.timeTo(a.along)*1000)>150000)return null;
   var sub=F.slice(cached,a.along,b.along);if(sub.segs.some(function(s){return s.forecast===false;}))return null;
   var data=[[0,0]];sub.segs.forEach(function(s){data.push([s.to*MI,s.t1]);});var p={pts:sub.pts,cum:sub.cum,meters:sub.totalMi*MI,seconds:sub.durationSec,low:sub.durationSec,high:sub.durationSec,data:data},projected=[];
-  for(var k=0;k<p.pts.length;k++){if(k%128===0&&valid&&!valid())throw Error('Traffic lookup cancelled');projected.push(T.project(m,p.pts[k]));if(k%128===127)await new Promise(function(r){setTimeout(r,0);});}var result=match(p,m,projected);return result.coverage>=.95?result:null;
+  for(var k=0;k<p.pts.length;k++){if(k%128===0&&valid&&!valid())throw Error('Traffic lookup cancelled');projected.push(T.project(m,p.pts[k]));if(k%128===127)await rest();}var result=match(p,m,projected);return result.coverage>=.95?result:null;
  }
  function create(io){
   // tune: lookahead reads (speculate) use only reader slots no route is waiting on; a piece whose real departure lands
@@ -134,7 +135,7 @@
     var gap=null,checked=0,positions=new Map();
     function position(p){var k=p.lat+'|'+p.lng,r=positions.get(k);if(!r){r=T.project(m,p);positions.set(k,r);}return r;}
     for(var record of io.observations(m,t,ttl,o.avoid)||[]){
-      if(++checked%16===0){await new Promise(function(r){setTimeout(r,0);});if(!valid())throw Error('Traffic lookup cancelled');}
+      if(++checked%16===0){await rest();if(!valid())throw Error('Traffic lookup cancelled');}
       if(record.gap){var delta=record.gap.depart-t;if(!Number.isFinite(delta)||delta< -150000||delta>m.durationSec*1000+150000)continue;var gs=position(record.gap.first),ge=position(record.gap.last);if(gs.offset<=.015&&gs.along>.02&&gs.along<m.totalMi-.02&&ge.along>gs.along+.02&&Number.isFinite(record.gap.depart)&&Math.abs(record.gap.depart-t-m.timeTo(gs.along)*1000)<=150000)gap=gap==null?gs.along:Math.min(gap,gs.along);continue;}
       var ob=record.observation;if(!ob||!ob.pts||!ob.pts.length||ob.avoidKey!==avoidKey(o.avoid)||!usable(record.profile))continue;
       var shared=await reuse(ob,m,t,valid);if(!valid())throw Error('Traffic lookup cancelled');
