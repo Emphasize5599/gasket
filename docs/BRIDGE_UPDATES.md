@@ -17,8 +17,8 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 | Low bridges the road goes under | 18,745 | 19,622 (765 changed, 1,059 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,620 (81 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,171 |
-| Posted weight limits with tons | 2,079 | 4,510 (1,478 from Oklahoma, 628 from the federal file, 181 from Texas, 127 from Missouri, 13 from Connecticut, 4 from Washington) |
-| Marked posted, tons unknown | 410 | 367 |
+| Posted weight limits with tons | 2,079 | 5,216 (1,478 from Oklahoma, 629 from the federal file, 484 from Louisiana, 207 from Virginia, 191 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
+| Marked posted, tons unknown | 410 | 312 |
 
 For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer are.
 
@@ -36,7 +36,7 @@ For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer a
 
 **Weights from the federal file**
 
-1. Used only for states without a list of their own, and not for Virginia, Louisiana and Alabama, which the owner left out. Missouri and Oklahoma have their own lists, so the federal tons aren't used there either. Texas and Washington use both, because their own lists don't have every bridge; a bridge in the state's list isn't taken from the federal file as well.
+1. Used only for states without a list of their own. Missouri, Oklahoma, Louisiana and Virginia have their own, so the federal tons aren't used there. Texas, Washington and Alabama use both, because their own lists don't have every bridge; a bridge in the state's list isn't taken from the federal file as well.
 2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
 3. "No longer posted" only removes a note about unknown tons. It never removes a limit.
 4. Missouri's 2018 list gives way to MoDOT's undated but newer layer. 13 of its limits are gone because a new bridge (2019 or later, not posted) stands within 100 m on the same road over the same thing (`replaced` in the file).
@@ -82,7 +82,7 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 | State | Our low bridges | Newest inspection | Same | Lowered | Raised | Added | Kept against a higher or odd number | No height in the new file | Not matched | Railroad heights | Tons |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | AK | 18 | 2026-02 | 10 | 0 | 0 | 0 | 1 | 0 | 7 |  | 1 |
-| AL | 93 | 2026-05 | 61 | 6 | 2 | 27 | 4 | 4 | 16 |  |  |
+| AL | 93 | 2026-05 | 61 | 6 | 2 | 27 | 4 | 4 | 16 |  | 1 |
 | AR | 91 | 2026-06 | 81 | 3 | 1 | 1 | 1 | 1 | 4 |  |  |
 | AZ | 156 | 2026-01 | 79 | 0 | 0 | 2 | 1 | 0 | 76 |  | 1 |
 | CA | 1339 | 2026-05 | 1246 | 2 | 1 | 12 | 2 | 55 | 33 |  |  |
@@ -133,7 +133,7 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 | WI | 391 | 2026-01 | 348 | 1 | 15 | 3 | 13 | 3 | 11 |  |  |
 | WV | 274 | 2026-06 | 60 | 1 | 54 | 7 | 21 | 121 | 17 |  | 217 |
 | WY | 132 | 2026-03 | 106 | 4 | 6 | 12 | 2 | 0 | 14 |  |  |
-| **All** | 21320 | | 13007 | 394 | 424 | 1276 | 655 | 5500 | 1327 | 751 | 747 |
+| **All** | 21320 | | 13007 | 394 | 424 | 1276 | 655 | 5500 | 1327 | 751 | 748 |
 
 Checked with the 2026 file and nothing to change for clearances: Alaska, Delaware, New Mexico, Puerto Rico. No height changed, and only a few bridges were added, in Arizona, Georgia, Kansas, Michigan, South Carolina and South Dakota. Arizona, New Mexico, New Jersey, Maine, Rhode Island and Pennsylvania have many bridges the new file doesn't clearly match; those are unchanged.
 

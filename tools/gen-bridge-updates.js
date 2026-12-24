@@ -9,8 +9,8 @@ const OLD = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FAC
 const ST = { AL: 1, AK: 2, AZ: 4, AR: 5, CA: 6, CO: 8, CT: 9, DE: 10, DC: 11, FL: 12, GA: 13, HI: 15, ID: 16, IL: 17, IN: 18, IA: 19, KS: 20, KY: 21, LA: 22, ME: 23, MD: 24, MA: 25, MI: 26, MN: 27, MS: 28, MO: 29, MT: 30, NE: 31, NV: 32, NH: 33, NJ: 34, NM: 35, NY: 36, NC: 37, ND: 38, OH: 39, OK: 40, OR: 41, PA: 42, RI: 44, SC: 45, SD: 46, TN: 47, TX: 48, UT: 49, VT: 50, VA: 51, WA: 53, WV: 54, WI: 55, WY: 56, PR: 72 };
 const NAME = Object.fromEntries(Object.entries(ST).map(([k, v]) => [v, k]));
 
-/** Weight limits from the federal file: not for states with a list of their own (it is newer), nor for those the owner left out. */
-const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO'], LEFT_OUT = ['VA', 'LA', 'AL'];
+/** Weight limits from the federal file: not for states with a list of their own (it is newer; Louisiana's and Virginia's signs show other tons than the file). */
+const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO', 'LA', 'VA'];
 
 const SOURCES = {
   N: { name: 'National Bridge Inventory 2026 (FHWA)', date: '2026-08-04', link: 'https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm' },
@@ -140,7 +140,7 @@ function build(old, fresh, states, railAt) {
     // weight limits: the same bridge, with a sign that is up
     if (!r || !near || shared.get(r.id).size > 1 || !r.ps) continue; const st = NAME[s], posted = v(o, 'OPEN_CLOSED_POSTED_041') === 'P';
     if (posted && r.ps[1] === 'PO' && ['02', '06', '14', '16'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { out.open.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins)]); tally(s).opened++; }
-    const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || LEFT_OUT.includes(st) || !(c >= 1 && c <= 5)) continue;
+    const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || !(c >= 1 && c <= 5)) continue;
     const w = signs(r.ep); if (w) { out.weights.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins), ...w, +(+v(o, 'LATDD')).toFixed(5), +(+v(o, 'LONGDD')).toFixed(5), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), clean(v(o, 'FEATURES_DESC_006A'), 24), clean(v(o, 'FACILITY_CARRIED_007'), 40)]); tally(s).tons++; }
   }
   // which signs of Texas are for ordinary trucks: its own list doesn't say

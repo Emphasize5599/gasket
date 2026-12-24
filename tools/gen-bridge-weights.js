@@ -31,9 +31,9 @@ async function byId(u, where, outFields) {
   for (let i = 0; i < ids.length; i += 100) { const j = await get(u + '/query', { objectIds: ids.slice(i, i + 100).join(), outFields, returnGeometry: 'true', outSR: 4326 }); rows.push(...j.features.map(f => ({ ...bare(f.attributes), _g: f.geometry }))); await wait(300); }
   return rows;
 }
-async function pdf(u) {
+async function pdf(u, how = '-raw') {
   const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }), f = path.join(require('os').tmpdir(), 'bridge-weights-' + process.pid + '.pdf'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
-  try { return require('child_process').execFileSync('pdftotext', ['-raw', f, '-'], { encoding: 'utf8' }).split(/\r?\n/).map(line => ({ line })); } finally { fs.unlinkSync(f); }
+  try { return require('child_process').execFileSync('pdftotext', [how, f, '-'], { encoding: 'utf8' }).split(/\r?\n/).map(line => ({ line })); } finally { fs.unlinkSync(f); }
 }
 
 /** A posted number in short tons, or null. PennDOT's 12.999999 is 13; a sign has whole or half tons. */
@@ -128,7 +128,18 @@ const SOURCES = {
     row: r => r._g && { id: r.STRUCTURE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE).replace(/^IS /, 'I '), under: r.FEATURE, ...all(tons(r.POSTING_CATEGORY)) } },
   // A list of 2018 can only warn. Its page states no terms (docs/BRIDGE_WEIGHTS.md).
   MO: { on: true, warn: true, st: '29', name: 'Missouri MoDOT 2018', noPlaces: true, older: 'MO26', read: () => pdf('https://www.modot.org/media/20416'),
-    row: r => { const m = /^[A-Z]\d{4} (IS|US|MO|RT|LP|BU|SP|RP) ?(\S+) (.+?) (\d\d)$/.exec(r.line); return m && { id: null, over: m[1].replace('IS', 'I') + ' ' + m[2], tail: m[3], under: '', ...all(tons(m[4])) }; } }
+    row: r => { const m = /^[A-Z]\d{4} (IS|US|MO|RT|LP|BU|SP|RP) ?(\S+) (.+?) (\d\d)$/.exec(r.line); return m && { id: null, over: m[1].replace('IS', 'I') + ' ' + m[2], tail: m[3], under: '', ...all(tons(m[4])) }; } },
+
+  // ---- on by the owner's decision of 2026-12-24 (docs/BRIDGE_WEIGHTS.md). LA and VA: the federal file's tons aren't used, they don't fit the states' signs ----
+  // One line a bridge, state-owned ones only: ratings, then H truck, 2 axles, 3 axles, concrete truck, 18-wheeler, 6 axles, school bus, two emergency vehicles. -- = no limit for that kind.
+  AL: { on: true, st: '01', name: 'Alabama ALDOT 2022', key: s => s, read: () => pdf('https://www.dot.state.al.us/business/permits/pdf/BridgePostingReport.pdf', '-table'),
+    row: r => { const m = /^\s*\d+\s+[A-Z]([A-Z]{2})0*(\d+) \S+\s+(\d{6})\s+[\d.]+\s+[\d.]+((?:\s+(?:--|\d+)){9})\s*$/.exec(r.line), t = m && m[4].trim().split(/\s+/).map(tons); return m && { id: m[3], over: m[1] + ' ' + m[2], under: '', t2: least(t[0], t[1]), t3: least(t[2], t[3]), tc: least(t[4], t[5]) }; } },
+  // The sign as text: 15-25 = single trucks 15, combinations 25; 05--- = 5 for all; XX = no number for combinations. Listed as open for traffic, yet with a limit: only a warning.
+  LA: { on: true, st: '22', name: 'Louisiana DOTD', key: s => s, read: () => layer('https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0', "PostedLoadLimit IS NOT NULL AND PostedLoadLimit<>'-----'", 'OBJECTID,StructureNumber,FacilityCarried,FeatureIntersected,PostedLoadLimit,OpenPostedClosed'),
+    row: r => { const m = /^(\d\d)-(--|XX|\d\d)-?$/.exec(String(r.PostedLoadLimit).trim()), a = m && tons(m[1]); return m && r._g && !/^[KG]$/.test(r.OpenPostedClosed || '') && { id: r.StructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried, under: r.FeatureIntersected, doubt: r.OpenPostedClosed !== 'P', t2: a, t3: a, tc: m[2] === '--' ? a : tons(m[2]) }; } },
+  // One number for all, or one for single trucks and one for semis. SHV (4 to 7 axles) and emergency vehicles aren't used. UND: the road below.
+  VA: { on: true, st: '51', name: 'Virginia VDOT', key: s => s, read: () => layer('https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0', "OPPOSTCL='P' AND STRUCTURE_LOCATION_TYPE_CD='MST' AND (POST_CAPAC_STD>0 OR POST_CAPAC_SINGLE>0 OR POST_CAPAC_SEMI>0)", 'OBJECTID,FEDERAL_STRUCTURE_ID,ROUTE_COMMON_NAME,FEATURES_INTERSECTED,POST_CAPAC_STD,POST_CAPAC_SINGLE,POST_CAPAC_SEMI'),
+    row: r => { const g = tons(r.POST_CAPAC_STD), one = least(g, tons(r.POST_CAPAC_SINGLE)); return r._g && { id: r.FEDERAL_STRUCTURE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE_COMMON_NAME || '').replace(/ \(.*$/, '').replace(/^([A-Z]+-\d+)[NSEW]\b/, '$1').replace(/^([A-Z]+)-/, '$1 '), under: r.FEATURES_INTERSECTED, t2: one, t3: one, tc: least(g, tons(r.POST_CAPAC_SEMI)) }; } }
 };
 
 const FIELDS = ['OBJECTID', 'STATE_CODE_001', 'STRUCTURE_NUMBER_008', 'RECORD_TYPE_005A', 'FEATURES_DESC_006A', 'FACILITY_CARRIED_007', 'FUNCTIONAL_CLASS_026', 'YEAR_RECONSTRUCTED_106', 'OPEN_CLOSED_POSTED_041', 'STRUCTURE_LEN_MT_049', 'OPERATING_RATING_064', 'LATDD', 'LONGDD'];
