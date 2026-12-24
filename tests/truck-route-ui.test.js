@@ -148,7 +148,18 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
       await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]');
       assert.match(await p.innerText('[data-truck-low]'), /probably drives across a bridge with low framing[\s\S]*Leg 2: US 70 over SNAKE RIVER, which you drive across: listed at 11 ft 6 in above its deck\./); assert.match(await p.innerText('[data-truck-low-leg="1:0"]'), /^Probably drives across a bridge with low framing/); assert.ok(!/probably drives across/.test(await p.innerText('.truck-watch')), 'said once');
       await p.locator('[data-truck-low]').scrollIntoViewIfNeeded(); await shot('across'); await ask(); assert.match(await p.innerText('#cfm'), /which you drive across/); await p.click('#cfmYes'); await gone();
-      await p.evaluate(() => { LowBridges.open = __open; __v.noWay = false; });
+      // a bridge it is probably too heavy for (from a list that only warns), and one that may be posted
+      await p.evaluate(() => {
+        LowBridges.open = __open; window.__limits = BridgeWeights.open; const at = m => Math.round((-92 + m / 56.6) * 1e5).toString(36), first = (35e5).toString(36);
+        BridgeWeights.open = () => __limits({ date: '2025-08-11', sources: [{ name: 'Test DOT', read: '2026-12-23' }], text: [first, at(200), 20, 'SNAKE RIVER', 'US 70', 0, 12, 14, 18, 'w'].join('|'), rated: [first, at(230), 20, 'BEAR CREEK', 'US 70', 8].join('|') });
+        window.__light = __rig; __rig = Object.assign({}, __rig, { heightIn: 163.25, weightLb: 40001, towing: true });
+      });
+      await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]'); assert.equal(await p.locator('[data-truck-low]').count(), 0);
+      assert.match(await p.innerText('[data-truck-heavy]'), /Your rig is probably too heavy for a bridge on this route[\s\S]*Leg 2: US 70 bridge over SNAKE RIVER, which you drive across: limit 18 tons \(36,000 lb\) for a truck with a trailer \(Test DOT\)\. Your rig is 40,001 lb\.[\s\S]*Check the sign before you cross/);
+      assert.match(await p.innerText('[data-truck-heavy-leg="1:0"]'), /^Probably too heavy for a bridge/); assert.match(await p.innerText('.truck-watch'), /A bridge on this route may have a posted weight limit; the tons aren’t known: US 70 bridge over BEAR CREEK/); assert.ok(!/SNAKE RIVER/.test(await p.innerText('.truck-watch')), 'said once');
+      await p.locator('[data-truck-heavy]').scrollIntoViewIfNeeded(); await shot('weight-limit'); await ask(); assert.match(await p.innerText('#cfm'), /Possible weight limit[\s\S]*18 tons[\s\S]*40,001 lb[\s\S]*Google Maps won’t warn you about it/); await p.waitForTimeout(250); await shot('weight-limit-ask'); await p.click('#cfmYes'); await gone();
+      await back(); assert.match(await p.innerText('[data-truck-heavy-tile]'), /probably too heavy for a bridge/); await open(); await p.waitForSelector('[data-truck-heavy]');
+      await p.evaluate(() => { BridgeWeights.open = __limits; __rig = __light; __v.noWay = false; });
 
       // departure time and traffic: off, on, unreadable, and a trip that now leaves at another time
       const again = async () => { await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-busy]', { state: 'detached' }); await p.waitForSelector('[data-truck-ok]'); }, note = () => p.innerText('[data-truck-traffic]'), reopen = async () => { await back(); await open(); await p.waitForSelector('[data-truck-ok]'); };

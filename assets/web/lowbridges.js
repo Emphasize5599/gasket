@@ -44,15 +44,16 @@
     return (names || []).some(function (x) { var p = plain(x), k = numbers(p); if (k.length) return k.some(function (q) { return n.indexOf(q) >= 0; }); var q = core(p); return q.length > 2 && (c.indexOf(' ' + q + ' ') >= 0 || q.length > 5 && c.replace(/ /g, '').indexOf(q.replace(/ /g, '')) >= 0); });
   }
 
-  /** Listed bridges lower than needCm within reach of a line {pts, cum, length}, with where they are along it. */
+  /** needCm can be a function instead, saying which bridges count (bridgeweights.js).
+   *  Listed bridges lower than needCm within reach of a line {pts, cum, length}, with where they are along it. */
   function near(db, line, needCm, reachM) {
-    needCm = Math.round(needCm);      // the list has whole centimeters: 13'9" is 419 there and 419.1 in full, and was refused for that
+    var counts = typeof needCm === 'function' ? needCm : function (q) { return q.cm < needCm; }; if (counts !== needCm) needCm = Math.round(needCm);      // the list has whole centimeters: 13'9" is 419 there and 419.1 in full, and was refused for that
     var out = new Map(), P = line.pts, reach = reachM || 200, seen = {};
     for (var i = 1; i < P.length; i++) {
       var a = P[i - 1], b = P[i], kx = 111320 * Math.cos(a[0] * RAD), ky = 110574, dx = (b[1] - a[1]) * kx, dy = (b[0] - a[0]) * ky, L2 = dx * dx + dy * dy, pad = 0.003;
       var y0 = Math.floor((Math.min(a[0], b[0]) - pad) / CELL), y1 = Math.floor((Math.max(a[0], b[0]) + pad) / CELL), x0 = Math.floor((Math.min(a[1], b[1]) - pad) / CELL), x1 = Math.floor((Math.max(a[1], b[1]) + pad) / CELL);
       for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
-        var k = y + ',' + x, l = seen[k]; if (l === undefined) l = seen[k] = (db.grid.get(k) || []).filter(function (q) { return q.cm < needCm; });
+        var k = y + ',' + x, l = seen[k]; if (l === undefined) l = seen[k] = (db.grid.get(k) || []).filter(counts);
         for (var j = 0; j < l.length; j++) {
           var q = l[j], ex = (q.lng - a[1]) * kx, ey = (q.lat - a[0]) * ky, t = L2 ? Math.max(0, Math.min(1, (ex * dx + ey * dy) / L2)) : 0, off = Math.hypot(ex - dx * t, ey - dy * t);
           if (off > reach) continue; var at = line.cum[i - 1] + (line.cum[i] - line.cum[i - 1]) * t, h = out.get(q.id); if (!h) out.set(q.id, h = { bridge: q, passes: [] });
@@ -89,6 +90,7 @@
     here = run ? run.names : (pieces.find(function (x) { return x.to >= p.d; }) || pieces[pieces.length - 1]).names || [];
     // River Road over WALLOOMSAC RIVER isn't the road beneath
     var top = carries(here), water = WATER.test(plain(b.under)); if (!top && (!close || !water && named(here, b.under))) return null;      // too far off, or the road beneath
+    hit.road = top;      // the listed road's name is on it
     if (run) {
       var long = run.to - run.from, cut = run.from < 1 || run.to > line.length - 1, fits = !cut && b.lenM > 0 && Math.abs(long - b.lenM) <= Math.max(12, b.lenM * 0.35);
       hit.d = cut && long > 200 ? p.d : (run.from + run.to) / 2;
@@ -135,6 +137,6 @@
     return a === n && n ? 'drives across ' + (n === 1 ? 'a bridge' : n + ' bridges') + ' with low framing' : a ? 'goes under or across ' + n + ' low bridges' : 'goes under ' + (n === 1 ? 'a low bridge' : n + ' low bridges');
   }
 
-  var api = { open: open, near: near, check: check, named: named, numbers: function (s) { return numbers(plain(s)); }, height: height, label: label, room: room, meets: meets };
+  var api = { open: open, near: near, check: check, crossing: crossing, named: named, numbers: function (s) { return numbers(plain(s)); }, height: height, label: label, room: room, meets: meets };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LowBridges = api;
 })(typeof window === 'undefined' ? globalThis : window);
