@@ -4,6 +4,7 @@
 //   apply <map.tar> <list.json>                                     adds it to a map
 //   hops <map.tar>                                                 is a long hop ever looser than a road under it?
 //   compare <a.tar> <b.tar>                                         are the limits on every road the same?
+//   heights <map.tar> <cm> <south,west,north,east>                 main roads there with a lower height limit
 const fs = require('fs');
 const B = require('../umbrel-store/gasket-valhalla/bans.js');
 const [cmd, a, b, c, d] = require.main === module ? process.argv.slice(2) : [];
@@ -61,6 +62,14 @@ if (cmd === 'list') {
   const h = hops(a);
   console.log(`long hops ${h.checked}, limits of roads under them ${h.limits}, looser than a road: ${h.bad.length}, stricter for trucks than every road: ${h.strict}`);
   h.bad.slice(0, 12).forEach((s) => console.log('  ' + s)); if (h.bad.length) process.exitCode = 1;
+} else if (cmd === 'heights') {
+  const [s, w, n, o] = c.split(',').map((x) => x * 1e6), out = new Map();
+  for (const { id, t, p, by } of edges(a)) if ((id & 7) === 0) for (const [k, rs] of by) {
+    const e = p.edgeAt + k * B.EDGE, low = rs.filter((r) => r.type === 1 && r.value < BigInt(b)); if (!low.length) continue;
+    const i = B.infoAt(t, p, e), l = B.shape(t, i, B.isForward(t, e)), at = l.find((x) => { const [y, z] = x.split(',').map(Number); return y >= s && y <= n && z >= w && z <= o; }); if (!at) continue;
+    const key = (B.isShortcut(t, e) ? 'long hop' : 'way ' + B.wayId(t, i)) + ' ' + (B.isForward(t, e) ? 'forward' : 'backward') + ' ' + low.map((r) => Number(r.value) / 100 + ' m').join('/'); if (!out.has(key)) out.set(key, l[0] + ' to ' + l[l.length - 1]);
+  }
+  console.log(`${out.size} main road pieces and long hops with less than ${b / 100} m there`); for (const [k, v] of out) console.log('  ' + k + ', ' + v);
 } else if (cmd === 'compare') {
   const sum = (file) => {
     const m = new Map(); let shortcuts = 0, limited = 0, tiles = 0;

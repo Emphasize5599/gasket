@@ -6,7 +6,7 @@
 const fs = require('fs');
 
 const HEADER = 272, NODE = 32, TRANSITION = 8, EDGE = 48, EXT = 8, RESTRICTION = 16, BLOCK = 512;
-const LENGTH = 3, WEIGHT = 4, TIMED_ALLOWED = 6, DESTINATION = 8, AXLES = 9, TRUCK = 8;
+const HEIGHT = 1, LENGTH = 3, WEIGHT = 4, TIMED_ALLOWED = 6, DESTINATION = 8, AXLES = 9, TRUCK = 8;
 const SHIFTED = [96, 100, 104, 108, 216, 220, 224, 228]; // header fields that are offsets to data after the restrictions
 
 // ---- the tar and its index ----
@@ -97,11 +97,12 @@ const truckStep = (tonnes) => 6 + STEPS.filter((s) => s < Math.round(tonnes * 10
 //   ways as above. raise: a weight limit with one of the old values gets the new one; any other value stays as it is.
 //   On a map built with today's rules nothing is raised; there it only gives buses the lower limit back.
 // sourced = { tiles, ways, roads: where each comes from }: limits OpenStreetMap doesn't have, from official pages.
+//   heights: { id: [old value, new value] }: a height tag that is known to be wrong. Only exactly that value is replaced, on that road only.
 // 0.1.2 reads version, tiles and ways, and ignores the rest.
 // A type 8 rule (only trips that end there, at some hours) replaces the type 6 one an older map has for the same hours.
 /** The tile a point ("lat,lon") is in. */
 const tileAt = (p, level) => { const [lat, lon] = p.split(',').map((v) => v / 1e6), size = [4, 1, 0.25][level]; return (Math.floor((lat + 90) / size) * (360 / size) + Math.floor((lon + 180) / size)) * 8 + level; };
-const TYPES = { 3: 'length', 4: 'weight', 9: 'axles' };
+const TYPES = { 1: 'height', 3: 'length', 4: 'weight', 9: 'axles' };
 const name = (r) => `${TYPES[r.type] || 'rule ' + r.type} ${r.value} for modes ${r.modes}${r.except ? ' except deliveries' : ''}`;
 /** The part of the list a map needs. all: built without truck-limits.lua. semi: built with its first version (0.1.2).
  *  sourced: built with today's, which reads everything OpenStreetMap has.
@@ -115,10 +116,11 @@ function pick(list, parts, strict) {
     const split = (r) => (r[1] === WEIGHT && r[2] & TRUCK && (up.from.has(BigInt(r[4])) || r[4] === to) ? [[r[0], WEIGHT, TRUCK, r[3], to], [r[0], WEIGHT, r[2] & ~TRUCK, r[3], single]].filter((x) => x[2]) : [r]);
     if (rules.has(Number(w))) rules.set(Number(w), rules.get(Number(w)).flatMap(split));
   }
-  return { rules, raise, tiles: [...new Set(use.concat(raise.size ? list.semi : []).flatMap((p) => p.tiles || []))] };
+  const heights = new Map(Object.entries(!strict && list.sourced && list.sourced.heights || {}).map(([w, v]) => [Number(w), v.map(BigInt)]));
+  return { rules, raise, heights, tiles: [...new Set(use.concat(raise.size ? list.semi : []).flatMap((p) => p.tiles || []))] };
 }
 /** What has to be added to each tile. Keeps no tiles in memory: a whole country would not fit. */
-function changes(fd, index, { rules, raise, tiles }) {
+function changes(fd, index, { rules, raise, heights, tiles }) {
   const changed = new Map(), closed = [], seen = new Set(), samples = [];
   const stats = { edges: 0, shortcuts: 0, kept: 0, left: [] };
   const open = (id) => { const e = index.at.get(id); if (!e) return null; const b = readTile(fd, e), t = parse(b); return { id, b, t, list: changed.get(id) || restrictions(b, t), dirty: false }; };
@@ -137,7 +139,7 @@ function changes(fd, index, { rules, raise, tiles }) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (isShortcut(x.b, e)) continue;
-      const i = infoAt(x.b, x.t, e), w = wayId(x.b, i), rule = rules.get(w), up = raise.get(w); if (!rule && !up) continue;
+      const i = infoAt(x.b, x.t, e), w = wayId(x.b, i), rule = rules.get(w), up = raise.get(w), tall = heights.get(w); if (!rule && !up && !tall) continue;
       seen.add(w);
       const f = isForward(x.b, e), mine = (rule || []).filter((r) => r[0] === (f ? 1 : 0)), before = seenOn(x, n);
       let any = false, raised = false; for (const r of mine) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
@@ -151,11 +153,13 @@ function changes(fd, index, { rules, raise, tiles }) {
         }
         if (raised) { any = add(x, n, AXLES, 8, up.except, BigInt(up.axles)) || any; mine.push([0, AXLES, 8, up.except, String(up.axles)]); }
       }
+      let higher = false;
+      if (tall) for (const r of x.list.filter((q) => q.edge === n && q.type === HEIGHT)) { if (r.value === tall[0]) { r.value = tall[1]; any = x.dirty = true; } higher = higher || r.value === tall[1]; }
       const lasting = mine.filter(lasts);
-      if (!any && !(lasting.length && (id & 7) < 2)) continue;
+      if (!any && !((lasting.length || higher) && (id & 7) < 2)) continue;
       const s = shape(x.b, i, f);
       if (any) { stats.edges++; note(x, n, before, [w]); if (samples.length < 5) { const [lat, lon] = s[s.length >> 1].split(',').map((v) => v / 1e6); samples.push({ lat, lon, way: w }); } }
-      if (lasting.length && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, way: w, raised });
+      if ((lasting.length || higher) && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, way: w, raised, higher });
     }
     keep(x);
   }
@@ -163,32 +167,32 @@ function changes(fd, index, { rules, raise, tiles }) {
   // the same limits. One that passes a raised road gets the lowest that is left on the roads under it.
   const starts = new Map(); for (const c of closed) { const k = c.level + ' ' + c.from; if (!starts.has(k)) starts.set(k, []); starts.get(k).push(c); }
   const over = (s, level) => {
-    const low = new Map(), ways = new Set(); let raised = false;
-    s.forEach((p, k) => { for (const c of starts.get(level + ' ' + p) || []) if (s.indexOf(c.to, k + 1) > 0) { ways.add(c.way); raised = raised || c.raised; for (const r of c.rules) { const q = r[1] + ' ' + r[2] + ' ' + r[3], o = low.get(q); if (!o || BigInt(r[4]) < BigInt(o[4])) low.set(q, r); } } });
-    return { low: [...low.values()], raised, ways };
+    const low = new Map(), ways = new Set(); let raised = false, higher = false;
+    s.forEach((p, k) => { for (const c of starts.get(level + ' ' + p) || []) if (s.indexOf(c.to, k + 1) > 0) { ways.add(c.way); raised = raised || c.raised; higher = higher || c.higher; for (const r of c.rules) { const q = r[1] + ' ' + r[2] + ' ' + r[3], o = low.get(q); if (!o || BigInt(r[4]) < BigInt(o[4])) low.set(q, r); } } });
+    return { low: [...low.values()], raised, higher, ways };
   };
   // The roads under those hops, however far they reach: the tiles come from the hop's own points.
   const wanted = new Map(), under = new Map();
   // They are only on the two upper levels, and one can start far from the road it passes, so all those tiles are read.
-  const upper = closed.length ? [...index.at.keys()].filter((id) => (id & 7) < 2) : [], raised = closed.some((c) => c.raised);
+  const upper = closed.length ? [...index.at.keys()].filter((id) => (id & 7) < 2) : [], raised = closed.some((c) => c.raised || c.higher);
   for (const id of raised ? upper : []) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
       const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e));
-      if (over(s, id & 7).raised) for (const p of s) { const t = tileAt(p, id & 7); if (!wanted.has(t)) wanted.set(t, new Set()); wanted.get(t).add(p); }
+      const o = over(s, id & 7); if (o.raised || o.higher) for (const p of s) { const t = tileAt(p, id & 7); if (!wanted.has(t)) wanted.set(t, new Set()); wanted.get(t).add(p); }
     }
   }
   for (const [id, points] of wanted) {
     const x = open(id); if (!x) continue;
-    const limits = new Map(); for (const r of x.list) if (r.type === WEIGHT) { if (!limits.has(r.edge)) limits.set(r.edge, []); limits.get(r.edge).push(r); }
+    const limits = new Map(); for (const r of x.list) if (r.type === WEIGHT || r.type === HEIGHT) { if (!limits.has(r.edge)) limits.set(r.edge, []); limits.get(r.edge).push(r); }
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (isShortcut(x.b, e)) continue;
       const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), k = (id & 7) + ' ' + s[0]; if (!points.has(s[0])) continue;
       if (!under.has(k)) under.set(k, []); under.get(k).push({ s, limits: limits.get(n) || [] });
     }
   }
-  /** Every weight limit on the roads under a hop. null when they don't add up to the whole hop: then its limit isn't raised. */
+  /** Every weight and height limit on the roads under a hop. null when they don't add up to the whole hop: then its limit isn't raised. */
   const limitsUnder = (s, level) => {
     const out = [];
     for (let k = 0; k < s.length - 1;) {
@@ -202,12 +206,12 @@ function changes(fd, index, { rules, raise, tiles }) {
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
       const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), o = over(s, id & 7); if (!o.ways.size) continue;
-      const before = seenOn(x, n), limits = o.raised ? limitsUnder(s, id & 7) : null; let any = false;
-      if (o.raised && !limits) stats.kept++;
-      if (limits) {
+      const before = seenOn(x, n), all = o.raised || o.higher ? limitsUnder(s, id & 7) : null, limits = o.raised && all; let any = false;
+      if ((o.raised || o.higher) && !all) stats.kept++;
+      if (all) for (const type of [o.raised && WEIGHT, o.higher && HEIGHT].filter(Boolean)) {
         // Worked out again from the roads: for trucks and for the rest, the lowest, with and without an exception for deliveries.
-        const low = new Map(); for (const r of limits) for (const modes of [r.modes & TRUCK, r.modes & ~TRUCK]) { const k = modes + ' ' + r.except, q = low.get(k); if (modes && (!q || r.value < q.value)) low.set(k, { edge: n, type: WEIGHT, modes, except: r.except, value: r.value }); }
-        const now = [...low.values()].filter((r) => !r.except || !low.has(r.modes + ' 0') || low.get(r.modes + ' 0').value > r.value), had = x.list.filter((r) => r.edge === n && r.type === WEIGHT), key = (l) => l.map(name).sort().join();
+        const low = new Map(); for (const r of all.filter((r) => r.type === type)) for (const modes of type === WEIGHT ? [r.modes & TRUCK, r.modes & ~TRUCK] : [r.modes]) { const k = modes + ' ' + r.except, q = low.get(k); if (modes && (!q || r.value < q.value)) low.set(k, { edge: n, type, modes, except: r.except, value: r.value }); }
+        const now = [...low.values()].filter((r) => !r.except || !low.has(r.modes + ' 0') || low.get(r.modes + ' 0').value > r.value), had = x.list.filter((r) => r.edge === n && r.type === type), key = (l) => l.map(name).sort().join();
         if (key(now) !== key(had)) { x.list = x.list.filter((r) => !had.includes(r)).concat(now); any = x.dirty = true; }
       }
       for (const r of o.low) if (!limits || r[1] !== WEIGHT) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;

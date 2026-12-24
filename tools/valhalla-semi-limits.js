@@ -3,6 +3,7 @@
 //   semi     bridges and roads with their own limit for tractor-trailers, from OpenStreetMap. The same rules as truck-limits.lua.
 //   sourced  limits OpenStreetMap doesn't have, from the official pages in tools/valhalla-sourced-limits.json.
 // usage: node tools/valhalla-semi-limits.js fetch <ways.json>          asks the Overpass API (a few minutes)
+//        node tools/valhalla-semi-limits.js sourced <bans.json>       writes only the second part again
 //        node tools/valhalla-semi-limits.js add <ways.json> <bans.json> writes both parts into the list
 const fs = require('fs');
 const B = require('../umbrel-store/gasket-valhalla/bans.js');
@@ -63,6 +64,16 @@ function tilesOf(t, points, into) {
 }
 const sorted = (s) => [...s].sort((a, b) => a - b);
 
+function sourced(list) {
+  const own = { tiles: new Set(), ways: {}, heights: {}, roads: [] };
+  for (const s of SOURCED.roads) {
+    const value = s.type === 'length' ? hundredths(Math.round(s.feet * 0.3048 * 100) / 100) : stored(s.pounds / 2000);
+    for (const w of s.ways) { own.ways[w] = [1, 0].map((d) => [d, s.type === 'length' ? LENGTH : WEIGHT, 72, 0, String(value)]); }
+    s.tiles.forEach((t) => own.tiles.add(t)); own.roads.push({ name: s.name, limit: s.type === 'length' ? s.feet + ' ft' : s.pounds + ' lb', source: s.source, checked: s.checked });
+  }
+  for (const s of SOURCED.heights) { own.heights[s.way] = [String(s.tagged), String(s.value)]; s.tiles.forEach((t) => own.tiles.add(t)); own.roads.push({ name: s.name, limit: `height ${s.value} cm instead of ${s.tagged}`, source: s.source, checked: s.checked }); }
+  list.sourced = { tiles: sorted(own.tiles), ways: own.ways, heights: own.heights, roads: own.roads };
+}
 function add(waysFile, listFile) {
   const list = JSON.parse(fs.readFileSync(listFile, 'utf8')), found = JSON.parse(fs.readFileSync(waysFile, 'utf8')), made = { tiles: new Set(), ways: {}, raise: {} };
   for (const e of found.elements) {
@@ -71,13 +82,7 @@ function add(waysFile, listFile) {
     if (r.raise || r.ways) tilesOf(e.tags, e.geometry.filter(Boolean), made.tiles);
   }
   list.semi = { tiles: sorted(made.tiles), ways: made.ways, raise: made.raise };
-  const own = { tiles: new Set(), ways: {}, roads: [] };
-  for (const s of SOURCED.roads) {
-    const value = s.type === 'length' ? hundredths(Math.round(s.feet * 0.3048 * 100) / 100) : stored(s.pounds / 2000);
-    for (const w of s.ways) { own.ways[w] = [1, 0].map((d) => [d, s.type === 'length' ? LENGTH : WEIGHT, 72, 0, String(value)]); }
-    s.tiles.forEach((t) => own.tiles.add(t)); own.roads.push({ name: s.name, limit: s.type === 'length' ? s.feet + ' ft' : s.pounds + ' lb', source: s.source, checked: s.checked });
-  }
-  list.sourced = { tiles: sorted(own.tiles), ways: own.ways, roads: own.roads };
+  sourced(list); const own = list.sourced;
   const { version, revision, tiles, ways, ...rest } = list;
   fs.writeFileSync(listFile, JSON.stringify({ version, revision: (revision || 1) + 1, tiles, ways, ...rest }));
   console.log(`${Object.keys(made.raise).length} roads with a limit for single trucks and another for tractor-trailers, ${Object.keys(made.ways).length} closed to more, ${Object.keys(own.ways).length} from official pages; ${list.semi.tiles.length} tiles; ${fs.statSync(listFile).size} bytes`);
@@ -103,5 +108,5 @@ async function fetchWays(out) {
 module.exports = { road, weight, length, stored, tilesOf };
 if (require.main === module) {
   const [cmd, a, b] = process.argv.slice(2);
-  if (cmd === 'fetch') fetchWays(a).catch((e) => { console.error(e.message); process.exit(1); }); else if (cmd === 'add') add(a, b); else { console.error('fetch <ways.json> | add <ways.json> <bans.json>'); process.exit(1); }
+  if (cmd === 'fetch') fetchWays(a).catch((e) => { console.error(e.message); process.exit(1); }); else if (cmd === 'add') add(a, b); else if (cmd === 'sourced') { const list = JSON.parse(fs.readFileSync(a, 'utf8')); sourced(list); list.revision++; fs.writeFileSync(a, JSON.stringify(list)); console.log('revision ' + list.revision); } else { console.error('fetch <ways.json> | sourced <bans.json> | add <ways.json> <bans.json>'); process.exit(1); }
 }

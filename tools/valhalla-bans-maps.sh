@@ -56,4 +56,8 @@ jq -e '.state=="ready" and .truckBans.state=="checked" and .truckBans.message==n
 # Informative: a 72 ft semi over CA 152 (Hecker Pass), CA 175 and WY 22, when those are on the map.
 for p in 'CA 152|36.9150,-121.7560|37.0050,-121.5680' 'CA 175|38.9730,-123.1160|39.0430,-122.9160' 'WY 22|43.4799,-110.7624|43.6000,-111.1100'; do IFS='|' read -r n f t <<<"$p"
   curl -s http://127.0.0.1:8002/route -d "{\"locations\":[{\"lat\":${f%,*},\"lon\":${f#*,}},{\"lat\":${t%,*},\"lon\":${t#*,}}],\"units\":\"miles\",\"costing\":\"truck\",\"costing_options\":{\"truck\":{\"height\":4.11,\"width\":2.59,\"length\":21.95,\"weight\":36.28,\"axle_count\":5}}}" | jq -c --arg n "$n" '[$n, .gasket.truckBans.state, .trip.summary.length // .error]'; done
+# I-95 between the George Washington Bridge and Hunts Point: which heights are left there, and a 13 ft 6 in truck both ways.
+node "$HERE/tools/valhalla-bans.js" heights "$D/maps/x-1/valhalla_tiles.tar" 411 40.805,-73.975,40.862,-73.835 || true
+for p in 'east|40.8545,-73.9700|40.8095,-73.8803' 'west|40.8095,-73.8803|40.8545,-73.9700' 'through east|40.8545,-73.9700|40.8890,-73.8180' 'through west|40.8890,-73.8180|40.8545,-73.9700'; do IFS='|' read -r n f t <<<"$p"; for h in 3.0 4.06 4.11 4.27; do
+  curl -s http://127.0.0.1:8002/route -d "{\"locations\":[{\"lat\":${f%,*},\"lon\":${f#*,}},{\"lat\":${t%,*},\"lon\":${t#*,}}],\"units\":\"miles\",\"costing\":\"truck\",\"costing_options\":{\"truck\":{\"height\":$h,\"width\":2.59,\"length\":21.95,\"weight\":36.28,\"axle_count\":5}}}" | jq -c --arg n "I-95 Bronx $n, $h m" '[$n, .trip.summary.length // .error, ([.trip.legs[]?.maneuvers[].street_names[]?] | unique | map(select(test("^I |Bruckner|Cross Bronx"))))]'; done; done
 [ $bad = 0 ] && say "all good" || { say "FAILED"; exit 1; }
