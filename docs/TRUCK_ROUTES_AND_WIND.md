@@ -40,7 +40,7 @@ Worked out from that curve for 65 mph (our calculation). Drag force compared wit
 | Source | What it has | Limits |
 |---|---|---|
 | US National Bridge Inventory, DOT-hosted copy [2] | 624,193 bridges; 91,866 over a highway, of which 246 have no usable height; 2,647 under 14 ft and 1,455 under 13 ft 6 in. | Copy last edited August 2025. **Railroad bridges can be missing:** nothing is listed within 250 m of the Durham NC "11 foot 8" bridge |
-| Same file, bridges with overhead framing | 1,372 with less than 14 ft above their own deck | Separate field (item 53) |
+| Same file, bridges with overhead framing | 1,372 with less than 14 ft above their own deck | Separate field (item 53). Built: [LOW_FRAMING.md](LOW_FRAMING.md) |
 | US railroad bridges [3] | 69,510 locations, typed above road / rail / water | 2022; **no heights** |
 | OpenStreetMap `maxheight` | 517,185 objects worldwide; 1,371 road segments in Alberta | Volunteer data. Comparison with 79 Arkansas bridges under 15 ft was not completed (query servers overloaded) |
 | Alberta list [4] | Heights by highway and direction | PDF, March 2019, two- and three-digit highways only, no coordinates |
@@ -220,7 +220,7 @@ driver taps Find truck route. Files: truckrouteui.js, truckroute.js, lowbridges.
 low-bridges, truck-drive, truck-route-ui.
 
 **Bridge list.** National Bridge Inventory, copy last edited 2025-08-11: 18,745 bridges over a road listed under 15 ft 1 in,
-made by tools/gen-low-bridges.js. It ships in the app (821 KB, 337 KB compressed) because it's small enough not to need a
+made by tools/gen-low-bridges.js. With 2,476 bridges whose own framing is low above their deck ([LOW_FRAMING.md](LOW_FRAMING.md)) it ships in the app (946 KB, 391 KB compressed) because it's small enough not to need a
 download, and is loaded only when a truck route is searched for. It has no heights for railroad bridges (they have their own list: [RAIL_BRIDGES.md](RAIL_BRIDGES.md)) and doesn't cover
 Canada. The rig plus 3 in must fit. Two excluded points go on the lower road, 20 m either side of the crossing; at most 50
 are sent (nearest to the trip first), and the finished route is always checked against the whole list. When the list names
