@@ -63,7 +63,7 @@ const patch = (m, raise, ways, extra) => { fs.rmSync(at('undo'), { force: true }
   // What broke 0.1.3 on the whole US: a road under the same hop gets a rule with the old (or the new) limit of the raised road.
   for (const v of ['500', '3628']) {
     const roads = one(1, []), t = patch(made(roads, over(roads, [[4, 233, 0, 500]])), { 1: ['3628', 8, 0, '500', '500'] }, { 2: [[1, 4, 233, 0, v]] });
-    assert.equal(t.r.strict, undefined, 'the full list'); assert.equal(t.safe.status, 0, t.safe.stdout); assert.match(t.safe.stdout, /looser than a road: 0, stricter for trucks than every road: 0/); assert.equal(t.l.hop, '4b:500 4t:' + v + ' 9:8');
+    assert.equal(t.r.strict, undefined, 'the full list'); assert.equal(t.safe.status, 0, t.safe.stdout); assert.match(t.safe.stdout, /looser than a road: 0, only for deliveries: 0, stricter for trucks than every road: 0/); assert.equal(t.l.hop, '4b:500 4t:' + v + ' 9:8');
   }
   // A lower limit three tiles further along the hop still counts.
   const far = row(5, 100); far[0].limits = [[4, 233, 0, 500]]; far[4].limits = [[4, 233, 0, 500]];
