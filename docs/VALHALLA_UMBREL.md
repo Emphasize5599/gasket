@@ -28,8 +28,9 @@ A map from 0.1.0 gets the same, but its travel times stay too long because it do
 
 - **The map file:** one tar with an index (which tile sits where) followed by the tiles. Valhalla 3.9 finds tiles only through the index. Changed copies of the affected tiles are added at the end of the file, then the index is pointed at them. The original tiles are never touched. A running Valhalla doesn't notice the added tiles, so it only has to stop for the last step, the index.
 - **The list:** `bans.json` holds what `truck-limits.lua` adds, by OpenStreetMap way and direction. It is made by building the US and Canada's tagged roads twice, with and without our rules, and keeping the difference (`tools/valhalla-bans.sh`). The list of 2026-12-23 has 26,958 roads in 527 map tiles (1.4 MB). So both ways follow the same rules.
-- **Long hops:** Valhalla also stores shortcuts over several roads. One that passes a banned road gets the same limits.
-- **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Before the switch everything is read back. After it, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it before Valhalla may open it, and begins again. If even that fails, no routes are given and the page says so. A newer list also starts from the original.
+- **Long hops:** Valhalla also stores shortcuts over several roads. One that passes a banned road gets the same limits. One that passes a bridge whose limit was raised for tractor-trailers gets its weight limits worked out again from every road under it, however far it reaches. If those roads don't add up to the whole hop, its old lower limit stays.
+- **If the full list can't be added:** the map is put back and only the limits are added, without raising any for tractor-trailers. No road is open then that the full list closes; tractor-trailers are only kept off more bridges. The roads closed to trucks are all in, so the state is `checked`, but `message` and `warning` say what is missing and name the roads. If that fails too, nothing is added and the state is `not_checked`.
+- **Safety:** what is needed to undo it is saved first (`bans.undo.json`, in the map's folder). Before the switch everything is read back and compared, and the whole list is worked out a second time, which must find nothing left to do. If it does, the error names the roads and what was left. After it, Valhalla opens the map, and it must report a limit on up to five of the roads. Any failure restores the file byte for byte. If the app is cut off halfway, the next start restores it before Valhalla may open it, and begins again. If even that fails, no routes are given and the page says so. A newer list also starts from the original.
 - **Refused:** another Valhalla version's map, an unexpected tile layout, an unreadable list, or less free disk space than the changed tiles of this map need (worked out before anything is written).
 - **Canada maps without the bans** (0.1.1, or when adding them failed) and the public server read `delivery @ (hours)` backwards. With a departure time, a truck may use such a road during its delivery-only hours, is kept off it when it is open, and finds no route to a stop on it then. This affects about 300 main road segments, nearly all around Montreal, and no road of any size in the US.
 - **Other delivery rules are ignored everywhere:** `delivery @ (axles>2)` or `(weight>32000lbs)`, without hours, isn't read by Valhalla or by our rules. About 700 US road segments have one, most of them in Delaware.
@@ -62,7 +63,7 @@ Compared with a map built new with today's rules: the same limits on every road 
 
 *Who says what:* the phone sends `axle_count: 5` only for a semi with a trailer hooked up. The gateway fills in every truck request without `axle_count`. An older phone app therefore gets the same answers as before: everyone is held to the lower limit.
 
-**The list** (`bans.json`, revision 2) has two new parts, made by `tools/valhalla-semi-limits.js`. After `tools/valhalla-bans.sh` makes a new list, run that tool again: it writes a new file without them.
+**The list** (`bans.json`, revision 2, now 3) has two new parts, made by `tools/valhalla-semi-limits.js`. After `tools/valhalla-bans.sh` makes a new list, run that tool again: it writes a new file without them.
 
 - `semi`, from OpenStreetMap on 2026-12-23, US only: 2,238 roads with two weight limits, and 734 road pieces with a limit only for tractor-trailers. Read: `maxweight:hgv_articulated`, `maxweightrating:hgv_articulated`, `maxlength:hgv_articulated`, and `… @ (trailer)` in `maxweight:hgv:conditional` or `maxweight:conditional`. No width, height or axle load tag of this kind exists in the US. A limit is raised only where the map still has the value the list expects.
 - `sourced`, from `tools/valhalla-sourced-limits.json`, which has the way ids:
@@ -94,6 +95,29 @@ The list is part of the app's image, so **the Umbrel app must be updated to 0.1.
 **Known, not corrected: buses on I-580 in Oakland.** Trucks over 4.5 tons are banned between San Leandro and Grand Avenue, but passenger buses and paratransit vehicles are exempt ([Caltrans](https://dot.ca.gov/programs/traffic-operations/legal-truck-access/restrict-list), read 2026-12-23). OpenStreetMap is right: `maxweight:hgv=4.5 st` is only for trucks. Our rules put it in Valhalla's field for every vehicle, so a coach goes by I-880: 14.7 miles instead of 10. Correcting it takes two changes: leave buses out of that limit on those 108 road pieces, and let the app's bus check use the road (it treats freeways closed to trucks as closed to buses, docs/BUS_ROUTES.md). Not done for every `maxweight:hgv` road, because many of those are weak bridges.
 
 **Not covered: winter on Teton Pass.** No trailer of any kind is allowed from November 15 to April 1, and that can start earlier. Valhalla's timed closures apply to all trucks, so adding it would also stop box trucks and buses, which are allowed. It needs the phone app: leave the pass out (`exclude_locations`) for a rig with a trailer on those dates. Until then **an empty semi or a pickup with a trailer can still be sent over it in winter**. Drivers of RVs, of anything with a trailer, and of vehicles of 10,000 lb or more must also certify first at [WY 22 Safe Pass](https://safepass.wyoroad.info); the app doesn't say so.
+
+### Fixed in 0.1.4: bans missing on large maps
+
+**What happened.** 0.1.3 raised old weight limits first and added new ones after. A long hop can pass both a bridge whose limit is raised (from 50,000 lb, say) and another road that gets a new limit of the same 50,000 lb. The check at the end took that new limit for the old one, changed it, and found it missing again. So it refused the whole list, and the map worked without any bans. A new limit equal to the raised one did the same. New Mexico, the only map this was tested on, has no such place. The whole US has.
+
+**A second fault, found on the way.** 0.1.3 looked only at the map tiles next to a raised bridge. A long hop with a lower limit further along could then be raised too, and **let a tractor-trailer over a bridge that is too weak for it**. A hop that started more than a tile away from a closed road could miss that road's limit; 0.1.2 has this one too. A limit with an exception for deliveries could also hide one without.
+
+**What changed.** A hop's weight limits are worked out from all roads under it, and hops are looked for on the whole map. The list is now revision 3, so a map that 0.1.3 did change is put back and done again when 0.1.4 starts. Nothing is downloaded.
+
+**How it is checked.** `tools/valhalla-bans.js hops <map.tar>` compares every long hop with the roads under it, apart from the code that makes the change. `tests/valhalla-bans.test.js` does it for 150 made-up maps, and `tools/valhalla-bans-maps.sh` for real ones (GitHub: "Truck bans on real maps", by hand).
+
+**Checked so far (2026-12-24):** the tests, and real maps of Arkansas (new install) and New Mexico (installed with 0.1.1, then updated). Not finished yet: the US Northeast with every road, and the whole US. So how long the update takes on a whole-US map isn't measured. If it takes over 30 minutes or fails, the map is put back and keeps working, marked as not checked.
+
+### One wrong height (0.1.4)
+
+I-95 east through the Bronx (OpenStreetMap way 950301343, under Castle Hill Ave) is tagged 12'2". That is the sign over the shoulder. The left lane's sign says 12'10" and the middle lane has none (Street View picture of 2026-09, read by the owner on 2026-12-24). New York posts 1 ft less than measured, so 13 ft 10 in fits. The tag sent every truck over 12 ft 2 in a long way round.
+
+- `sourced.heights` in `bans.json` replaces exactly 371 cm by 421 cm, on that road only. Any other value, or none, is left alone, so a later correction in OpenStreetMap wins.
+- It is done at the start on every map, installed or new. A long hop over the road gets the lowest height left on all its roads.
+- The source is in `tools/valhalla-sourced-limits.json`. After a change there: `node tools/valhalla-semi-limits.js sourced umbrel-store/gasket-valhalla/bans.json`.
+- The fallback without higher limits leaves it out too.
+
+**Counted, not changed (OpenStreetMap, 2026-12-24):** New York State has 562 road pieces open to trucks whose height tag stops a truck that needs 4.11 m (13 ft 6 in), but would let it through if the tag is a sign 1 ft too low. 440 of them are on tertiary roads or larger. Only 103 have a bridge of Gasket's measured list within 30 m. For 54 of those (45 bridges, 50 on larger roads) the measured height is 20 to 40 cm above the tag and at least 4.11 m, so they are likely signs. Among them is I-278, the Brooklyn-Queens Expressway: 12'9" tagged, 4.22 to 4.26 m measured. Not every tag is such a sign: the Lincoln and Holland Tunnels are among the 562.
 
 ### What will need a new install
 
@@ -151,7 +175,7 @@ A good answer is HTTP 200 with Valhalla's JSON. A route has one addition in fron
 
 `/route` is checked against the map's outline before Valhalla runs. `/trace_attributes` is checked only after Valhalla fails.
 
-Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress, truckBans}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times, or truck bans that could not be added), or null. `truckBans.state` is `checked`, `adding` or `not_checked`, with a sentence in `message` when it isn't `checked`. **An app must treat anything but `checked` as not checked, including an answer without `gasket`** (Gasket Truck Routes 0.1.1, or the public server). `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
+Status is always 200 with a good token: `{state, message, warning, area: {id, name}, mapDate, elevation, valhalla, progress, truckBans}`. `warning` is a sentence to show (a map from 0.1.0 with wrong travel times, truck bans that could not be added, or higher limits for tractor-trailers that could not), or null. `truckBans.state` is `checked`, `adding` or `not_checked`, with a sentence in `message` when it isn't `checked`. **An app must treat anything but `checked` as not checked, including an answer without `gasket`** (Gasket Truck Routes 0.1.1, or the public server). `state` is `ready`, `building`, `no_map`, `failed`, `starting` or `not_installed`. While a second area installs, `state` stays `ready` and `progress` is set.
 
 On the phone: `Companion.valhalla(settings, what, body, signal)` in `assets/web/companion.js`. It never rejects.
 
