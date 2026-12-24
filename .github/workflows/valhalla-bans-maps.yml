@@ -1,6 +1,7 @@
 name: Truck bans on real maps
 
-# By hand only: a long test, and it publishes nothing. One step per map, so the page shows how far it is.
+# By hand only: a long test, and it publishes nothing. The maps are built side by side, one step at a time, so the page
+# shows how far each is.
 # The map download is kept in GitHub's cache for a month (gone earlier if unused for 7 days). A run on main fills it for
 # every branch. The whole US with every road (11 GB) is over the 10 GB the repository may keep, so that one always downloads.
 on:
@@ -18,17 +19,52 @@ on:
 permissions:
   contents: read
 
+env:
+  AREA: ${{ startsWith(inputs.map, 'US Northeast') && 'north-america/us-northeast' || 'north-america/us' }}
+  ROADS: ${{ endsWith(inputs.map, 'tertiary roads and up') && 'major' || 'all' }}
+  WHOLE: ${{ endsWith(inputs.map, '(may not fit)') }}
+  OLD: /tmp/old
+  WORK: /mnt/work/map
+
 jobs:
+  download:
+    name: Download (${{ inputs.map }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Room and tools
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup &
+          sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null; wait
+          df -h / /mnt; free -g
+          # A fixed path, because the cache belongs to its path. It points to the disk with the most room.
+          big=$(df --output=avail,target / /mnt | tail -n +2 | sort -n | tail -1 | awk '{print $2}')
+          if [ "$big" = /mnt ]; then sudo mkdir -p /mnt/work; else sudo mkdir -p /work; sudo ln -s /work /mnt/work; fi
+          sudo chmod 777 /mnt/work/; mkdir -p "$WORK/osm"; echo "MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+      - name: Is it in the cache?
+        id: cache
+        if: env.WHOLE != 'true'
+        uses: actions/cache/restore@v4
+        with: { path: /mnt/work/map/osm, key: "osm-${{ env.AREA }}-${{ env.ROADS }}-${{ env.MONTH }}", lookup-only: true }
+      - name: Download the map
+        if: env.WHOLE != 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: tools/valhalla-bans-maps.sh fetch "$WORK" "$AREA" "$ROADS"
+      - name: Keep the download
+        if: env.WHOLE != 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: /mnt/work/map/osm, key: "osm-${{ env.AREA }}-${{ env.ROADS }}-${{ env.MONTH }}" }
+
   map:
-    name: ${{ inputs.map }}
+    name: Installed with ${{ matrix.rules }}
+    needs: download
     runs-on: ubuntu-latest
     timeout-minutes: 355
-    env:
-      AREA: ${{ startsWith(inputs.map, 'US Northeast') && 'north-america/us-northeast' || 'north-america/us' }}
-      ROADS: ${{ endsWith(inputs.map, 'tertiary roads and up') && 'major' || 'all' }}
-      WHOLE: ${{ endsWith(inputs.map, '(may not fit)') }}
-      OLD: /tmp/old
-      WORK: /mnt/work/map
+    strategy:
+      fail-fast: false
+      matrix:
+        rules: ${{ fromJSON(endsWith(inputs.map, '(may not fit)') && '["0.1.1"]' || '["0.1.1", "0.1.2", "today"]') }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -43,30 +79,29 @@ jobs:
           sudo chmod 777 /mnt/work/; mkdir -p "$WORK/osm"; echo "MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
           mkdir -p "$OLD"; for f in bans.js bans.json; do git show cee298f:umbrel-store/gasket-valhalla/$f > "$OLD/$f"; done
       - name: Map download from the cache
-        id: cache
         if: env.WHOLE != 'true'
         uses: actions/cache/restore@v4
-        with:
-          path: /mnt/work/map/osm
-          key: osm-${{ env.AREA }}-${{ env.ROADS }}-${{ env.MONTH }}
-      - name: Download the map
+        with: { path: /mnt/work/map/osm, key: "osm-${{ env.AREA }}-${{ env.ROADS }}-${{ env.MONTH }}" }
+      - name: Download, if it wasn't there
         run: tools/valhalla-bans-maps.sh fetch "$WORK" "$AREA" "$ROADS"
-      - name: Keep the download
-        if: env.WHOLE != 'true' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: /mnt/work/map/osm
-          key: osm-${{ env.AREA }}-${{ env.ROADS }}-${{ env.MONTH }}
       - name: Build the app's image
         run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
-      - name: Map installed with 0.1.1
-        run: tools/valhalla-bans-maps.sh map "$WORK" gasket-valhalla:test 0.1.1
-      - name: Map installed with 0.1.2
-        if: env.WHOLE != 'true' && !cancelled()
-        run: tools/valhalla-bans-maps.sh map "$WORK" gasket-valhalla:test 0.1.2
-      - name: Map installed with today's rules
-        if: env.WHOLE != 'true' && !cancelled()
-        run: tools/valhalla-bans-maps.sh map "$WORK" gasket-valhalla:test today
-      - name: The app updates the 0.1.1 map, and routes on it
+      - name: Build the map, add the bans, check them
+        run: tools/valhalla-bans-maps.sh map "$WORK" gasket-valhalla:test '${{ matrix.rules }}'
+      - name: The app updates that map, and routes on it
         if: "!cancelled()"
-        run: tools/valhalla-bans-maps.sh app "$WORK" gasket-valhalla:test 0.1.1
+        run: tools/valhalla-bans-maps.sh app "$WORK" gasket-valhalla:test '${{ matrix.rules }}'
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with: { name: "limits-${{ matrix.rules }}", path: "/mnt/work/map/limits-*.json", retention-days: 3 }
+
+  same:
+    name: The same limits, however it was installed
+    needs: map
+    if: "!cancelled() && !endsWith(inputs.map, '(may not fit)')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: limits, merge-multiple: true }
+      - run: for v in 0.1.1 0.1.2; do echo "== $v, updated"; node tools/valhalla-bans.js compare limits/limits-$v.json limits/limits-today.json; done

@@ -4,7 +4,7 @@
 # Needs Docker, Node and, for "major", osmium-tool. usage, in this order:
 #   tools/valhalla-bans-maps.sh fetch <work folder> <Geofabrik path> [all | major]   does nothing when the download is already there
 #   tools/valhalla-bans-maps.sh map <work folder> <image> <0.1.1 | 0.1.2 | today>    builds one map, adds the bans, checks it
-#   tools/valhalla-bans-maps.sh app <work folder> <image> <variant>                  compares with "today", then runs the app on it
+#   tools/valhalla-bans-maps.sh app <work folder> <image> <variant>                  runs the app on that map, as it was before the bans
 # major: only roads from motorway down to tertiary, with their ramps. All long hops run over those, so a whole country fits.
 # OLD=<folder of an older bans.js and bans.json>: what those say on the same map, for comparison only.
 set -euo pipefail
@@ -38,8 +38,8 @@ rm -rf tiles *.bin; chmod a+rw "$v.tar"
 X
   say "build with the rules of $v"; docker run --rm --user 0 -v "$W:/w" --entrypoint bash "$IMAGE" /w/go.sh "$v"; ls -la "$W/$v.tar"; df -h "$W" | tail -1
   case $v in 0.1.1) parts=all ;; 0.1.2) parts=semi ;; *) parts=sourced ;; esac
-  T="$W/$v.tar" U="$W/undo"
-  say "$v as built"; node "$HERE/tools/valhalla-bans.js" hops "$T" || true
+  T="$W/$v.tar" U="$W/undo-$v"
+  say "$v as built"; node "$HERE/tools/valhalla-bans.js" hops "$T" | tee "$W/built" || true; own=$(sed -n 's/.*only for deliveries: \([0-9]*\),.*/\1/p' "$W/built")
   if [ -n "${OLD:-}" ]; then
     say "$v with the older bans.js"
     if node "$OLD/bans.js" "$T" "$OLD/bans.json" "$U" '' $parts; then node "$HERE/tools/valhalla-bans.js" hops "$T" || true; node "$OLD/bans.js" "$T" "$OLD/bans.json" "$U" undo; fi
@@ -47,13 +47,12 @@ X
   say "$v with today's bans.js ($parts)"
   /usr/bin/time -f 'took %es, %M KB of memory' node "$APP/bans.js" "$T" "$APP/bans.json" "$U" '' $parts | tee "$W/said.json" || exit 1
   jq -e '.strict == null' "$W/said.json" >/dev/null || { echo "FAILED: only without the higher limits"; bad=1; }
-  node "$HERE/tools/valhalla-bans.js" hops "$T" || { echo "looser hops on $v"; bad=1; }
+  node "$HERE/tools/valhalla-bans.js" hops "$T" "$own" || { echo "looser hops on $v"; bad=1; }; node "$HERE/tools/valhalla-bans.js" sum "$T" "$W/limits-$v.json"
   [ $bad = 0 ]; exit
 fi
 
-if [ "$v" != today ] && [ -f "$W/today.tar" ]; then for o in 0.1.1 0.1.2; do [ ! -f "$W/$o.tar" ] || { say "$o updated, against a map built today"; node "$HERE/tools/valhalla-bans.js" compare "$W/$o.tar" "$W/today.tar" || bad=1; }; done; fi
 say "the app on the $v map, before the bans"
-D="$W/data"; mkdir -p "$D/maps/x-1"; node "$APP/bans.js" "$W/$v.tar" "$APP/bans.json" "$W/undo" undo; mv "$W/$v.tar" "$D/maps/x-1/valhalla_tiles.tar"
+D="$W/data"; mkdir -p "$D/maps/x-1"; node "$APP/bans.js" "$W/$v.tar" "$APP/bans.json" "$W/undo-$v" undo; mv "$W/$v.tar" "$D/maps/x-1/valhalla_tiles.tar"
 printf 'x\n1\n -179 15\n -50 15\n -50 75\n -179 75\nEND\nEND\n' > "$D/maps/x-1/area.poly"
 docker run --rm --entrypoint sh "$IMAGE" -c 'valhalla_build_config --mjolnir-tile-dir /data/maps/x-1/none --mjolnir-tile-extract /data/maps/x-1/valhalla_tiles.tar' | jq 'del(.mjolnir.timezone,.mjolnir.admin,.additional_data.elevation)' > "$D/maps/x-1/valhalla.json"
 limits=0; [ "$v" = 0.1.2 ] && limits=1; [ "$v" = today ] && limits=2
