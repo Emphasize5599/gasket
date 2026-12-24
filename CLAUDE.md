@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.681 - Leaving from a stop makes a new trip; bridges with low framing
+
+Merged trips/leave-new-trip (40cce7b, docs/LEAVE_NEW_TRIP.md): leavetrip.js builds the new trip, tripui.js routes, saves, reads back and only then deletes the old one if asked. trip.leaveFrom and startMi are gone; the old way broke because the clock still started at the original start. New trip.returnTo keeps the original start for the way back.
+
+Merged bridges/low-framing (0e7e674, docs/LOW_FRAMING.md): `across` rows in lowbridges-data.js, crossing() in lowbridges.js. Tried on the owner's Umbrel through the full planner with the demo semi, with and without the new rows: Sturgeon Bay goes around (2.9 to 4.6 mi), 16 other trips unchanged. Not checked on a phone.
+
 ## 0.0.680 - The tap test no longer depends on how fast the machine is
 
 0.0.679 has no APK either: steady-tap-ui failed twice on GitHub (touch, 320 px, the versions arriving mid-press). garage.js holds redraws for a finger for 1.5 s at most. Holding the press 1.7 s gives the same failure here, by mouse too; 0.7 s passes. New tests had moved this one to another shard with other neighbors. The test now raises the limit (window.__tapMax); the app's stays 1.5 s. GitHub's own press time was not measured.

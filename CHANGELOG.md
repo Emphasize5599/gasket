@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.681 — 2026-12-23
+
+- Leaving from a stop on a saved trip now makes a new trip from there: only the places still ahead, the fuel you say you have, and new routes. Gasket asks whether to keep or delete the old trip. The old one is deleted only after the new one is saved.
+- A round trip made this way still ends where you first started.
+- Truck routes now check bridges you drive across, such as covered bridges and old steel ones, whose own framing is too low for your rig (2,476 in the US). Gasket goes around the certain ones and warns about the rest.
+
 ## 0.0.680 — 2026-12-23
 
 - Includes 0.0.678 and 0.0.679 (the demo vehicles), which never shipped. No other change you'd notice.
