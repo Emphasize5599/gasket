@@ -1,0 +1,42 @@
+name: Truck bans on real maps
+
+# By hand, or on a branch for it: hours of work, so not with every push. Publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['maps/truck-bans-**']
+    paths:
+      - .github/workflows/valhalla-bans-maps.yml
+      - umbrel-store/gasket-valhalla/bans.js
+      - tools/valhalla-bans-maps.sh
+
+permissions:
+  contents: read
+
+jobs:
+  map:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 'US Northeast, every road', area: north-america/us-northeast, roads: all, variants: '0.1.1 0.1.2 today' }
+          - { name: 'Whole US, tertiary roads and up', area: north-america/us, roads: major, variants: '0.1.1 0.1.2 today' }
+          - { name: 'Whole US, every road (may not fit)', area: north-america/us, roads: all, variants: '0.1.1', may_fail: true }
+    continue-on-error: ${{ matrix.may_fail || false }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Room and tools
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup &
+          sudo apt-get update -qq; sudo apt-get install -y -qq osmium-tool >/dev/null; wait
+          df -h / /mnt; free -g
+          big=$(df --output=avail,target / /mnt | tail -n +2 | sort -n | tail -1 | awk '{print $2}')
+          sudo mkdir -p "$big/work"; sudo chmod 777 "$big/work"; echo "WORK=$big/work/map" >> "$GITHUB_ENV"
+      - run: docker build --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:test umbrel-store/gasket-valhalla
+      - name: The older bans.js (0.1.3)
+        run: mkdir -p /tmp/old && for f in bans.js bans.json; do git show cee298f:umbrel-store/gasket-valhalla/$f > /tmp/old/$f; done
+      - run: OLD=/tmp/old tools/valhalla-bans-maps.sh gasket-valhalla:test "$WORK" '${{ matrix.area }}' '${{ matrix.roads }}' '${{ matrix.variants }}'

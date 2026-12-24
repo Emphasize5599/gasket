@@ -99,20 +99,20 @@ const truckStep = (tonnes) => 6 + STEPS.filter((s) => s < Math.round(tonnes * 10
 // sourced = { tiles, ways, roads: where each comes from }: limits OpenStreetMap doesn't have, from official pages.
 // 0.1.2 reads version, tiles and ways, and ignores the rest.
 // A type 8 rule (only trips that end there, at some hours) replaces the type 6 one an older map has for the same hours.
-const neighbours = (id) => {
-  const level = id & 7, tile = id >>> 3, size = [4, 1, 0.25][level], cols = 360 / size, rows = 180 / size, c = tile % cols, r = Math.floor(tile / cols), out = [];
-  for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) if (y >= 0 && y < rows) out.push((y * cols + (x + cols) % cols) * 8 + level);
-  return out;
-};
+/** The tile a point ("lat,lon") is in. */
+const tileAt = (p, level) => { const [lat, lon] = p.split(',').map((v) => v / 1e6), size = [4, 1, 0.25][level]; return (Math.floor((lat + 90) / size) * (360 / size) + Math.floor((lon + 180) / size)) * 8 + level; };
+const TYPES = { 3: 'length', 4: 'weight', 9: 'axles' };
+const name = (r) => `${TYPES[r.type] || 'rule ' + r.type} ${r.value} for modes ${r.modes}${r.except ? ' except deliveries' : ''}`;
 /** The part of the list a map needs. all: built without truck-limits.lua. semi: built with its first version (0.1.2).
- *  sourced: built with today's, which reads everything OpenStreetMap has. */
-function pick(list, parts) {
+ *  sourced: built with today's, which reads everything OpenStreetMap has.
+ *  strict: only add limits, raise none. Then no road is open that the full list closes; a tractor-trailer just stays off more bridges. */
+function pick(list, parts, strict) {
   if (!list || !list.version || !Array.isArray(list.tiles) || !list.ways || !Object.keys(list.ways).length) throw new Error('The list of truck bans could not be read.');
   const use = [parts === 'all' && list, parts !== 'sourced' && list.semi, list.sourced].filter(Boolean), rules = new Map(), raise = new Map();
   for (const p of use) for (const [w, r] of Object.entries(p.ways || {})) rules.set(Number(w), (rules.get(Number(w)) || []).concat(r));
-  for (const [w, [to, axles, except, single, ...from]] of Object.entries(list.semi && list.semi.raise || {})) {
+  for (const [w, [to, axles, except, single, ...from]] of Object.entries(!strict && list.semi && list.semi.raise || {})) {
     const up = { to: BigInt(to), axles, except, single: BigInt(single), from: new Set((parts === 'sourced' ? [] : from).map(BigInt)) }; raise.set(Number(w), up);
-    const split = (r) => (r[1] === WEIGHT && r[2] & TRUCK && r[2] !== TRUCK && (up.from.has(BigInt(r[4])) || r[4] === to) ? [[r[0], WEIGHT, TRUCK, r[3], to], [r[0], WEIGHT, r[2] & ~TRUCK, r[3], single]] : [r]);
+    const split = (r) => (r[1] === WEIGHT && r[2] & TRUCK && (up.from.has(BigInt(r[4])) || r[4] === to) ? [[r[0], WEIGHT, TRUCK, r[3], to], [r[0], WEIGHT, r[2] & ~TRUCK, r[3], single]].filter((x) => x[2]) : [r]);
     if (rules.has(Number(w))) rules.set(Number(w), rules.get(Number(w)).flatMap(split));
   }
   return { rules, raise, tiles: [...new Set(use.concat(raise.size ? list.semi : []).flatMap((p) => p.tiles || []))] };
@@ -120,7 +120,7 @@ function pick(list, parts) {
 /** What has to be added to each tile. Keeps no tiles in memory: a whole country would not fit. */
 function changes(fd, index, { rules, raise, tiles }) {
   const changed = new Map(), closed = [], seen = new Set(), samples = [];
-  const stats = { edges: 0, shortcuts: 0 };
+  const stats = { edges: 0, shortcuts: 0, kept: 0, left: [] };
   const open = (id) => { const e = index.at.get(id); if (!e) return null; const b = readTile(fd, e), t = parse(b); return { id, b, t, list: changed.get(id) || restrictions(b, t), dirty: false }; };
   const keep = (x) => { if (x.dirty) changed.set(x.id, x.list); };
   const add = (x, edge, type, modes, except, value) => {
@@ -130,6 +130,8 @@ function changes(fd, index, { rules, raise, tiles }) {
     if (old) old.type = DESTINATION; else x.list.push({ edge, type, modes, except, value });
     return x.dirty = true;
   };
+  const seenOn = (x, n) => new Set(x.list.filter((r) => r.edge === n).map(name));
+  const note = (x, n, before, ways, hop) => { if (stats.left.length < 5) stats.left.push(`${hop ? 'long hop over ' : ''}way ${ways.slice(0, 4).join(', ')}: ${x.list.filter((r) => r.edge === n).map(name).filter((r) => !before.has(r)).join(' and ') || 'the same limit twice'}`); };
   const lasts = (r) => r[1] === LENGTH || r[1] === WEIGHT || r[1] === AXLES;
   for (const id of tiles) {
     const x = open(id); if (!x) continue;
@@ -137,7 +139,7 @@ function changes(fd, index, { rules, raise, tiles }) {
       const e = x.t.edgeAt + n * EDGE; if (isShortcut(x.b, e)) continue;
       const i = infoAt(x.b, x.t, e), w = wayId(x.b, i), rule = rules.get(w), up = raise.get(w); if (!rule && !up) continue;
       seen.add(w);
-      const f = isForward(x.b, e), mine = (rule || []).filter((r) => r[0] === (f ? 1 : 0));
+      const f = isForward(x.b, e), mine = (rule || []).filter((r) => r[0] === (f ? 1 : 0)), before = seenOn(x, n);
       let any = false, raised = false; for (const r of mine) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
       if (up) {
         for (const r of x.list.filter((q) => q.edge === n && q.type === WEIGHT && q.modes & TRUCK)) {
@@ -152,40 +154,64 @@ function changes(fd, index, { rules, raise, tiles }) {
       const lasting = mine.filter(lasts);
       if (!any && !(lasting.length && (id & 7) < 2)) continue;
       const s = shape(x.b, i, f);
-      if (any) { stats.edges++; if (samples.length < 5) { const [lat, lon] = s[s.length >> 1].split(',').map((v) => v / 1e6); samples.push({ lat, lon, way: w }); } }
-      if (lasting.length && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, id, from4: raised ? [...up.from, up.to] : null });
+      if (any) { stats.edges++; note(x, n, before, [w]); if (samples.length < 5) { const [lat, lon] = s[s.length >> 1].split(',').map((v) => v / 1e6); samples.push({ lat, lon, way: w }); } }
+      if (lasting.length && (id & 7) < 2) closed.push({ level: id & 7, from: s[0], to: s[s.length - 1], rules: lasting, way: w, raised });
     }
     keep(x);
   }
-  // Valhalla also stores long hops over several roads, with the lowest limit of them all. One that passes a raised road gets
-  // the lowest that is left, so every weight limit around it is read.
-  const near = new Map();
-  for (const id of new Set(closed.filter((c) => c.from4).flatMap((c) => neighbours(c.id)).flatMap(neighbours))) {
-    const x = open(id); if (!x) continue;
-    for (const r of x.list) {
-      const e = x.t.edgeAt + r.edge * EDGE; if (r.type !== WEIGHT || isShortcut(x.b, e)) continue;
-      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), k = (id & 7) + ' ' + s[0]; if (!near.has(k)) near.set(k, []); near.get(k).push({ to: s[s.length - 1], r });
-    }
-  }
-  // One that passes a closed road gets the same limits.
+  // Valhalla also stores long hops over several roads, with the lowest limit of them all. One that passes a closed road gets
+  // the same limits. One that passes a raised road gets the lowest that is left on the roads under it.
   const starts = new Map(); for (const c of closed) { const k = c.level + ' ' + c.from; if (!starts.has(k)) starts.set(k, []); starts.get(k).push(c); }
-  for (const id of new Set(closed.flatMap((c) => neighbours(c.id)))) {
+  const over = (s, level) => {
+    const low = new Map(), ways = new Set(); let raised = false;
+    s.forEach((p, k) => { for (const c of starts.get(level + ' ' + p) || []) if (s.indexOf(c.to, k + 1) > 0) { ways.add(c.way); raised = raised || c.raised; for (const r of c.rules) { const q = r[1] + ' ' + r[2] + ' ' + r[3], o = low.get(q); if (!o || BigInt(r[4]) < BigInt(o[4])) low.set(q, r); } } });
+    return { low: [...low.values()], raised, ways };
+  };
+  // The roads under those hops, however far they reach: the tiles come from the hop's own points.
+  const wanted = new Map(), under = new Map();
+  // They are only on the two upper levels, and one can start far from the road it passes, so all those tiles are read.
+  const upper = closed.length ? [...index.at.keys()].filter((id) => (id & 7) < 2) : [], raised = closed.some((c) => c.raised);
+  for (const id of raised ? upper : []) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
-      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), low = new Map(), was = new Set();
-      s.forEach((p, k) => { for (const c of starts.get((id & 7) + ' ' + p) || []) if (s.indexOf(c.to, k + 1) > 0) { for (const v of c.from4 || []) was.add(v); for (const r of c.rules) { const q = r[1] + ' ' + r[2], o = low.get(q); if (!o || BigInt(r[4]) < BigInt(o[4])) low.set(q, r); } } });
-      let any = false;
-      if (was.size) {
-        const limits = []; s.forEach((p, k) => { for (const w of near.get((id & 7) + ' ' + p) || []) if (s.indexOf(w.to, k + 1) > 0) limits.push(w.r); });
-        const least = (truck) => limits.filter((r) => (truck ? r.modes & TRUCK : r.modes & ~TRUCK)).reduce((a, r) => (!a || r.value < a.value ? r : a), null), truck = least(true), other = least(false);
-        for (const r of x.list.filter((q) => truck && q.edge === n && q.type === WEIGHT && q.modes & TRUCK && q.modes !== TRUCK && was.has(q.value))) {
-          if (other) x.list.push(Object.assign({}, r, { modes: r.modes & ~TRUCK, value: other.value, except: other.except }));
-          r.modes = TRUCK; r.value = truck.value; r.except = truck.except; any = x.dirty = true;
-        }
+      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e));
+      if (over(s, id & 7).raised) for (const p of s) { const t = tileAt(p, id & 7); if (!wanted.has(t)) wanted.set(t, new Set()); wanted.get(t).add(p); }
+    }
+  }
+  for (const [id, points] of wanted) {
+    const x = open(id); if (!x) continue;
+    const limits = new Map(); for (const r of x.list) if (r.type === WEIGHT) { if (!limits.has(r.edge)) limits.set(r.edge, []); limits.get(r.edge).push(r); }
+    for (let n = 0; n < x.t.edges; n++) {
+      const e = x.t.edgeAt + n * EDGE; if (isShortcut(x.b, e)) continue;
+      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), k = (id & 7) + ' ' + s[0]; if (!points.has(s[0])) continue;
+      if (!under.has(k)) under.set(k, []); under.get(k).push({ s, limits: limits.get(n) || [] });
+    }
+  }
+  /** Every weight limit on the roads under a hop. null when they don't add up to the whole hop: then its limit isn't raised. */
+  const limitsUnder = (s, level) => {
+    const out = [];
+    for (let k = 0; k < s.length - 1;) {
+      const roads = (under.get(level + ' ' + s[k]) || []).filter((r) => r.s.length > 1 && r.s.every((p, i) => p === s[k + i])); if (!roads.length) return null;
+      for (const r of roads) out.push(...r.limits); k += Math.min(...roads.map((r) => r.s.length)) - 1;
+    }
+    return out;
+  };
+  for (const id of upper) {
+    const x = open(id); if (!x) continue;
+    for (let n = 0; n < x.t.edges; n++) {
+      const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
+      const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), o = over(s, id & 7); if (!o.ways.size) continue;
+      const before = seenOn(x, n), limits = o.raised ? limitsUnder(s, id & 7) : null; let any = false;
+      if (o.raised && !limits) stats.kept++;
+      if (limits) {
+        // Worked out again from the roads: for trucks and for the rest, the lowest, with and without an exception for deliveries.
+        const low = new Map(); for (const r of limits) for (const modes of [r.modes & TRUCK, r.modes & ~TRUCK]) { const k = modes + ' ' + r.except, q = low.get(k); if (modes && (!q || r.value < q.value)) low.set(k, { edge: n, type: WEIGHT, modes, except: r.except, value: r.value }); }
+        const now = [...low.values()].filter((r) => !r.except || !low.has(r.modes + ' 0') || low.get(r.modes + ' 0').value > r.value), had = x.list.filter((r) => r.edge === n && r.type === WEIGHT), key = (l) => l.map(name).sort().join();
+        if (key(now) !== key(had)) { x.list = x.list.filter((r) => !had.includes(r)).concat(now); any = x.dirty = true; }
       }
-      for (const r of low.values()) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
-      if (any) stats.shortcuts++;
+      for (const r of o.low) if (!limits || r[1] !== WEIGHT) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
+      if (any) { stats.shortcuts++; note(x, n, before, [...o.ways], true); }
     }
     keep(x);
   }
@@ -203,11 +229,18 @@ function tarHead(name, size) {
  * time beforeSwitch returns.
  */
 function apply(file, whole, undoFile, room, beforeSwitch, parts = 'all') {
-  const list = pick(whole, parts);
+  try { return write(file, pick(whole, parts), undoFile, room, beforeSwitch); } catch (e) {
+    if (!e.left) throw e;
+    // The full list doesn't settle on this map. Nothing points to the new tiles yet: start again with the part that only adds limits.
+    if (fs.existsSync(undoFile)) undo(file, undoFile);
+    try { return Object.assign(write(file, pick(whole, parts, true), undoFile, room, beforeSwitch), { strict: e.message }); } catch (x) { throw x.left ? new Error(`${e.message} Without the higher limits: ${x.message}`) : x; }
+  }
+}
+function write(file, list, undoFile, room, beforeSwitch) {
   const fd = fs.openSync(file, 'r+');
   try {
     const index = readIndex(fd), length = fs.fstatSync(fd).size, { changed, stats } = changes(fd, index, list);
-    if (!changed.size) return Object.assign(stats, { tiles: 0, bytes: 0 }); // none of these roads is on this map
+    if (!changed.size) return Object.assign(stats, { tiles: 0, bytes: 0, left: undefined }); // none of these roads is on this map
     let bytes = 0; for (const [id, l] of changed) bytes += index.at.get(id).size + l.length * RESTRICTION + 2 * BLOCK;
     if (room != null && bytes * 1.1 > room) throw new Error(`Not enough free disk space: ${Math.ceil(bytes * 1.1 / 1e6)} MB needed.`);
     fs.writeFileSync(undoFile + '.tmp', JSON.stringify({ length, index: index.raw.toString('base64') }), { flush: true }); fs.renameSync(undoFile + '.tmp', undoFile);
@@ -222,7 +255,10 @@ function apply(file, whole, undoFile, room, beforeSwitch, parts = 'all') {
     // Read it all back, through the new index: a second pass must find nothing left to add.
     const next = { raw: Buffer.from(index.raw), at: new Map(index.at) };
     for (const [p, offset, size] of entries) { next.raw.writeBigUInt64LE(BigInt(offset), p); next.raw.writeUInt32LE(size, p + 12); next.at.set(next.raw.readUInt32LE(p + 8), { p, offset, size }); }
-    if (changes(fd, next, list).changed.size) throw new Error('Some truck bans were missing after adding them.');
+    for (const [id, l] of changed) { const b = readTile(fd, next.at.get(id)), key = (r) => [r.edge, r.type, r.modes, r.except, r.value].join(); if (restrictions(b, parse(b)).map(key).sort().join(' ') !== l.map(key).sort().join(' ')) throw new Error(`Map tile ${id} was not stored as planned.`); }
+    const again = changes(fd, next, list);
+    if (again.changed.size) throw Object.assign(new Error(`Some truck bans were missing after adding them: ${again.stats.edges} roads and ${again.stats.shortcuts} long hops. ${again.stats.left.join('; ')}.`), { left: true });
+    delete stats.left;
     if (beforeSwitch) beforeSwitch();
     // Each 16-byte entry points to a good tile before and after, so stopping between entries leaves a working map. Inside one
     // it doesn't: the undo file is still there then, and the app restores the map before Valhalla may open it.
@@ -240,7 +276,7 @@ function undo(file, undoFile) {
   fs.rmSync(undoFile, { force: true });
 }
 
-module.exports = { readIndex, readTile, parse, restrictions, rebuild, shape, wayId, infoAt, isForward, isShortcut, pick, changes, apply, undo, roadStep, truckStep, metric, EDGE };
+module.exports = { readIndex, readTile, parse, restrictions, rebuild, shape, wayId, infoAt, isForward, isShortcut, pick, changes, tileAt, apply, undo, roadStep, truckStep, metric, EDGE };
 
 // Its own program, so the app keeps answering meanwhile: node bans.js <map.tar> <list.json> <undo file> [undo | wait] [all | semi | sourced]
 // wait: says "ready" when everything but the switch is done, and goes on after a line on its input (Valhalla is stopped then).

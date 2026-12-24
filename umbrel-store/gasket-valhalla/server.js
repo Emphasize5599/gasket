@@ -248,7 +248,8 @@ function createApp(options) {
   function truckBans() {
     const c = s.current, b = c && c.bans;
     if (!c) return null;
-    if (b && b.version) return { state: 'checked', date: (c.truckLimits ? c.mapDate || c.builtAt || '' : b.version).slice(0, 10) || null, message: null };
+    // strict: every limit is on the map, but none was raised for tractor-trailers. Nothing closed is open, so it is checked.
+    if (b && b.version) return { state: 'checked', date: (c.truckLimits ? c.mapDate || c.builtAt || '' : b.version).slice(0, 10) || null, message: b.strict ? `Roads closed to trucks are checked. But the higher limits some bridges have for tractor-trailers could not be added, so a tractor-trailer is also kept off bridges it may use (${b.strict.replace(/\.$/, '')}).` : null };
     return { state: s.adding ? 'adding' : 'not_checked', date: null, message: s.adding ? 'Roads closed to trucks are being added to your map, so they are not checked yet. Routes work meanwhile.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
   }
   /** Runs bans.js. beforeSwitch is awaited just before the map file starts pointing at the changed tiles. */
@@ -317,7 +318,8 @@ function createApp(options) {
       serve();
       await checkBans(r.samples);
       if (left()) return;
-      save({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes });
+      save(Object.assign({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes, kept: r.kept }, r.strict ? { strict: r.strict } : {}));
+      if (r.strict) console.error('Higher limits for tractor-trailers left out:', r.strict);
       console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB, routes off for ${off ? ((Date.now() - off) / 1000).toFixed(1) : 0} s`);
     } catch (e) {
       if (left()) return;
@@ -593,7 +595,7 @@ function createApp(options) {
     else if (p) { state = 'building'; message = `The ${s.job.name} map is still being built on your Umbrel: ${p.step}${p.percent == null ? '' : ` (${p.percent}%)`}.`; }
     else if (s.job && s.job.state === 'failed' && !s.job.stopped) { state = 'failed'; message = `Building the ${s.job.name} map failed: ${s.job.error}`; }
     else { state = 'no_map'; message = 'No map is installed yet. Open Gasket Truck Routes on your Umbrel and pick an area.'; }
-    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, truckBans: truckBans(), warning: outdated() || (c && truckBans().state === 'not_checked' ? truckBans().message : null) };
+    return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, truckBans: truckBans(), warning: outdated() || (c && truckBans().state !== 'adding' ? truckBans().message : null) };
   }
   function localStatus() {
     const n = system();
