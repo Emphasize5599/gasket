@@ -20,7 +20,7 @@
     function put(b) { var k = Math.floor(b.lat / CELL) + ',' + Math.floor(b.lng / CELL), l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]); return b; }
     var list = d.text.split('~').map(function (s, i) {
       var p = s.split('|'); la += parseInt(p[0], 36);
-      return put({ id: i, lat: la / 1e5, lng: parseInt(p[1], 36) / 1e5, cm: +p[2], lenM: +p[3], under: p[4], over: p[5] });
+      return put({ id: i, lat: la / 1e5, lng: parseInt(p[1], 36) / 1e5, cm: +p[2], lenM: +p[3], under: p[4], over: p[5], clear: p[6] ? p[6].split(';') : null });
     });
     la = 0; if (d.across) list = list.concat(d.across.split('~').map(function (s, i) {
       var p = s.split('|'); la += parseInt(p[0], 36);
@@ -31,7 +31,7 @@
 
   /** Route numbers in a name, as 'I30', 'US67', 'S161' (state) or 'C12' (county). */
   function numbers(s) {
-    var out = [], re = /\b(INTERSTATE|IH|I|U ?S ?HWY|U ?S|COUNTY ROAD|COUNTY RD|CO RD|CO ROAD|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
+    var out = [], re = /\b(INTERSTATE|IH|I|U ?S ?HWY|U ?S|COUNTY ROAD|COUNTY RD|CO RD|CO ROAD|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
     while ((m = re.exec(s))) { var t = m[1].replace(/ /g, ''); out.push((/^I/.test(t) && /^(INTERSTATE|IH|I)$/.test(t) ? 'I' : /^US/.test(t) ? 'US' : /^(CO|CR$|FM$|RM$)/.test(t) && !/^CO$/.test(t) ? 'C' : 'S') + +m[2]); }
     return out;
   }
@@ -112,7 +112,8 @@
       if (!pieces) { if (close) out.unsure.push(hit); return; }
       function on(d) { for (var i = 0; i < pieces.length; i++) if (pieces[i].to >= d) return pieces[i]; return pieces[pieces.length - 1]; }
       function names(d) { return on(d).names || []; }
-      var here = names(p.d), low = named(here, b.under), top = named(here, b.over), deck = pieces.some(function (x) { return x.bridge && x.to > p.d - 40 - half && x.from < p.d + 40 + half; });
+      var here = names(p.d); if (b.clear && !named(here, b.under) && b.clear.some(function (c) { return named(here, c); })) return;      // the low height belongs to another road there
+      var low = named(here, b.under), top = named(here, b.over), deck = pieces.some(function (x) { return x.bridge && x.to > p.d - 40 - half && x.from < p.d + 40 + half; });
       // it has to carry on along that road past the bridge; a turn just before it doesn't go under
       var through = named(names(Math.max(0, p.d - 90)), b.under) && named(names(Math.min(line.length, p.d + 90)), b.under) && p.d > 30 && p.d < line.length - 30;
       if (top && (!low || deck)) out.over.push(hit);

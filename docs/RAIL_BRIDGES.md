@@ -84,6 +84,26 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 12, west of Lavina MT, 46.3004, -109.0664 | 15 ft (at least) | No sign from either side; the pictures were not sharp | Fair |
 | US 89, southeast of Great Falls MT, 47.4641, -111.1301 | 15 ft (at least) | No sign from either side, September 2026 pictures, one side sharp | Fair |
 
+**Height signs looked for on 2026-12-24** (Google Street View). No sign could be read on any of these, so their heights stay unknown and they are still avoided. "No sign seen" isn't a height.
+
+| Bridge | Kind of road | Picture | Seen |
+|---|---|---|---|
+| GA 400, Atlanta, 33.83722, -84.35965 | freeway | 2026-02 | no sign seen |
+| GA 400, 33.84224, -84.36134 and 33.84258, -84.36121 | freeway | 2026-01, 2026-02 | no sign seen |
+| GA 13, 33.80098, -84.38768 | freeway | 2026-02, 2025-03 | no sign seen, from either side |
+| Ramp at GA 13, 33.80134, -84.38756 | freeway ramp | 2024-12 | no sign seen |
+| I-75/85, 33.76634, -84.38749 | freeway | | no sign seen inside the overpass; the way in wasn't seen |
+| Ramp to I-75/85, 33.74894, -84.38281 | freeway ramp | 2026-11 | no sign seen; the signs at the entrance are about the ramp signal |
+| US 74, Kings Mountain NC, 35.24952, -81.33576 | freeway | 2026-01 | no sign seen |
+| US 74, 35.30456, -81.77698 | freeway | 2025-04 | no sign seen |
+| US 74, 35.30938, -81.79083 | freeway | 2020-12 | no sign seen |
+| US 74, 35.3155, -81.85659 | freeway | 2020-12 | no sign seen, from about 50 m. An old truss; the map in the picture shows the Thermal Belt rail trail there |
+| Ramp at I-85, Gastonia NC, 35.27211, -81.15897 | freeway ramp | 2020-12 | no sign seen |
+| US 29, Charlotte, 35.22543, -80.85558 | city street | 2026-04 | no sign seen southbound; trees in the way northbound |
+| US 460, Rice VA, 37.27409, -78.29486 | divided highway | 2025-09 | no sign seen eastbound |
+| US 501 Business, Lynchburg VA, 37.39779, -79.15031 | divided highway | 2026-07 | no sign seen southbound |
+| Woodbridge Lane VA, 37.34583, -78.92633 | small road | none | no picture on the lane, and the bridge can't be seen from US 460 |
+
 **The Montana reasoning.** The state's 2006 trucker's handbook says height signs aren't put on structures over roads that aren't interstates when they have more than 15 ft.
 So one without a sign should have more than 15 ft. The current handbook no longer has that sentence and says signs are advisory. This is a conclusion, not a
 measurement. A 13 ft 6 in rig needs 13 ft 9 in here. To undo it, delete the rows marked `unsigned` and run the generator again.
