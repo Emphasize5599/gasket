@@ -104,6 +104,14 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 501 Business, Lynchburg VA, 37.39779, -79.15031 | divided highway | 2026-07 | no sign seen southbound |
 | Woodbridge Lane VA, 37.34583, -78.92633 | small road | none | no picture on the lane, and the bridge can't be seen from US 460 |
 
+**Height signs read (Google Street View, looked at on 2026-12-24).** Stored with the source "Height sign, read in Google Street View"; the `sign` rows in tools/gen-rail-bridges.js.
+
+| Bridge | Height | Picture | Directions |
+|---|---|---|---|
+| US 231, Vincent AL, 33.38467, -86.41194 | 14 ft 3 in | 2024-11 | read both ways |
+| US 87/287 north of Amarillo TX, 35.38943, -101.83275 | 15 ft 10 in | 2025-10 | northbound. The southbound road goes over the tracks, so it has no bridge above it |
+| US 29 (W Morehead St), Charlotte NC, 35.22543, -80.85558 | 14 ft 7 in | 2026-04 | read southbound, on a post before the bridge. One undivided road through one opening, so it counts both ways; no sign was seen northbound |
+
 **The "no sign seen" rule (the owner's decision, 2026-12-24).** A low clearance sign is required when a bridge has less than 1 ft over the state's truck height
 ([MUTCD 2009, section 2C.27](https://mutcd.fhwa.dot.gov/htm/2009r1r2/part2/part2c.htm)). So a bridge without one should have at least 14 ft 6 in where trucks may be 13 ft 6 in
 high, and 15 ft in Oregon, where they may be 14 ft ([GAO's 2015 table](https://files.gao.gov/special.pubs/gao-15-235sp/a12.htm)). That height is stored with the source "No height sign seen". The rule needs:

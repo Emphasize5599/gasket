@@ -48,6 +48,10 @@ const FOUND = [
   { lat: 46.06578, lng: -108.85716, ft: 15, in: 0, road: 'MT 3', unsigned: true },      // Broadview
   { lat: 46.30044, lng: -109.06643, ft: 15, in: 0, road: 'US 12', unsigned: true },     // west of Lavina
   { lat: 47.4641, lng: -111.13008, ft: 15, in: 0, road: 'US 89', unsigned: true },      // southeast of Great Falls
+  // height signs read in Google Street View on 2026-12-24, with the picture's date
+  { lat: 33.38467, lng: -86.41194, ft: 14, in: 3, road: 'US 231', sign: '2024-11' },      // Vincent AL, the same sign both ways
+  { lat: 35.38943, lng: -101.83275, ft: 15, in: 10, road: 'US 87', reach: 10, sign: '2025-10' },      // US 87/287 north of Amarillo TX, northbound only
+  { lat: 35.22543, lng: -80.85558, ft: 14, in: 7, road: 'US 29', sign: '2026-04' },      // Charlotte NC, sign on the southbound side; one undivided road through one opening
   // The owner's rule of 2026-12-24 (docs/RAIL_BRIDGES.md): looked at by the owner in Street View, no sign seen. A sign is required
   // when a bridge has less than 1 ft over the state's truck height, so the height is that much: 14 ft 6 in, in Oregon 15 ft.
   ...[[35.24952, -81.33576, 'US 74'], [35.30456, -81.77698, 'US 74'], [35.30456, -81.77698, ''], [35.30938, -81.79083, 'US 74'], [35.3155, -81.85659, 'US 74'],      // Kings Mountain, Ellenboro (and its ramps), west of it, Forest City NC
@@ -108,7 +112,7 @@ function build() {
   read('st-IN.json').forEach(x => { if (x._g) height('IN', x._g.y, x._g.x, Math.floor(x.MIN_VERT_C * 12) * 2.54, '', 15); });
   read('st-CO.json').forEach(x => { if (/^\W*(.*\s)?(RR|RAILROAD)\b.*\bOVER\b/i.test(x.Feature_intersected || '')) height('CO', x.Latitude, x.Longitude, x.Minimum_Clearance__inches_ * 2.54, x.Highway_Type_and_Number); });
   read('st-KS.json').forEach(x => { const h = [1, 2, 3, 4, 5, 6].map(i => cm(x['VERT_CLEAR' + i] || '')).filter(Boolean); if (h.length && RR.test(x.FUNC_DESCR || '') && !RR.test(x.FTCR_DESCR || '')) height('KS', x.LATITUDE, x.LONGITUDE, Math.min(...h), String(+(/^[A-Z](\d{5})/.exec(x.ROUTE1 || '') || [])[1] || '')); });
-  FOUND.forEach(x => { const l = G.at(x.lat, x.lng, x.reach || 60).filter(([, b]) => b.name === x.road); if (!l.length) throw Error('FOUND: no such bridge ' + x.road); l.forEach(([, b]) => states.push({ src: x.unsigned ? 'UNSIGNED' : x.noSign ? 'NOSIGN' : 'FOUND', lat: b.lat, lng: b.lng, cm: (x.ft * 12 + x.in) * 2.54, b })); });
+  FOUND.forEach(x => { const l = G.at(x.lat, x.lng, x.reach || 60).filter(([, b]) => b.name === x.road); if (!l.length) throw Error('FOUND: no such bridge ' + x.road); l.forEach(([, b]) => states.push({ src: x.unsigned ? 'UNSIGNED' : x.noSign ? 'NOSIGN' : x.sign ? 'SIGN' : 'FOUND', lat: b.lat, lng: b.lng, cm: (x.ft * 12 + x.in) * 2.54, b })); });
   // newer state lists (docs/BRIDGE_UPDATES.md)
   const more = require('./bridge-updates.json').rail; more.filter(x => x[0] !== 'T').forEach(([src, la, ln, h, road]) => height({ C: 'CT', O: 'OH', M: 'MN', D: 'DC', W: 'WA2', K: 'OK' }[src], la, ln, h, road));
   read('nbi-rail.json').forEach(x => { if (x.SERVICE_UND_042B !== '2') height('NBI', x.LATDD, x.LONGDD, x.VERT_CLR_UND_054B * 100, x.FEATURES_DESC_006A); });
@@ -128,7 +132,7 @@ if (require.main === module) (async () => {
   // a bridge posted at 4.6 m or more never stops a rig this list is meant for, so it isn't shipped (unless a state lists it lower)
   const ship = us.filter(b => !b.cm || b.cm < MAX || states.some(s => s.b === b && s.cm < MAX)), part = {
     osm: pack(ship, b => [b.cm ? tenths(b.cm) : '', (b.inter ? 'i' : '') + (b.hw === 'motorway' ? 'm' : '') + (/_link$/.test(b.hw) ? 'r' : '') + (b.hw === 'service' ? 's' : '') + b.kind, (Math.round(((b.brg / RAD + 360) % 180) / 5) % 36).toString(36), Math.round(b.len).toString(36), clean(b.name, 28)]),
-    state: pack(states.filter(s => ship.includes(s.b)), s => [tenths(s.cm), { IL: 'i', WA: 'w', MO: 'm', IN: 'd', CO: 'c', KS: 'k', FOUND: 'f', UNSIGNED: 'u', NOSIGN: 'y', NBI: 'n', CT: 't', OH: 'o', MN: 'e', DC: 'b', WA2: 'w', OK: 'h', TX: 'x' }[s.src]]), fra: pack(fra, b => [clean(b.name, 24), clean(b.alt, 24) === clean(b.name, 24) ? '' : clean(b.alt, 24)]) };
+    state: pack(states.filter(s => ship.includes(s.b)), s => [tenths(s.cm), { IL: 'i', WA: 'w', MO: 'm', IN: 'd', CO: 'c', KS: 'k', FOUND: 'f', UNSIGNED: 'u', NOSIGN: 'y', SIGN: 'g', NBI: 'n', CT: 't', OH: 'o', MN: 'e', DC: 'b', WA2: 'w', OK: 'h', TX: 'x' }[s.src]]), fra: pack(fra, b => [clean(b.name, 24), clean(b.alt, 24) === clean(b.name, 24) ? '' : clean(b.alt, 24)]) };
   const unknown = ship.filter(b => !b.cm && !has.has(b)), n = { osm: ship.length, posted: us.filter(b => b.cm).length, all: us.length, fra: fra.length };
   fs.writeFileSync(path.join(__dirname, '../assets/web/railbridges-data.js'), '/* Made by tools/gen-rail-bridges.js; see docs/RAIL_BRIDGES.md. US railroad bridges over roads.\n * osm: (c) OpenStreetMap contributors, ODbL 1.0, read ' + date + '. state: Illinois DOT (CC BY-SA 2.0), Washington State, Missouri, Indiana (INDOT; as is, no warranty), Colorado, Kansas, Connecticut, Ohio, Minnesota, Oklahoma and Texas DOTs, District of Columbia (CC BY 4.0), National Bridge Inventory, public notices.\n * fra: Federal Railroad Administration crossing inventory (public domain); places only, no heights. */\n(function(r){var d={date:\'' + date + "',maxCm:" + MAX + ',count:' + JSON.stringify(n) + ",osm:'" + part.osm + "',state:'" + part.state + "',fra:'" + part.fra + "'};if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.RAIL_BRIDGES=d;})(typeof window==='undefined'?globalThis:window);\n");
   const c = (l, f) => l.filter(f).length, z = require('zlib').gzipSync(fs.readFileSync(path.join(__dirname, '../assets/web/railbridges-data.js'))).length;

@@ -116,7 +116,8 @@ All 51 rows whose road beneath was an interstate were compared with the 2026 fed
 | I-93 north, Braintree MA | 13 ft 7 in | measured 13.6 ft, inspected 2025-06. The owner saw no sign, but a measured height wins |
 | I-278 at the Brooklyn Bridge | 13 ft 3 in | sign 12 ft 4 in, read by the owner: about 13 ft 4 in measured. A truck was seen under it |
 | I-94 to WIS 175 ramp, Milwaukee | 13 ft 6 in | higher in the 2026 file, but not measured later |
-| I-110 at US 101, I-395 at K St, I-278 (2), I-495 tunnel (2), I-93 (2) | 13 ft to 13 ft 7 in | the 2026 file still has them |
+| CA 110 at US 101, Los Angeles | 13 ft 6 in | the 2026 file has 13.5 ft for the freeway under US 101 northbound (inspected 2025-05), no ramp. A northbound sign says 15 ft 0 in on the lower bridge; not settled |
+| I-395 at K St, I-278 (2), I-495 tunnel (2), I-93 (2) | 13 ft to 13 ft 7 in | the 2026 file still has them |
 
 ## Sources
 
