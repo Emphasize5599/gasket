@@ -1785,7 +1785,7 @@ input.vin-unresolved, select.vin-unresolved { outline:2px solid #d93025 !importa
 .tz-cfg .chips { padding: 0; flex-wrap: wrap; }
 .tz-axles { margin: 10px 0; }
 .tz-own { grid-column: 1 / -1; margin: -4px 0 0; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
-.tz-tr-side.dual .tz-c select { padding-left: 6px; padding-right: 2px; font-size: 14px; }
+.tz-tr-side.dual .tz-c select { padding-left: 4px; padding-right: 2px; font-size: 13px; }
 .tz-pic { display: flex; justify-content: center; margin: 4px 0 6px; }
 .tz-pic svg { width: 300px; max-width: 100%; height: auto; display: block; }
 .tz-w text { font-size: 7px; font-weight: 900; fill: #111; }

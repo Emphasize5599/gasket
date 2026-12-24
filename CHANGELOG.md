@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.680 — 2026-12-23
+
+- Includes 0.0.678 and 0.0.679 (the demo vehicles), which never shipped. No other change you'd notice.
+
+## 0.0.679 — 2026-12-23
+
+- Includes 0.0.678 (the demo vehicles), which never shipped.
+- Fixed: on a narrow screen, the tread depth of a dual tire could be cut off in its box.
+
 ## 0.0.678 — 2026-12-23
 
 - Demo vehicles have every tire filled in, trailers and spares included. The Tundra, the Isuzu box truck and the class C motorhome have broken A/C, and the articulated bus has none, so you can try the no-A/C part of Automatic hazard decline.
