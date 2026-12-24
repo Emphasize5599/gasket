@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.685 — 2026-12-24
+
+- Newer official bridge heights and weight limits for every state in the lists, from the 2026 federal file and newer state lists. Gasket now has 4,510 bridges with a weight limit (2,190 before) and 2,171 railroad bridges with an official height (1,444 before).
+- Oklahoma, Texas and Washington weight limits.
+- Fixed: truck routes between San Antonio and Austin were refused because the federal list says a bridge over I-35 has 1 ft of room. 13 impossible freeway heights like that are out of the list. On other roads, a height of 5 ft or less is now shown as unknown instead of closing the road.
+
 ## 0.0.684 — 2026-12-23
 
 - Bridge weight limits for six more states: Georgia, Arkansas, New York, North Carolina, Oregon and Missouri. Gasket now knows the limits of 2,190 bridges in 12 states, up from 879 in six.

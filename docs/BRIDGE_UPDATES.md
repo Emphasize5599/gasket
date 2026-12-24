@@ -14,7 +14,7 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 
 | List | Before | Now |
 |---|---|---|
-| Low bridges the road goes under | 18,745 | 19,622 (765 changed, 1,059 added; bridges now above 15 ft 1 in drop out) |
+| Low bridges the road goes under | 18,745 | 19,609 (765 changed, 1,059 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,620 (81 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,171 |
 | Posted weight limits with tons | 2,079 | 4,510 (1,478 from Oklahoma, 628 from the federal file, 181 from Texas, 127 from Missouri, 13 from Connecticut, 4 from Washington) |
@@ -33,6 +33,7 @@ For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer a
 5. If the state's own list still has the old height, it stays.
 6. A bridge missing from the new file, or without a height there, stays as it was.
 7. New low bridges are added, except where only the edge of the road is low, or for a freeway under 14 ft that the older copy doesn't have.
+8. A freeway bridge listed under 10 ft is a typing mistake and is left out (13, such as I-35 in Austin at 1 ft; `mistake()` in `gen-low-bridges.js`). On other roads a height of 5 ft or less stays in the list, but the app only says that the real height isn’t known.
 
 **Weights from the federal file**
 

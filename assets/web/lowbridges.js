@@ -124,10 +124,14 @@
         out.unsure.push(hit);
       }
     }); });
+    // a height no road has is a mistake in the list: said, but it doesn't close the road
+    out.unsure = out.unsure.concat(out.under.filter(function (h) { return typo(h.bridge); })); out.under = out.under.filter(function (h) { return !typo(h.bridge); });
+    out.unsure.forEach(function (h) { if (typo(h.bridge)) h.likely = false; });
     return out;
   }
+  function typo(b) { return !b.across && b.cm <= 152; }
   function height(cm) { var i = Math.floor(cm / 2.54 + 1e-6); return Math.floor(i / 12) + ' ft ' + i % 12 + ' in'; }
-  function label(b) { if (b.across) return (b.over || 'A') + ' bridge' + (b.under ? ' over ' + b.under : '') + ', which you drive across, listed ' + room(b); return (b.over ? b.over + ' over ' : 'Bridge over ') + (b.under || 'a road') + ', listed ' + height(b.cm); }
+  function label(b) { if (b.across) return (b.over || 'A') + ' bridge' + (b.under ? ' over ' + b.under : '') + ', which you drive across, listed ' + room(b); return (b.over ? b.over + ' over ' : 'Bridge over ') + (b.under || 'a road') + (typo(b) ? ', real height not known (listed as ' + height(b.cm) + ', which can’t be right)' : ', listed ' + height(b.cm)); }
 
   /** The room above its own deck, in words. */
   function room(b) { return height(b.cm) + ' above its deck' + (b.laneCm ? ' at the lowest point, ' + height(b.laneCm) + ' in the best lane' : ''); }

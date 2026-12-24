@@ -49,6 +49,9 @@ function update(rows, way, heights) {
   return n;
 }
 
+/** No interstate has a bridge under 10 ft over it: a typing mistake that would close the road (I-35 in Austin is listed at 1 ft). SR 400 and US 190 are freeways by another name. */
+function mistake(r) { return r.VERT_CLR_UND_054B < 3 && /\b(I|IH|IS|INTERSTATE)[ -]*\d+|\bSR ?400\b|\bUS HWY 190\b/i.test(clean(r.FEATURES_DESC_006A)); }
+
 async function main() {
   const cache = process.argv[2]; let rows, date, own;
   if (cache && fs.existsSync(cache)) ({ rows, date, own } = JSON.parse(fs.readFileSync(cache, 'utf8')));
@@ -58,6 +61,7 @@ async function main() {
     if (cache) fs.writeFileSync(cache, JSON.stringify({ rows, date, own }));
   }
   const U = require('./bridge-updates.json'); console.log('newer numbers beneath', update(rows, 'u', U.heights), 'above the deck', update(own, 'a', U.heights)); rows = rows.filter(r => cm(r.VERT_CLR_UND_054B) < 460);
+  const wrong = rows.filter(mistake); console.log('left out, impossible on a freeway:', wrong.map(r => clean(r.FEATURES_DESC_006A) + ' ' + cm(r.VERT_CLR_UND_054B) + ' cm').join('; ')); rows = rows.filter(r => !mistake(r));
   const list = rows.filter(placed).map(r => ({ ...spot(r), cm: cm(r.VERT_CLR_UND_054B), len: len(r), u: clean(r.FEATURES_DESC_006A), o: clean(r.FACILITY_CARRIED_007) })).sort(byPlace), text = pack(list, b => [b.cm, b.len, b.u, b.o]);
   const drops = {}, over = []; own.forEach(r => { const f = framing(r); if (f.drop) drops[f.drop] = (drops[f.drop] || 0) + 1; else over.push({ ...spot(r), ...f, len: len(r), u: clean(r.FEATURES_DESC_006A), o: clean(r.FACILITY_CARRIED_007) }); }); over.sort(byPlace);
   const across = pack(over, b => [b.cm, b.lane || '', b.len, b.doubt ? '?' : b.other ? '-' : '', b.u, b.o]);
@@ -65,5 +69,5 @@ async function main() {
   console.log(list.length, 'bridges,', rows.length - list.length, 'without a usable position,', date, 'bytes', text.length, 'under 2.1 m', list.filter(b => b.cm < 210).length, '2.1-3 m', list.filter(b => b.cm >= 210 && b.cm < 300).length);
   const need = 419, low = over.filter(b => b.cm < need); console.log('own framing:', own.length, 'rows,', over.length, 'kept, bytes', across.length, 'left out', drops, '\n  too low for 13 ft 6 in + 3 in:', low.length, '= certain', low.filter(b => !b.doubt && !(b.lane >= need)).length, ', best lane fits', low.filter(b => !b.doubt && b.lane >= need).length, ', doubtful', low.filter(b => b.doubt).length);
 }
-module.exports = { framing, update };
+module.exports = { framing, update, mistake };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

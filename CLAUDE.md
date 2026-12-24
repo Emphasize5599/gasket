@@ -4,6 +4,12 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.685 - Newer bridge numbers for every state; impossible heights
+
+Merged bridges/recent-updates 65f0915 (docs/BRIDGE_UPDATES.md, tools/bridge-updates.json: one line per correction, delete to undo). Owner told the Bridges session on 2026-12-23 to use Oklahoma, Texas and Washington. Missouri stays warn only.
+Umbrel, old lists against new, 37 trips: 34 the same, one gains a route (US 23 railroad bridge now has a height), one goes around two newly listed low bridges near Hartford, and San Antonio-Austin was refused before and after. Cause: I-35 at Stassney is listed at 31 cm. gen-low-bridges.js `mistake()` drops interstate rows (and SR 400, US HWY 190) under 3 m; lowbridges.js `typo()` turns 152 cm or less on other roads into a note.
+The two tap tests that failed on GitHub for 0.0.684 now say what became of the tap (tests/tap-notes.js).
+
 ## 0.0.684 - Bridge weight limits of six more states
 
 Owner's decision 2026-12-23: GA 710, AR 316, NY 130, NC 33, OR 11, MO 111 (MoDOT 2018, warn only). 879 -> 2,190 bridges with tons, 408 unknown. Merged bridges/recent-updates 551c7c3; Missouri switched on here. Owner was told NCDOT's terms (non-commercial, unaltered) and New York's indemnity and kept both; reasoning in docs/BRIDGE_WEIGHTS.md. Umbrel, old list against new: 28 ordinary trips in the first five states and 14 in Missouri keep their routes; one Arkansas trip gets a warning. The weight-nc demo trip has no way around because it starts on the bridge's own stretch of road (not even a car gets through with it left out).
