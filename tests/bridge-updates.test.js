@@ -42,5 +42,5 @@ assert.deepEqual(L.update(rows, 'u', C), { changed: 1, added: 1, off: 1 }); asse
 // Missouri: the 2018 list gives way to MoDOT's newer numbers and to new bridges, and everything only warns
 { const f = (no, u, la) => ({ STATE_CODE_001: '29', STRUCTURE_NUMBER_008: no, RECORD_TYPE_005A: '1', LATDD: la, LONGDD: -93, FACILITY_CARRIED_007: 'MO 39 S', FEATURES_DESC_006A: u, FUNCTIONAL_CLASS_026: '07', OPEN_CLOSED_POSTED_041: 'P', OPERATING_RATING_064: 30 }), fed = [f('11', 'CEDAR CR', 37), f('12', 'ROCK CR', 37.1), f('13', 'MILL CR', 37.2)];
   const lists = { MO26: [{ STRUCTURE_ID: 11, ROUTE: 'MO 39', FEATURE: 'CEDAR CR', POSTING_CATEGORY: '32', _g: { x: -93, y: 37 } }, { STRUCTURE_ID: 12, ROUTE: 'MO 39', FEATURE: 'ROCK CR', POSTING_CATEGORY: 'CLOSED', _g: { x: -93, y: 37.1 } }], MO: ['X0190 MO 39 CEDAR CR 34', 'X0191 MO 39 ROCK CR 35', 'X0192 MO 39 MILL CR 36'].map(line => ({ line })) };
-  const l = G.build(fed, lists, { weights: [], open: [], replaced: [['29', '13', '2025', '99']] }).mine; assert.deepEqual(l.map(b => [b.src, b.tc, b.warn]), [['MO26', 32, true], ['MO', 35, true]]); }
+  const l = G.build(fed, lists, { weights: [], open: [], replaced: [['29', '13', '2025', '99']] }).mine; assert.deepEqual(l.map(b => [b.src, b.tc, b.warn]), [['MO26', 32, false], ['MO', 35, true]]); }
 console.log('bridge-updates: ok');

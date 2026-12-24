@@ -122,8 +122,8 @@ const SOURCES = {
     }, row: r => { const t = washington(r); return t && { id: r.StructureId, lat: r.Latitude, lng: r.Longitude, over: r.FeatureName, under: r.StructureName, ...t }; } },
 
   // ---- also on by the owner's decision of 2026-12-23 ----
-  // The layer behind MoDOT's own map: no date, no terms, one number a bridge (a combination's, as far as the federal file tells). Its numbers replace those of 2018. Warns only until the owner decides.
-  MO26: { on: true, warn: true, st: '29', name: 'Missouri MoDOT', key: s => s,
+  // The layer behind MoDOT's own map: no date, no terms, one number a bridge (a combination's, as far as the federal file tells). Its numbers replace those of 2018. Avoided since the owner's decision of 2026-12-24.
+  MO26: { on: true, st: '29', name: 'Missouri MoDOT', key: s => s,
     read: () => layer('https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0', '1=1', 'STRUCTURE_ID,BRIDGE_NO,ROUTE,FEATURE,POSTING_CATEGORY', 'SS_BRIDGE_ID'),
     row: r => r._g && { id: r.STRUCTURE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE).replace(/^IS /, 'I '), under: r.FEATURE, ...all(tons(r.POSTING_CATEGORY)) } },
   // A list of 2018 can only warn. Its page states no terms (docs/BRIDGE_WEIGHTS.md).
