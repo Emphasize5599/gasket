@@ -100,17 +100,21 @@ All 51 rows whose road beneath was an interstate were compared with the 2026 fed
 | 22 071008101905251 | I-10 | 13 ft 1 in | no longer listed | 2026 federal file, a height for each road beneath, inspected 2025-05-28: I-10 15.9 and 16 ft, its ramps 17.3 and 17.9 ft, and Google Street View (2026-11): no height sign eastbound |
 | 22 071008101905252 | I-10 | 13 ft 1 in | no longer listed | 2026 federal file, a height for each road beneath, inspected 2025-05-28: I-10 16.5 and 16.6 ft, its ramps 17 and 17.7 ft, and Google Street View (2026-11): no height sign eastbound |
 | 48 121020050801478 | IH 10 Buffalo Byu UPRR | 11 ft 8 in | ROTHWELL/PROVIDENCE/NANCE ST (clear: I 10) | Google Street View (2026-03): the bridge stands far above the trucks on I-10, without a height sign. Texas has one height for the whole bridge, over 8 local streets; which one is low isn't known |
+| 36 000000001066267 | RTE I95 (Jerome Ave and E 174th St) | 13 ft 3 in | I 95, 13 ft 9 in | Google Street View (2026-09), signs read by the owner, New York's show 1 ft less than measured: 12 ft 10 in northbound over the left lane and southbound over the entrance ramp, so 13 ft 10 in. The low 13 ft 3 in is the southbound left lane (sign 12 ft 3 in), closed to trucks; 2026 federal file: 15 ft in the usable lane both ways |
+| 36 000000001066480 | RTE I95 (Castle Hill Ave) | 13 ft 1 in | I 95, 13 ft 9 in | Google Street View (2026-09, 2024-07), signs read by the owner, New York's show 1 ft less than measured: 12 ft 10 in over the left lane northbound and the right lane southbound, so 13 ft 10 in. The low 13 ft 1 in is the shoulder (sign 12 ft 2 in); 2026 federal file: 15 and 16 ft in the usable lane |
+| 42 000000000039439 | I-95;INDUSTRIAL HWY;RAMP | 13 ft 8 in | I-95;INDUSTRIAL HWY;RAMP, 14 ft 11 in | 2026 federal file, inspected 2025-06: the lowest of the five roads beneath has 15.0 ft, and Google Street View (2026-08), looked at by the owner: no height sign either way |
+| 36 000000001001579 | 190IX RTE I190 BUFFALO | 13 ft 6 in | ERIE ST (clear: I 190) | 2026 federal file, a height for each road beneath: Erie St 13 ft at the lowest point, none for I-190, and Google Street View (2025-09, 2026-05), looked at by the owner: no height sign on I-190 either way |
+| 11 3RD ST TUNNEL | (new) I-395 northbound, 3rd St Tunnel | not listed | I 395, 12 ft 11 in | Google Street View (2026-10), found by the owner: a 13 ft 0 in sign over the northbound entrance |
+| 39 SCHRADER RD ARCH | (new) Schrader Rd, Chillicothe | not listed | SCHRADER RD, 10 ft 1 in | Google Street View (2024-06), found by the owner: a 10 ft 2 in sign on the arch under the CSX tracks |
 
 **Kept as they were:**
 
 | Bridge | Height | Why |
 |---|---|---|
-| I-95 under Jerome Ave and E 174th St, Bronx | 13 ft 3 in | it is low: signs on the bridge say 12'-3" and 12'-10" (picture of 2026-09). The list wasn't lowered to 12'-3", because the picture doesn't show whether that sign is over a lane or the shoulder |
-| I-95 under Castle Hill Ave, Bronx | 13 ft 1 in | the 2026 file has 13 ft at the lowest point and 15 to 16 ft in the usable lane; no picture from the road was found |
 | I-35 lower level, Austin, at Manor Rd and E 32nd St | 13 ft 3 in, 13 ft 5 in | measured 2025-08: 13.4 ft in one direction at each. Signs southbound at Manor Rd: 14 ft 5 in and 13 ft 9 in (2024-03). The upper level isn't stopped |
-| I-190 at NY 5, Buffalo | 13 ft 6 in | probably Erie St (13 ft), but the 2026 file has no height for I-190 |
-| I-95 at Industrial Hwy, Pennsylvania | 13 ft 8 in | the 2026 file has only usable heights, 15 ft and more; none explains the low one |
-| I-43/94 under S Chase Ave, Milwaukee | 13 ft 5 in | the 2026 file still says 13.5 ft northbound |
+| I-43/94 under S Chase Ave, Milwaukee | 13 ft 5 in | measured 13.5 ft northbound, inspected 2025-10. The owner saw no sign, but a measured height wins |
+| I-93 north, Braintree MA | 13 ft 7 in | measured 13.6 ft, inspected 2025-06. The owner saw no sign, but a measured height wins |
+| I-278 at the Brooklyn Bridge | 13 ft 3 in | sign 12 ft 4 in, read by the owner: about 13 ft 4 in measured. A truck was seen under it |
 | I-94 to WIS 175 ramp, Milwaukee | 13 ft 6 in | higher in the 2026 file, but not measured later |
 | I-110 at US 101, I-395 at K St, I-278 (2), I-495 tunnel (2), I-93 (2) | 13 ft to 13 ft 7 in | the 2026 file still has them |
 

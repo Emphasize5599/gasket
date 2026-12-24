@@ -48,6 +48,14 @@ const FOUND = [
   { lat: 46.06578, lng: -108.85716, ft: 15, in: 0, road: 'MT 3', unsigned: true },      // Broadview
   { lat: 46.30044, lng: -109.06643, ft: 15, in: 0, road: 'US 12', unsigned: true },     // west of Lavina
   { lat: 47.4641, lng: -111.13008, ft: 15, in: 0, road: 'US 89', unsigned: true },      // southeast of Great Falls
+  // The owner's rule of 2026-12-24 (docs/RAIL_BRIDGES.md): looked at by the owner in Street View, no sign seen. A sign is required
+  // when a bridge has less than 1 ft over the state's truck height, so the height is that much: 14 ft 6 in, in Oregon 15 ft.
+  ...[[35.24952, -81.33576, 'US 74'], [35.30456, -81.77698, 'US 74'], [35.30456, -81.77698, ''], [35.30938, -81.79083, 'US 74'], [35.3155, -81.85659, 'US 74'],      // Kings Mountain, Ellenboro (and its ramps), west of it, Forest City NC
+    [33.84240, -84.3613, 'GA 400'], [33.83722, -84.35965, 'GA 400'], [33.80091, -84.3877, 'GA 13'], [33.80134, -84.38756, '', 10], [33.74894, -84.38281, '', 10],      // Atlanta, with the ramps to GA 13 and I-75/85
+    [39.30272, -82.91568, 'US 35'], [39.35335, -82.96534, 'US 23', 10], [39.30113, -82.91594, 'US 50'],      // Chillicothe OH
+    [44.00188, -121.32829, 'US 97'], [32.1068, -90.0523, 'US 49'], [31.39484, -85.58661, 'US 231'], [31.80638, -85.98845, 'US 231'],      // Bend OR, Florence MS, Ozark and Troy AL
+    [37.2742, -78.2949, 'US 460'], [37.39781, -79.15026, 'US 501 BUS'], [32.8453, -83.5935, 'US 80'], [35.27211, -81.15897, '', 10]      // Rice and Lynchburg VA, Macon GA, ramp at Gastonia NC
+  ].map(([lat, lng, road, reach]) => ({ lat, lng, road, reach, ft: road === 'US 97' ? 15 : 14, in: road === 'US 97' ? 0 : 6, noSign: true })),
 ];
 
 /** A posted height in cm, or null: 13'6", 13 ft 6 in, 4.1 (meters). "default", "none" and the like are not heights. */
@@ -100,7 +108,7 @@ function build() {
   read('st-IN.json').forEach(x => { if (x._g) height('IN', x._g.y, x._g.x, Math.floor(x.MIN_VERT_C * 12) * 2.54, '', 15); });
   read('st-CO.json').forEach(x => { if (/^\W*(.*\s)?(RR|RAILROAD)\b.*\bOVER\b/i.test(x.Feature_intersected || '')) height('CO', x.Latitude, x.Longitude, x.Minimum_Clearance__inches_ * 2.54, x.Highway_Type_and_Number); });
   read('st-KS.json').forEach(x => { const h = [1, 2, 3, 4, 5, 6].map(i => cm(x['VERT_CLEAR' + i] || '')).filter(Boolean); if (h.length && RR.test(x.FUNC_DESCR || '') && !RR.test(x.FTCR_DESCR || '')) height('KS', x.LATITUDE, x.LONGITUDE, Math.min(...h), String(+(/^[A-Z](\d{5})/.exec(x.ROUTE1 || '') || [])[1] || '')); });
-  FOUND.forEach(x => { const l = G.at(x.lat, x.lng, 60).filter(([, b]) => b.name === x.road); if (!l.length) throw Error('FOUND: no such bridge ' + x.road); l.forEach(([, b]) => states.push({ src: x.unsigned ? 'UNSIGNED' : 'FOUND', lat: b.lat, lng: b.lng, cm: (x.ft * 12 + x.in) * 2.54, b })); });
+  FOUND.forEach(x => { const l = G.at(x.lat, x.lng, x.reach || 60).filter(([, b]) => b.name === x.road); if (!l.length) throw Error('FOUND: no such bridge ' + x.road); l.forEach(([, b]) => states.push({ src: x.unsigned ? 'UNSIGNED' : x.noSign ? 'NOSIGN' : 'FOUND', lat: b.lat, lng: b.lng, cm: (x.ft * 12 + x.in) * 2.54, b })); });
   // newer state lists (docs/BRIDGE_UPDATES.md)
   const more = require('./bridge-updates.json').rail; more.filter(x => x[0] !== 'T').forEach(([src, la, ln, h, road]) => height({ C: 'CT', O: 'OH', M: 'MN', D: 'DC', W: 'WA2', K: 'OK' }[src], la, ln, h, road));
   read('nbi-rail.json').forEach(x => { if (x.SERVICE_UND_042B !== '2') height('NBI', x.LATDD, x.LONGDD, x.VERT_CLR_UND_054B * 100, x.FEATURES_DESC_006A); });
@@ -120,7 +128,7 @@ if (require.main === module) (async () => {
   // a bridge posted at 4.6 m or more never stops a rig this list is meant for, so it isn't shipped (unless a state lists it lower)
   const ship = us.filter(b => !b.cm || b.cm < MAX || states.some(s => s.b === b && s.cm < MAX)), part = {
     osm: pack(ship, b => [b.cm ? tenths(b.cm) : '', (b.inter ? 'i' : '') + (b.hw === 'motorway' ? 'm' : '') + (/_link$/.test(b.hw) ? 'r' : '') + (b.hw === 'service' ? 's' : '') + b.kind, (Math.round(((b.brg / RAD + 360) % 180) / 5) % 36).toString(36), Math.round(b.len).toString(36), clean(b.name, 28)]),
-    state: pack(states.filter(s => ship.includes(s.b)), s => [tenths(s.cm), { IL: 'i', WA: 'w', MO: 'm', IN: 'd', CO: 'c', KS: 'k', FOUND: 'f', UNSIGNED: 'u', NBI: 'n', CT: 't', OH: 'o', MN: 'e', DC: 'b', WA2: 'w', OK: 'h', TX: 'x' }[s.src]]), fra: pack(fra, b => [clean(b.name, 24), clean(b.alt, 24) === clean(b.name, 24) ? '' : clean(b.alt, 24)]) };
+    state: pack(states.filter(s => ship.includes(s.b)), s => [tenths(s.cm), { IL: 'i', WA: 'w', MO: 'm', IN: 'd', CO: 'c', KS: 'k', FOUND: 'f', UNSIGNED: 'u', NOSIGN: 'y', NBI: 'n', CT: 't', OH: 'o', MN: 'e', DC: 'b', WA2: 'w', OK: 'h', TX: 'x' }[s.src]]), fra: pack(fra, b => [clean(b.name, 24), clean(b.alt, 24) === clean(b.name, 24) ? '' : clean(b.alt, 24)]) };
   const unknown = ship.filter(b => !b.cm && !has.has(b)), n = { osm: ship.length, posted: us.filter(b => b.cm).length, all: us.length, fra: fra.length };
   fs.writeFileSync(path.join(__dirname, '../assets/web/railbridges-data.js'), '/* Made by tools/gen-rail-bridges.js; see docs/RAIL_BRIDGES.md. US railroad bridges over roads.\n * osm: (c) OpenStreetMap contributors, ODbL 1.0, read ' + date + '. state: Illinois DOT (CC BY-SA 2.0), Washington State, Missouri, Indiana (INDOT; as is, no warranty), Colorado, Kansas, Connecticut, Ohio, Minnesota, Oklahoma and Texas DOTs, District of Columbia (CC BY 4.0), National Bridge Inventory, public notices.\n * fra: Federal Railroad Administration crossing inventory (public domain); places only, no heights. */\n(function(r){var d={date:\'' + date + "',maxCm:" + MAX + ',count:' + JSON.stringify(n) + ",osm:'" + part.osm + "',state:'" + part.state + "',fra:'" + part.fra + "'};if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.RAIL_BRIDGES=d;})(typeof window==='undefined'?globalThis:window);\n");
   const c = (l, f) => l.filter(f).length, z = require('zlib').gzipSync(fs.readFileSync(path.join(__dirname, '../assets/web/railbridges-data.js'))).length;

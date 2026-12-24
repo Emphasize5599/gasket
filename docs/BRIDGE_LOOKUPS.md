@@ -1,6 +1,6 @@
 # Bridges to look at in Street View
 
-Made 2026-12-24. Every link was opened that day and lands on the truck's road with the bridge in view, unless the item says otherwise. Nothing in the app's bridge lists was changed.
+Made 2026-12-24. Every link was opened that day and lands on the truck's road with the bridge in view, unless the item says otherwise. This list itself changed nothing; what the answers changed is right below.
 
 **How to answer:** the number, the direction if they differ, and what you see: "3: 16 ft 2 in", "3 west: 14 ft 8 in" or "4: no sign".
 
@@ -8,6 +8,23 @@ Made 2026-12-24. Every link was opened that day and lands on the truck's road wi
 - A yellow sign with feet and inches, on the bridge or on a post before it. Move forward a few steps and zoom in: they are often small. Say which lane it is over, or whether its arrow points at the shoulder.
 - No sign? Try "See more dates" at the top left. Then say whether the bridge is clearly as high as the next road bridges.
 - A 13 ft 6 in truck needs 13 ft 9 in in Gasket. A lower number keeps the road closed to it.
+
+## The answers (from the owner, 2026-12-24)
+
+| Number | Answer | What was done |
+|---|---|---|
+| 1, 2 | Signs over the lanes 12'-10", New York's 1 ft less: 13 ft 10 in. The low spots are a left lane closed to trucks and a shoulder | Now 13 ft 10 in: open to 13 ft 6 in trucks |
+| 3 to 19, 28, 29 | No sign seen | Opened by the "no sign seen" rule ([RAIL_BRIDGES.md](RAIL_BRIDGES.md)) |
+| 18, extra | 10'-2" sign on Schrader Rd nearby | Added; it was in no list |
+| 20 | No sign at S Chase Ave; 14'-5" on Lincoln Ave, the next bridge | Stays closed: measured 13.5 ft northbound in 2025 |
+| 21 | No sign | Opened: the 2026 federal file has 15 ft at the lowest |
+| 22 | No sign | Opened on I-190; the low height goes to Erie St |
+| 23 | No sign | Stays closed: measured 13.6 ft in 2025 |
+| 24 | 13'-7" sign before the ramp | Confirms our 13 ft 7 in |
+| 25 | 13'-0" over the northbound tunnel entrance | Added there; it was in no list |
+| 26 | 12'-4", so about 13 ft 4 in; a truck was seen under it | Confirms our heights; stays closed |
+| 27 | No sign | No change: which street has 11 ft 8 in is still not known |
+| 30 | No sign | No change needed |
 
 ## Most useful
 

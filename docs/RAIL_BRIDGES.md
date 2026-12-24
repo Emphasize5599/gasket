@@ -84,7 +84,7 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 12, west of Lavina MT, 46.3004, -109.0664 | 15 ft (at least) | No sign from either side; the pictures were not sharp | Fair |
 | US 89, southeast of Great Falls MT, 47.4641, -111.1301 | 15 ft (at least) | No sign from either side, September 2026 pictures, one side sharp | Fair |
 
-**Height signs looked for on 2026-12-24** (Google Street View). No sign could be read on any of these, so their heights stay unknown and they are still avoided. "No sign seen" isn't a height.
+**Height signs looked for on 2026-12-24** (Google Street View). No sign could be read on any of these. Most now have a height by the rule below.
 
 | Bridge | Kind of road | Picture | Seen |
 |---|---|---|---|
@@ -103,6 +103,19 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 460, Rice VA, 37.27409, -78.29486 | divided highway | 2025-09 | no sign seen eastbound |
 | US 501 Business, Lynchburg VA, 37.39779, -79.15031 | divided highway | 2026-07 | no sign seen southbound |
 | Woodbridge Lane VA, 37.34583, -78.92633 | small road | none | no picture on the lane, and the bridge can't be seen from US 460 |
+
+**The "no sign seen" rule (the owner's decision, 2026-12-24).** A low clearance sign is required when a bridge has less than 1 ft over the state's truck height
+([MUTCD 2009, section 2C.27](https://mutcd.fhwa.dot.gov/htm/2009r1r2/part2/part2c.htm)). So a bridge without one should have at least 14 ft 6 in where trucks may be 13 ft 6 in
+high, and 15 ft in Oregon, where they may be 14 ft ([GAO's 2015 table](https://files.gao.gov/special.pubs/gao-15-235sp/a12.htm)). That height is stored with the source "No height sign seen". The rule needs:
+- somebody who looked in Street View from each side a truck can come from, and saw no sign;
+- no height from a state or the federal file. A measured height always wins, higher or lower.
+
+It is a conclusion, not a measurement: a sign can be missing or overlooked. To undo one, delete its place from the `noSign` list in tools/gen-rail-bridges.js and run it again.
+
+The owner looked at these on 2026-12-24 and saw no sign: US 74 at Kings Mountain, Ellenboro (with its ramps), just west of it and Forest City NC; GA 400 (both), GA 13, the ramp beside it and
+the ramp to I-75/85 in Atlanta; US 35, US 23 and US 50 at Chillicothe OH; US 97 at Bend OR; US 49 at Florence MS; US 231 at Ozark and Troy AL; US 460 at Rice and US 501 Business
+at Lynchburg VA; US 80 at Macon GA; the ramp at I-85, Gastonia NC. Trucks were seen going under at Ellenboro and Troy. Ohio's own list agrees at Chillicothe: 14 ft 10 in
+and 15 ft 2 in over the other halves of the US 35/50 and US 23 bridges. I-75/85 at Civic Center needed no change.
 
 **The Montana reasoning.** The state's 2006 trucker's handbook says height signs aren't put on structures over roads that aren't interstates when they have more than 15 ft.
 So one without a sign should have more than 15 ft. The current handbook no longer has that sentence and says signs are advisory. This is a conclusion, not a
