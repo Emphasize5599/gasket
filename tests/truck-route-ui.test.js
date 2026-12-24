@@ -143,6 +143,11 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
       await p.waitForSelector('[data-truck-ok]'); await alarm('saved'); assert.match(await p.innerText('#savedHost [data-truck-low-tile]'), /Possible low bridge/); await ask(); await p.click('#cfmYes'); await gone(); assert.equal(await opened(), 0); assert.equal(await p.evaluate(() => __v.asked - __v.none), 0);
       await p.evaluate(() => document.querySelector('#savedHost').remove()); await back(); await open(); await alarm('reopened');
       await ask(); await p.click('#cfmNo'); await gone(); assert.equal(await opened(), 1, 'Open anyway'); await p.click('[data-truck-link="1:0"]'); assert.equal(await p.locator('#cfm').count(), 0, 'asked once'); assert.equal(await p.evaluate(() => __opened.splice(0).length), 2);
+      // a bridge it drives across: said that way in the alert, at the link and in the question
+      await p.evaluate(() => { LowBridges.open = () => __open({ date: '2025-08-11', maxCm: 460, text: '1|1|1|1||', across: [(35e5).toString(36), Math.round((-92 + 200 / 56.6) * 1e5).toString(36), 351, '', 20, '', 'SNAKE RIVER', 'US 70'].join('|') }); __rig = Object.assign({}, __rig, { heightIn: 163.5 }); });
+      await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]');
+      assert.match(await p.innerText('[data-truck-low]'), /probably drives across a bridge with low framing[\s\S]*Leg 2: US 70 over SNAKE RIVER, which you drive across: listed at 11 ft 6 in above its deck\./); assert.match(await p.innerText('[data-truck-low-leg="1:0"]'), /^Probably drives across a bridge with low framing/); assert.ok(!/probably drives across/.test(await p.innerText('.truck-watch')), 'said once');
+      await p.locator('[data-truck-low]').scrollIntoViewIfNeeded(); await shot('across'); await ask(); assert.match(await p.innerText('#cfm'), /which you drive across/); await p.click('#cfmYes'); await gone();
       await p.evaluate(() => { LowBridges.open = __open; __v.noWay = false; });
 
       // departure time and traffic: off, on, unreadable, and a trip that now leaves at another time

@@ -5822,11 +5822,12 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(!truckOn()||!raw)return '';
     if(!raw.truck)return '<div class="truck-low" data-truck-car><b>Car route, not checked for your rig</b><p>Low bridges and '+(truckUI.isBus(Garage.car())?'bus':'truck')+' bans on it aren’t known.</p></div>';
     var b=TruckRoads.bridges(raw),q=b.rail,li=truckLis,h='',near=b.near.concat(q.near);
-    if(b.likely.length)h+='<div class="truck-low" role="alert" data-truck-likely><b>Probably goes under '+(b.likely.length===1?'a low bridge':b.likely.length+' low bridges')+'</b>'+li(b.likely)+'<p>Check the height before you drive.</p></div>';
+    if(b.likely.length)h+='<div class="truck-low" role="alert" data-truck-likely><b>Probably '+b.says+'</b>'+li(b.likely)+'<p>Check the height before you drive.</p></div>';
     h+=truckRailHtml(b);var bans=TruckRoads.bans([raw]);if(!bans.ok)h+=truckBansHtml([raw]);
     h+='<div class="card truck-haz" data-truck-haz><h3>For your rig</h3>';
-    if(!b.checked)h+='<div class="truck-low" role="alert" data-truck-unchecked><b>Low bridges weren’t checked on this route</b><p>'+(q.checked?'':'Railroad bridges weren’t either. ')+(near.length?'Gasket couldn’t tell whether it goes under these:':'Gasket couldn’t read its roads.')+'</p>'+(near.length?li(near):'')+'<p>To check again, refresh the routes on the Route step.</p></div>';
-    else if(near.length)h+='<p><b>Bridges to look at near this route.</b> It may not go under them:</p>'+li(near);
+    if(!b.checked)h+='<div class="truck-low" role="alert" data-truck-unchecked><b>Low bridges weren’t checked on this route</b><p>'+(q.checked?'':'Railroad bridges weren’t either. ')+(near.length?'Gasket couldn’t tell whether it goes under or across these:':'Gasket couldn’t read its roads.')+'</p>'+(near.length?li(near):'')+'<p>To check again, refresh the routes on the Route step.</p></div>';
+    else if(near.length)h+='<p><b>Bridges to look at near this route.</b> It may not go under or across them:</p>'+li(near);
+    if(b.checked&&!b.across)h+='<p data-truck-across-unchecked><b>Bridges you drive across weren’t checked for low framing.</b> To check, refresh the routes on the Route step.</p>';
     if(b.avoided.length)h+='<p><b>Kept off these low bridges:</b></p>'+li(b.avoided);
     if(q.avoided.length)h+='<p><b>Kept off these railroad bridges:</b></p>'+li(q.avoided);
     if(b.checked&&!near.length&&!b.avoided.length&&!b.likely.length)h+='<p>No bridge listed too low was found on it.</p>';

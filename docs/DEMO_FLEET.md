@@ -202,6 +202,8 @@ Expected results are for the demo as added. **Checked** says what ran on 2026-12
 | Parkway closed to trucks | `demo-semi`, `demo-npr`, `demo-classc`, Fort Lee NJ to Nanuet NY | I-87, 25.5 mi. A car takes the Palisades, 20.7 mi | router |
 | Low bridge (12 ft 4 in) | Durham NC, W Main St to S Gregson St | `demo-semi` goes around. `demo-daycab`, `demo-npr` and `demo-f650` go under | router |
 | Bridge only the federal list knows is low (13 ft 6 in) | `demo-semi`, Ardmore Trail under Mayflower Road, South Bend IN | A low bridge warning, so the app looks for a way around. None for `demo-daycab` | router, plus Gasket's list; the way around: no |
+| Bridge with low framing the truck drives across | `demo-semi`, US 250 in Philippi WV (10 ft 5 in) and Michigan Street in Sturgeon Bay WI (11 ft 6 in) | A low bridge warning, so the app looks for a way around | router, plus Gasket's list; ways around of 1.8 and 1.0 mi found on the public server |
+| The same, edges too low but a lane high enough | `demo-semi`, Edmund Pettus Bridge, Selma AL | Goes around if that adds under 10 miles or 5%, else a red "probably" warning | router, plus Gasket's list |
 | Bridge exactly as high as needed (13 ft 9 in) | `demo-semi`, west to south side of South Bend IN, US 20/31 | No warning: 13 ft 6 in and the 3 in margin just fit | router, plus Gasket's list |
 | Truck ban | `demo-semi`, Robbinsville NC to Maryville TN | Cherohala Skyway, 92 mi. A car takes US 129, 57 mi | router |
 | Length limit (45 ft) | CA 152 over Hecker Pass, Watsonville to Gilroy | `demo-semi`, `demo-coach`, `demo-artic` go around. `demo-npr`, `demo-classc` drive it | router, and it misses this limit as expected. Only the Umbrel's map has it |

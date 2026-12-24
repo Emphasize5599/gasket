@@ -646,7 +646,7 @@
       var line = measure(g.pts), out = { under: [], unsure: [], rail: { checked: true, low: [], unknown: [], near: [], interstate: [] } }, hits = B ? low().near(B, line, needCm) : [];
       for (var i = 0; i < hits.length; i++) for (var k = 0; k < hits[i].passes.length; k++) {
         var p = hits[i].passes[k], b = hits[i].bridge; if (p.off > 100 + Math.min(b.lenM / 2, 100)) continue;
-        var q = at(line, p.d); if (along(r.line, { lat: q[0], lng: q[1] }).off <= 25) continue;
+        var q = at(line, p.d); if (along(r.line, { lat: q[0], lng: q[1] }).off <= (b.across ? 12 : 25)) continue;      // an old bridge can stand right beside the new one
         var a = Math.max(0, p.d - 400), part = measure(slice(line, a, Math.min(line.length, p.d + 400))), c = low().check(B, part, await S.snap(part.pts, R.options), needCm);
         ['under', 'unsure'].forEach(function (w) { c[w].forEach(function (x) { if (x.bridge.id === b.id) out[w].push(x); }); });
       }
@@ -956,11 +956,14 @@
       else missing.push('Truck bans by time of day weren’t checked.');
       var LB = r.bridges;
       if (LB) {
-        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): ' + (LB.likely.length ? 'apart from ' + 'the low bridge warning, ' : '') + 'neither is known to go under a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
+        checked.push('Compared both lines with the US bridge inventory (' + LB.date + '): ' + (LB.likely.length ? 'apart from ' + 'the low bridge warning, ' : '') + 'neither is known to go under or across a road bridge listed lower than your rig plus ' + LB.marginIn + ' in.');
         if (LB.avoided.length) checked.push('Kept off ' + LB.avoided.length + ' listed low bridge' + (LB.avoided.length === 1 ? '' : 's') + ': ' + some(LB.avoided) + '.');
-        if (LB.around.length) checked.push('Went around ' + LB.around.length + ' place' + (LB.around.length === 1 ? '' : 's') + ' where it probably would have gone under one: ' + some(LB.around) + '.');
-        if (LB.likely.length) cautions.push('This route probably goes under a bridge listed too low for your rig: ' + some(LB.likely) + '. Check its height before you drive.');
-        if (LB.unsure.length) cautions.push('A listed low bridge is near this route, and which road goes under it isn’t known: ' + some(LB.unsure) + '. Look at ' + (LB.unsure.length === 1 ? 'it' : 'them') + ' before you drive.');
+        if (LB.around.length) checked.push('Went around ' + LB.around.length + ' place' + (LB.around.length === 1 ? '' : 's') + ' where it probably would have met one: ' + some(LB.around) + '.');
+        [false, true].forEach(function (a) {      // the ones it goes under, then the ones it drives across
+          var on = LB.likely.filter(function (b) { return !!b.across === a; }), by = LB.unsure.filter(function (b) { return !!b.across === a; });
+          if (on.length) cautions.push('This route probably ' + (a ? 'drives across a bridge with too little room above its deck' : 'goes under a bridge listed too low') + ' for your rig: ' + some(on) + '. Check its height before you drive.');
+          if (by.length) cautions.push('A listed low bridge is near this route, and ' + (a ? 'whether you drive across it, or fit in your lane,' : 'which road goes under it') + ' isn’t known: ' + some(by) + '. Look at ' + (by.length === 1 ? 'it' : 'them') + ' before you drive.');
+        });
         if (LB.partial) missing.push('The bridge list stops at 15 ft 1 in, so some bridges too low for this rig aren’t in it.');
         missing.push('The bridge list has no heights for railroad bridges and doesn’t cover Canada. Its heights and positions can be wrong.');
       } else missing.push('The low bridge list wasn’t checked.');
@@ -981,10 +984,10 @@
       missing.push(r.time ? 'Drive time uses posted limits, up to ' + r.time.topMph + ' mph' + (r.traffic && r.traffic.knownMi > 0 ? ', plus the delay Google or HERE expects for cars at that hour. ' + (r.traffic.unknownMi >= 1 ? 'Traffic isn’t known for ' + Math.round(r.traffic.unknownMi) + ' of its miles.' : '') : ', without traffic. City driving usually takes longer.') + (r.time.estimatedMi >= 0.5 ? ' For ' + Math.round(r.time.estimatedMi) + ' mi with no known limit it’s an estimate from the kind of road and the state.' : '') : 'Drive time is the truck router’s own estimate.');
       if (r.tolls.has) missing.push(r.tolls.cost == null ? 'This route has tolls. The truck price isn’t known.' + (r.tolls.carPriceIgnored ? ' Car prices don’t apply.' : '') : 'Truck tolls: about $' + r.tolls.cost.toFixed(2) + '.');
     } else {
-      title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig', 'low-bridge': 'Every truck route found goes under a low bridge',
+      title = { 'missing-height': 'Add your rig’s height first', 'range-missing': 'Add your fuel range first', 'no-fuel-stop': 'No fuel stop to plan to', 'out-of-range': 'No fuel stop in range by truck route', 'ends-away': 'The truck route doesn’t reach the fuel stop', 'no-toll-free': 'No toll-free truck route found', 'toll-limit': 'No truck route fits your toll settings', 'no-truck-route': 'No truck route found for this rig', 'low-bridge': 'Every truck route found has a low bridge on it',
         'closed-now': 'Closed to trucks at that hour', 'google-unavailable': 'Google Maps didn’t answer', 'router-unavailable': 'The truck router didn’t answer', cancelled: 'Stopped' }[r.status] || 'Couldn’t match the truck route in Google Maps';
       if (r.code === 'valhalla_area') { title = 'Part of this trip is outside your truck map'; if (r.detail) missing.push(r.detail); missing.push('Pick an area that covers the whole trip in Gasket Truck Routes on your Umbrel.'); }
-      if (r.bridges && r.bridges.length) missing.push((r.status === 'low-bridge' ? 'Too low for your rig: ' : 'Google Maps goes under a low bridge: ') + some(r.bridges) + '.');
+      if (r.bridges && r.bridges.length) missing.push((r.status === 'low-bridge' ? 'Too low for your rig: ' : 'Google Maps takes a low bridge: ') + some(r.bridges) + '.');
       if (r.reason === 'over-limit') missing.push('It needs ' + r.needs + ' stops and a link takes ' + r.limit + '.');
       (r.differs || []).slice(0, 5).forEach(function (d) { missing.push('Google goes another way ' + where(d) + '.'); });
       if (r.status === 'toll-limit' && r.detail) missing.push(r.detail);
