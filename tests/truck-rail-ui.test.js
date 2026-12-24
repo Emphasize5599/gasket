@@ -5,7 +5,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { chr
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   try {
     await Promise.all([[320, false], [448, true]].map(async ([width, dark]) => {
-      const p = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? 'dark' : 'light' }), errors = [], st = f => p.evaluate(f); p.on('pageerror', e => errors.push(e.stack)); await require('./truck-roads-setup')(p, dark);
+      const p = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? 'dark' : 'light' }), errors = [], st = f => p.evaluate(f); p.on('pageerror', e => errors.push(e.stack)); await require('./truck-roads-setup')(p, dark); await require('./tap-notes')(p);
       const shot = async (n, at) => { await p.evaluate(q => document.querySelector(q).scrollIntoView({ block: 'center' }), at); assert.deepEqual(await st(() => [...document.querySelectorAll('#tRoadsKind *, #tHz *, #truckPage *, #cfm.on *')].filter(e => !e.closest('.truck-map, .truck-bar') && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.outerHTML.slice(0, 90))), [], n + ' fits'); if (SHOTS) { await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, 'rail-' + n + '-' + width + '.png') }); } };
       const ready = () => p.waitForFunction(() => __trip.state().model && !__trip.state().busy), step = async (n, q) => { await p.evaluate(n => __trip.step(n), n); await p.waitForSelector(q); };
       await st(() => { __v.status = { ok: true, data: { state: 'ready' } }; __app.S.trip.departNow = true;
@@ -17,7 +17,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { chr
       await require('./onboarding-ui').openTrip(p); await p.click('[data-hist="old"]'); await ready(); await find();
 
       // another way: that one, and only that one
-      assert.deepEqual(await st(() => __trip.state().alts.map(a => a.description)), ['US-64']); assert.equal(await p.locator('[data-truck-rail]').count(), 0); await step(5, '[data-truck-haz]'); assert.match(await p.innerText('[data-truck-haz]'), /Kept off these railroad bridges:\s*Railroad bridge over US 70, height not known/); assert.match(await p.innerText('[data-truck-haz]'), /most railroad bridges in them have no height/); await shot('around', '[data-truck-haz]');
+      assert.deepEqual(await st(() => __trip.state().alts.map(a => a.description)), ['US-64'], width + ' px, ways left out: ' + await st(() => JSON.stringify(__v.excluded)) + ', taps: ' + await require('./tap-notes').last(p)); assert.equal(await p.locator('[data-truck-rail]').count(), 0); await step(5, '[data-truck-haz]'); assert.match(await p.innerText('[data-truck-haz]'), /Kept off these railroad bridges:\s*Railroad bridge over US 70, height not known/); assert.match(await p.innerText('[data-truck-haz]'), /most railroad bridges in them have no height/); await shot('around', '[data-truck-haz]');
 
       // no other way: the road, with the bridge named on every step
       await st(() => { __v.stuck = true; }); await find(); const say = /Goes under a railroad bridge with no known height\s*Railroad bridge over US 70, height not known\s*No way around was found\. Check the height before you drive/;
