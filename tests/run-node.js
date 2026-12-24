@@ -30,7 +30,7 @@ release.push('cheap-near-ends');
 release.push('trip-file');
 release.push('trip-prefs');
 release.push('minfill','def','defcar');
-release.push('trip-template','trip-template-ui','trip-templates','trip-templates-ui','template-fixed-ui','end-fill-near','end-fill-ui','head-back-ui','share-times-ui','daytimerest','daytime-rests-ui','phev-trip','phev-trip-ui','station-scout','station-scout-ui','truck-route','bus-route','bus-route-ui','truck-roads','low-bridges','bridge-weights','truck-rail','truck-bans','trip-conditions','weather-speed','rail-bridges','truck-drive','truck-route-ui','truck-roads-ui','truck-roads-trips-ui','truck-rail-ui','truck-bans-ui','trip-conditions-ui');
+release.push('trip-template','trip-template-ui','trip-templates','trip-templates-ui','template-fixed-ui','end-fill-near','end-fill-ui','head-back-ui','share-times-ui','daytimerest','daytime-rests-ui','phev-trip','phev-trip-ui','station-scout','station-scout-ui','truck-route','bus-route','bus-route-ui','truck-roads','low-bridges','bridge-weights','bridge-updates','truck-rail','truck-bans','trip-conditions','weather-speed','rail-bridges','truck-drive','truck-route-ui','truck-roads-ui','truck-roads-trips-ui','truck-rail-ui','truck-bans-ui','trip-conditions-ui');
 release.push('load-fuel','road-conditions');
 release.push('plannedtrip','plannedtrip-ui','routepositions','tripstops','saved-rest-ui','saved-rest-compare-ui','rest-closure-ui');
 release.push('departure-summary','rest-vehicle-ui','rest-chargers-ui','menu-design-ui');

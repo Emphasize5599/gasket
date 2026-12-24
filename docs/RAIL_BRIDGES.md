@@ -1,13 +1,13 @@
 # Railroad bridges over roads (T14)
 
 Built 2026-12-22 on branch brands/rail-bridges, and connected to truck routes the same day on trips/rail-bridges (see "How truck routes use it").
-Nothing here was checked on a phone or by driving. Files: tools/gen-rail-bridges.js, assets/web/railbridges-data.js (763 KB, 301 KB compressed; the road bridge list is 337 KB
+Nothing here was checked on a phone or by driving. Files: tools/gen-rail-bridges.js, assets/web/railbridges-data.js (782 KB, 309 KB compressed; the road bridge list is 337 KB
 compressed), assets/web/railbridges.js, tests/rail-bridges.test.js.
 
 ## Short answer
 
 - **No source has a height for every railroad bridge. The best one, OpenStreetMap, has places for most and heights for about a third.**
-- US list: 24,841 bridges. 7,613 have a height (31%); 17,228 don't, and 831 of those are over an interstate.
+- US list: 24,841 bridges. 8,248 have a height (33%); 16,593 don't, and 743 of those are over an interstate.
 - About 1 in 6 railroad-over-road crossings in the federal list has no mapped bridge within 150 m, so the list is incomplete.
 - **Never say a route is clear of railroad bridges.**
 
@@ -28,7 +28,7 @@ Needed height = the rig plus 3 in, as for road bridges.
 so the real share among unknown bridges is probably smaller. Train lines (subway, light rail, tram) are left out of the road rows.
 
 This table is from 2026-12-22. The states and single bridges added on 2026-12-23 raised the known heights from 7,613 to 7,829 of 24,841 (freeways 450, trunk roads 382,
-primary 1,337).
+primary 1,337). The newer state lists of [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) raised them again, to 8,248 (freeways 539, trunk roads 430, primary 1,386).
 
 | Road beneath | Bridges | Height known | Of those, too low | Unknown, not interstate |
 |---|---|---|---|---|
@@ -55,9 +55,10 @@ primary 1,337).
 | Missouri DOT vertical clearances [10] | No terms on the service, no ban found | Read 2026-12-23 | 5,906 rows, 388 under a railroad | Heights |
 | Indiana DOT bridge clearance [11] | As is, no warranty; pass the disclaimer on | Read 2026-12-23 | 5,199 rows; doesn't say what is above | Heights, only within 15 m of a listed bridge |
 | Kansas DOT vertical clearances [12] | No terms on the service, no ban found | Read 2026-12-23 | 929 rows, 22 used | Heights |
+| Connecticut, Ohio, Minnesota, District of Columbia and Washington bridge lists | See [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) | 2026 | 643 rows, 620 used, 476 bridges that had no height | Heights (since 2026-12-23) |
 | Found one at a time | Facts with their source, below | 2026-12-23 | 5 bridges | Heights |
-| Texas DOT clearances [8] | **Copying to others is prohibited** | 2025-01 | Ranges only | Not used |
-| Oklahoma DOT bridges [9] | "Authorized reference use only" | 2026-12 | 62 railroad bridges, some heights | Not used |
+| Texas DOT clearances [8] | **Copying to others is prohibited** | 2025-01 | Ranges only | Not used: 17 of 126 known bridges are signed lower than their range ([BRIDGE_UPDATES.md](BRIDGE_UPDATES.md)) |
+| Oklahoma DOT bridges [9] | "Authorized reference use only"; on by the owner's decision | 2026-12 | 108 rows, 107 used | Heights (since 2026-12-23) |
 
 The three used parts (map, state heights, federal places) are kept separate in the file, because share-alike licences may not mix. They are
 joined only when the app opens the file. This is a careful reading, not legal advice.
