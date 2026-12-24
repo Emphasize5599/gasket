@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
 # Adds the truck bans to a real map the way an update does, and checks every road and long hop on it afterwards.
 # The same OpenStreetMap download is built with the rules of 0.1.1 (none of ours), of 0.1.2, and of today.
-# Needs Docker, Node and, for "major", osmium-tool. usage: tools/valhalla-bans-maps.sh <image> <work folder> <Geofabrik path> [all | major] [variants]
+# Needs Docker, Node and, for "major", osmium-tool. usage, in this order:
+#   tools/valhalla-bans-maps.sh fetch <work folder> <Geofabrik path> [all | major]   does nothing when the download is already there
+#   tools/valhalla-bans-maps.sh map <work folder> <image> <0.1.1 | 0.1.2 | today>    builds one map, adds the bans, checks it
+#   tools/valhalla-bans-maps.sh app <work folder> <image> <variant>                  compares with "today", then runs the app on it
 # major: only roads from motorway down to tertiary, with their ramps. All long hops run over those, so a whole country fits.
 # OLD=<folder of an older bans.js and bans.json>: what those say on the same map, for comparison only.
 set -euo pipefail
-IMAGE=$1 W=$2 AREA=$3 ROADS=${4:-all} VARIANTS=${5:-0.1.1 0.1.2 today}
+DO=$1 W=$2
 HERE=$(cd "$(dirname "$0")/.." && pwd) APP=$HERE/umbrel-store/gasket-valhalla; export NODE_OPTIONS=--max-old-space-size=12000
 say() { echo "== $(date -u +%T) $*"; }
-mkdir -p "$W"; chmod 777 "$W"; df -h "$W" | tail -1; free -g | sed -n 2,3p
+mkdir -p "$W/osm"; chmod 777 "$W"; df -h "$W" | tail -1; free -g | sed -n 2,3p; bad=0
+if [ "$DO" = fetch ]; then
+AREA=$3 ROADS=${4:-all}
+[ ! -s "$W/osm/a.osm.pbf" ] || { say "already downloaded"; ls -la "$W/osm"; exit 0; }
 say "download $AREA"
-for t in 1 2 3 4 5 6; do curl -fL --connect-timeout 30 --speed-limit 50000 --speed-time 60 -C - -sS -A gasket-valhalla -o "$W/a.osm.pbf" "https://download.geofabrik.de/$AREA-latest.osm.pbf" && break; [ "$t" = 6 ] && exit 1; sleep $((t * 30)); done
+for t in 1 2 3 4 5 6; do curl -fL --connect-timeout 30 --speed-limit 50000 --speed-time 60 -C - -sS -A gasket-valhalla -o "$W/part.osm.pbf" "https://download.geofabrik.de/$AREA-latest.osm.pbf" && break; [ "$t" = 6 ] && exit 1; sleep $((t * 30)); done
 if [ "$ROADS" = major ]; then
   say "keep the major roads"; k=motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link
-  osmium tags-filter "$W/a.osm.pbf" "w/highway=$k" w/route=ferry -o "$W/b.osm.pbf" --overwrite; mv "$W/b.osm.pbf" "$W/a.osm.pbf"
+  osmium tags-filter "$W/part.osm.pbf" "w/highway=$k" w/route=ferry -o "$W/b.osm.pbf" --overwrite; mv "$W/b.osm.pbf" "$W/part.osm.pbf"
 fi
-ls -la "$W"/a.osm.pbf
+mv "$W/part.osm.pbf" "$W/osm/a.osm.pbf"; ls -la "$W/osm"; exit 0
+fi
+
+IMAGE=$3 v=$4
+if [ "$DO" = map ]; then
 docker run --rm --entrypoint cat ghcr.io/emphasize5599/gasket-valhalla:0.1.2 /app/graph.lua > "$W/0.1.2.lua"
 docker run --rm --entrypoint cat "$IMAGE" /app/graph.lua > "$W/today.lua"
 sed '/^-- Appended to Valhalla/,$d' "$W/today.lua" > "$W/0.1.1.lua"
@@ -23,11 +33,9 @@ cmp -s "$W/0.1.1.lua" "$W/today.lua" && { echo "the rules are missing from this 
 cat > "$W/go.sh" <<'X'
 set -e; cd /w; v=$1; cp /app/borders.sqlite b.sqlite
 valhalla_build_config --mjolnir-tile-dir /w/tiles --mjolnir-tile-extract "/w/$v.tar" --mjolnir-admin /w/b.sqlite | jq --arg l "/w/$v.lua" '.mjolnir.graph_lua_name=$l|del(.mjolnir.timezone,.additional_data.elevation)' > c.json
-{ valhalla_build_tiles -c c.json a.osm.pbf && valhalla_build_extract -c c.json -O; } > log 2>&1 || { tail -30 log; exit 1; }
+{ valhalla_build_tiles -c c.json osm/a.osm.pbf && valhalla_build_extract -c c.json -O; } > log 2>&1 || { tail -30 log; exit 1; }
 rm -rf tiles *.bin; chmod a+rw "$v.tar"
 X
-bad=0
-for v in $VARIANTS; do
   say "build with the rules of $v"; docker run --rm --user 0 -v "$W:/w" --entrypoint bash "$IMAGE" /w/go.sh "$v"; ls -la "$W/$v.tar"; df -h "$W" | tail -1
   case $v in 0.1.1) parts=all ;; 0.1.2) parts=semi ;; *) parts=sourced ;; esac
   T="$W/$v.tar" U="$W/undo"
@@ -37,13 +45,15 @@ for v in $VARIANTS; do
     if node "$OLD/bans.js" "$T" "$OLD/bans.json" "$U" '' $parts; then node "$HERE/tools/valhalla-bans.js" hops "$T" || true; node "$OLD/bans.js" "$T" "$OLD/bans.json" "$U" undo; fi
   fi
   say "$v with today's bans.js ($parts)"
-  /usr/bin/time -f 'took %es, %M KB of memory' node "$APP/bans.js" "$T" "$APP/bans.json" "$U" '' $parts | tee "$W/said.json" || { bad=1; continue; }
+  /usr/bin/time -f 'took %es, %M KB of memory' node "$APP/bans.js" "$T" "$APP/bans.json" "$U" '' $parts | tee "$W/said.json" || exit 1
   jq -e '.strict == null' "$W/said.json" >/dev/null || { echo "FAILED: only without the higher limits"; bad=1; }
   node "$HERE/tools/valhalla-bans.js" hops "$T" || { echo "looser hops on $v"; bad=1; }
-done
-if [ -f "$W/today.tar" ]; then for v in $VARIANTS; do [ "$v" = today ] || { say "$v updated, against a map built today"; node "$HERE/tools/valhalla-bans.js" compare "$W/$v.tar" "$W/today.tar" || bad=1; }; done; fi
-say "the app on the ${VARIANTS%% *} map, before the bans"
-v=${VARIANTS%% *} D="$W/data"; mkdir -p "$D/maps/x-1"; node "$APP/bans.js" "$W/$v.tar" "$APP/bans.json" "$W/undo" undo; mv "$W/$v.tar" "$D/maps/x-1/valhalla_tiles.tar"
+  [ $bad = 0 ]; exit
+fi
+
+if [ "$v" != today ] && [ -f "$W/today.tar" ]; then for o in 0.1.1 0.1.2; do [ ! -f "$W/$o.tar" ] || { say "$o updated, against a map built today"; node "$HERE/tools/valhalla-bans.js" compare "$W/$o.tar" "$W/today.tar" || bad=1; }; done; fi
+say "the app on the $v map, before the bans"
+D="$W/data"; mkdir -p "$D/maps/x-1"; node "$APP/bans.js" "$W/$v.tar" "$APP/bans.json" "$W/undo" undo; mv "$W/$v.tar" "$D/maps/x-1/valhalla_tiles.tar"
 printf 'x\n1\n -179 15\n -50 15\n -50 75\n -179 75\nEND\nEND\n' > "$D/maps/x-1/area.poly"
 docker run --rm --entrypoint sh "$IMAGE" -c 'valhalla_build_config --mjolnir-tile-dir /data/maps/x-1/none --mjolnir-tile-extract /data/maps/x-1/valhalla_tiles.tar' | jq 'del(.mjolnir.timezone,.mjolnir.admin,.additional_data.elevation)' > "$D/maps/x-1/valhalla.json"
 limits=0; [ "$v" = 0.1.2 ] && limits=1; [ "$v" = today ] && limits=2
