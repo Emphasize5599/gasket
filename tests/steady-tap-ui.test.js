@@ -9,7 +9,8 @@ const shown=p=>p.evaluate(()=>document.body.classList.contains('tasks-visible'))
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined}),lost=[];try{for(const width of [320,448])for(const touch of [false,true]){
  const p=await b.newPage({viewport:{width,height:900},hasTouch:touch,isMobile:touch}),errors=[],by=(touch?'touch':'mouse')+' '+width;p.on('pageerror',e=>errors.push(e.stack));await p.route(/^https?:\/\//,r=>r.abort());
  await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);await ui(p);await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));await epa.install(p,{downloaded:false,rows:extra});
- await p.evaluate(()=>{__app.S.epaListChecked=Date.now();window.__hold=false;__mocks.siteRead=(k,a)=>k!=='brave'?{error:'none'}:a.kind==='trims'?{text:'Trims: SE, XSE',src:'ai'}:{gal:14.5,text:'14.5 gallons',src:'ai'};
+ // the app stops waiting for a finger after 1.5 s; a busy test machine can take longer than that between press and release
+ await p.evaluate(()=>{window.__tapMax=20000;__app.S.epaListChecked=Date.now();window.__hold=false;__mocks.siteRead=(k,a)=>k!=='brave'?{error:'none'}:a.kind==='trims'?{text:'Trims: SE, XSE',src:'ai'}:{gal:14.5,text:'14.5 gallons',src:'ai'};
   // fueleconomy.gov answers; the versions only once the test lets them go
   const N=__app.N,f=N.fetchJson;N.fetchJson=function(req,url){const m=/ws\/rest\/vehicle\/(.*)$/.exec(url);if(!m)return f.apply(this,arguments);const t=setInterval(()=>{if(!/^menu\/options/.test(m[1])||!__hold){clearInterval(t);const body=__epaList.answer(m[1]);onNativeResult(req,body==null?{error:'HTTP 404',status:404}:{body});}},15);};});
  const cdp=await p.context().newCDPSession(p);

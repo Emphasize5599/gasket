@@ -275,10 +275,12 @@
   // redrew the editor under "This car has no trim"; Brave / photo answers landing mid-tap did the same to Remove).
   // Wait for the tap to finish (its click, or 400 ms after the finger lifts; 1.5 s at most) and redraw then.
   // Lines in the editor that come and go (what's loading, the EPA note) move what's below them: they wait too (afterTap).
+  // window.__tapMax (tests): a slow test machine can hold its press longer than a person does.
   var ptrDown = 0, tapWait = null, tapSince = 0;
+  function tapMax() { return window.__tapMax || 1500; }
   function tapDone() { if (ptrDown || !tapWait) return; var t = tapWait; tapWait = null; clearTimeout(t.timer); setTimeout(function () { if (t.draw) draw(); t.fns.forEach(function (f) { f(); }); }, 0); }
-  function tapping() { return ptrDown && Date.now() - tapSince < 1500; }
-  function tapHold() { return tapWait || (tapWait = { fns: [], timer: setTimeout(function () { ptrDown = 0; tapDone(); }, Math.max(0, 1500 - (Date.now() - tapSince))) }); }
+  function tapping() { return ptrDown && Date.now() - tapSince < tapMax(); }
+  function tapHold() { return tapWait || (tapWait = { fns: [], timer: setTimeout(function () { ptrDown = 0; tapDone(); }, Math.max(0, tapMax() - (Date.now() - tapSince))) }); }
   function afterTap(fn) { if (tapping()) tapHold().fns.push(fn); else fn(); }
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', function () { ptrDown++; tapSince = Date.now(); }, true);

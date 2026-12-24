@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.680 - The tap test no longer depends on how fast the machine is
+
+0.0.679 has no APK either: steady-tap-ui failed twice on GitHub (touch, 320 px, the versions arriving mid-press). garage.js holds redraws for a finger for 1.5 s at most. Holding the press 1.7 s gives the same failure here, by mouse too; 0.7 s passes. New tests had moved this one to another shard with other neighbors. The test now raises the limit (window.__tapMax); the app's stays 1.5 s. GitHub's own press time was not measured.
+
 ## 0.0.679 - 0.0.678 with the dual tire boxes fixed
 
 0.0.678 has no APK: tire-axles failed on GitHub, whose font is wider. The depth select of a dual at 320 px had under 1 px to spare in Roboto too, so its text is 13 px and its left padding 4 px.

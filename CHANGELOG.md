@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.680 — 2026-12-23
+
+- Includes 0.0.678 and 0.0.679 (the demo vehicles), which never shipped. No other change you'd notice.
+
 ## 0.0.679 — 2026-12-23
 
 - Includes 0.0.678 (the demo vehicles), which never shipped.
