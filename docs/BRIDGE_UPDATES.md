@@ -45,6 +45,7 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 15. **"ROAD ON TOP OVER ROAD BENEATH".** 209 rows (134 in Vermont, 59 in Ohio) name the road on top first. Only what comes after OVER is beneath (`beneath()` in `gen-low-bridges.js`). Before 2026-12-24 a truck on I-89 counted as going under its own bridge. The railroad and weight lists don't have this problem.
 16. **One height, several roads.** The older federal copy has one height for all roads under a bridge and often names the interstate. `bridge-roads.json` gives the height to the road it was measured over. The roads known to have more room (`clear`) are not stopped or warned there. A low height itself isn't removed unless no road beneath is that low.
 17. Where the 2026 file has a height for the usable lane and a lower one for the lowest point, and no height sign is on the bridge, the usable lane counts. This was done by hand for three bridges (I-90 at Weston, I-465 at Township Line Rd, I-710 at Wardlow Rd), not as a general rule.
+18. **Mixed records whose names don't match are skipped** (rule 1), which can hide a low road. Checked 2026-12-24: of 8,321 skipped records, 37 have a low road by the name of the upper road alone, and 6 of those had no bridge of ours within 150 m. Two were real and are in `bridge-roads.json` (Exit 19 ramp at Wells, Maine; Valley Parkway under SR 237, Ohio). Two were already listed, a little further away, and two heights belong to another state's bridge.
 
 **Weights from the federal file**
 
