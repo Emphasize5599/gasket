@@ -69,7 +69,7 @@ const ui=require('./onboarding-ui'),out=process.env.SHOTS;
  for(const [id,v] of [['ttWeight','45000'],['ttRigLength','65'],['ttRigWeight','44000']]){await p.fill('#'+id,v);await p.press('#'+id,'Tab');}
  assert.match(await p.textContent('#ttRigWeightErr'),/Check both/);assert.equal((await rig()).weightLb,null);await p.fill('#ttRigWeight','79500');await p.press('#ttRigWeight','Tab');assert.equal(await p.textContent('#ttRigWeightErr'),'');
  await p.click('[data-rig-yn="hazmat"][data-v="false"]');await p.click('[data-rig-yn="propane"][data-v="true"]');await p.click('[data-rig-yn="propane"][data-v="true"]');assert.equal((await rig()).propane,null,'the same answer again takes it back');await p.click('[data-rig-yn="propane"][data-v="false"]');
- assert.deepEqual(await rig(),{heightIn:164,widthIn:102,lengthFt:65,weightLb:79500,hazmat:false,propane:false,missing:[],estimated:['width']});assert.match(await p.textContent('#ttRigLeft'),/13 ft 8 in tall, 65 ft, 79,500 lb/);
+ assert.deepEqual(await rig(),{heightIn:164,widthIn:102,lengthFt:65,weightLb:79500,hazmat:false,propane:false,missing:[],estimated:['width'],towing:true});assert.match(await p.textContent('#ttRigLeft'),/13 ft 8 in tall, 65 ft, 79,500 lb/);
  assert.equal(await p.evaluate(()=>document.querySelector('.trailer-page .sub-body').scrollWidth<=document.querySelector('.trailer-page .sub-body').clientWidth&&document.documentElement.scrollWidth<=innerWidth),true,'no sideways scroll');
  if(out)await p.locator('#ttRig').screenshot({path:path.join(out,`rig-${width}-${theme}.png`)});
  // saved: closed and opened again; saved to the phone's settings

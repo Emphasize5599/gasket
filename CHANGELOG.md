@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.682 — 2026-12-23
+
+- Truck routes now check posted bridge weight limits: 879 bridges in Kentucky, Pennsylvania, Minnesota, Illinois, Wisconsin and Kansas. Gasket goes around a bridge your rig is certainly too heavy for, and warns when it isn't sure. Limits for single trucks don't stop a tractor-trailer.
+- 456 weak main road bridges across the US, whose limits aren't known, get a note to watch for a sign. They never cause a detour.
+
 ## 0.0.681 — 2026-12-23
 
 - Leaving from a stop on a saved trip now makes a new trip from there: only the places still ahead, the fuel you say you have, and new routes. Gasket asks whether to keep or delete the old trip. The old one is deleted only after the new one is saved.

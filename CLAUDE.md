@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.682 - Posted bridge weight limits
+
+Merged maps/bridge-weights (ac4e3c3, docs/BRIDGE_WEIGHTS.md): tools/gen-bridge-weights.js, bridgeweights-data.js, bridgeweights.js; matching is crossing() in lowbridges.js. Georgia, Arkansas, New York, North Carolina, Oregon and Missouri state no terms and are switched off until the owner decides; none of their data is in the repo. Tried on the owner's Umbrel through the full planner, 32 trips with and without the list: only Peotone (semi, 1.7 to 6.4 mi) and KY 100 (articulated bus, 1.9 to 8.4 mi) changed route. Not checked on a phone.
+
 ## 0.0.681 - Leaving from a stop makes a new trip; bridges with low framing
 
 Merged trips/leave-new-trip (40cce7b, docs/LEAVE_NEW_TRIP.md): leavetrip.js builds the new trip, tripui.js routes, saves, reads back and only then deletes the old one if asked. trip.leaveFrom and startMi are gone; the old way broke because the clock still started at the original start. New trip.returnTo keeps the original start for the way back.
