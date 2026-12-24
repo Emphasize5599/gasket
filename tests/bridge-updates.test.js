@@ -1,6 +1,6 @@
 // Newer official numbers for listed bridges (tools/gen-bridge-updates.js, bridge-updates.json): what may change an old limit. docs/BRIDGE_UPDATES.md.
 const assert = require('assert'), path = require('path'), web = path.join(__dirname, '../assets/web');
-const { decide, signs, build, SOURCES, STATE } = require('../tools/gen-bridge-updates.js'), L = require('../tools/gen-low-bridges.js'), G = require('../tools/gen-bridge-weights.js'), U = require('../tools/bridge-updates.json');
+const { decide, signs, iowaSigns, build, SOURCES, STATE } = require('../tools/gen-bridge-updates.js'), L = require('../tools/gen-low-bridges.js'), G = require('../tools/gen-bridge-weights.js'), U = require('../tools/bridge-updates.json');
 
 // lower counts, whenever it was measured
 assert.deepEqual(decide(420, { cm: 400, lane: 400 }), { now: 400 }); assert.deepEqual(decide(420, { cm: 416 }), {}, 'tenths of a foot: the same');
@@ -19,6 +19,12 @@ assert.ok(decide(424, { cm: 399, lane: 463, freeway: true }).keep); assert.deepE
 assert.deepEqual(signs([['3', 'T', '20'], ['3S2', 'T', '30'], ['3-3', 'T', '28'], ['SU4', 'T', '15'], ['EV3', 'T', '9']]), [null, 20, 28]);
 assert.deepEqual(signs([['3', 'G', '15'], ['3S2', 'G', '15'], ['EV2', 'G', '15']]), [15, 15, 15], 'one gross limit is for everyone'); assert.deepEqual(signs([['3', 'T', '20']]), [null, 20, null]);
 assert.deepEqual(signs([['3', 'G|D', '30|16'], ['3S2', 'G|D', '30|16'], ['3-3', 'D', '14']]), [30, 30, 30], 'several limits on one sign: the gross one'); assert.equal(signs([['EV2', 'G|A', '30|16']]), null);
+assert.deepEqual(signs([['3', 'T|L', '20'], ['3S2', 'L|T', '30'], ['3-3', '|T', '28']]), [null, 20, 28], 'a lane limit has no number'); assert.equal(signs([['3', 'G|T', '20'], ['3S2', 'L', null]]), null, 'whose number is it?');
+{ // Iowa's own trucks: S4 straight, 3S3A, 3S3B, S4S3 semis, S5-2 and 3-3 with a full trailer
+  const t = (s4, semi, full, k = 'T') => [['3-3', k, full], ['3S2', null, null], ['3S3A', k, semi], ['3S3B', k, semi], ['S4', k, s4], ['S4S3', k, semi], ['S5-2', k, full], ['SU7', k, s4]];
+  assert.deepEqual(iowaSigns(t('20', '30', '37')), [20, 30], 'South Chariton River: the semi’s 30, not the 37 of a truck with a full trailer'); assert.deepEqual(iowaSigns(t('10', '10', '10', 'G')), [10, 10]); assert.deepEqual(iowaSigns(t('15', null, null, null)), [15, 15], 'one number is for everyone'); assert.deepEqual(iowaSigns(t('32', null, null)), [32, null], 'a sign with truck shapes only limits what it shows');
+  assert.deepEqual(iowaSigns(t('15', '15', '15', 'G|L')), [15, 15]); assert.equal(iowaSigns(t(null, null, null)), null); assert.equal(iowaSigns(t('0', '0', '0', 'G')), null, 'closed, not 0 tons');
+  assert.deepEqual(iowaSigns([...t('28', '40', '40'), ['3-3', 'G', '20'], ['3', 'G', '20']], true), [28, 40], 'another state’s bridge with the same number doesn’t count'); assert.ok(!U.weights.some(w => w[0] === '19') && Object.keys(U.iowa).length > 200); }
 assert.equal(signs([['SU5', 'T', '15'], ['EV2', 'G', '15']]), null); assert.equal(signs([['3S2', 'S', '15'], ['3', null, '40'], ['3-3', 'G', '0']]), null, 'speed, no kind, no tons');
 
 // one bridge through the whole comparison

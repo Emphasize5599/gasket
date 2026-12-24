@@ -5,7 +5,7 @@ Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted b
 | File | What it does |
 |---|---|
 | `tools/gen-bridge-weights.js` | makes the list; sources and their on/off switches are at the top |
-| `assets/web/bridgeweights-data.js` | the list, 305 KB (124 KB zipped), loaded only when a truck route is searched |
+| `assets/web/bridgeweights-data.js` | the list, 312 KB (126 KB zipped), loaded only when a truck route is searched |
 | `assets/web/bridgeweights.js` | which limit is this rig's, and which bridges a route drives across |
 | `assets/web/lowbridges.js` | matching a route to a bridge (`crossing`, `near`), shared with low bridges |
 | `tests/bridge-weights.test.js` | tests |
@@ -50,7 +50,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 | [Kansas, KDOT Posted Bridges](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0) | 64 | 48 | liability disclaimer. **Warns only**, see assumption 7 |
 
 | [Connecticut, CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0), updated nightly | 31 | 13 | disclaimer only |
-| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 823 | 449 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
+| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 768 | 391 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
@@ -89,6 +89,7 @@ The rest of each list is on smaller roads or didn't match a federal bridge; thos
 | [Montana, MDT Bridges](https://gis.mtmdt.us/hosting/rest/services/Hosted/Bridges/FeatureServer/0), 2026-12-02 | 279 | 16 | as is |
 | [Illinois, IDOT local bridges](https://gis1.dot.illinois.gov/arcgis/rest/services/GAI/ObstructionsRestrictions/MapServer/13) | 657 | 90 | none stated |
 | [Delaware, DelDOT bridges](https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0) | 34 | 11 | as is, at your own risk |
+| Iowa, three official sources joined by bridge number: status from [Bridges_Structures_SNBI, table 2](https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer/2), nightly; tons from the federal file, else from the older service [Bridges_Structures](https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures/FeatureServer/0), last updated 2026-09-14 | 3,516 | 222 and 2 shared with Nebraska | none stated for passing it on. The older service: **"Data should not be used for decision making, as certain data values may not reflect current conditions."** (Wisconsin has a similar line about navigation.) Rules: assumption 32 |
 | [Vermont, VTrans bridges](https://maps.vtrans.vermont.gov/arcgis/rest/services/Layers/Bridges/FeatureServer/0), made in 2021 | 134 | 9 | none stated. **Warns only**, because it is old |
 
 To take one out again: `on: false` in the generator, and run it.
@@ -107,11 +108,11 @@ No state list with tons found (the federal file has some for a few of them): see
 
 ## What is in the list
 
-- 5,923 bridges with tons: 1,559 on main roads, 4,364 on collectors (07 and 17) or without a class. 3,997 have a combination limit under 40 tons.
-- 192 of them only ever warn (55 in Louisiana, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska, 6 in Texas), and 219 have a bridge beside them with another limit or none.
-- 715 aren't marked posted in the federal copy. The state's list is newer, so they stay.
-- 307 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
-- For 279 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
+- 6,087 bridges with tons: 1,576 on main roads, 4,511 on collectors (07 and 17) or without a class. 4,056 have a combination limit under 40 tons.
+- 201 of them only ever warn (55 in Louisiana, 9 in Iowa, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska, 6 in Texas), and 219 have a bridge beside them with another limit or none.
+- 716 aren't marked posted in the federal copy. The state's list is newer, so they stay.
+- 304 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- For 282 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
 The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby, which may not shape this list.
 
@@ -167,6 +168,32 @@ On the public Valhalla server, 2026-12-23.
 29. Nebraska, West Virginia, Montana, North Dakota and Delaware: where the federal file has tons for the same bridge, the lower number of each kind counts, unless the state's sign has a later date.
 30. Illinois's local list has the same columns as its state list and is read the same way (assumption 8).
 31. Vermont's layer was made in 2021. It only warns, and only where the federal list still calls the bridge posted.
+32. **Iowa.**
+    - **Its own trucks.** Iowa reports its own legal trucks to the federal file: S4 is a straight truck, 3S3A, 3S3B and S4S3 are semis, S5-2 and 3-3 trucks with a full trailer. We used to look only for the usual names (3, 3S2, 3-3), so a semi got the limit for a truck with a full trailer. On 10 of the 60 bridges that was too high, by up to 9 tons. A combination now gets the lowest of them.
+    - **County or state method.** The older service has tons by both. The federal value is defined as the number on the sign. Where the two methods differ for semis and the federal file has a number, it is the county's in 110 of 113 cases. So the county's number counts, and the state's only where there is no county number.
+    - **Federal file first.** It has later inspections than the older service for 2,302 of 3,664 bridges, and the limit for straight trucks, which the older service often lacks.
+    - **One number** and nothing for semis is a limit for everyone. Of the bridges with one number in the older service and a known kind of sign, 81 of 85 are gross limits. If the sign shows truck shapes, it only limits single trucks.
+    - **0 tons** isn't a limit: 192 bridges have only zeros, and nearly all of those are closed.
+    - **Status codes** (federal manual SNBI, item B.PS.01, March 2022). First letter: P permanent, T temporary bridge, S supported. Second: P posted for weight, D posted but should be lower, M sign missing, R another restriction (speed, lanes), A a sign is recommended but isn't up, O open without a limit. N = new and not open yet, C = closed. "-T" isn't in the manual. All states have it, mostly with the dates of the switch to the new format (June 2022 in Iowa), so it is read as "carried over from the old format", not as a temporary sign.
+    - **Used:** PP, PD, PM and C keep the limit. PR, PA and an unclear status only warn. O and N drop it: 45 bridges on our roads have tons in one of the sources but are open without a limit, 8 of them under 40 tons (Fletcher Ave, Ranchero Rd, 326360, 11th St, Little 4 Mile Creek Dr, 235th St, Bridge St over the Turkey River, 188290).
+    - **Posted now, no tons in either source:** 91, of which 7 on our roads and 2 on main roads (US 67 over the Mississippi, IA 2 over the Platte River). Their ratings are over 20 metric tons, so by the usual rule they aren't shown as "tons not known".
+    - **Positions:** the federal file and the nightly table give one end of a bridge, the older service the middle: on 251 of 260 bridges the two are half the bridge's length apart. The middle is used where there is one (IA 12 in Sioux City moved 680 m).
+    - **Shared bridges:** the Bellevue toll bridge (N 370) and the Decatur bridge (IA 175 / N 51) are in Nebraska's list too. They stay one entry with the lower tons and both names. The Plattsmouth toll bridge (3 tons in the older service, no status) isn't in our federal copy, so it isn't in the list.
+
+## Other states with trucks of their own
+
+The same gap in the federal file, found 2026-12-24, **not changed yet**. Counted: posted bridges on collectors and larger roads with a gross or truck limit under names we don't read, and nothing under the usual ones.
+
+| State | Bridges | Names |
+|---|---|---|
+| Tennessee | 446 | S-NBFSU2 to 6, S-NBFMU3 to 6d |
+| Alabama | 258 | S1 to S7 |
+| Colorado | 79 | SCOH3, SCOH3-2, SCOH3S2 |
+| Montana, Nebraska | 57, 23 | their own lists are used |
+| Iowa | 9 | done |
+| Mississippi, Washington | 3, 2 | S-HS…, S01 |
+
+Too-high limits like Iowa's: New Jersey names its semi SNJ3S2. On 8 of 92 posted bridges of all sizes it is lower than the 3-3 limit we take (28 instead of 33 tons on one). In Tennessee 46 bridges have a gross limit that we only apply to single trucks. Both need the state's definition of its trucks first.
 
 ## Doubts
 

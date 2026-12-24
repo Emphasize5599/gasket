@@ -18,8 +18,8 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 | Low bridges the road goes under | 18,745 | 19,738 (823 changed, 1,174 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,620 (82 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,481 |
-| Posted weight limits with tons | 2,079 | 5,923 (1,478 from Oklahoma, 449 from the federal file, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
-| Marked posted, tons unknown | 410 | 307 |
+| Posted weight limits with tons | 2,079 | 6,087 (1,478 from Oklahoma, 391 from the federal file, 222 from Iowa, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
+| Marked posted, tons unknown | 410 | 304 |
 
 For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer are.
 
@@ -49,7 +49,7 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 **Weights from the federal file**
 
 1. Used only for states without a list of their own. Missouri, Oklahoma, Louisiana and Virginia have their own, so the federal tons aren't used there. Texas, Washington and Alabama use both, because their own lists don't have every bridge; a bridge in the state's list isn't taken from the federal file as well.
-2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
+2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3, and in Iowa the state's own trucks (`iowaSigns()`). A sign written as `T|L` with one number (truck limit and lane limit) is read since 2026-12-24: 5 more limits in West Virginia, one corrected there, and one more Texas sign known to be for ordinary trucks. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
 3. "No longer posted" only removes a note about unknown tons. It never removes a limit.
 4. Missouri's 2018 list gives way to MoDOT's undated but newer layer. 13 of its limits are gone because a new bridge (2019 or later, not posted) stands within 100 m on the same road over the same thing (`replaced` in the file).
 
@@ -133,7 +133,7 @@ All 51 rows whose road beneath was an interstate were compared with the 2026 fed
 | [Louisiana DOTD bridges](https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0) | 2026-12-04 | none stated | clearances: kept 10 older heights that the federal file would have raised |
 | [Utah UDOT bridges](https://maps.udot.utah.gov/central/rest/services/UDOT/UDOTBridgesOpenData/MapServer/0) | refreshed daily | informational, verify in the field | clearances: 5 added, 2 raises undone |
 | [Delaware DelDOT bridges](https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0) | live, read 2026-12-24 | as is, at your own risk | clearances (nothing to change), weights |
-| [Iowa DOT bridges](https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer) | nightly, from the inspectors' system | none stated | clearances: 4 changed, 2 added |
+| [Iowa DOT bridges](https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer) | nightly, from the inspectors' system | none stated | clearances: 4 changed, 2 added. Weights: whether a sign is up; the tons aren't in it yet ([BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md), assumption 32) |
 | [Virginia VDOT bridges](https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0) | live, read 2026-12-24 | see [BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md) | clearances: 4 changed, 18 added |
 | [Kansas KDOT vertical clearances](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Vertical_Clearances/MapServer/0), under 15 ft | read 2026-12-24 | no warranty | clearances: 4 added |
 | [Pennsylvania PennDOT bridges](https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0) | 2026-11-23 | informational and planning purposes | clearances |

@@ -10,7 +10,7 @@ const ST = { AL: 1, AK: 2, AZ: 4, AR: 5, CA: 6, CO: 8, CT: 9, DE: 10, DC: 11, FL
 const NAME = Object.fromEntries(Object.entries(ST).map(([k, v]) => [v, k]));
 
 /** Weight limits from the federal file: not for states with a list of their own (it is newer; Louisiana's and Virginia's signs show other tons than the file). */
-const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO', 'LA', 'VA'];
+const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO', 'LA', 'VA', 'IA'];
 
 const SOURCES = {
   N: { name: 'National Bridge Inventory 2026 (FHWA)', date: '2026-08-04', link: 'https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm' },
@@ -140,8 +140,8 @@ function decide(was, b, across) {
   if (b.cm - was > SURE && !b.worked) return { keep: 'much higher, no work on the bridge listed' };
   return { now: b.cm };
 }
-/** A sign with several limits is one entry in the federal file: "G|A|D" with "16|8|8". -> one entry a limit. */
-const apart = ep => ep.flatMap(e => { const k = String(e[1] || '').split('|'), v = String(e[2] == null ? '' : e[2]).split('|'); return k.length === v.length ? k.map((x, i) => [e[0], x, v[i]]) : []; });
+/** A sign with several limits is one entry in the federal file: "G|A|D" with "16|8|8". -> one entry a limit. Limits on speed, lanes, vehicles and kinds (S, L, V, C) have no number: "T|L" with "28" is T 28. */
+const apart = ep => ep.flatMap(e => { let k = String(e[1] || '').split('|'), v = String(e[2] == null ? '' : e[2]).split('|'); if (k.length !== v.length) { k = k.filter(x => x && !/[SLVC]/.test(x)); v = v.filter(Boolean); } return k.length === v.length ? k.map((x, i) => [e[0], x, v[i]]) : []; });
 /** Tons on the sign for ordinary trucks. Only gross (G) and truck (T) limits; emergency vehicles and single trucks with 4 axles or more aren't used. */
 function signs(ep) {
   const G = apart(ep).filter(e => (e[1] === 'G' || e[1] === 'T') && +e[2] >= 1 && +e[2] <= 80), t = c => G.filter(e => c.includes(e[0])).map(e => +e[2]), least = l => l.length ? Math.min(...l) : null;
@@ -149,8 +149,18 @@ function signs(ep) {
   return G.every(e => e[1] === 'G' && +e[2] === +G[0][2]) && t3 != null && tc != null ? [t3, t3, tc] : [null, t3, tc];      // the same gross limit for all is for everyone
 }
 
+/**
+ * Iowa names its own legal trucks: S4 a straight truck, 3S3A, 3S3B and S4S3 semis, S5-2 and 3-3 trucks with a full trailer. Read by the usual names alone, only the 3-3 limit
+ * was found, and a semi's is often lower. No kind of sign (blank) is common in rows carried over from the old format. mixed: another state's bridge has the same number, so only names no other state uses.
+ * -> [single trucks, combinations] or null. A number for single trucks and none for the others is a limit for everyone (of these signs with a known kind, nearly all are gross limits), unless the sign shows truck shapes (T).
+ */
+function iowaSigns(ep, mixed) {
+  const G = apart(ep).filter(e => /^[GT]?$/.test(e[1]) && +e[2] >= 1 && +e[2] <= 80), least = c => { const l = G.filter(e => c.includes(e[0])).map(e => +e[2]); return l.length ? Math.min(...l) : null; };
+  const one = least(['S4'].concat(mixed ? [] : ['3'])), tc = least(['3S3A', '3S3B', 'S4S3', 'S5-2'].concat(mixed ? [] : ['3S2', '3-3'])); return one == null && tc == null ? null : [one, tc == null && !G.some(e => e[0] === 'S4' && e[1] === 'T') ? one : tc];
+}
+
 function build(old, fresh, states, railAt) {
-  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], replaced: [], kept: [], texas: {} };
+  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], replaced: [], kept: [], texas: {}, iowa: {} };
   fresh.forEach(r => { (shared.get(r.id) || shared.set(r.id, new Set()).get(r.id)).add(r.s); at.set(r.s + '|' + num(r.id), r); }); fresh.forEach(r => { const k = r.s + '|' + num(r.pv); if (num(r.pv) && !at.has(k)) at.set(k, r); });
   const tally = s => T[s] = T[s] || { low: 0, lower: 0, higher: 0, kept: 0, same: 0, noHeight: 0, notFound: 0, elsewhere: 0, added: 0, closed: 0, rebuilt: 0, stateChanged: 0, stateAdded: 0, rail: 0, tons: 0, opened: 0, newest: '' };
   // the national file mixes up bridges of two states with the same number: only the piece with this bridge's own road names counts
@@ -175,6 +185,7 @@ function build(old, fresh, states, railAt) {
       t[!low ? 'added' : e.now < was ? 'lower' : 'higher']++; now.set(key, e.now); if (e.now < LIMIT) put(v(o, 'LATDD'), v(o, 'LONGDD'), e.now);
       out.heights.push(entry('N', way, s, no, was, e.now, h.lane, r.ins || '', v(o, 'LATDD'), v(o, 'LONGDD'), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), way === 'u' ? h.name || v(o, 'FEATURES_DESC_006A') : v(o, 'FEATURES_DESC_006A'), v(o, 'FACILITY_CARRIED_007'), v(o, 'STRUCTURE_TYPE_043B')));
     }
+    if (s === ST.IA && near && +v(o, 'FUNCTIONAL_CLASS_026') % 10 !== 9 && !['08'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { const w = iowaSigns(r.ep, shared.get(r.id).size > 1); if (w) out.iowa[no] = [...w, String(r.ins || ''), shared.get(r.id).size === 1 && r.ps ? r.ps[1] : '']; }      // the status only counts for bridges Iowa's live table doesn't have
     // weight limits: the same bridge, with a sign that is up
     if (!r || !near || shared.get(r.id).size > 1 || !r.ps) continue; const st = NAME[s], posted = v(o, 'OPEN_CLOSED_POSTED_041') === 'P';
     if (posted && r.ps[1] === 'PO' && ['02', '06', '14', '16'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { out.open.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins)]); tally(s).opened++; }
@@ -230,9 +241,9 @@ async function main() {
   const rail = require('../assets/web/railbridges.js').open(require('../assets/web/railbridges-data.js')), g = new Map(); rail.list.filter(b => !b.approx).forEach(b => { const k = Math.floor(b.lat * 200) + ',' + Math.floor(b.lng * 200); (g.get(k) || g.set(k, []).get(k)).push(b); });
   const railAt = (la, ln) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((g.get((Math.floor(la * 200) + i) + ',' + (Math.floor(ln * 200) + j)) || []).some(b => dist(la, ln, b.lat, b.lng) < 120)) return true; return false; };
   const { out, table } = build(load('nbi25.json'), fresh, states, railAt), lines = l => '[\n' + l.map(x => JSON.stringify(x)).join(',\n') + '\n]';
-  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + ',\n"replaced":' + lines(out.replaced) + ',\n"texas":' + JSON.stringify(out.texas) + '}\n');
+  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + ',\n"replaced":' + lines(out.replaced) + ',\n"texas":' + JSON.stringify(out.texas) + ',\n"iowa":' + JSON.stringify(out.iowa).replace(/\],/g, '],\n') + '}\n');
   fs.writeFileSync(file('kept.json'), lines(out.kept)); fs.writeFileSync(file('table.json'), JSON.stringify(table));
   console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open', 'replaced'].map(k => [k, out[k].length])));
 }
-module.exports = { decide, signs, build, SOURCES, STATE };
+module.exports = { decide, signs, iowaSigns, build, SOURCES, STATE };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
