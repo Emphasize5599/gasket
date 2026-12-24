@@ -63,6 +63,8 @@ The rest of each list is on smaller roads or didn't match a federal bridge; thos
 
 To take one out again: `on: false` in the generator, and run it.
 
+**Why North Carolina stays in** (owner told of the terms, 2026-12-23; not legal advice). Gasket takes bridge numbers, places and tons, which are facts, and not the state's document or its layout. Facts have no copyright (Feist v. Rural, 499 U.S. 340, 1991). North Carolina law calls public records the property of the people (G.S. 132-1(b)); its section that lets an agency forbid commercial use of map data names counties and cities, not the state (G.S. 132-10). NCDOT's terms speak of images, documents and other information and don't say that using the site means agreeing to them. No case about this list was found, and courts have differed on states' own maps (County of Suffolk v. First American, 2d Cir. 2001; Microdecisions v. Skinner, Fla. 2004). Written permission from NCDOT's Office of Communications would settle it, and matters more if Gasket is ever offered commercially.
+
 **Off:** Missouri, MoDOT list of 2018-09-21. It is ready and would only warn. No terms found on modot.org, and the owner didn't name it.
 
 **Oregon** publishes Route Map 8 as a [list](https://www.oregon.gov/odot/Forms/Motcarr/8121List.pdf) with mile points (May 2026) and as a map layer with positions and bridge numbers (November 2026). The layer is used, so nothing had to be guessed from mile points. All 11 bridges with a limit for ordinary trucks matched a federal bridge by number. The other 438 rows only limit emergency vehicles, single trucks with 4 to 7 axles, or oversize permits, and aren't used.
