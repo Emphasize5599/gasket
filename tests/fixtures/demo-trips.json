@@ -48,6 +48,11 @@
 {"id":"weight-exact/semi","car":"demo-semi","from":[36.6973,-86.4002],"to":[36.7089,-86.4265],"tests":"A bridge posted at 40 tons for combinations and 27 for single trucks with 3 axles (KY 100 over Sulphur Fork Creek): 80,000 lb is exactly the limit","expect":{"mode":"truck","weightLimit":"none"}},
 {"id":"weight-exact/artic","car":"demo-artic","from":[36.6973,-86.4002],"to":[36.7089,-86.4265],"tests":"The same bridge: a 60,000 lb bus is over its 27 tons","expect":{"mode":"any","weightLimit":"over"}},
 {"id":"weight-warn/coach","car":"demo-coach","from":[37.2207,-95.6924],"to":[37.2266,-95.6632],"tests":"A limit from a list that only warns (US 160 over the Verdigris River, KS, 25 tons)","expect":{"mode":"any","weightLimit":"likely"}},
+{"id":"weight-ga/semi","car":"demo-semi","from":[32.6591,-84.2211],"to":[32.6471,-84.2211],"tests":"GA 208 over Little Patsiliga Creek, 30 tons for combinations: from Georgia's list","expect":{"mode":"truck","weightLimit":"over"}},
+{"id":"weight-ar/semi","car":"demo-semi","from":[36.0181,-93.5325],"to":[36.0181,-93.5475],"tests":"AR 74 over the Kings River, 31 tons for combinations: from Arkansas's list","expect":{"mode":"truck","weightLimit":"over"}},
+{"id":"weight-ny/semi","car":"demo-semi","from":[42.141,-76.8996],"to":[42.141,-76.9146],"tests":"County Road 64 over Singsing Creek, 20 tons for everyone: from New York's list","expect":{"mode":"truck","weightLimit":"over"}},
+{"id":"weight-nc/semi","car":"demo-semi","from":[35.305,-81.6995],"to":[35.305,-81.7145],"tests":"US 74 Business over a railroad, 17 tons for combinations: from North Carolina's list","expect":{"mode":"truck","weightLimit":"over"}},
+{"id":"weight-or/semi","car":"demo-semi","from":[45.7095,-121.507],"to":[45.7272,-121.4868],"tests":"The Hood River Bridge, 32 tons for combinations: from Oregon's list","expect":{"mode":"truck","weightLimit":"over"}},
 {"id":"weight-maybe/semi","car":"demo-semi","from":[34.5354,-81.601],"to":[34.5586,-81.6081],"tests":"Posted, but the tons aren't known (US 176 over Padgetts Creek, SC)","expect":{"mode":"truck","weightLimit":"maybe"}},
 {"id":"no-route/semi","car":"demo-semi","from":[45.7772,-84.7278],"to":[45.8492,-84.6189],"tests":"No way there for any truck","expect":{"mode":"none"}}
 ]

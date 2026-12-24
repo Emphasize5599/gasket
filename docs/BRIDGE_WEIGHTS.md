@@ -5,7 +5,7 @@ Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted b
 | File | What it does |
 |---|---|
 | `tools/gen-bridge-weights.js` | makes the list; sources and their on/off switches are at the top |
-| `assets/web/bridgeweights-data.js` | the list, 67 KB (30 KB zipped), loaded only when a truck route is searched |
+| `assets/web/bridgeweights-data.js` | the list, 129 KB (55 KB zipped), loaded only when a truck route is searched |
 | `assets/web/bridgeweights.js` | which limit is this rig's, and which bridges a route drives across |
 | `assets/web/lowbridges.js` | matching a route to a bridge (`crossing`, `near`), shared with low bridges |
 | `tests/bridge-weights.test.js` | tests |
@@ -51,16 +51,21 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
-**Off.** None of these says that its list may be passed on. Nothing of them is in the app or this repository. To turn one on: set `on: true` in the generator, run it, and write its terms here.
+**On since 2026-12-23, by the owner's decision.** Their pages don't plainly allow passing the list on. The owner named these five to be in the app and in this public repository.
 
-| Source | Ready? |
-|---|---|
-| Georgia, GDOT Restricted Bridges | yes |
-| Arkansas, ARDOT Bridges_WeightRestrictions | yes |
-| New York, NYSDOT Structures | yes |
-| North Carolina, NCDOT primary list, Dec 2026 | yes |
-| Oregon, Route Map 8, 2026-05-13 | no: the list has no positions, so it needs a reader |
-| Missouri, MoDOT list of 2018-09-21 | yes, warns only. No terms found on modot.org |
+| Source | Limits read | On these roads | Terms, as stated |
+|---|---|---|---|
+| [Georgia, GDOT Restricted Bridges](https://enterprisegis.dot.ga.gov/hosting/rest/services/RestrictedBridges/MapServer/0) | 1,810 | 710 | none stated |
+| [Arkansas, ARDOT Bridges_WeightRestrictions](https://gis.ardot.gov/referenced/rest/services/BridgeOperations/Bridges_WeightRestrictions/FeatureServer/0) | 616 | 316 | none stated on the list; ARDOT's map portal says use is at your own risk |
+| [New York, NYSDOT Structures](https://gisportalny.dot.ny.gov/hostingny/rest/services/Asset/NYSDOT_Structures/FeatureServer/0) | 646 | 130 | "welcome to freely download and use" it, at your own risk; the user agrees to **indemnify the state** against claims. Mentions re-use, says nothing about passing it on |
+| [North Carolina, NCDOT primary list, Dec 2026](https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf) | 52 | 33 | none on the list. [NCDOT's site](https://www.ncdot.gov/about-us/how-we-operate/policy-process/Pages/terms-use.aspx) allows copying and passing on **for non-commercial use, unaltered**. Gasket takes the numbers out of the list |
+| [Oregon, ODOT Route Map 8](https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/17), layer dated 2026-11-18 | 11 | 11 | none stated |
+
+To take one out again: `on: false` in the generator, and run it.
+
+**Off:** Missouri, MoDOT list of 2018-09-21. It is ready and would only warn. No terms found on modot.org, and the owner didn't name it.
+
+**Oregon** publishes Route Map 8 as a [list](https://www.oregon.gov/odot/Forms/Motcarr/8121List.pdf) with mile points (May 2026) and as a map layer with positions and bridge numbers (November 2026). The layer is used, so nothing had to be guessed from mile points. All 11 bridges with a limit for ordinary trucks matched a federal bridge by number. The other 438 rows only limit emergency vehicles, single trucks with 4 to 7 axles, or oversize permits, and aren't used.
 
 **Left out:** Virginia (for official state business only), Texas (passing it on is forbidden), Louisiana (needs a login), Alabama ("All rights reserved", 2020). OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
 
@@ -68,13 +73,13 @@ No list with tons found: Puerto Rico, Mississippi state roads, Washington, Michi
 
 ## What is in the list
 
-- 879 bridges with tons: 282 on main roads, 597 on collectors (07 and 17). 503 have a combination limit under 40 tons.
-- 16 of them only ever warn, and 24 have a bridge beside them with another limit or none.
-- 73 aren't marked posted in the federal copy. The state's list is newer, so they stay.
-- 456 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
-- For 40 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
+- 2,079 bridges with tons: 728 on main roads, 1,351 on collectors (07 and 17). 997 have a combination limit under 40 tons.
+- 41 of them only ever warn, and 91 have a bridge beside them with another limit or none.
+- 180 aren't marked posted in the federal copy. The state's list is newer, so they stay.
+- 410 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- For 93 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
-The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby and those in lists that are now off. Neither may shape this list, so the same rule gives 456.
+The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby, which may not shape this list.
 
 ## The gap this closes, and what stays
 
@@ -87,10 +92,11 @@ Of 4,388 posted bridges on main roads, 1,178 (27%) have a weight limit in OpenSt
 On the public Valhalla server, 2026-12-23.
 
 - **Matching:** 60 random picks from the bridges with a combination limit under 40 tons (a few came up twice; Kansas left out), a short car route aimed over each. 40 routes crossed the bridge: 19 were certain, 19 probable, 2 silent. The other 20 took another road. The two silent ones had a listed position 29 and 40 m from the road.
+- **Matching, the five states added later:** 7 random picks each and Oregon's 8 below 40 tons. Of 31 routes that crossed the bridge, 18 were certain, 11 probable, 2 silent (GA: the map marks no bridge there and the name differs). 5 took another road.
 - **Way around, semi at 80,000 lb:** US 45/52 west of Peotone IL (35 tons) 6.4 mi instead of 1.7; CR 3 over Lime Creek MN (26 tons) 5.7 instead of 1.7; CR 2 over the Crow River MN (24 tons) 6.7 instead of 2.1.
 - **Not said twice:** US 45 over Opossum Creek KY and the Tyrone bridge on US 62 KY: the router goes around by itself and the app says nothing.
-- **Interstates:** 14 listed bridges have a freeway class. Five have a combination limit under 40 tons, and only one of those is an interstate itself: I-71 south over Beargrass Creek KY, 30 tons, warn only because the bridge beside it has no limit. I-535 between Duluth and Superior is listed at 40 tons by both states, so 80,000 lb passes.
-- **Demo trips:** the six `weight-list`, `weight-exact`, `weight-warn` and `weight-maybe` trips in `tests/fixtures/demo-trips.json` come out as expected. They check the router's first answer; see [DEMO_FLEET.md](DEMO_FLEET.md).
+- **Interstates:** 60 listed bridges have a freeway class. 28 have a combination limit under 40 tons: 25 of them are ramps, parkways and city bridges in New York that trucks mostly can't use anyway. Only one is an interstate itself: I-71 south over Beargrass Creek KY, 30 tons, warn only because the bridge beside it has no limit. I-535 between Duluth and Superior is listed at 40 tons by both states, so 80,000 lb passes.
+- **Demo trips:** The `weight-` trips in `tests/fixtures/demo-trips.json` come out as expected. They check the router's first answer; see [DEMO_FLEET.md](DEMO_FLEET.md).
 
 ## Assumptions
 
@@ -104,6 +110,12 @@ On the public Valhalla server, 2026-12-23.
 8. Illinois: the combination limit is the one for 5 axles or more (3S2). A 4-axle combination may have a lower one.
 9. Wisconsin: "20 TON" counts for all vehicles. Texts like "15-20-30 TON" and closed bridges are skipped.
 10. A bridge listed twice with different tons keeps the lower ones and only warns.
+11. Arkansas doesn't explain its columns a25 and a6. They are read as single trucks with 2 to 5 axles and with 6 or more, because the tons only rise from one to the next. So a 2-axle truck gets a25. Rows the state calls open or closed are skipped.
+12. Georgia: H is the 2-axle truck, type 3 the 3-axle one, and a combination gets the lower of HS and 3S2. Log-truck limits aren't used. "Posted with restrictive loads" counts as posted.
+13. New York gives one number per bridge. It counts for everyone.
+14. New York lists ramps under their own number; the federal copy names them after the road they leave. They are called "RAMP …" here, so that the 16 tons of a ramp from I-87 don't close I-87.
+15. North Carolina: 99 means no limit for that kind. Its positions have 3 decimals, so within 150 m the federal position is used. The list has primary routes only; secondary roads aren't in it.
+16. Oregon: 3S2 and 3-3 are combinations (the lower counts), type 3 a single truck with 3 axles. Two-axle trucks only get limits "for all vehicles". Oregon's internal highway numbers (HWY 3 is OR 43) are left out of road names.
 
 ## Doubts
 
