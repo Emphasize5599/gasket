@@ -50,7 +50,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 | [Kansas, KDOT Posted Bridges](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0) | 64 | 48 | liability disclaimer. **Warns only**, see assumption 7 |
 
 | [Connecticut, CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0), updated nightly | 31 | 13 | disclaimer only |
-| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 693 | 693 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
+| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 747 | 628 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
@@ -65,23 +65,28 @@ The rest of each list is on smaller roads or didn't match a federal bridge; thos
 | [Oregon, ODOT Route Map 8](https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/17), layer dated 2026-11-18 | 11 | 11 | none stated |
 | [Missouri, MoDOT list of 2018-09-21](https://www.modot.org/media/20416) | 265 | 111 | none found on modot.org; the owner decided on 2026-12-23 to include it. **Warns only**, because it is old. 30 of the 111 are used: the layer below has 68, and 13 bridges were replaced by new ones since |
 | [Missouri, MoDOT Restricted Structures](https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0), the layer behind MoDOT's own service | 139 | 97 | none stated. **Warns only** until the owner decides. See assumption 18 |
+| Oklahoma, ODOT bridges [on](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0) and [off](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0) the state system, edited 2026-12-21 | 5,809 | 1,478 | "Authorized reference use only." |
+| [Texas, TxDOT load restricted bridges](https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0), 2026-05-30 | 713 | 181 | copyright TxDOT, "for informational purposes only". Other TxDOT layers also forbid passing them on without written consent |
+| [Washington, WSDOT truck restrictions](https://wsdot.com/travel/real-time/truck-restrictions), live | 4 | 4 | none seen on the page |
 
 To take one out again: `on: false` in the generator, and run it.
+
+**Oklahoma, Texas and Washington** were added on 2026-12-23. The owner first left Texas out because of its terms, then decided to use Oklahoma and Texas for the same reasons as North Carolina (next paragraph), and Washington too. Those reasons were looked up for North Carolina; nobody checked Oklahoma's or Texas's own law. Texas's terms are the plainest ban of all the lists here.
 
 **Why North Carolina stays in** (owner told of the terms, 2026-12-23; not legal advice). Gasket takes bridge numbers, places and tons, which are facts, and not the state's document or its layout. Facts have no copyright (Feist v. Rural, 499 U.S. 340, 1991). North Carolina law calls public records the property of the people (G.S. 132-1(b)); its section that lets an agency forbid commercial use of map data names counties and cities, not the state (G.S. 132-10). NCDOT's terms speak of images, documents and other information and don't say that using the site means agreeing to them. No case about this list was found, and courts have differed on states' own maps (County of Suffolk v. First American, 2d Cir. 2001; Microdecisions v. Skinner, Fla. 2004). Written permission from NCDOT's Office of Communications would settle it, and matters more if Gasket is ever offered commercially.
 
 **Oregon** publishes Route Map 8 as a [list](https://www.oregon.gov/odot/Forms/Motcarr/8121List.pdf) with mile points (May 2026) and as a map layer with positions and bridge numbers (November 2026). The layer is used, so nothing had to be guessed from mile points. All 11 bridges with a limit for ordinary trucks matched a federal bridge by number. The other 438 rows only limit emergency vehicles, single trucks with 4 to 7 axles, or oversize permits, and aren't used.
 
-**Left out:** Virginia (for official state business only), Texas (passing it on is forbidden), Louisiana (needs a login), Alabama ("All rights reserved", 2020). OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
+**Left out:** Virginia (for official state business only), Louisiana (needs a login), Alabama ("All rights reserved", 2020). OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
 
-No state list with tons found (the federal file has some for a few of them): Puerto Rico, Mississippi state roads, Washington, Michigan, South Carolina, Tennessee, Ohio (percent of legal load only), Massachusetts, West Virginia, Vermont, Wyoming.
+No state list with tons found (the federal file has some for a few of them): Puerto Rico, Mississippi state roads, Michigan, South Carolina, Tennessee, Ohio (percent of legal load only), Massachusetts, West Virginia, Vermont, Wyoming.
 
 ## What is in the list
 
-- 2,912 bridges with tons: 969 on main roads, 1,943 on collectors (07 and 17). 1,567 have a combination limit under 40 tons.
-- 168 of them only ever warn (127 in Missouri), and 136 have a bridge beside them with another limit or none.
-- 269 aren't marked posted in the federal copy. The state's list is newer, so they stay.
-- 376 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- 4,510 bridges with tons: 1,166 on main roads, 3,344 on collectors (07 and 17). 2,853 have a combination limit under 40 tons.
+- 223 of them only ever warn (127 in Missouri, 34 in Texas), and 168 have a bridge beside them with another limit or none.
+- 598 aren't marked posted in the federal copy. The state's list is newer, so they stay.
+- 367 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
 - For 93 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
 The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby, which may not shape this list.
@@ -124,6 +129,10 @@ On the public Valhalla server, 2026-12-23.
 
 17. Connecticut: single and all-vehicle limits count for 2 and 3 axles; semitrailer, 3S2 and all-vehicle limits for combinations (the lowest). Its 4-axle limit isn't used.
 18. Missouri's layer has no date. It marks a bridge closed that the federal file says closed on 2025-12-31, so it is newer than that. It gives one number per bridge and doesn't explain it. Where the federal file has both, the number is usually the combination's; a single truck's limit can be lower, and the app then doesn't know. Where the layer and the 2018 list differ (21 of 86 shared bridges), the layer counts.
+
+19. Oklahoma writes three numbers in a row, like 151825. They are read as single truck, semi and truck with trailer; NA means no limit for that kind. The combination gets the lower of the last two. Oklahoma doesn't explain it. The federal file has tons for only 4 of these bridges. One has the same three in this order (15, 18, 25), in two the state's are lower, and in one its 23 for a single truck is higher than the federal 15. The state's list counts. Most signs have the same number three times, so the order rarely matters. Only bridges with the sign up are used. One sign, 123456, looks made up and is skipped.
+20. Texas gives thousands of pounds (084 = 42 tons). Only gross limits (codes 3 and 9) are used, for every kind of truck. The codes aren't explained; where the federal file has tons too, 364 of 368 agree. Axle limits aren't used: the app has no place for them.
+21. Washington: only bridges where WSDOT gives tons for ordinary trucks: US 101 over the Hoquiam River (25 single, 36 semi), SR 529 over the Snohomish River (25 single, 36 semi), SR 548 over Dakota Creek (15) and S 129th St over I-5 (22 single, 35 semi; I-5 itself has no limit there). The other rows limit axles, permits or 105,500 lb. WSDOT lists state roads only; the rest of Washington comes from the federal file.
 
 ## Doubts
 

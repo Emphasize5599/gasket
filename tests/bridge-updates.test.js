@@ -31,7 +31,8 @@ assert.equal(run([], [neu('B', 14.1)]).heights.length, 1);
 
 // the file in this folder: every change is sourced, dated and can be undone
 assert.ok(U.heights.length > 1500 && U.rail.length > 300 && U.weights.length > 400); for (const h of U.heights) assert.ok(SOURCES[h[0]] && /^[ua]$/.test(h[1]) && h[5] >= 150 && h[5] !== h[4] && (h.length === 8 ? h[4] < 460 : h[5] < 460 && h[8] > 13), JSON.stringify(h));
-assert.ok(Object.values(U.sources).every(s => s.date && /^https:/.test(s.link))); assert.ok(U.weights.every(w => !['29', '51', '48', '22', '01'].includes(w[0])), 'left out by the owner: Missouri, Virginia, Texas, Louisiana, Alabama');
+assert.ok(Object.values(U.sources).every(s => s.date && /^https:/.test(s.link))); assert.ok(U.weights.every(w => !['29', '40', '51', '22', '01'].includes(w[0])), 'own lists: Missouri, Oklahoma; left out by the owner: Virginia, Louisiana, Alabama');
+assert.ok(U.rail.filter(r => r[0] === 'K').length > 80 && U.heights.some(h => h[0] === 'K'), 'Oklahoma’s own heights'); assert.ok(Object.keys(U.texas).length > 1000 && Object.values(U.texas).every(k => /^[ox]$/.test(k)));
 const row = (no, m) => ({ STATE_CODE_001: '19', STRUCTURE_NUMBER_008: no, VERT_CLR_UND_054B: m }), rows = [row('1', 4.3), row('2', 4.4)], C = [['N', 'u', '19', '1', 430, 396, null, ''], ['N', 'u', '19', '2', 431, 396, null, ''], ['N', 'u', '19', '3', null, 410, null, '', 41, -93, 10, 'ELM ST', 'US 9']];
 assert.deepEqual(L.update(rows, 'u', C), { changed: 1, added: 1, off: 1 }); assert.deepEqual(rows.map(r => r.VERT_CLR_UND_054B), [3.96, 4.4, 4.1], 'made for another number: nothing changes');
 // weights: a state's own list comes first

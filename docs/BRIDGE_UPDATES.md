@@ -14,11 +14,11 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 
 | List | Before | Now |
 |---|---|---|
-| Low bridges the road goes under | 18,745 | 19,549 (763 changed, 987 added; bridges now above 15 ft 1 in drop out) |
-| Bridges with low framing above the deck | 2,476 | 2,614 (83 changed, 184 added) |
-| Railroad bridges with a height from a state or federal list | 1,444 | 2,064 |
-| Posted weight limits with tons | 2,079 | 2,912 (693 from the federal file, 13 from Connecticut, 127 from Missouri) |
-| Marked posted, tons unknown | 410 | 376 |
+| Low bridges the road goes under | 18,745 | 19,622 (765 changed, 1,059 added; bridges now above 15 ft 1 in drop out) |
+| Bridges with low framing above the deck | 2,476 | 2,620 (81 changed, 188 added) |
+| Railroad bridges with a height from a state or federal list | 1,444 | 2,171 |
+| Posted weight limits with tons | 2,079 | 4,510 (1,478 from Oklahoma, 628 from the federal file, 181 from Texas, 127 from Missouri, 13 from Connecticut, 4 from Washington) |
+| Marked posted, tons unknown | 410 | 367 |
 
 For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer are.
 
@@ -36,10 +36,12 @@ For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer a
 
 **Weights from the federal file**
 
-1. Used only for states without a list of their own, and not for Virginia, Texas, Louisiana and Alabama, which the owner left out. Missouri has its own lists, so the federal tons aren't used there either.
+1. Used only for states without a list of their own, and not for Virginia, Louisiana and Alabama, which the owner left out. Missouri and Oklahoma have their own lists, so the federal tons aren't used there either. Texas and Washington use both, because their own lists don't have every bridge; a bridge in the state's list isn't taken from the federal file as well.
 2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
 3. "No longer posted" only removes a note about unknown tons. It never removes a limit.
 4. Missouri's 2018 list gives way to MoDOT's undated but newer layer. 13 of its limits are gone because a new bridge (2019 or later, not posted) stands within 100 m on the same road over the same thing (`replaced` in the file).
+
+5. Texas's list doesn't say when a sign is only for emergency vehicles or trucks with 4 to 7 axles. The federal file does; those bridges are left out (`texas` in the file: `x`). Where the federal file has no tons, the Texas limit only warns.
 
 ## Sources
 
@@ -52,6 +54,9 @@ For a 13 ft 6 in rig plus 3 in, 316 bridges are newly too low and 30 no longer a
 | [District of Columbia clearances](https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Transportation_WebMercator/MapServer/3) | 2026-05 | CC BY 4.0 | clearances, railroad bridges |
 | [Washington WSDOT bridges](https://data.wsdot.wa.gov/arcgis/rest/services/Shared/BridgeData/MapServer/2) | 2026-12-23 | planning use only; the user agrees to **indemnify WSDOT** | clearances, railroad bridges |
 | [Missouri MoDOT Restricted Structures](https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0) | undated, newer than 2025-12-31, read 2026-12-24 | none stated | weights, warn only |
+| Oklahoma ODOT bridges, [on](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0) and [off](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0) the state system | edited 2026-12-21 | "Authorized reference use only." On by the owner's decision, see [BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md) | clearances, railroad bridges, weights |
+| [Texas TxDOT load restricted bridges](https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0) | 2026-05-30 | copyright TxDOT, for information only. On by the owner's decision | weights |
+| [Washington WSDOT truck restrictions](https://wsdot.com/travel/real-time/truck-restrictions) | live, read 2026-12-23 | none seen on the page | weights |
 | [Pennsylvania PennDOT bridges](https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0) | 2026-11-23 | informational and planning purposes | clearances |
 
 The older copy of the low bridge list is the federal one of June 2025, edited 2025-08-11. The federal site answered with an error all day, so its 2026 files were read from the Internet Archive (copies of 2026-11-08).
@@ -60,13 +65,15 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 
 | Source | Why |
 |---|---|
-| Oklahoma's bridge layer | "authorized reference use only" |
-| Texas clearances and weight lists | passing them on is forbidden |
+| [Texas clearances](https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Vertical_Clearances/FeatureServer/0) (2025-01) | only ranges ("between 14 and 16 feet"), and they don't agree with the signs, see below. Texas heights come from the federal file |
+| Texas DMV's [low clearance pages](https://www.txdmv.gov/motor-carriers/low-clearance) | no date, bridge numbers or positions; still lists Dalhart's old road |
 | Tennessee's [posted bridge PDFs](https://www.tn.gov/tdot/traffic-operations-division/oversize---overweight-permits/bridge-information.html) | the site refuses automated reading. Tennessee's 81 limits come from the federal file |
 | South Carolina | one posted load per bridge, not per kind of truck |
 | Delaware, Alaska | posted, but no tons |
 | Michigan | no heights and no tons |
 | West Virginia's own layer | empty |
+
+**Texas's ranges, tried and not used.** Of 126 railroad bridges in and around Texas that have both a range and a known height, 17 are signed lower than the range: mostly 13 ft 8 in to 13 ft 11 in against "between 14 and 16", and once 13 ft 6 in against "between 16 and 18" (SH 183). Reading a range as "it fits" could send a truck into such a bridge. 115 bridges are in the range "less than 14 feet"; 61 of them have no low bridge nearby in our lists, mostly highway turnarounds and small streets. The range gives no height, so they aren't in the app.
 
 ## Per state, low bridges and tons
 
@@ -110,7 +117,7 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 | NV | 118 | 2025-11 | 64 | 4 | 6 | 8 | 7 | 25 | 12 |  | 1 |
 | NY | 3124 | 2026-03 | 3008 | 4 | 18 | 26 | 34 | 8 | 52 |  |  |
 | OH | 1388 | 2026-06 | 487 | 29 | 19 | 132 | 129 | 649 | 42 | 102 | 66 |
-| OK | 251 | 2026-03 | 207 | 8 | 8 | 7 | 1 | 1 | 26 |  | 124 |
+| OK | 251 | 2026-03 | 207 | 11 | 4 | 84 | 5 | 1 | 26 | 108 |  |
 | OR | 152 | 2026-02 | 127 | 2 | 0 | 0 | 3 | 5 | 15 |  |  |
 | PA | 2018 | 2026-06 | 274 | 10 | 5 | 4 | 6 | 1591 | 135 |  |  |
 | PR | 83 | 2026-02 | 5 | 0 | 0 | 0 | 0 | 66 | 12 |  |  |
@@ -118,7 +125,7 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 | SC | 86 | 2026-03 | 12 | 0 | 0 | 1 | 2 | 65 | 7 |  |  |
 | SD | 96 | 2025-10 | 89 | 0 | 0 | 3 | 0 | 0 | 7 |  |  |
 | TN | 359 | 2025-12 | 330 | 7 | 1 | 0 | 4 | 9 | 8 |  | 81 |
-| TX | 902 | 2026-02 | 288 | 84 | 13 | 184 | 49 | 429 | 39 |  |  |
+| TX | 902 | 2026-02 | 288 | 84 | 13 | 184 | 49 | 429 | 39 |  | 178 |
 | UT | 63 | 2025-12 | 41 | 9 | 2 | 8 | 3 | 1 | 7 |  | 6 |
 | VA | 443 | 2026-05 | 382 | 2 | 2 | 5 | 4 | 22 | 31 |  |  |
 | VT | 256 | 2026-04 | 210 | 18 | 7 | 1 | 11 | 2 | 8 |  |  |
@@ -126,7 +133,7 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 | WI | 391 | 2026-01 | 348 | 1 | 15 | 3 | 13 | 3 | 11 |  |  |
 | WV | 274 | 2026-06 | 60 | 1 | 54 | 7 | 21 | 121 | 17 |  | 217 |
 | WY | 132 | 2026-03 | 106 | 4 | 6 | 12 | 2 | 0 | 14 |  |  |
-| **All** | 21320 | | 13007 | 391 | 428 | 1199 | 651 | 5500 | 1327 | 643 | 693 |
+| **All** | 21320 | | 13007 | 394 | 424 | 1276 | 655 | 5500 | 1327 | 751 | 747 |
 
 Checked with the 2026 file and nothing to change for clearances: Alaska, Delaware, New Mexico, Puerto Rico. No height changed, and only a few bridges were added, in Arizona, Georgia, Kansas, Michigan, South Carolina and South Dakota. Arizona, New Mexico, New Jersey, Maine, Rhode Island and Pennsylvania have many bridges the new file doesn't clearly match; those are unchanged.
 
@@ -137,7 +144,7 @@ Checked with the 2026 file and nothing to change for clearances: Alaska, Delawar
 - **5,500 of the 21,320 low bridges have no height in the 2026 file**, mostly Pennsylvania (1,591), Michigan (993), Ohio (649), Texas (429), Connecticut (350) and New Jersey (318). The new format doesn't require one off the national highway system. Their old heights stay.
 - 1,327 weren't matched for certain: 131 not found, 1,196 found under another place or name.
 - 224 of our low bridges are marked closed in the new file. They stay in the list.
-- Federal numbers can be wrong. Kept or not added because of doubt: 651 (last clearance column) and others of new bridges; the generator prints the reasons.
+- Federal numbers can be wrong. Kept or not added because of doubt: 655 (last clearance column) and others of new bridges; the generator prints the reasons.
 - US 281's exit ramp in San Antonio (17 ft 8 in to 13 ft) and a ramp to I-215 south in Las Vegas (17 ft 6 in to 12 ft 3 in) are large drops that nobody checked against a picture.
 - News, not checked with an official source: a 17-ton limit on Washington Crossing-Pennington Road over the CSX tracks in Mercer County, NJ. It isn't in the list. Bobtown Road's bridge in Greene County, PA (25 and 30 tons) already was.
 - Nothing was compared with real signs, and nothing ran on a phone.

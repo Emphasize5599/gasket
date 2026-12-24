@@ -21,7 +21,7 @@ US National Bridge Inventory (public domain), same service as the other list, co
 
 ## Counts
 
-These are for the 2025 copy. With the 2026 federal file ([BRIDGE_UPDATES.md](BRIDGE_UPDATES.md)) the app has 2,614: 83 heights changed and 184 bridges were added. 1,205 are too low for
+These are for the 2025 copy. With the 2026 federal file ([BRIDGE_UPDATES.md](BRIDGE_UPDATES.md)) the app has 2,620: 81 heights changed and 188 bridges were added. 1,209 are too low for
 13 ft 6 in plus 3 in: 983 certain, 186 with a high enough lane, 36 doubtful.
 
 | | Bridges |
