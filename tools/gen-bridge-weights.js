@@ -15,18 +15,20 @@ async function get(u, q) {
     const r = await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { headers: { 'User-Agent': 'Mozilla/5.0' } }), j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j;
   } catch (e) { if (i > 3) throw e; await wait(4000); }
 }
+/** Field names without the table in front. */
+const bare = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.split('.').pop(), v]));
 async function layer(u, where, outFields, key) {
   const rows = [];
   for (let at = 0; ;) {
     const j = await get(u + '/query', { where, outFields, returnGeometry: 'true', outSR: 4326, orderByFields: key || 'OBJECTID', resultOffset: at, resultRecordCount: 1000 });
-    rows.push(...j.features.map(f => ({ ...Object.fromEntries(Object.entries(f.attributes).map(([k, v]) => [k.split('.').pop(), v])), _g: f.geometry })));
+    rows.push(...j.features.map(f => ({ ...bare(f.attributes), _g: f.geometry })));
     at += j.features.length; if (!j.features.length || j.features.length < 1000 && !j.exceededTransferLimit) return rows; await wait(300);
   }
 }
 /** For a server that can't page: the row numbers first, then 100 at a time. */
 async function byId(u, where, outFields) {
   const ids = (await get(u + '/query', { where, returnIdsOnly: 'true' })).objectIds || [], rows = [];
-  for (let i = 0; i < ids.length; i += 100) { const j = await get(u + '/query', { objectIds: ids.slice(i, i + 100).join(), outFields, returnGeometry: 'true', outSR: 4326 }); rows.push(...j.features.map(f => ({ ...f.attributes, _g: f.geometry }))); await wait(300); }
+  for (let i = 0; i < ids.length; i += 100) { const j = await get(u + '/query', { objectIds: ids.slice(i, i + 100).join(), outFields, returnGeometry: 'true', outSR: 4326 }); rows.push(...j.features.map(f => ({ ...bare(f.attributes), _g: f.geometry }))); await wait(300); }
   return rows;
 }
 async function pdf(u) {
@@ -66,16 +68,30 @@ const SOURCES = {
     read: () => layer('https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0', '1=1', '*'),
     row: r => ({ id: null, lat: r.LATITUDE, lng: r.LONGITUDE, over: r.ROUTE, under: '', t2: tons(r.POSTED_LOAD_A), t3: tons(r.POSTED_LOAD_A), tc: tons(r.POSTED_LOAD_B) }) },
 
-  // ---- off: none of these says that its list may be passed on ----
-  GA: { on: false, st: '13', name: 'Georgia GDOT', read: () => byId('https://enterprisegis.dot.ga.gov/hosting/rest/services/RestrictedBridges/MapServer/0', '1=1', '*'),
-    row: r => ({ id: r.STRUCTURENUMBER, lat: r.LATITUDE, lng: r.LONGITUDE, over: r.FACILITYCARRIEDBYSTRUCTURE, under: r.FEATURESINTERSECTED, t2: tons(r.H_MODIFIED_POSTING), t3: tons(r.TYPE_3TANDEM_POSTING), tc: least(tons(r.TYPE_3S2_POSTING), tons(r.HS_MODIFIED_POSTING)) }) },
-  AR: { on: false, st: '05', name: 'Arkansas ARDOT', read: () => layer('https://gis.ardot.gov/referenced/rest/services/BridgeOperations/Bridges_WeightRestrictions/FeatureServer/0', '1=1', '*', 'ID'),
-    row: r => ({ id: r.StructureNumber, lat: r.Latitude, lng: r.Longitude, over: '', under: '', t2: null, t3: least(tons(r.a25Actual), tons(r.a6Actual)), tc: tons(r.TruckTrailerActual) }) },
-  NY: { on: false, st: '36', name: 'New York NYSDOT', read: () => layer('https://gisportalny.dot.ny.gov/hostingny/rest/services/Asset/NYSDOT_Structures/FeatureServer/0', 'PostedLoadtons>0', '*', 'ObjectID'),
-    row: r => r._g && { id: r.BIN, lat: r._g.y, lng: r._g.x, over: r.Carried, under: r.Crossed, ...all(tons(r.PostedLoadtons)) } },
-  NC: { on: false, st: '37', name: 'North Carolina NCDOT', read: () => pdf('https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf'),
-    row: r => { const m = /\b(\d{6}) (.+?) (\d{1,2}) (\d{1,2}) (\d\d\.\d+) (-\d\d\.\d+)/.exec(r.line); return m && !/CLOSED/.test(r.line) && { id: null, lat: m[5], lng: m[6], over: m[2], under: '', t2: tons(m[3]), t3: tons(m[3]), tc: tons(m[4]) }; } },
-  OR: { on: false, st: '41', name: 'Oregon ODOT', read: () => { throw Error('Oregon: no reader yet. Its list has mile points and no positions (form 8121).'); } },
+  // ---- these five don't say that their list may be passed on; the owner decided on 2026-12-23 to include them (docs/BRIDGE_WEIGHTS.md) ----
+  GA: { on: true, st: '13', name: 'Georgia GDOT', key: s => s.replace(/-/g, '').padStart(15, '0'),
+    read: () => byId('https://enterprisegis.dot.ga.gov/hosting/rest/services/RestrictedBridges/MapServer/0', '1=1', '*'),
+    row: r => r.STRUCTUREOPENPOSTEDCLOSED === 'P' ? { id: r.STRUCTURENUMBER, lat: r.LATITUDE, lng: r.LONGITUDE, over: r.FACILITYCARRIEDBYSTRUCTURE, under: r.FEATURESINTERSECTED, t2: tons(r.H_MODIFIED_POSTING), t3: tons(r.TYPE_3TANDEM_POSTING), tc: least(tons(r.TYPE_3S2_POSTING), tons(r.HS_MODIFIED_POSTING)) } : null },
+  // a25 and a6 aren't explained anywhere. Read as single trucks with 2 to 5 axles, and with 6 or more: the tons only ever rise from one to the next.
+  AR: { on: true, st: '05', name: 'Arkansas ARDOT', key: s => s.padStart(15, '0'),
+    read: () => layer('https://gis.ardot.gov/referenced/rest/services/BridgeOperations/Bridges_WeightRestrictions/FeatureServer/0', 'a25Actual IS NOT NULL OR a6Actual IS NOT NULL OR TruckTrailerActual IS NOT NULL', '*', 'ID'),
+    row: r => { const s = least(tons(r.a25Actual), tons(r.a6Actual)); return r.SNBIPostingStatus === 'Weight Restricted' && r.Status === 'Active Bridge' ? { id: r.StructureNumber, lat: r.Latitude, lng: r.Longitude, over: '', under: '', t2: tons(r.a25Actual), t3: s, tc: tons(r.TruckTrailerActual) } : null; } },
+  // The federal copy calls a ramp by the road it leaves: the 16 tons of a ramp from I-87 aren't a limit on I-87.
+  NY: { on: true, st: '36', name: 'New York NYSDOT', key: s => s.padStart(15, '0'), read: () => layer('https://gisportalny.dot.ny.gov/hostingny/rest/services/Asset/NYSDOT_Structures/FeatureServer/0', 'PostedLoadtons>0', '*', 'ObjectID'),
+    row: r => r._g && { id: r.BIN, lat: r._g.y, lng: r._g.x, over: r.Carried, ramp: /\bRAMP\b|\bTO\b/i.test(r.Carried), under: r.Crossed, ...all(tons(r.PostedLoadtons)) } },
+  // The state counts its counties from 0, the federal list in steps of 2 from 1: 140014 is 029 0014. 99 = no limit for that kind.
+  // Its positions have 3 decimals; rough: within that many meters the federal one is used.
+  NC: { on: true, st: '37', name: 'North Carolina NCDOT', rough: 150, key: s => (String(2 * s.slice(0, 2) + 1).padStart(3, '0') + s.slice(2).padStart(4, '0')).padStart(15, '0'),
+    read: () => pdf('https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf'),
+    row: r => { const m = /\b(\d{6}) (.+?) (\d{1,2}) (\d{1,2}) (\d\d\.\d+) (-\d\d\.\d+)/.exec(r.line); return m && !/CLOSED/.test(r.line) && { id: m[1], lat: m[5], lng: m[6], over: m[2], under: '', t2: tons(m[3]), t3: tons(m[3]), tc: tons(m[4]) }; } },
+  // Route Map 8 as a map layer, with positions and numbers. Limits for SU4-SU7 (single trucks with 4 axles and more), emergency
+  // vehicles, permits and axles aren't used. The federal number starts with the state's.
+  OR: { on: true, st: '41', name: 'Oregon ODOT', starts: 6, read: () => layer('https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/17', '1=1', '*'),
+    row: r => {
+      const s = String(r.WEIGHT_RES), t = k => { const m = new RegExp('(\\d+) tons ' + k + '(?![\\w-])', 'i').exec(s); return m && tons(m[1]); }, e = t('for all vehicles');
+      return r._g && { id: r.BRIDGE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE || { '02592': 'BRIDGE OF THE GODS', '06645': 'HOOD RIVER BRIDGE' }[r.BRIDGE_ID.trim()] || r.BRIDGE_NAM).replace(/^([A-Z]+)-(?=\d)/, '$1 '), under: '', ...(e ? all(e) : { t2: null, t3: t('Type 3'), tc: least(t('Type 3S2'), t('Type 3-3')) }) }; } },
+
+  // ---- off: the owner didn't name it ----
   // A list of 2018 can only warn. Its page states no terms either (docs/BRIDGE_WEIGHTS.md), so it is off with the others.
   MO: { on: false, warn: true, st: '29', name: 'Missouri MoDOT 2018', noPlaces: true, read: () => pdf('https://www.modot.org/media/20416'),
     row: r => { const m = /^[A-Z]\d{4} (IS|US|MO|RT|LP|BU|SP|RP) ?(\S+) (.+?) (\d\d)$/.exec(r.line); return m && { id: null, over: m[1].replace('IS', 'I') + ' ' + m[2], tail: m[3], under: '', ...all(tons(m[4])) }; } }
@@ -90,6 +106,7 @@ async function inventory(states) {
 }
 
 const clean = (s, n) => String(s || '').replace(/&amp;/gi, '&').replace(/[|~\\'"_\s]+/g, ' ').trim().slice(0, n);
+const OR_HWY = { 3: 'OR 43', 100: 'HISTORIC COLUMBIA RIVER', 105: 'US 101 BUS', 120: 'OR 120', 281: 'OR 281' };
 /** Road names as the maps write them, added to the listed one: a route's own words have to be found in it. */
 function roadName(st, s) {
   s = clean(s, 60).toUpperCase(); const more = []; let m;
@@ -97,6 +114,8 @@ function roadName(st, s) {
   if (st === '20') s = s.replace(/^([KUIR])[ -]?(?=\d)/, (q, a) => ({ K: 'KS ', U: 'US ', I: 'I ', R: 'RS ' })[a]);
   if (st === '27' && (m = /\b(?:CSAH|CR|CO RD) ?(\d+)/.exec(s))) more.push('CR ' + m[1]);
   if (st === '27') s = s.replace(/^(TH|MNTH) ?(?=\d)/, 'MN ');
+  // HWY 100 is the state's own number for a highway; signs and maps show the route (OR 43 is HWY 3)
+  if (st === '41') s = s.replace(/ ?\(?\bHWY\.? ?0*(\d+)[A-Z]*\b\)?/g, (q, n, at) => at ? '' : OR_HWY[n] || '');
   if (st === '55') { s = s.replace(/\bSTH ?(?=\d)/, 'WI ').replace(/\bUSH ?(?=\d)/, 'US '); if ((m = /\bCTH ([A-Z]{1,2})\b/.exec(s))) more.push('COUNTY ' + m[1]); }
   if (st === '29' && (m = /^RT ([A-Z]{1,2})\b/.exec(s))) more.push('MO ' + m[1], 'ROUTE ' + m[1], 'STATE ' + m[1]);
   return clean([s].concat(more.filter(x => !s.includes(x))).join(' / '), 48);
@@ -117,14 +136,14 @@ function build(nbi, lists) {
       if (S.noPlaces) {      // by road and what it crosses; two that fit = neither
         const tail = ' ' + r.tail.toUpperCase() + ' ', fit = fed.filter(f => f.st === S.st && f.posted && f.rebuilt < 2018 && f.under.length > 3 && tail.includes(' ' + f.under.toUpperCase() + ' ') && sameRoad(f, r)); b = fit.length === 1 ? fit[0] : null; if (b) { r.lat = b.lat; r.lng = b.lng; n.byPlace++; }
       } else {
-        b = S.key && r.id != null && by.get(S.st + S.key(String(r.id).trim()));
+        const id = String(r.id).trim(); b = r.id != null && (S.key ? by.get(S.st + S.key(id)) : S.starts && fed.filter(f => f.st === S.st && f.no.slice(0, S.starts).trim() === id).sort((x, y) => meters(x, r) - meters(y, r))[0]);
         if (b) {      // the state's own position counts: the federal one can be miles off
-          n.byNumber++; far = meters(b, r); if (far > 500 && !sameRoad(b, r)) { n.otherRoad++; return; } if (far > 500) n.placeCorrected++;
+          n.byNumber++; far = meters(b, r); if (far > 500 && !sameRoad(b, r)) { n.otherRoad++; return; } if (far > 500) n.placeCorrected++; if (S.rough && far < S.rough) { r.lat = b.lat; r.lng = b.lng; }
         }
         if (!b) { const l = around(r, 150).filter(f => f.st === S.st && sameRoad(f, r)).sort((x, y) => meters(x, r) - meters(y, r)); b = l[0]; if (b) n.byPlace++; }
       }
       if (!b) { n.smallRoadOrUnmatched++; return; }
-      const over = b.over.includes(r.over) || sameRoad(b, r) || !r.over ? b.over : clean(b.over + ' / ' + r.over, 60);
+      const over = r.ramp ? clean((/\bRAMP\b/.test(r.over) ? '' : 'RAMP ') + r.over, 60) : b.over.includes(r.over) || sameRoad(b, r) || !r.over ? b.over : clean([b.over, r.over].filter(Boolean).join(' / '), 60);
       const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2, t3: r.t3, tc: r.tc, warn: !!S.warn || far > 100 && !sameRoad(b, r) }, old = got.get(b);
       if (old) { ['t2', 't3', 'tc'].forEach(f => { if (old[f] !== o[f]) old.warn = true; old[f] = least(old[f], o[f]); }); return; }      // listed twice with other tons: the lower one, and only a warning
       got.set(b, o);
