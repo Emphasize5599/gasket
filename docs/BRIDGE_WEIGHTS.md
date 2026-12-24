@@ -5,7 +5,7 @@ Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted b
 | File | What it does |
 |---|---|
 | `tools/gen-bridge-weights.js` | makes the list; sources and their on/off switches are at the top |
-| `assets/web/bridgeweights-data.js` | the list, 302 KB (122 KB zipped), loaded only when a truck route is searched |
+| `assets/web/bridgeweights-data.js` | the list, 305 KB (124 KB zipped), loaded only when a truck route is searched |
 | `assets/web/bridgeweights.js` | which limit is this rig's, and which bridges a route drives across |
 | `assets/web/lowbridges.js` | matching a route to a bridge (`crossing`, `near`), shared with low bridges |
 | `tests/bridge-weights.test.js` | tests |
@@ -50,7 +50,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 | [Kansas, KDOT Posted Bridges](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0) | 64 | 48 | liability disclaimer. **Warns only**, see assumption 7 |
 
 | [Connecticut, CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0), updated nightly | 31 | 13 | disclaimer only |
-| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 748 | 430 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
+| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 823 | 449 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
@@ -67,7 +67,8 @@ The rest of each list is on smaller roads or didn't match a federal bridge; thos
 | [Missouri, MoDOT list of 2018-09-21](https://www.modot.org/media/20416) | 265 | 111 | none found on modot.org; the owner decided on 2026-12-23 to include it. **Warns only**, because it is old. 30 of the 111 are used: the layer below has 68, and 13 bridges were replaced by new ones since. MoDOT's own link (modot.org/bridgelimits) still gave this file on 2026-12-24, and no newer list with tons was found. In the 2026 federal file, 17 of the 30 are still posted, 4 no longer are, 2 are new bridges of 2025, and 7 have no clear match; it has no tons for any of them |
 | [Missouri, MoDOT Restricted Structures](https://mapping.modot.org/arcgis/rest/services/MotorCarrier/RestrictedStructures/MapServer/0), the layer behind MoDOT's own service | 139 | 97 | none stated. Avoided since the owner's decision of 2026-12-24 (warned only before). See assumption 18 |
 | Oklahoma, ODOT bridges [on](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OnSystem_Bridges/FeatureServer/0) and [off](https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/OffSystem_Bridges/FeatureServer/0) the state system, edited 2026-12-21 | 5,809 | 1,478 | "Authorized reference use only." |
-| [Texas, TxDOT load restricted bridges](https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0), 2026-05-30 | 713 | 191 | copyright TxDOT, "for informational purposes only". Other TxDOT layers also forbid passing them on without written consent |
+| [Texas, TxDOT load restricted bridges](https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0), 2026-05-30 | 713 | 214 | copyright TxDOT, "for informational purposes only". Other TxDOT layers also forbid passing them on without written consent |
+| [Texas, TxDOT Bridges](https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0), edited 2025-09-02 | 2,185 | 8 | "Copyright 2022", no commercial use, no passing on without TxDOT's written consent. On by the owner's decision of 2026-12-24, only for bridges the list above doesn't have |
 | [Washington, WSDOT truck restrictions](https://wsdot.com/travel/real-time/truck-restrictions), live | 4 | 4 | none seen on the page |
 
 **On since 2026-12-24, by the owner's decision:** facts such as tons have no copyright, and what the lists say about themselves is written down here.
@@ -106,9 +107,9 @@ No state list with tons found (the federal file has some for a few of them): see
 
 ## What is in the list
 
-- 5,873 bridges with tons: 1,542 on main roads, 4,331 on collectors (07 and 17) or without a class. 3,949 have a combination limit under 40 tons.
-- 228 of them only ever warn (55 in Louisiana, 42 in Texas, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska), and 220 have a bridge beside them with another limit or none.
-- 712 aren't marked posted in the federal copy. The state's list is newer, so they stay.
+- 5,923 bridges with tons: 1,559 on main roads, 4,364 on collectors (07 and 17) or without a class. 3,997 have a combination limit under 40 tons.
+- 192 of them only ever warn (55 in Louisiana, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska, 6 in Texas), and 219 have a bridge beside them with another limit or none.
+- 715 aren't marked posted in the federal copy. The state's list is newer, so they stay.
 - 307 with unknown tons: main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
 - For 279 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
@@ -154,7 +155,7 @@ On the public Valhalla server, 2026-12-23.
 18. Missouri's layer has no date. It marks a bridge closed that the federal file says closed on 2025-12-31, so it is newer than that. It gives one number per bridge and doesn't explain it. Where the federal file has both, the number is usually the combination's; a single truck's limit can be lower, and the app then doesn't know. 86 of the 97 are posted in the federal file too; 7 are marked open there, and the state's limit stays. I-49 north over Center Creek Overflow (25 tons), I-44 and I-70 (40 tons) have a bridge beside them with another limit or none, so those only warn. Where the layer and the 2018 list differ (21 of 86 shared bridges), the layer counts.
 
 19. Oklahoma writes three numbers in a row, like 151825. They are read as single truck, semi and truck with trailer; NA means no limit for that kind. The combination gets the lower of the last two. Oklahoma doesn't explain it. The federal file has tons for only 4 of these bridges. One has the same three in this order (15, 18, 25), in two the state's are lower, and in one its 23 for a single truck is higher than the federal 15. The state's list counts. Most signs have the same number three times, so the order rarely matters. Only bridges with the sign up are used. One sign, 123456, looks made up and is skipped.
-20. Texas gives thousands of pounds (084 = 42 tons). Only gross limits (codes 3 and 9) are used, for every kind of truck. The codes aren't explained; where the federal file has tons too, 364 of 368 agree. Axle limits aren't used: the app has no place for them.
+20. Texas gives thousands of pounds (084 = 42 tons). Only gross limits (codes 3 and 9) are used, for every kind of truck. The codes aren't explained; where the federal file has tons too, 364 of 368 agree. Axle limits aren't used: the app has no place for them. TxDOT's second list is read the same way (codes 3 and 9), and not at all where the 2026 federal file calls the bridge open.
 21. Washington: only bridges where WSDOT gives tons for ordinary trucks: US 101 over the Hoquiam River (25 single, 36 semi), SR 529 over the Snohomish River (25 single, 36 semi), SR 548 over Dakota Creek (15) and S 129th St over I-5 (22 single, 35 semi; I-5 itself has no limit there). The other rows limit axles, permits or 105,500 lb. WSDOT lists state roads only; the rest of Washington comes from the federal file.
 22. Alabama's report has a legend. Two-axle trucks get the lower of "H truck" and "two axle", 3 or more axles the lower of "tri axle" and "concrete truck", combinations the lower of "18 wheeler" and "six axle". Only AL 212 over the Coosa River in Wetumpka limits a semi (30 tons). The report is from 2022; the federal file still marks the bridges posted in 2026, without tons. Two of the six aren't in the federal copy under their number.
 23. Louisiana writes the sign as text. 15-25 means 15 tons for single trucks and 25 for combinations, as DOTD's sign rule [EDSM I.1.1.8](https://dotd.la.gov/media/vpznathx/edsm_i_1_1_8-with-transmittal-letter.pdf) says; 05--- is 5 tons for all. 30-XX and 35-XX are read as no number for combinations; the signs of that rule with 30 or 35 for single trucks have 44 for combinations. Rows that give a limit but call the bridge open only warn (55).

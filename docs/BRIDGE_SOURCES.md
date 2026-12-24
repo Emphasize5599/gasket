@@ -11,7 +11,7 @@ All 50 states searched on 2026-12-24 for a live service of the state's own, for 
 | Arizona | federal file; no state tons found | federal file |
 | Arkansas | **live** | federal file |
 | California | federal file; no state tons found | federal file |
-| Colorado | federal file; the state's map shows colors, no tons | federal file; the state's list is live but not used, see below |
+| Colorado | federal file; the state's map shows colors, no tons | the state's list (no dates by row) for bridges the federal file doesn't call clear |
 | Connecticut | **live** | **live** |
 | Delaware | **live** (new) | **live** (new) |
 | Florida | federal file; a layer with limits for one district only | federal file |
@@ -48,7 +48,7 @@ All 50 states searched on 2026-12-24 for a live service of the state's own, for 
 | South Carolina | federal file; no tons by kind of truck | federal file |
 | South Dakota | federal file; no state tons found | federal file |
 | Tennessee | federal file; the state's PDFs refuse automated reading | federal file |
-| Texas | **live** | federal file; the state's layers are older or only give ranges |
+| Texas | **live**; the 2025-09 bridge layer fills gaps | federal file; the 2025-09 bridge layer fills gaps, mostly railroad bridges |
 | Utah | federal file; no state tons found | **live** (new) |
 | Vermont | VTrans layer of 2021, only warns; the newer layer has no tons | federal file |
 | Virginia | **live** | **live** (new) |
@@ -61,7 +61,7 @@ Puerto Rico: federal file for both. District of Columbia: live clearances, no to
 
 ## Worth looking at again
 
-- **Iowa** should fill its table of posted tons (table 6 of its nightly bridge service). It would replace the federal file there.
+- **Iowa** should fill its table of posted tons (table 6 of its nightly bridge service). It would replace the federal file there. Checked again on 2026-12-24: still 0 rows. Until then the federal file supplies Iowa's 60 limits, from Iowa's own reports. Look at the table at the next rebuild. The service names siims.support@iowadot.us for questions.
 - **West Virginia** has a second service with 2026 fields, [Bridges](https://services2.arcgis.com/xLpB90lOmCXYDAWo/arcgis/rest/services/Bridges/FeatureServer/3), that wasn't compared.
 - **Missouri**'s bridge layer has posting codes (S-1, SW-1, S-5 and others) without an explanation.
 - **Massachusetts**: a regional planning agency (Pioneer Valley) lists tons for 308 bridges. Not used: not the state's own.

@@ -45,7 +45,7 @@ const all = t => ({ t2: t, t3: t, tc: t });
  * key: how the state's number is written in the federal list; row: one record -> {id, lat, lng, over, under, t2, t3, tc} in tons:
  * t2 a truck with two axles, t3 one with three or more, tc a combination. null = the sign has no limit for that kind.
  */
-/** Bridge numbers of Texas in the federal file: o = tons for ordinary trucks there too, x = only for emergency vehicles or 4 to 7 axles. */
+/** Bridge numbers of Texas in the federal file: o = tons for ordinary trucks there too, x = only for emergency vehicles or 4 to 7 axles, n = no sign any more. */
 const TEXAS = new Map(Object.entries(require('./bridge-updates.json').texas || {}));
 /** WSDOT writes tons in words: "Truck- 25 tons. Truck/Semitrailer-36 tons. Truck/Trailer-40 tons". */
 function washington(r) {
@@ -119,6 +119,9 @@ const SOURCES = {
   // when a sign is only for emergency vehicles or trucks with 4 to 7 axles; the federal file does (tools/bridge-updates.json, texas), and those are left out.
   TX: { on: true, st: '48', name: 'Texas TxDOT', key: s => s, read: () => layer('https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0', "OPRTL_STAT_CD LIKE 'P%'", 'BRKEY,STRUC_LAT,STRUC_LON,LD_RSTRCN,FEATINT,FACILITY,RSTRCN_CD'),
     row: r => { const k = TEXAS.get(r.BRKEY.trim()); return /^[39]/.test(r.RSTRCN_CD || '') && k !== 'x' && { id: r.BRKEY, lat: r.STRUC_LAT, lng: r.STRUC_LON, over: r.FACILITY, under: r.FEATINT, doubt: k !== 'o', ...all(tons(r.LD_RSTRCN / 2)) }; } },
+  // TxDOT's layer of all bridges, for posted bridges the one above doesn't have (the owner's decision of 2026-12-24). Older than the federal file: its word that a sign is gone counts.
+  TX0: { on: true, st: '48', name: 'Texas TxDOT bridges', older: 'TX', key: s => s, read: () => layer('https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0', "OPRTL_STAT_CD LIKE 'P%'", 'BRDG_ID,LAT_DD,LONG_DD,FACLTY_CARRD_BY_STRUC,FEAT_INTSECTD,LDNG_RSTRCN,LDNG_RSTRCN_THOUS_LBS,OPRTL_STAT_CD'),
+    row: r => { const k = TEXAS.get(r.BRDG_ID.trim()); return /^[39]/.test(r.LDNG_RSTRCN || '') && k !== 'x' && k !== 'n' && { id: r.BRDG_ID, lat: r.LAT_DD, lng: r.LONG_DD, over: r.FACLTY_CARRD_BY_STRUC, under: r.FEAT_INTSECTD, doubt: k !== 'o', ...all(tons(r.LDNG_RSTRCN_THOUS_LBS / 2)) }; } },
   // Only the bridges where WSDOT's truck restrictions page gives tons for ordinary trucks; the others limit axles, permits or 105,500 lb
   WA: { on: true, st: '53', name: 'Washington WSDOT', key: s => s.padEnd(15, '0'),
     read: async () => {

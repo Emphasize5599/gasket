@@ -18,6 +18,7 @@ assert.ok(decide(424, { cm: 399, lane: 463, freeway: true }).keep); assert.deepE
 // tons: a semi only gets a combination's limit, emergency vehicles and SU trucks never count
 assert.deepEqual(signs([['3', 'T', '20'], ['3S2', 'T', '30'], ['3-3', 'T', '28'], ['SU4', 'T', '15'], ['EV3', 'T', '9']]), [null, 20, 28]);
 assert.deepEqual(signs([['3', 'G', '15'], ['3S2', 'G', '15'], ['EV2', 'G', '15']]), [15, 15, 15], 'one gross limit is for everyone'); assert.deepEqual(signs([['3', 'T', '20']]), [null, 20, null]);
+assert.deepEqual(signs([['3', 'G|D', '30|16'], ['3S2', 'G|D', '30|16'], ['3-3', 'D', '14']]), [30, 30, 30], 'several limits on one sign: the gross one'); assert.equal(signs([['EV2', 'G|A', '30|16']]), null);
 assert.equal(signs([['SU5', 'T', '15'], ['EV2', 'G', '15']]), null); assert.equal(signs([['3S2', 'S', '15'], ['3', null, '40'], ['3-3', 'G', '0']]), null, 'speed, no kind, no tons');
 
 // one bridge through the whole comparison
@@ -37,10 +38,20 @@ assert.equal(run([], [neu('B', 14.1)]).heights.length, 1);
   const va = s => STATE.VA[1]({ FEDERAL_STRUCTURE_ID: '1', VERTICAL_CLEARANCE_UNDER: s }); assert.deepEqual([va("13' 10''").ft.toFixed(3), va("14'").ft, va(null).ft], ['13.833', 14, 0]); assert.equal(STATE.KS[1]({ VERT_CLEAR1: '14\'10"', VERT_CLEAR2: '14\'2"' }).ft.toFixed(3), '14.167');
   assert.ok(!STATE.UT[1]({ OWNER_NAME: 'NLIS: No Longer in Service' })); assert.ok(!STATE.LA[1]({ RefVerticalClearance: 'R', VerticalClearanceUnder: 14 }), 'over a railroad'); }
 
+// Texas only fills gaps; Colorado's undated list doesn't lower a bridge the federal file calls clear, and its shoulder doesn't close I-25; a sign that was read counts
+{ const at = (s, no, m, more) => old(no, m, { STATE_CODE_001: String(s), ...more }), fed = (s, id, ft) => neu(id, ft, { s }), go = (s, k, rows, o, n) => build({ f: F, r: o }, n, { read: { [k]: '2026-12-24' }, [k]: rows }, () => false).out;
+  const tx = (no, ft, more) => ({ BRDG_ID: no, LAT_DD: 31, LONG_DD: -97, FEAT_INTSECTD: 'FM 9', FACLTY_CARRD_BY_STRUC: 'UP RR', INSPT_DT: '9/8/2024 12:00:00 AM', SRVS_TYPE_ON_BRDG: '2', REF_FEAT_MIN_VERT_CLRNC: 'H', MIN_VERT_UNDR_CLRNC_FT: ft, MIN_VERT_CLEAR_DECK_FT: 0, INV_RTE_FUNCL_CLASS: '07', ...more });
+  const none = go(48, 'TX', [tx('T1', 13)], [], []); assert.deepEqual([none.heights, none.rail].flat().map(x => x[0]).filter((x, i, l) => l.indexOf(x) === i), ['T'], 'in no other list'); assert.equal(go(48, 'TX', [tx('T1', 13)], [at(48, 'T1', 4.3)], [fed(48, 'T1', 14.1)]).heights.length, 0, 'we have a height');
+  assert.deepEqual([STATE.TX[1](tx('T1', 13)).date, !!STATE.TX[1](tx('T1', 0, { REF_FEAT_MIN_VERT_CLRNC: 'N', SRVS_TYPE_ON_BRDG: '3', MIN_VERT_CLEAR_DECK_FT: 9 }))], ['2024-09-08', false], 'a footbridge has no road on its deck');
+  const co = (no, lo, hi, t) => ({ Bridge_Name: no, Feature_intersected: t || 'I 25 NBND over CO.RD 82', Highway_Type_and_Number: 'I-25', Minimum_Clearance__inches_: lo, Maximum_Clearance__inches_: hi, _x: -93, _y: 41 }), c = STATE.CO[1];
+  assert.deepEqual([c(co('X', 150, 200)).u, c(co('X', 150, 200)).freeway, c(co('X', 150, 200, 'SPEER BLVD over I 25')).freeway, c(co('X', 150, 160, 'US 6 TUNNEL NO 1')).u], ['CO.RD 82', false, true, 'I 25']); assert.ok(!c(co('X', 150, 160, 'I 70 over CLEAR CREEK')));
+  assert.deepEqual(go(8, 'CO', [co('X', 156, 156)], [at(8, 'X', 4.3)], [fed(8, 'X', 14.1)]).heights.map(h => [h[0], h[5]]), [['R', 396]]); assert.equal(go(8, 'CO', [co('X', 156, 156)], [at(8, 'X', 5)], [fed(8, 'X', 16.4)]).heights.length, 0, 'measured clear'); assert.equal(go(8, 'CO', [co('X', 152, 200, 'SPEER BLVD over I 25')], [at(8, 'X', 4.5)], [fed(8, 'X', 14.8)]).heights.length, 0, 'the shoulder');
+  assert.deepEqual(build({ f: F, r: [at(8, 'F-16-DA', 4.57)] }, [fed(8, 'F-16-DA', 15.7)], { read: {} }, () => false).out.heights.map(h => [h[0], h[5], h[7]]), [['G', 441, '2026-08']]); }
+
 // the file in this folder: every change is sourced, dated and can be undone
 assert.ok(U.heights.length > 1500 && U.rail.length > 300 && U.weights.length > 400); for (const h of U.heights) assert.ok(SOURCES[h[0]] && /^[ua]$/.test(h[1]) && h[5] >= 150 && h[5] !== h[4] && (h.length === 8 ? h[4] < 460 : h[5] < 460 && h[8] > 13), JSON.stringify(h));
 assert.ok(Object.values(U.sources).every(s => s.date && /^https:/.test(s.link))); assert.ok(U.weights.every(w => !['29', '40', '51', '22'].includes(w[0])), 'own lists: Missouri, Oklahoma, Virginia, Louisiana');
-assert.ok(U.rail.filter(r => r[0] === 'K').length > 80 && U.heights.some(h => h[0] === 'K'), 'Oklahoma’s own heights'); assert.ok(Object.keys(U.texas).length > 1000 && Object.values(U.texas).every(k => /^[ox]$/.test(k)));
+assert.ok(U.rail.filter(r => r[0] === 'K').length > 80 && U.heights.some(h => h[0] === 'K'), 'Oklahoma’s own heights'); assert.deepEqual(U.heights.filter(h => h[0] === 'G').map(h => h[3] + ' ' + h[5]).sort(), ['E-16-EO 441', 'E-16-EW 441', 'F-16-DA 441'], 'I-25 in Denver: 14 ft 6 in, open to a 13 ft 6 in truck'); assert.ok(U.heights.filter(h => h[0] === 'T').every(h => h[4] == null)); assert.ok(Object.keys(U.texas).length > 1000 && Object.values(U.texas).every(k => /^[oxn]$/.test(k)));
 const row = (no, m) => ({ STATE_CODE_001: '19', STRUCTURE_NUMBER_008: no, VERT_CLR_UND_054B: m }), rows = [row('1', 4.3), row('2', 4.4)], C = [['N', 'u', '19', '1', 430, 396, null, ''], ['N', 'u', '19', '2', 431, 396, null, ''], ['N', 'u', '19', '3', null, 410, null, '', 41, -93, 10, 'ELM ST', 'US 9']];
 assert.deepEqual(L.update(rows, 'u', C), { changed: 1, added: 1, off: 1 }); assert.deepEqual(rows.map(r => r.VERT_CLR_UND_054B), [3.96, 4.4, 4.1], 'made for another number: nothing changes');
 // weights: a state's own list comes first
