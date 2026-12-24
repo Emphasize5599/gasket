@@ -1,0 +1,178 @@
+// Makes tools/bridge-updates.json: what newer official lists say about bridges in the app's lists. Read by gen-low-bridges.js,
+// gen-rail-bridges.js and gen-bridge-weights.js. Rules, sources, table per state: docs/BRIDGE_UPDATES.md.
+// Run: node --max-old-space-size=8000 tools/gen-bridge-updates.js <cacheFolder> [2026 NBI GeoJSON files, or unzipped Excel files, to read in first]
+//
+// The older federal copy stays the base. An entry changes one bridge's number and names its source and date; delete it to undo it.
+const fs = require('fs'), path = require('path');
+const NBI = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_National_Bridge_Inventory/FeatureServer/0';
+const OLD = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FACILITY_CARRIED_007,FUNCTIONAL_CLASS_026,YEAR_BUILT_027,OPEN_CLOSED_POSTED_041,STRUCTURE_TYPE_043B,SERVICE_UND_042B,VERT_CLR_UND_REF_054A,VERT_CLR_UND_054B,VERT_CLR_OVER_MT_053,MIN_VERT_CLR_010,DATE_OF_INSPECT_090,STRUCTURE_LEN_MT_049,LATDD,LONGDD'.split(',');
+const ST = { AL: 1, AK: 2, AZ: 4, AR: 5, CA: 6, CO: 8, CT: 9, DE: 10, DC: 11, FL: 12, GA: 13, HI: 15, ID: 16, IL: 17, IN: 18, IA: 19, KS: 20, KY: 21, LA: 22, ME: 23, MD: 24, MA: 25, MI: 26, MN: 27, MS: 28, MO: 29, MT: 30, NE: 31, NV: 32, NH: 33, NJ: 34, NM: 35, NY: 36, NC: 37, ND: 38, OH: 39, OK: 40, OR: 41, PA: 42, RI: 44, SC: 45, SD: 46, TN: 47, TX: 48, UT: 49, VT: 50, VA: 51, WA: 53, WV: 54, WI: 55, WY: 56, PR: 72 };
+const NAME = Object.fromEntries(Object.entries(ST).map(([k, v]) => [v, k]));
+
+/** Weight limits from the federal file: not for states with a list of their own (it is newer), nor for those the owner left out. */
+const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT'], LEFT_OUT = ['MO', 'VA', 'TX', 'LA', 'AL'];
+
+const SOURCES = {
+  N: { name: 'National Bridge Inventory 2026 (FHWA)', date: '2026-08-04', link: 'https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm' },
+  C: { name: 'Connecticut DOT bridges', link: 'https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0' },
+  O: { name: 'Ohio DOT bridges', link: 'https://services1.arcgis.com/1AlElnGrgBM62OSj/arcgis/rest/services/View_Bridges_gdb/FeatureServer/0' },
+  M: { name: 'Minnesota DOT bridges', link: 'https://webgis.dot.state.mn.us/65agsf1/rest/services/sdw_infra/BRIDGES/MapServer/0' },
+  D: { name: 'District of Columbia bridge clearances', link: 'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/Transportation_WebMercator/MapServer/3' },
+  P: { name: 'Pennsylvania DOT bridges', link: 'https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0' },
+  W: { name: 'Washington State DOT bridges', link: 'https://data.wsdot.wa.gov/arcgis/rest/services/Shared/BridgeData/MapServer/2' }
+};
+const RR = /\bR\.?R\.?\b|RAIL ?ROAD|RIALROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bCSXT?\b|CONRAIL|NORFOLK ?(&|AND)? ?S|\bNS\b|\bUPRR\b|\bMETRO ?RAIL\b/i;
+/** What isn't a road a truck drives on. */
+const NO_ROAD = /\bBIKE|\bPED|WALK|\bPATH\b|\bTRAIL|\bRIVER$|\bCREEK$|\bVENT\b|CONVE?YO?R|TUNNEL$/i;
+const day = t => new Date(t - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const ffii = v => v > 400 && v < 3000 ? Math.floor(v / 100) + v % 100 / 12 : null, iso = t => t ? new Date(t).toISOString().slice(0, 10) : '';
+/** One state row -> {no, way: 'u' beneath | 'a' above its own deck, ft, lat, lng, u, o, rail, date} or null. */
+const STATE = {
+  CT: ['C', r => /Highway/.test(r.ServiceUnderBridgeDescription || '') && { no: r.BridgeStructureNumber, way: 'u', ft: r.MinVertClearanceUnderFt_NBI54B + (r.MinVertClearanceUnderIN_NBI54B || 0) / 12, u: r.FeatureCrossed_NBI6A, o: r.FacilityCarried_NBI7, rail: /^2/.test(r.ServiceOnBridgeDescription || ''), date: iso(r.InspectionDate_NBI90) }],
+  OH: ['O', r => ({ no: r.SFN, way: 'u', ft: r.MINVRT_UND, u: RR.test(r.INVENT_FEA) || /^UNDER/.test(r.INVENT_FEA) ? '' : r.INVENT_FEA, o: r.STR_LOC_CA, rail: RR.test(r.STR_LOC_CA), date: iso(r.INSP_DT) })],
+  MN: ['M', r => { const m = /^(.*?) under (.*)$/i.exec(r.RECORD_DESC || ''); return m && r.SERVICE_CODE === 'H' && { no: r.BRIDGE_NUMBER, way: 'u', ft: r.VERTICAL_CLR_RD1_FEET, u: m[1], o: m[2], rail: /RAILROAD/.test(m[2]) && !/HIGHWAY/.test(m[2]), date: '' }; }],
+  DC: ['D', r => { const m = /^(.*?) over (.*)$/i.exec(r.STRUCNAME || ''); return { no: String(r.BRKEY).replace(/-RR$/, ''), way: 'u', ft: r.VCLEARANCE, u: m ? m[2] : '', o: m ? m[1] : r.STRUCNAME, rail: RR.test(r.STRUCNAME) && !/formerly|footbridge/i.test(r.STRUCNAME) || /-RR$/.test(r.BRKEY) && !/footbridge/i.test(r.STRUCNAME), date: iso(r.LAST_EDITED_DATE) }; }],
+  WA: ['W', r => r.FeatureType === 'H' && r.FeatureLocation === 'B' && { no: String(r.StructureId).padEnd(15, '0'), way: 'u', ft: ffii(r.MinVertClrncUnderBridge), lat: r.Latitude, lng: r.Longitude, u: r.FeatureName, o: r.StructureName, rail: r.Owner === 'Railroad' || RR.test(r.StructureName), date: iso(r.InspectionDate) }],
+  PA: ['P', r => ({ no: r.BRKEY, way: 'a', ft: r.VCLROVER, u: r.FEATINT, o: r.FACILITY, date: iso(r.INSPDATE), known: true })]
+};
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function get(u, q) { for (let i = 0; ; i++) try { const j = await (await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(90000) })).json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; } catch (e) { if (i > 3) throw e; await wait(4000); } }
+async function layer(u, more) {
+  const m = await get(u, {}), oid = m.fields.find(f => f.type === 'esriFieldTypeOID').name, n = Math.min(m.maxRecordCount || 1000, 2000), rows = [];
+  for (let at = 0; ; await wait(200)) { const j = await get(u + '/query', { where: '1=1', outFields: '*', outSR: 4326, orderByFields: oid, resultOffset: at, resultRecordCount: n, ...more }); rows.push(...j.features.map(f => { const g = f.centroid || f.geometry || {}, p = (g.rings || g.paths || [])[0]; return { ...f.attributes, _x: g.x ?? (p && p[0][0]), _y: g.y ?? (p && p[0][1]) }; })); at += j.features.length; if (!j.features.length || j.features.length < n && !j.exceededTransferLimit) return rows; }
+}
+
+/** The 2026 file (new SNBI fields, 1.7 GB) piece by piece into one short line a bridge. Field names come bare or with a table in front. */
+function slim(src, out) {
+  return new Promise((done, fail) => {
+    const s = fs.createReadStream(src, { highWaterMark: 1 << 20, encoding: 'utf8' }), o = fs.createWriteStream(out), RE = /\{\s*"type"\s*:\s*"Feature"\s*,/; let buf = '', n = 0, bad = 0;
+    const pick = (x, k) => { for (const q in x) if (q === k || q.endsWith('_' + k)) return x[q]; return null; };
+    const one = t => {
+      let j = null; for (let k = t.lastIndexOf('}'), i = 0; k > 0 && i < 4 && !j; k = t.lastIndexOf('}', k - 1), i++) try { j = JSON.parse(t.slice(0, k + 1)); } catch (e) { }
+      if (!j) { bad++; return; } const q = j.properties; n++;
+      o.write(JSON.stringify({ s: pick(q, 'BL01'), id: pick(q, 'BID01'), pv: pick(q, 'BID03'), la: pick(q, 'BL05'), ln: pick(q, 'BL06'), yb: pick(q, 'BW01'), len: pick(q, 'BG02'), ins: (q.Inspections || []).map(x => String(pick(x, 'BIE03') || pick(x, 'BIE02') || '')).sort().pop(),
+        ps: (q.PostingStatuses || []).map(x => [pick(x, 'BPS02') || '', pick(x, 'BPS01')]).sort().pop() || null, ep: (q.PostingEvaluations || []).map(x => [pick(x, 'BEP01'), pick(x, 'BEP03'), pick(x, 'BEP04')]), sp: (q.SpanSets || [])[0] && pick(q.SpanSets[0], 'BSP06'), wk: (q.Works || []).filter(x => pick(x, 'BW03') !== '0' && pick(x, 'BW02') >= 2023).map(x => [pick(x, 'BW02'), pick(x, 'BW03')]),
+        f: (q.Features || []).map(x => [pick(x, 'BF01'), pick(x, 'BF02'), pick(x, 'BF03'), pick(x, 'BH01'), pick(x, 'BH12'), pick(x, 'BH13')]) }) + '\n');
+    };
+    s.on('data', d => { buf += d; for (;;) { const a = buf.search(RE); if (a < 0) break; const m = buf.slice(a + 10).search(RE); if (m < 0) { if (a) buf = buf.slice(a); break; } one(buf.slice(a, a + 10 + m)); buf = buf.slice(a + 10 + m); } });
+    s.on('end', () => { if (buf) one(buf); o.end(() => { console.log(src, n, 'bridges,', bad, 'unreadable'); done(); }); }); s.on('error', fail);
+  });
+}
+
+/** The same from FHWA's Excel file of one state, unzipped into a folder: a sheet a table, joined by the bridge number. */
+async function slimBook(dir, out) {
+  const table = async (n, want) => {
+    const rows = [], names = []; let buf = '';
+    for await (const d of fs.createReadStream(path.join(dir, 'xl/worksheets/sheet' + n + '.xml'), { encoding: 'utf8', highWaterMark: 1 << 22 })) {
+      buf += d; let e; while ((e = buf.indexOf('</row>')) >= 0) {
+        const c = {}; for (const m of buf.slice(0, e).matchAll(/<c r="([A-Z]+)\d+"[^>]*>(?:<is>)?<(?:t|v)[^>]*>([^<]*)</g)) c[m[1]] = m[2].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'); buf = buf.slice(e + 6);
+        if (!names.length) { const h = Object.entries(c).map(([k, v]) => [k, v.split('_').pop()]); if (h.some(x => x[1] === 'BID01')) names.push(...h); continue; } const o = {}; names.forEach(([k, v]) => { if (want.includes(v) && c[k] !== undefined) o[v] = c[k]; }); rows.push(o);
+      }
+    } return rows;
+  };
+  const of = async (n, want) => { const m = new Map(); (await table(n, ['BID01'].concat(want))).forEach(x => (m.get(x.BID01) || m.set(x.BID01, []).get(x.BID01)).push(x)); return id => m.get(id) || []; }, N = v => v === undefined || v === '' ? null : +v, D = v => /^\d{5}$/.test(v) ? new Date((v - 25569) * 864e5).toISOString().slice(0, 10).replace(/-/g, '') : v || '';      // Excel counts days
+  const all = await table(1, ['BL01', 'BID01', 'BID03', 'BL05', 'BL06', 'BW01', 'BG02']), F = await of(3, ['BF01', 'BF02', 'BF03', 'BH01', 'BH12', 'BH13']), I = await of(5, ['BIE02', 'BIE03']), P = await of(6, ['BSP06']), E = await of(7, ['BEP01', 'BEP03', 'BEP04']), S = await of(8, ['BPS01', 'BPS02']), W = await of(10, ['BW02', 'BW03']);
+  fs.writeFileSync(out, all.map(q => JSON.stringify({ s: N(q.BL01), id: q.BID01, pv: q.BID03, la: N(q.BL05), ln: N(q.BL06), yb: N(q.BW01), len: N(q.BG02), ins: I(q.BID01).map(x => D(x.BIE03 || x.BIE02)).sort().pop(), ps: S(q.BID01).map(x => [D(x.BPS02), x.BPS01]).sort().pop() || null, ep: E(q.BID01).map(x => [x.BEP01, x.BEP03, x.BEP04]), sp: (P(q.BID01)[0] || {}).BSP06,
+    wk: W(q.BID01).filter(x => x.BW03 !== '0' && +x.BW02 >= 2023).map(x => [+x.BW02, x.BW03]), f: F(q.BID01).map(x => [x.BF01, x.BF02, x.BF03, x.BH01, N(x.BH12), N(x.BH13)]) })).join('\n') + '\n'); console.log(dir, all.length, 'bridges');
+}
+
+const num = s => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^0+/, ''), cmFt = ft => Math.floor(ft * 30.48 + 1e-6), cmM = m => Math.floor(m * 100 + 1e-6);
+const words = s => String(s || '').toUpperCase().split(/[^A-Z0-9]+/).filter(w => w.length > 1), alike = (a, b) => { const x = words(a), y = new Set(words(b)); return x.length && y.size ? x.filter(w => y.has(w)).length / Math.min(x.length, y.size) : 0; };
+const dist = (a, b, c, d) => Math.hypot((a - c) * 110574, (b - d) * 111320 * Math.cos(a * Math.PI / 180));
+const clean = (s, n) => String(s || '').replace(/^\d* ?\| /, '').replace(/[|~\\'"\s?]+/g, ' ').trim().slice(0, n || 30);
+const LIMIT = 460, SAME = 5, SURE = 35, LEAST = 150;
+/**
+ * was: cm in the list now (null: none, or 15 ft 1 in and more); b: the newer one {cm, lane, later, worked, open: a road without a height, whole: whole feet only, freeway: beneath}
+ * -> {now} or {keep: why} or {} when they agree. Never raises on a doubt.
+ */
+function decide(was, b, across) {
+  const low = was != null && was < LIMIT;
+  if (b.whole && was != null && was >= b.cm - 1 && was < b.cm + 31) return {};      // 14 ft can be 14 ft 11 in: the older number is finer
+  if (low && Math.abs(b.cm - was) <= SAME) return {};
+  if (b.cm < LEAST) return { keep: 'under 5 ft: a mistake' };
+  // the new file counts shoulders: I-95 in Rhode Island has 13.1 ft at the edge and 15.2 ft in the lane
+  if (!across && b.freeway && b.lane >= 426 && b.cm < (low ? was : 426)) return { keep: 'a freeway, low only at the edge' };
+  if (!low) { if (b.cm >= LIMIT || was != null && was - b.cm <= SAME) return {}; if (!across && b.freeway && b.cm < (was == null ? 411 : 426)) return { keep: 'a freeway under 14 ft that the older copy doesn’t have: likely a mistake' }; if (!across && b.lane >= LIMIT && b.lane - b.cm > 50) return { keep: 'only the edge of the road is low' }; return { now: b.cm }; }
+  if (b.cm < was) return !across && was - b.cm > 30 && b.lane >= was - 10 ? { keep: 'much lower at the edge, the lane is as before' } : { now: b.cm };
+  if (!b.later) return { keep: 'higher, but not measured later' };
+  if (b.open) return { keep: 'higher, but one road beneath has no height' };
+  if (b.cm - was > SURE && !b.worked) return { keep: 'much higher, no work on the bridge listed' };
+  return { now: b.cm };
+}
+/** Tons on the sign for ordinary trucks. Only gross (G) and truck (T) limits; emergency vehicles and single trucks with 4 axles or more aren't used. */
+function signs(ep) {
+  const G = ep.filter(e => (e[1] === 'G' || e[1] === 'T') && +e[2] >= 1 && +e[2] <= 80), t = c => G.filter(e => c.includes(e[0])).map(e => +e[2]), least = l => l.length ? Math.min(...l) : null;
+  const t3 = least(t(['3'])), tc = least(t(['3S2', '3-3'])); if (t3 == null && tc == null) return null;
+  return G.every(e => e[1] === 'G' && +e[2] === +G[0][2]) && t3 != null && tc != null ? [t3, t3, tc] : [null, t3, tc];      // the same gross limit for all is for everyone
+}
+
+function build(old, fresh, states, railAt) {
+  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], kept: [] };
+  fresh.forEach(r => { (shared.get(r.id) || shared.set(r.id, new Set()).get(r.id)).add(r.s); at.set(r.s + '|' + num(r.id), r); }); fresh.forEach(r => { const k = r.s + '|' + num(r.pv); if (num(r.pv) && !at.has(k)) at.set(k, r); });
+  const tally = s => T[s] = T[s] || { low: 0, lower: 0, higher: 0, kept: 0, same: 0, noHeight: 0, notFound: 0, elsewhere: 0, added: 0, closed: 0, rebuilt: 0, stateChanged: 0, stateAdded: 0, rail: 0, tons: 0, opened: 0, newest: '' };
+  // the national file mixes up bridges of two states with the same number: only the piece with this bridge's own road names counts
+  const own = (r, o) => { const g = []; r.f.forEach(x => { if (!g.length || x[0] === 'H01' && g[g.length - 1].some(y => y[0] === 'H01')) g.push([]); g[g.length - 1].push(x); }); const l = g.filter(x => x.some(y => y[1] === 'C' && alike(y[2], v(o, 'FACILITY_CARRIED_007')) >= .5) && x.some(y => y[1] !== 'C' && alike(y[2], v(o, 'FEATURES_DESC_006A')) >= .5)); return l.length === 1 ? l[0] : null; };
+  const roads = (f, way) => { const l = f.filter(x => x[0] && x[0][0] === 'H' && x[1] === (way === 'u' ? 'B' : 'C')), h = l.filter(x => x[5] > 0).sort((a, b) => a[5] - b[5])[0]; return h && { cm: h[5] >= 99 ? 9999 : cmFt(h[5]), lane: h[4] > 0 ? h[4] >= 99 ? 9999 : cmFt(h[4]) : null, name: h[2], freeway: h[3] === '1' || h[3] === '2', open: l.some(x => !(x[5] > 0)), whole: h[5] === Math.round(h[5]) }; };
+  const now = new Map(), known = new Map(), lows = new Map(), put = (la, ln, cm) => { const k = Math.floor(la * 500) + ',' + Math.floor(ln * 500); (lows.get(k) || lows.set(k, []).get(k)).push([la, ln, cm]); };
+  const beside = (la, ln, cm) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((lows.get((Math.floor(la * 500) + i) + ',' + (Math.floor(ln * 500) + j)) || []).some(b => dist(la, ln, b[0], b[1]) < 100 && Math.abs(b[2] - cm) <= 10)) return true; return false; };
+  const kindOf = sp => /^T02/.test(sp) ? '10' : /^L01/.test(sp) ? '13' : /^L0/.test(sp) ? '14' : /^M/.test(sp) ? '16' : '02';
+  const entry = (src, way, s, no, was, cm, lane, date, la, ln, len, u, o, kind) => [src, way, String(s).padStart(2, '0'), no, was, cm, way === 'a' && lane ? Math.min(lane, 9999) : null, date].concat(was != null && was < LIMIT ? [] : [+(+la).toFixed(5), +(+ln).toFixed(5), len, clean(u), clean(o)], way === 'a' && !(was != null && was < LIMIT) ? [kind] : []);
+
+  for (const o of old.r) {
+    const s = +v(o, 'STATE_CODE_001'), no = String(v(o, 'STRUCTURE_NUMBER_008')).trim(), r = at.get(s + '|' + num(no)), d090 = String(v(o, 'DATE_OF_INSPECT_090') || '').padStart(4, '0'), then = d090 === '0000' ? '' : '20' + d090.slice(2) + d090.slice(0, 2);
+    known.set(s + '|' + num(no), no); if (r) known.set(s + '|' + num(r.id), no);
+    const near = r && dist(r.la, r.ln, v(o, 'LATDD'), v(o, 'LONGDD')) < 500, f = near && (shared.get(r.id).size === 1 ? r.f : own(r, o)), later = r && String(r.ins || '').replace(/-/g, '').slice(0, 6) > then, worked = r && (r.yb > v(o, 'YEAR_BUILT_027') && r.yb >= 2022 || (r.wk || []).length > 0);
+    for (const way of ['u', 'a']) {
+      const m = way === 'u' ? v(o, 'VERT_CLR_UND_REF_054A') === 'H' ? v(o, 'VERT_CLR_UND_054B') : 0 : v(o, 'VERT_CLR_OVER_MT_053'), was = m > 0 ? cmM(m) : null, low = was != null && was < LIMIT, t = tally(s), key = s + way + num(no);
+      if (low) { t.low++; put(v(o, 'LATDD'), v(o, 'LONGDD'), was); } now.set(key, was); if (!f) { if (low) t[r ? 'elsewhere' : 'notFound']++; continue; }
+      if (low && r.ps && r.ps[1] === 'C') t.closed++; if (low && r.yb > v(o, 'YEAR_BUILT_027') && r.yb >= 2023) t.rebuilt++; if (low && (r.ins || '') > t.newest) t.newest = r.ins;
+      const h = roads(f, way); if (!h) { if (low) t.noHeight++; continue; }
+      const e = decide(was, { ...h, later, worked, whole: s === ST.NY && h.whole }, way === 'a');
+      if (e.keep) { if (low) t.kept++; out.kept.push(['N', way, String(s).padStart(2, '0'), no, was, h.cm, e.keep]); continue; } if (e.now == null) { if (low) t.same++; continue; }
+      t[!low ? 'added' : e.now < was ? 'lower' : 'higher']++; now.set(key, e.now); if (e.now < LIMIT) put(v(o, 'LATDD'), v(o, 'LONGDD'), e.now);
+      out.heights.push(entry('N', way, s, no, was, e.now, h.lane, r.ins || '', v(o, 'LATDD'), v(o, 'LONGDD'), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), way === 'u' ? h.name || v(o, 'FEATURES_DESC_006A') : v(o, 'FEATURES_DESC_006A'), v(o, 'FACILITY_CARRIED_007'), v(o, 'STRUCTURE_TYPE_043B')));
+    }
+    // weight limits: the same bridge, with a sign that is up
+    if (!r || !near || shared.get(r.id).size > 1 || !r.ps) continue; const st = NAME[s], posted = v(o, 'OPEN_CLOSED_POSTED_041') === 'P';
+    if (posted && r.ps[1] === 'PO' && ['02', '06', '14', '16'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { out.open.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins)]); tally(s).opened++; }
+    const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || LEFT_OUT.includes(st) || !(c >= 1 && c <= 5)) continue;
+    const w = signs(r.ep); if (w) { out.weights.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins), ...w, +(+v(o, 'LATDD')).toFixed(5), +(+v(o, 'LONGDD')).toFixed(5), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), clean(v(o, 'FEATURES_DESC_006A'), 24), clean(v(o, 'FACILITY_CARRIED_007'), 40)]); tally(s).tons++; }
+  }
+  // bridges the older copy doesn't have at all
+  for (const r of fresh) if (!known.has(r.s + '|' + num(r.id)) && shared.get(r.id).size === 1) for (const way of ['u', 'a']) {
+    const h = roads(r.f, way); if (!h || h.cm >= LIMIT || beside(r.la, r.ln, h.cm)) continue; const e = decide(null, h, way === 'a'); if (e.now == null) { out.kept.push(['N', way, String(r.s).padStart(2, '0'), r.id, null, h.cm, e.keep]); continue; }
+    const c = r.f.find(x => x[1] === 'C') || [], b = r.f.find(x => x[1] === 'B') || []; tally(r.s).added++; put(r.la, r.ln, h.cm); now.set(r.s + way + num(r.id), h.cm);
+    out.heights.push(entry('N', way, r.s, r.id, null, h.cm, h.lane, r.ins || '', r.la, r.ln, Math.round((r.len || 0) * .3048), way === 'u' ? h.name : b[2], c[2], kindOf(r.sp || '')));
+  }
+  // the states' own lists, newer still: lower counts, higher is only noted; railroad bridges go to the railroad list
+  for (const k in STATE) if (states[k]) {
+    const [src, row] = STATE[k], s = ST[k], t = tally(s);
+    for (const raw of states[k]) {
+      const r = row(raw); if (!r || !(r.ft > 0) || r.ft >= 60) continue; r.no = known.get(s + '|' + num(r.no)) || String(r.no); const cm = cmFt(r.ft), la = r.lat ?? raw._y, ln = r.lng ?? raw._x, key = s + r.way + num(r.no), was = now.has(key) ? now.get(key) : undefined;
+      if (r.rail && la && railAt(la, ln)) { if (cm > 200) { out.rail.push([src, +(+la).toFixed(5), +(+ln).toFixed(5), cm, clean(r.u, 28), r.date || states.read[k]]); t.rail++; } continue; }
+      if (cm >= LIMIT && !(was < LIMIT)) continue; if (was === undefined && (!la || r.known || beside(la, ln, cm))) continue; if (!(was < LIMIT) && r.way === 'u' && (NO_ROAD.test(r.u) || RR.test(r.u))) continue;
+      const e = decide(was === undefined ? null : was, { cm, lane: null, later: false }, r.way === 'a'); if (e.keep) { out.kept.push([src, r.way, String(s).padStart(2, '0'), r.no, was ?? null, cm, e.keep]); continue; } if (e.now == null) continue;
+      const i = out.heights.findIndex(x => x[2] === String(s).padStart(2, '0') && x[1] === r.way && num(x[3]) === num(r.no)); t[was < LIMIT ? 'stateChanged' : 'stateAdded']++; now.set(key, cm); if (la) put(la, ln, cm);
+      if (i >= 0 && Math.abs(cm - out.heights[i][4]) <= SAME) { out.kept.push(['N', r.way, out.heights[i][2], r.no, out.heights[i][4], out.heights[i][5], 'higher, but the state’s own list still has the old height']); t.higher--; t.kept++; t.stateChanged--; now.set(key, out.heights[i][4]); out.heights.splice(i, 1); }
+      else if (i >= 0) { const x = out.heights[i]; x[0] = src; x[5] = cm; x[7] = r.date || states.read[k]; } else if (was < LIMIT || la) out.heights.push(entry(src, r.way, s, r.no, was ?? null, cm, null, r.date || states.read[k], la, ln, 0, r.u, r.o, '02'));
+    }
+  }
+  return { out, table: T };
+}
+
+async function main() {
+  const [dir, ...geo] = process.argv.slice(2); if (!dir) throw Error('Give a folder for the downloads'); fs.mkdirSync(dir, { recursive: true }); const file = n => path.join(dir, n), load = n => JSON.parse(fs.readFileSync(file(n), 'utf8'));
+  for (const g of geo) await (fs.statSync(g).isDirectory() ? slimBook : slim)(g, file('n26-' + path.basename(g).replace(/\W.*$/, '') + '.jsonl'));
+  if (!fs.existsSync(file('nbi25.json'))) { const rows = []; for (let at = 0; ; at += 2000) { const j = await get(NBI + '/query', { where: '1=1', outFields: OLD.join(), returnGeometry: 'false', orderByFields: 'OBJECTID', resultOffset: at, resultRecordCount: 2000 }); rows.push(...j.features.map(f => OLD.map(k => f.attributes[k]))); if (j.features.length < 2000) break; } fs.writeFileSync(file('nbi25.json'), JSON.stringify({ f: OLD, r: rows })); }
+  const states = { read: {} }; for (const k in STATE) { const f = 'st-' + k + '.json'; if (!fs.existsSync(file(f))) fs.writeFileSync(file(f), JSON.stringify(await layer(SOURCES[STATE[k][0]].link, k === 'CT' ? { returnGeometry: 'false', returnCentroid: 'true' } : {}))); states[k] = load(f); states.read[k] = SOURCES[STATE[k][0]].date = day(fs.statSync(file(f)).mtimeMs); }
+  const seen = new Set(), fresh = fs.readdirSync(dir).filter(f => /^n26-.*\.jsonl$/.test(f)).flatMap(f => fs.readFileSync(file(f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).reverse().filter(b => { const k = b.s + '|' + b.id; return !seen.has(k) && seen.add(k); });      // a state's own file and the national one: once
+  const rail = require('../assets/web/railbridges.js').open(require('../assets/web/railbridges-data.js')), g = new Map(); rail.list.filter(b => !b.approx).forEach(b => { const k = Math.floor(b.lat * 200) + ',' + Math.floor(b.lng * 200); (g.get(k) || g.set(k, []).get(k)).push(b); });
+  const railAt = (la, ln) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((g.get((Math.floor(la * 200) + i) + ',' + (Math.floor(ln * 200) + j)) || []).some(b => dist(la, ln, b.lat, b.lng) < 120)) return true; return false; };
+  const { out, table } = build(load('nbi25.json'), fresh, states, railAt), lines = l => '[\n' + l.map(x => JSON.stringify(x)).join(',\n') + '\n]';
+  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + '}\n');
+  fs.writeFileSync(file('kept.json'), lines(out.kept)); fs.writeFileSync(file('table.json'), JSON.stringify(table));
+  console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open'].map(k => [k, out[k].length])));
+}
+module.exports = { decide, signs, build, SOURCES };
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

@@ -6,8 +6,8 @@
 // 53 = lowest point above the deck, shoulders included, 10 = the same for the best 10 ft of lane, 43B = kind of bridge.
 const fs = require('fs'), path = require('path');
 const URL0 = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_National_Bridge_Inventory/FeatureServer/0';
-const F = 'OBJECTID,FEATURES_DESC_006A,FACILITY_CARRIED_007,VERT_CLR_UND_054B,LATDD,LONGDD,STRUCTURE_LEN_MT_049';
-const F2 = 'OBJECTID,FEATURES_DESC_006A,FACILITY_CARRIED_007,VERT_CLR_OVER_MT_053,MIN_VERT_CLR_010,STRUCTURE_TYPE_043B,LATDD,LONGDD,STRUCTURE_LEN_MT_049';
+const F = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FACILITY_CARRIED_007,VERT_CLR_UND_054B,LATDD,LONGDD,STRUCTURE_LEN_MT_049';
+const F2 = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FACILITY_CARRIED_007,VERT_CLR_OVER_MT_053,MIN_VERT_CLR_010,STRUCTURE_TYPE_043B,LATDD,LONGDD,STRUCTURE_LEN_MT_049';
 async function get(u, q) { const r = await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q })); const j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; }
 async function all(where, outFields) {
   const rows = [];
@@ -34,20 +34,36 @@ function framing(r) {
   return { cm: cm(low), lane, doubt: !known && !own, other: !!lane && !own };
 }
 
+/**
+ * Newer official numbers (bridge-updates.json, docs/BRIDGE_UPDATES.md) put into the federal rows. way: 'u' beneath, 'a' above its own deck.
+ * An entry whose bridge no longer has the number it was made for changes nothing.
+ */
+function update(rows, way, heights) {
+  const K = way === 'u' ? 'VERT_CLR_UND_054B' : 'VERT_CLR_OVER_MT_053', key = (s, n) => +s + '|' + String(n).trim(), by = new Map(rows.map(r => [key(r.STATE_CODE_001, r.STRUCTURE_NUMBER_008), r])), n = { changed: 0, added: 0, off: 0 };
+  heights.filter(h => h[1] === way).forEach(([, , st, no, was, now, lane, , lat, lng, len, under, over, kind]) => {
+    const r = by.get(key(st, no));
+    if (lat == null) { if (!r || cm(r[K]) !== was) { n.off++; return; } r[K] = now / 100; if (lane) r.MIN_VERT_CLR_010 = lane / 100; n.changed++; return; }
+    if (r) { n.off++; return; } n.added++;
+    rows.push({ STATE_CODE_001: st, STRUCTURE_NUMBER_008: no, [K]: now / 100, MIN_VERT_CLR_010: lane ? lane / 100 : null, STRUCTURE_TYPE_043B: kind, LATDD: lat, LONGDD: lng, STRUCTURE_LEN_MT_049: len, FEATURES_DESC_006A: under, FACILITY_CARRIED_007: over });
+  });
+  return n;
+}
+
 async function main() {
   const cache = process.argv[2]; let rows, date, own;
   if (cache && fs.existsSync(cache)) ({ rows, date, own } = JSON.parse(fs.readFileSync(cache, 'utf8')));
-  if (!rows || !own) {
+  if (!rows || !own || !rows[0].STRUCTURE_NUMBER_008) {
     date = new Date((await get(URL0, {})).editingInfo.dataLastEditDate).toISOString().slice(0, 10);
     rows = await all("VERT_CLR_UND_REF_054A='H' AND VERT_CLR_UND_054B>0 AND VERT_CLR_UND_054B<4.6", F); own = await all('VERT_CLR_OVER_MT_053>0 AND VERT_CLR_OVER_MT_053<4.6', F2);
     if (cache) fs.writeFileSync(cache, JSON.stringify({ rows, date, own }));
   }
+  const U = require('./bridge-updates.json'); console.log('newer numbers beneath', update(rows, 'u', U.heights), 'above the deck', update(own, 'a', U.heights)); rows = rows.filter(r => cm(r.VERT_CLR_UND_054B) < 460);
   const list = rows.filter(placed).map(r => ({ ...spot(r), cm: cm(r.VERT_CLR_UND_054B), len: len(r), u: clean(r.FEATURES_DESC_006A), o: clean(r.FACILITY_CARRIED_007) })).sort(byPlace), text = pack(list, b => [b.cm, b.len, b.u, b.o]);
   const drops = {}, over = []; own.forEach(r => { const f = framing(r); if (f.drop) drops[f.drop] = (drops[f.drop] || 0) + 1; else over.push({ ...spot(r), ...f, len: len(r), u: clean(r.FEATURES_DESC_006A), o: clean(r.FACILITY_CARRIED_007) }); }); over.sort(byPlace);
   const across = pack(over, b => [b.cm, b.lane || '', b.len, b.doubt ? '?' : b.other ? '-' : '', b.u, b.o]);
-  fs.writeFileSync(path.join(__dirname, '../assets/web/lowbridges-data.js'), "/* Made by tools/gen-low-bridges.js. US National Bridge Inventory (public domain), copy last edited " + date + ": " + list.length + " bridges\n * listed under 4.6 m over a road. Each: latitude step, longitude (1e-5 degrees, base 36), cm, length m, beneath, on top.\n * across: " + over.length + " bridges with less than 4.6 m above their own deck. Each: latitude step, longitude, cm at the lowest point, cm in the best\n * lane when more, length m, ? when doubtful or - when\n * what is low is probably not its own framing, beneath, on top. */\n(function(r){var d={date:'" + date + "',maxCm:460,count:" + list.length + ",text:'" + text + "',\nacrossCount:" + over.length + ",across:'" + across + "'};if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.LOW_BRIDGES=d;})(typeof window==='undefined'?globalThis:window);\n");
+  fs.writeFileSync(path.join(__dirname, '../assets/web/lowbridges-data.js'), "/* Made by tools/gen-low-bridges.js. US National Bridge Inventory (public domain), copy last edited " + date + ", with newer heights from tools/bridge-updates.json: " + list.length + " bridges\n * listed under 4.6 m over a road. Each: latitude step, longitude (1e-5 degrees, base 36), cm, length m, beneath, on top.\n * across: " + over.length + " bridges with less than 4.6 m above their own deck. Each: latitude step, longitude, cm at the lowest point, cm in the best\n * lane when more, length m, ? when doubtful or - when\n * what is low is probably not its own framing, beneath, on top. */\n(function(r){var d={date:'" + date + "',updated:'" + U.sources.N.date + "',maxCm:460,count:" + list.length + ",text:'" + text + "',\nacrossCount:" + over.length + ",across:'" + across + "'};if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.LOW_BRIDGES=d;})(typeof window==='undefined'?globalThis:window);\n");
   console.log(list.length, 'bridges,', rows.length - list.length, 'without a usable position,', date, 'bytes', text.length, 'under 2.1 m', list.filter(b => b.cm < 210).length, '2.1-3 m', list.filter(b => b.cm >= 210 && b.cm < 300).length);
   const need = 419, low = over.filter(b => b.cm < need); console.log('own framing:', own.length, 'rows,', over.length, 'kept, bytes', across.length, 'left out', drops, '\n  too low for 13 ft 6 in + 3 in:', low.length, '= certain', low.filter(b => !b.doubt && !(b.lane >= need)).length, ', best lane fits', low.filter(b => !b.doubt && b.lane >= need).length, ', doubtful', low.filter(b => b.doubt).length);
 }
-module.exports = { framing };
+module.exports = { framing, update };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

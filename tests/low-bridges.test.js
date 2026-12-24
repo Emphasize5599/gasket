@@ -3,7 +3,7 @@ const assert = require('assert'), path = require('path'), web = path.join(__dirn
 const L = require(path.join(web, 'lowbridges.js')), T = require(path.join(web, 'truckroute.js')), data = require(path.join(web, 'lowbridges-data.js'));
 const db = L.open(data); assert.equal(db.list.length, data.count + data.acrossCount); assert.ok(data.count > 18000); assert.match(data.date, /^20\d\d-/);
 assert.ok(db.list.every(b => b.lat > 13 && b.lat < 72 && b.lng < -60 && b.lng > -180 && b.cm > 0 && b.cm < 460));
-const arch = db.list.find(b => b.under === 'ARCH STREET' && Math.abs(b.lat - 34.749914) < 1e-4); assert.ok(arch); assert.equal(arch.cm, 426); assert.match(L.label(arch), /SH 10 .* over ARCH STREET, listed 13 ft 11 in/);
+const arch = db.list.find(b => b.under === 'ARCH STREET' && Math.abs(b.lat - 34.749914) < 1e-4); assert.ok(arch); assert.equal(arch.cm, 420, 'lowered by the 2026 federal file'); assert.match(L.label(arch), /SH 10 .* over ARCH STREET, listed 13 ft 9 in/);
 // names
 for (const [names, text, is] of [[['Geyer Springs Road'], 'GEYER SPRINGS ROAD', 1], [['AR 161'], 'SH 161', 1], [['I 30', 'US 67'], 'US 67 SB Log 10.89', 1], [['US 67'], 'SH 67', 0], [['AR 367'], 'SH 367 RR CREEK', 1], [['County Road 12'], 'CR 12 WHITE RIVER REL', 1], [['AR 12'], 'CR 12 WHITE RIVER REL', 0], [['East 2nd Avenue'], '2ND AVE', 1], [['I 40'], 'I-40', 1], [['US 412'], 'U.S. 412-SEC 1', 1], [['Main Street'], 'MAINTENANCE RD', 0], [['East 13th Street'], 'E 13 STREET', 1], [['Cathill Road'], 'CAT HILL ROAD', 1], [['East 3rd Street'], 'E 13 STREET', 0], [['Oak Street'], 'CLOAKROOM', 0], [['West Street'], 'NORTH ST', 0], [[], 'X', 0]]) assert.equal(L.named(names, text), !!is, names + ' / ' + text);
 // a bridge at the middle of a 1 km road
