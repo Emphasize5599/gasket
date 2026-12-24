@@ -89,7 +89,7 @@ async function inventory(states) {
   return { date: new Date((await get(NBI, {})).editingInfo.dataLastEditDate).toISOString().slice(0, 10), rows };
 }
 
-const clean = (s, n) => String(s || '').replace(/[|~\\'"_\s]+/g, ' ').trim().slice(0, n);
+const clean = (s, n) => String(s || '').replace(/&amp;/gi, '&').replace(/[|~\\'"_\s]+/g, ' ').trim().slice(0, n);
 /** Road names as the maps write them, added to the listed one: a route's own words have to be found in it. */
 function roadName(st, s) {
   s = clean(s, 60).toUpperCase(); const more = []; let m;

@@ -48,6 +48,9 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 | T16 | Low road bridges, US | Shipped 0.0.661 |
 | T17 | Station scouting for rigs | Shipped 0.0.660 |
 | T18 | Truck routes at the Route step | Shipped 0.0.667 (docs/TRUCK_ROUTE_STEP.md). Needs phone checks. Left: truck toll prices from HERE (is truck mode in the free plan?) |
+| T19 | Bridges with low framing above their own deck | Shipped 0.0.681 (docs/LOW_FRAMING.md), 2,476 US bridges. Needs phone checks. Canada not covered |
+| T20 | Weight limits on main road bridges | In progress (branch maps/bridge-weights): measuring what the map misses, then state lists of posted tons |
+| T21 | Closed bridges | Not started. 3,587 in the US inventory; first check how many the map misses |
 
 76. [ ] **Trip planning while towing (next milestone, owner 2026-12-21).** Trip plans ignore trailers today: tow mode only affects tire warnings and crosswind advice. Remaining: count a hooked trailer in fuel use, range and fuel stops (from its size and weight, or the driver's own towing mileage), then take the "range doesn't include towing yet" note out of the Stations step (stationscoutui.js). First: test ordinary planning with an EPA-rated diesel (2024 Silverado 1500 2WD 3.0L, EPA id 46815).
 78. [ ] **Big rigs: size, wind and road restrictions (owner 2026-12-22).** Ordinary big rigs first; no irregular or oversize loads. (a, shipped in 0.0.661) Trailer side view and height. (b) Speed above 55 mph, wind from any direction and hills in gas/diesel trip fuel. (c, first version shipped in 0.0.661: truck route page, low US road bridges, Umbrel app gasket-valhalla; still open: phone and Umbrel checks, railroad bridges, Canadian bridges, size entry for a motorhome or a truck without a trailer) Warn about low bridges and roads closed to trucks or trailers on the planned route in the US and Canada; never claim a route is clear. Research and data sources: docs/TRUCK_ROUTES_AND_WIND.md.

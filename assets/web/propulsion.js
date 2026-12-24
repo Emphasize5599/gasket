@@ -119,8 +119,6 @@
     (plan&&plan.stops||[]).forEach(function(s){events.push({d:s.c.d,stop:s});});
     (plan&&plan.destinationCharges||[]).forEach(function(s){events.push({d:s.d,destination:s});});
     if(ctx.waitAt)events.push({d:ctx.waitAt.d,waitUntil:ctx.waitAt.at});
-    // Leaving from a destination part-way (trip.js startMi): nothing before it counts, and the tank is what you said there.
-    if(ctx.leave&&ctx.leave.d>0){gal=Infinity;events.push({d:ctx.leave.d,reset:+ctx.leave.gal||0});}
     (ctx.burns||[]).forEach(function(b){if(b&&b.gal>0)events.push({d:b.d,burnGal:b.gal});});
     (ctx.waits||[]).forEach(function(w){events.push({d:w.d,waitUntil:w.at});});
     if(plan)(model.legEnds||[]).slice(0,-1).forEach(function(d){events.push({d:d,boundary:true});});
@@ -129,7 +127,6 @@
     function event(e){
       if(!ok)return;
       if(e.waitUntil){wait(Math.max(0,(e.waitUntil-initialTime-(seconds+stopSeconds)*1000)/60000),e.d,e.waitUntil);return;}
-      if(e.reset!=null){gal=e.reset;return;}
       if(e.burnGal){gal-=e.burnGal;if(plan&&gal< -1e-7){ok=false;reason='energy_exhausted';}return;}
       if(e.boundary){if(gal<(ctx.reserve||0)-1e-7){ok=false;reason='weather_reserve_violated';}return;}
       if(e.destination){

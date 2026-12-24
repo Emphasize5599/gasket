@@ -1,5 +1,5 @@
 // Per-destination "when you get there" (fill up near the end / extra to drive around there / keep what I have),
-// the 0.0.616 switch migration, and leaving part-way through a saved trip (arrivals.js, trip.js, propulsion.js, tripui wiring).
+// the 0.0.616 switch migration (arrivals.js, trip.js, propulsion.js, tripui wiring).
 const assert = require('node:assert/strict'), fs = require('node:fs');
 const T = require('../assets/web/trip.js'), A = require('../assets/web/arrivals.js'), EP = require('../assets/web/propulsion.js');
 
@@ -24,13 +24,8 @@ assert.equal(A.label('fill', 'ev'), 'Charge up near the end');
 // ---- planner options from the choices (legEnds per leg, rests included)
 const legEnds = [100, 150, 200, 260, 300], gpm = 1 / 30;
 { const o = A.opts({ arrivals: { '1 main st': { mode: 'fill' }, 'lake rd': { mode: 'extra', extraMi: 30 }, end: { mode: 'extra', extraMi: 15 } } }, stops, legEnds, gpm);
-  assert.deepEqual(o.fullLegsAt, [100]); assert.deepEqual(o.extraAt, [{ d: 200, gal: 1 }]); assert.equal(o.lastFull, false); assert.ok(Math.abs(o.extraEndGal - .5) < 1e-12); assert.equal(o.startMi, 0); assert.equal(o.anyFill, true); }
+  assert.deepEqual(o.fullLegsAt, [100]); assert.deepEqual(o.extraAt, [{ d: 200, gal: 1 }]); assert.equal(o.lastFull, false); assert.ok(Math.abs(o.extraEndGal - .5) < 1e-12); assert.equal(o.anyFill, true); }
 { const o = A.opts({ fullEnd: true }, stops, legEnds, gpm); assert.equal(o.lastFull, true); assert.equal(o.fullLegsAt, null); assert.equal(o.anyFill, true); }
-// leaving from the lake: destinations behind you are dropped, the plan starts at mile 200
-{ const t = { fullLegs: true, leaveFrom: { key: 'lake rd' } }, o = A.opts(t, stops, legEnds, gpm);
-  assert.equal(o.startMi, 200); assert.deepEqual(o.fullLegsAt, [260], 'only the hotel visit after the lake');
-  assert.equal(A.leaving(t, stops, legEnds).item.key, 'lake rd');
-  assert.equal(A.leaving({ leaveFrom: { key: 'gone' } }, stops, legEnds), null, 'a destination no longer on the route = from the start'); }
 
 // ---- the planner on a synthetic ~283 mi highway (same as trip.test): 35 mpg, 12 gal tank
 const line = []; for (let i = 0; i <= 500; i++) line.push({ lat: 35, lng: -92 + 5 * i / 500 });
@@ -75,35 +70,9 @@ assert.ok(p.ok); assert.equal(p.fullLegsSkipped, true);
 p = run({ arriveGal: 30 / 29 + 4 });
 assert.ok(p.ok && p.arriveGal >= 30 / 29 + 4 - 1e-9 && p.stops.length === 1);
 
-// ---- leaving from a destination part-way: nothing before it is planned, the tank is what you said
-p = run({ startMi: 150, startGal: 2 });
-assert.ok(p.ok, JSON.stringify(p));
-assert.ok(p.stops.length && p.stops.every(s => s.c.d > 150), 'only stations after 150 mi: ' + JSON.stringify(p.stops.map(s => s.c.id)));
-{ const s = p.stops[0], expect = 2 - (m.galTo(s.c.d) - m.galTo(150)) - 0.2 * m.cityGpm / 2;
-  assert.ok(Math.abs(s.arriveGal - expect) < 0.11, 'fuel counted from the destination: ' + s.arriveGal + ' vs ' + expect); }
-assert.ok(Math.abs(p.noStopGal - (2 - (m.galTo(totalMi) - m.galTo(150)))) < 1e-9);
-assert.equal(run({ startMi: 150, startGal: 6 }).stops.length, 0, '6 gal covers the rest');
-// a fill-up destination behind you asks for nothing; one ahead still fills
-assert.equal(run({ startMi: 150, startGal: 6, fullLegsAt: [120] }).stops.length, 0);
-{ const q = run({ startMi: 150, startGal: 6, fullLegsAt: [230] }), last = q.stops.filter(s => s.c.d < 230).pop();
-  assert.ok(last && last.c.id === 'post' && Math.abs(last.departGal - 12) < 1e-9, 'fills before 230: ' + JSON.stringify(q.stops.map(s => [s.c.id, s.departGal]))); }
-// the rewards planner starts there too
-{ const club = c => Object.assign(c, { citgo: { bit: 1, cap: 30, ordinary: 0.03, extra: 0.1, price: c.price, period: '2026-12', kind: 'tuesday', normal: { steps: [] }, bonus: { steps: [] }, none: { steps: [] } } });
-  const q = T.plan(Object.assign({}, base, { startMi: 150, startGal: 2, refPrice: 3.30, cands: [club(at(100, 2.10, 0.2, 'early')), club(at(200, 3.00, 0.2, 'post'))] }));
-  assert.ok(q.ok && q.stops.length === 1 && q.stops[0].c.id === 'post', JSON.stringify(q.stops.map(s => s.c.id))); }
-// top-ups and leg summaries count from there
-{ const q = run({ startMi: 150, startGal: 6, lastFull: false }), tops = T.topUps(Object.assign({}, base, { startMi: 150, startGal: 6, cands: cands() }), q, 20);
-  assert.ok(tops.every(x => x.c.d > 150));
-  const legs = T.legSummaries(m, q, 6, 3, null, 'gas', 150);
-  assert.ok(Math.abs(legs[0].burnGal - (6 - q.arriveGal)) < 1e-6, 'burn counted from mile 150, not the start: ' + legs[0].burnGal); }
-
-// ---- energy estimates (EV / hydrogen): the projection resets the tank at the destination you leave from and burns the extra there
+// ---- energy estimates (EV / hydrogen): the projection burns the extra there
 { const spec = { kind: 'h2', capacity: 5.6, measured: false }, flat = Object.assign({}, m, { segs: m.segs.map(s => Object.assign({}, s)) });
   const plain = EP.project(flat, spec, { startGal: 5, reserve: 0 }, { stops: [] });
-  const left = EP.project(flat, spec, { startGal: 0.1, reserve: 0, leave: { d: 150, gal: 4 } }, { stops: [] });
-  assert.ok(left.ok, 'starting nearly empty does not matter before the destination you leave from: ' + left.reason);
-  const burnAll = 5 - plain.arriveGal, share = (m.galTo(totalMi) - m.galTo(150)) / m.galTo(totalMi);
-  assert.ok(Math.abs((4 - left.arriveGal) - burnAll * share) < 0.25 * burnAll, 'only the miles after it burn: ' + (4 - left.arriveGal) + ' vs ~' + burnAll * share);
   const burned = EP.project(flat, spec, { startGal: 5, reserve: 0, burns: [{ d: 150, gal: 1 }] }, { stops: [] });
   assert.ok(Math.abs((plain.arriveGal - burned.arriveGal) - 1) < 1e-9, 'the extra is used up at the destination'); }
 
@@ -112,17 +81,18 @@ const ui = fs.readFileSync('assets/web/tripui.js', 'utf8'), html = fs.readFileSy
 assert.ok(html.indexOf('arrivals.js') > 0 && html.indexOf('arrivals.js') < html.indexOf('tripui.js'), 'arrivals.js loads before tripui.js');
 assert.match(ui, /function askLeaving\(\)\{\s*if\(window\.__noLeaveAsk/);
 assert.match(ui, /if \(route === mine\) askLeaving\(\);/, 'openSaved asks where you\'re leaving from');
-assert.match(ui, /startMi: arr\.startMi > 0 \? arr\.startMi : 0/);
 assert.match(ui, /arriveGal: tripBuf\(\) \* model\.combGpm \+ arr\.extraEndGal/);
 assert.match(ui, /extraAt: arr\.extraAt/);
 assert.doesNotMatch(ui, /tFullLegs|tFullEnd|midDestinations/, 'the 0.0.616 switches are gone');
 assert.match(ui, /S\.trip\.arrivals=VehicleCompare\.clone\(v\.trip\.arrivals\)/, 'a saved trip brings its own choices');
-assert.match(ui, /S\.trip\.arrivals = null; S\.trip\.leaveFrom = null;/, 'a new trip starts clean');
-assert.match(fs.readFileSync('assets/web/plannedtrip.js', 'utf8'), /'arrivals','leaveFrom'/, 'saved plans are redone when the choices change');
+assert.match(ui, /S\.trip\.arrivals = null; delete S\.trip\.returnTo;/, 'a new trip starts clean');
+assert.match(fs.readFileSync('assets/web/plannedtrip.js', 'utf8'), /'arrivals',null/, 'saved plans are redone when the choices change');
 assert.match(fs.readFileSync('tests/onboarding-ui.js', 'utf8'), /__noLeaveAsk=true/);
 // 0.0.621 CI (window-ev-estimate-ui, autotrip-ui): arrivalOpts called arriveNow(), which sets an EV's unset arrive to
 // 'destination'; makeBaseOpts then hit EVCharging.policies' "Select at least one destination that has a charger".
 const body = name => { const i = ui.indexOf('function ' + name + '('); assert.ok(i > 0, name); return ui.slice(i, ui.indexOf('\n', i)); };
 for (const name of ['arrivalOpts', 'fullEndOn']) assert.ok(!/arriveNow\(/.test(body(name)), name + ' reads destination charging without arriveNow() (no side effect while planning)');
 assert.match(body('evDestCharging'), /S\.trip\.arrive==='destination'/, 'destination charging as EVCharging.policies sees it');
-console.log('arrival choices: per destination, migration, extra miles, leaving part-way, energy estimates and wiring');
+// Leaving from a stop makes a new trip (leavetrip.js): the way that planned part of an old one is gone.
+for (const f of ['trip', 'arrivals', 'propulsion', 'tripui']) assert.ok(!/startMi\b|trip\.leaveFrom ?= ?\{|Plan the whole trip</.test(fs.readFileSync('assets/web/' + f + '.js', 'utf8')), f);
+console.log('arrival choices: per destination, migration, extra miles, energy estimates and wiring');

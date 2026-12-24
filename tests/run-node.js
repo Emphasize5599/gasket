@@ -25,6 +25,7 @@ release.push('ev-discovery','ev-discovery-ui','ev-destination','ev-flow-ui','evp
 release.push('ev-feasibility','tripstorage','charger-first-trip','autotrip','autotrip-ui');
 release.push('price-refresh-plan');
 release.push('arrival-choice');
+release.push('leave-trip','leave-trip-ui','leave-trip-truck-ui');
 release.push('cheap-near-ends');
 release.push('trip-file');
 release.push('trip-prefs');
