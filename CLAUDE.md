@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.679 - 0.0.678 with the dual tire boxes fixed
+
+0.0.678 has no APK: tire-axles failed on GitHub, whose font is wider. The depth select of a dual at 320 px had under 1 px to spare in Roboto too, so its text is 13 px and its left padding 4 px.
+
 ## 0.0.678 - Demo vehicles with every tire, broken A/C and photos
 
 Owner: demo tires (trailers too) weren't filled in, some need broken A/C, most had no picture. Merged garage/demo-details (f8a2663, includes garage/tire-axles): docs/DEMO_FLEET.md has sources, grades and the problems left in on purpose. corners.axles = rear axles 2 and 3 (keys r2lo.. r3r), the first keeps its old keys; trailers have unit.mode 'depth'. carpics.js pin() shows DemoCars.photo; a refused Commons search is marked busy and retried after 15 minutes; only the Cascadia accepts any year of its generation. Not checked on a phone.
