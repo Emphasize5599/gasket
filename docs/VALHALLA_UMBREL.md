@@ -106,9 +106,16 @@ The list is part of the app's image, so **the Umbrel app must be updated to 0.1.
 
 **How it is checked.** `tools/valhalla-bans.js hops <map.tar>` compares every long hop with the roads under it, apart from the code that makes the change. `tests/valhalla-bans.test.js` does it for 150 made-up maps, and `tools/valhalla-bans-maps.sh` for real ones (GitHub: "Truck bans on real maps", by hand).
 
-**Checked so far (2026-12-24):** the tests, and real maps of Arkansas (new install) and New Mexico (installed with 0.1.1, then updated). Not finished yet: the US Northeast with every road, and the whole US. So how long the update takes on a whole-US map isn't measured. If it takes over 30 minutes or fails, the map is put back and keeps working, marked as not checked.
+**Checked so far (2026-12-24):** the tests, and real maps of Arkansas (new install) and New Mexico (installed with 0.1.1, then updated). Then on larger ones:
 
-### One wrong height (0.1.4)
+| Map | 0.1.3 | 0.1.4 |
+| --- | --- | --- |
+| Whole US, tertiary roads and up (1.3 GB), installed with 0.1.1 | "Some truck bans were missing after adding them" | full list added, 83 and 93 s, 0.6 GB of memory |
+| US Northeast, every road (2.8 GB), installed with 0.1.1, 0.1.2 and today's rules | added, but on the map with today's rules 6 limits of roads were missing on long hops | full list added, 18 to 29 s, 0.6 GB of memory; no limit missing |
+
+All three Northeast maps then have the same limits on all 143,820 roads with one. A whole-US map with every road wasn't built on GitHub: the download alone is 12.3 GB, and the build was stopped after 50 minutes. The owner's Umbrel has one, and 0.1.4 added the bans there. **Left as it is:** when two roads under a hop have the same limit and only one has an exception for deliveries, Valhalla itself can keep only the one with the exception.
+
+### Wrong heights (0.1.4, two more in revision 4 of the list)
 
 I-95 east through the Bronx (OpenStreetMap way 950301343, under Castle Hill Ave) is tagged 12'2". That is the sign over the shoulder. The left lane's sign says 12'10" and the middle lane has none (Street View picture of 2026-09, read by the owner on 2026-12-24). New York posts 1 ft less than measured, so 13 ft 10 in fits. The tag sent every truck over 12 ft 2 in a long way round.
 
@@ -116,6 +123,8 @@ I-95 east through the Bronx (OpenStreetMap way 950301343, under Castle Hill Ave)
 - It is done at the start on every map, installed or new. A long hop over the road gets the lowest height left on all its roads.
 - The source is in `tools/valhalla-sourced-limits.json`. After a change there: `node tools/valhalla-semi-limits.js sourced umbrel-store/gasket-valhalla/bans.json`.
 - The fallback without higher limits leaves it out too.
+- **Revision 4** adds two more in New York: I-678 north under 14th Ave (12'7" to 13 ft 7 in) and Express Drive North, the service road of I-495, under the Sagtikos Parkway (12'6" to 13 ft 6 in). The tag plus 1 ft is used, because it is lower than the federal file: 15 and 16 ft.
+- **Looked at, not changed:** seven more such tags on interstates, where the 2026 federal file has 14.2 to 16.4 ft: ways 1086711049 (I-95, Petersburg VA), 9323610, 338119626, 42763318, 51799380 and 96744635 (I-91, Springfield and West Springfield MA) and 40416268 (I-90, West Springfield MA). They come from a survey, so probably from signs, and a sign on the bridge counts until someone has seen that it is over the shoulder. New York's 1 ft rule doesn't apply there.
 
 **Counted, not changed (OpenStreetMap, 2026-12-24):** New York State has 562 road pieces open to trucks whose height tag stops a truck that needs 4.11 m (13 ft 6 in), but would let it through if the tag is a sign 1 ft too low. 440 of them are on tertiary roads or larger. Only 103 have a bridge of Gasket's measured list within 30 m. For 54 of those (45 bridges, 50 on larger roads) the measured height is 20 to 40 cm above the tag and at least 4.11 m, so they are likely signs. Among them is I-278, the Brooklyn-Queens Expressway: 12'9" tagged, 4.22 to 4.26 m measured. Not every tag is such a sign: the Lincoln and Holland Tunnels are among the 562.
 
