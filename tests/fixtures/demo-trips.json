@@ -40,6 +40,9 @@
 {"id":"bridge-low/daycab","car":"demo-daycab","from":[41.6848,-86.329],"to":[41.688,-86.316],"tests":"A bridge only the federal list knows is low (13 ft 6 in)","expect":{"mode":"truck","bridgeWarning":false}},
 {"id":"bridge-list/semi","car":"demo-semi","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge listed at 13 ft 9 in: exactly the semi with its 3 in margin, so not low","expect":{"mode":"truck","bridgeWarning":false}},
 {"id":"bridge-list/daycab","car":"demo-daycab","from":[41.648,-86.319],"to":[41.629,-86.24],"tests":"A bridge listed at 13 ft 9 in: exactly the semi with its 3 in margin, so not low","expect":{"mode":"truck","bridgeWarning":false}},
+{"id":"across-low/semi","car":"demo-semi","from":[39.1556,-80.0415],"to":[39.1503,-80.048],"tests":"A covered bridge the truck would drive across, 10 ft 5 in above its deck (US 250, Philippi WV)","expect":{"mode":"truck","miles":[0.5,1],"bridgeWarning":true}},
+{"id":"across-steel/semi","car":"demo-semi","from":[44.8345,-87.377],"to":[44.83,-87.387],"tests":"A steel bridge the truck would drive across, 11 ft 6 in above its deck (Michigan Street, Sturgeon Bay WI)","expect":{"mode":"truck","miles":[0.4,0.9],"bridgeWarning":true}},
+{"id":"across-lane/semi","car":"demo-semi","from":[32.412,-87.023],"to":[32.399,-87.009],"tests":"A steel bridge whose edges are too low for the semi and whose best lane is not (Edmund Pettus Bridge, Selma AL): not certain, so not in this check's warnings","expect":{"mode":"truck","miles":[1,2.2],"use":["US 80"],"bridgeWarning":false}},
 {"id":"no-route/semi","car":"demo-semi","from":[45.7772,-84.7278],"to":[45.8492,-84.6189],"tests":"No way there for any truck","expect":{"mode":"none"}}
 ]
 }
