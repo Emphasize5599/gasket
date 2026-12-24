@@ -14,13 +14,13 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 
 | List | Before | Now |
 |---|---|---|
-| Low bridges the road goes under | 18,745 | 19,757 (822 changed, 1,182 added; bridges now above 15 ft 1 in drop out) |
+| Low bridges the road goes under | 18,745 | 19,749 (823 changed, 1,174 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,620 (82 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,481 |
 | Posted weight limits with tons | 2,079 | 5,923 (1,478 from Oklahoma, 449 from the federal file, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
 | Marked posted, tons unknown | 410 | 307 |
 
-For a 13 ft 6 in rig plus 3 in, 387 bridges are newly too low and 28 no longer are.
+For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer are.
 
 ## Rules
 
@@ -38,8 +38,8 @@ For a 13 ft 6 in rig plus 3 in, 387 bridges are newly too low and 28 no longer a
 10. Virginia writes 3 in less than the measured height and Kansas 4 in less, on nearly every bridge. A gap of that size is the same height. Only a larger gap counts (4 lowered and 18 added in Virginia, 4 added in Kansas), and then the state's own number is used as printed.
 
 11. Texas's second list (TxDOT Bridges, 2025-09) is only used for what no other list has, by the owner's decision of 2026-12-24: 55 low bridges, 310 railroad bridges that had no height, and 8 posted limits. Where we already have a number, it changes nothing.
-12. Colorado's list has no dates by row. It can lower a bridge the federal file already has as low, or add one the federal file doesn't measure (28 in all: county and frontage roads under I-25, I-70 and I-76, and tunnels such as US 6 in Clear Creek Canyon). It never lowers a bridge the federal file measured at 15 ft 1 in or more.
-13. A sign that was read on the bridge counts over every list, but here only ever lowers a height. The lowest sign over a lane is used, not one over the shoulder.
+12. Colorado's list has no dates by row and still has bridges that were replaced around 2013 (US 36, US 6 in Denver, I-76). So it counts only for a bridge the federal file still has under that number and doesn't measure at 15 ft 1 in or more, and for tunnels, which the federal file doesn't list. It lowered 10 bridges, all county and frontage roads under I-25, I-70 and I-76, and added 9 tunnels.
+13. A sign that was read on the bridge counts over every list. It only lowers a height, except over Colorado's undated list. The lowest sign over a lane is used, not one over the shoulder.
 
 **Weights from the federal file**
 
@@ -77,8 +77,8 @@ For a 13 ft 6 in rig plus 3 in, 387 bridges are newly too low and 28 no longer a
 
 The older copy of the low bridge list is the federal one of June 2025, edited 2025-08-11. The federal site answered with an error all day, so its 2026 files were read from the Internet Archive (copies of 2026-11-08).
 | [Texas TxDOT Bridges](https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0) | edited 2025-09-02 | "Copyright 2022"; no commercial use, and **no passing on to others without TxDOT's written consent**. On by the owner's decision, only for gaps | clearances: 55 added; railroad bridges: 310; weights: 8 |
-| [Colorado CDOT vertical clearances](https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Bridges_Vertical_Clearance/FeatureServer/0) | edited 2026-07, no date by row | as is, no ban found | clearances: 11 changed, 17 added; railroad bridges |
-| Height signs on the bridges, seen in Google Street View | pictures of 2025-08 to 2026-11, viewed 2026-12-24 | facts read off a sign; no picture is kept | clearances: 3 changed |
+| [Colorado CDOT vertical clearances](https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Bridges_Vertical_Clearance/FeatureServer/0) | edited 2026-07, no date by row | as is, no ban found | clearances: 10 changed, 9 added; railroad bridges |
+| Height signs on the bridges, seen in Google Street View | pictures of 2025-08 to 2026-11, viewed 2026-12-24 | facts read off a sign; no picture is kept | clearances: 5 changed |
 
 **I-25 in Denver, the signs.** Colorado's list has 12 ft 8 in for Speer Boulevard, the federal file 14 ft 6 in to 14 ft 8 in. The signs explain it: the low number is the shoulder under the arch.
 
@@ -90,7 +90,20 @@ The older copy of the low bridge list is the federal one of June 2025, edited 20
 | 23rd Avenue, northbound | about 13-6 (shoulder, partly hidden), 14-6 (left lane), two more | 2026-08 | 14 ft 6 in |
 | 15th Street | no height sign on the bridge | 2026-08 | the federal 16 ft 5 in |
 
-So I-25 stays open to a 13 ft 6 in truck. Which of the two Speer bridges has the 14-6 sign isn't certain, so both got it. The signs on Colorado's other bridges weren't checked: the pictures in the US 6 tunnel stayed black.
+So I-25 stays open to a 13 ft 6 in truck. Which of the two Speer bridges has the 14-6 sign isn't certain, so both got it. 
+
+**Other signs in Colorado**
+
+| Bridge | Sign | Picture | Colorado's list | Federal file | Used |
+|---|---|---|---|---|---|
+| Valley Road under I-25, Johnstown | 12-10 | 2019-08 | 12 ft 8 in | 14 ft 9 in, 14 ft 2 in in 2026 | 12 ft 8 in, the stricter |
+| CR 122 under US 285, Morrison | 14 FT 0 IN | 2025-06 | 13 ft 8 in | 14 ft 7 in | 14 ft 0 in |
+| CR 1 under I-76, Wiggins | 13-10 | 2026-04 | 12 ft 11 in | 14 ft 0 in | 13 ft 10 in |
+| CR 386 under I-76, Roggen | none seen | 2026-04 | 13 ft 7 in | 14 ft 0 in | 13 ft 7 in |
+| US 6 tunnels 1, 2 and 3 | none seen at the entrances | 2025-05 | 12 ft 4 in to 13 ft 0 in | not listed | the list; OpenStreetMap has 13 ft 0 in |
+| US 550 tunnel, Ouray | none seen | 2022-12 | 13 ft 9 in | not listed | the list |
+
+The frontage roads under I-25 near Carr and South Koepke Road under I-70 have no usable picture; Colorado's numbers stay there.
 
 **Not used**
 
@@ -119,7 +132,7 @@ So I-25 stays open to a 13 ft 6 in truck. Which of the two Speer bridges has the
 | AR | 91 | 2026-06 | 81 | 3 | 1 | 1 | 1 | 1 | 4 |  |  |
 | AZ | 156 | 2026-01 | 79 | 0 | 0 | 2 | 1 | 0 | 76 |  | 1 |
 | CA | 1339 | 2026-05 | 1246 | 2 | 1 | 12 | 2 | 55 | 33 |  |  |
-| CO | 101 | 2026-02 | 63 | 16 | 17 | 33 | 10 | 4 | 5 |  | 2 |
+| CO | 101 | 2026-02 | 63 | 16 | 17 | 26 | 10 | 4 | 5 |  | 2 |
 | CT | 692 | 2026-03 | 277 | 24 | 3 | 12 | 24 | 350 | 14 | 15 |  |
 | DC | 98 | 2025-12 | 76 | 4 | 0 | 11 | 1 | 2 | 19 | 56 |  |
 | DE | 41 | 2026-02 | 41 | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
@@ -166,7 +179,7 @@ So I-25 stays open to a 13 ft 6 in truck. Which of the two Speer bridges has the
 | WI | 391 | 2026-01 | 348 | 1 | 15 | 3 | 13 | 3 | 11 |  |  |
 | WV | 274 | 2026-06 | 60 | 1 | 54 | 7 | 21 | 121 | 17 |  | 217 |
 | WY | 132 | 2026-03 | 106 | 4 | 6 | 12 | 2 | 0 | 14 |  |  |
-| **All** | 21320 | | 13007 | 489 | 409 | 1385 | 670 | 5500 | 1327 | 1327 | 823 |
+| **All** | 21320 | | 13007 | 489 | 409 | 1378 | 670 | 5500 | 1327 | 1327 | 823 |
 
 Checked with the 2026 file and nothing to change for clearances: Alaska, Delaware, New Mexico, Puerto Rico. No height changed, and only a few bridges were added, in Arizona, Georgia, Kansas, Michigan, South Carolina and South Dakota. Arizona, New Mexico, New Jersey, Maine, Rhode Island and Pennsylvania have many bridges the new file doesn't clearly match; those are unchanged.
 

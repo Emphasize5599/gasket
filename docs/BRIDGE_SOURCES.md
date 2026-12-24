@@ -11,7 +11,7 @@ All 50 states searched on 2026-12-24 for a live service of the state's own, for 
 | Arizona | federal file; no state tons found | federal file |
 | Arkansas | **live** | federal file |
 | California | federal file; no state tons found | federal file |
-| Colorado | federal file; the state's map shows colors, no tons | the state's list (no dates by row) for bridges the federal file doesn't call clear |
+| Colorado | federal file; the state's map shows colors, no tons | the state's list (no dates by row) for tunnels and for bridges the federal file still has and doesn't call clear |
 | Connecticut | **live** | **live** |
 | Delaware | **live** (new) | **live** (new) |
 | Florida | federal file; a layer with limits for one district only | federal file |
