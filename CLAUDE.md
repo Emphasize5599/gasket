@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## Truck Routes 0.1.4 (2026-12-24, no app release) - Truck bans settle on every map
+
+Merged maps/truck-bans-0.1.4 (83e8536): docs/VALHALLA_UMBREL.md. bans.json revision 3. Released on the owner's word before the large-map runs ("Truck bans on real maps", 51676372800 and 51678497478) had finished: when released, no map as large as the whole US had been tried, and the Castle Hill Ave height only on made-up maps. A failed update puts the old map back, without bans.
+
 ## 0.0.688 - Bridges the owner looked at in Street View
 
 Merged bridges/route-check 868e807, plus I-35 in Austin (tools/bridge-roads.json). The answers: docs/BRIDGE_LOOKUPS.md. The "no sign seen" rule (owner, 2026-12-24): docs/RAIL_BRIDGES.md, `noSign` in tools/gen-rail-bridges.js. Known then: Truck Routes 0.1.3 could not add the truck bans to the owner's whole-US map ("Some truck bans were missing after adding them"); 0.1.4 is to fix it.
