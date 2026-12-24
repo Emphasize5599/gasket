@@ -6,7 +6,7 @@ const van=()=>({id:'van',hooked:true,axles:2,per:4,geometry:geo(53,8.5)}),camper
 const car=(trailers,x)=>({id:'c',tires:Object.assign({towMode:true,trailers},x)});
 const all=['height','vehicleHeight','width','length','weight','hazmat','propane'];
 // nothing entered: nothing reported, not even the size the drawing starts at
-let c=car([camper()]);assert.deepEqual(R.of(c),{heightIn:null,widthIn:null,lengthFt:null,weightLb:null,hazmat:null,propane:null,missing:all,estimated:[]});
+let c=car([camper()]);assert.deepEqual(R.of(c),{heightIn:null,widthIn:null,lengthFt:null,weightLb:null,hazmat:null,propane:null,missing:all,estimated:[],towing:true});
 assert.deepEqual(R.of(c,c.tires.trailers),R.of(c));assert.equal(T.rig(R.of(c)).ok,false,'no height, no truck route');
 assert.deepEqual(R.of({id:'x'},[]).missing,['vehicleHeight','width','length','weight','hazmat','propane'],'a car with no trailer and no sizes');
 // a semi: the trailer's height alone isn't the rig's until the tractor is answered
@@ -21,7 +21,7 @@ R.setCombo(c,[v],'widthIn',103);assert.deepEqual([R.of(c).widthIn,R.of(c).estima
 R.setCombo(c,[v],'widthIn',90);assert.equal(R.of(c).widthIn,null,'narrower than its own body');R.setCombo(c,[v],'widthIn',null);
 // length and weight are the whole combination's
 R.setCombo(c,[v],'lengthFt',70);v.weightLb=45000;R.setCombo(c,[v],'weightLb',78000);R.setCombo(c,[v],'hazmat',false);R.setCombo(c,[v],'propane',false);
-assert.deepEqual(R.of(c),{heightIn:162,widthIn:102,lengthFt:70,weightLb:78000,hazmat:false,propane:false,missing:[],estimated:['width']});
+assert.deepEqual(R.of(c),{heightIn:162,widthIn:102,lengthFt:70,weightLb:78000,hazmat:false,propane:false,missing:[],estimated:["width"],towing:true});
 const o=T.rig(R.of(c));assert(o.ok&&!o.assumed.length&&o.options.height===4.11&&o.options.weight>=78000*.000453);
 R.setCombo(c,[v],'lengthFt',50);R.setCombo(c,[v],'weightLb',44000);assert.deepEqual([R.of(c).lengthFt,R.of(c).weightLb],[null,null],'shorter or lighter than its trailer: not believed');
 // out of range or not a number: not entered

@@ -579,6 +579,10 @@ SOFTWARE.
 - **State part:** heights for some of those bridges. Illinois Department of Transportation, Vertical Clearance layer, under Creative Commons Attribution-ShareAlike 2.0 (https://creativecommons.org/licenses/by-sa/2.0/), changed: only the lowest height at matched railroad bridges, in whole centimeters. Washington State Department of Transportation, Vertical Clearances; WSDOT gives no warranty and offers the data for planning use only. National Bridge Inventory, public domain.
 - **Federal part:** places of railroad-over-road crossings missing from the map. Federal Railroad Administration, Crossing Inventory Data (Form 71), public domain: https://data.transportation.gov/d/m2f8-22s6
 
+## Posted bridge weight limits (truck routes)
+
+`assets/web/bridgeweights-data.js`, made by `tools/gen-bridge-weights.js`: positions and names from the National Bridge Inventory (public domain), limits from lists the states publish, read 2026-12-23 and changed: only bridges on larger roads, in US short tons. Kentucky Transportation Cabinet (CC0), Pennsylvania Department of Transportation, Minnesota Department of Transportation, Illinois Department of Transportation, Wisconsin Department of Transportation, Kansas Department of Transportation. The states give no warranty; Pennsylvania offers its data for information and planning, and Wisconsin says its data is not intended to be used for navigation. The signs on the road decide.
+
 ## US National Bridge Inventory (low bridges)
 
 Bridge positions and clearances from the Federal Highway Administration's National Bridge Inventory, a work of the US government in the public domain. Copy last edited 2025-08-11.
