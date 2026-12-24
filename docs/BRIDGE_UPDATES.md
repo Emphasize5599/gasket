@@ -6,7 +6,8 @@ Done 2026-12-23. Every state with rows in the bridge lists was compared with new
 |---|---|
 | `tools/gen-bridge-updates.js` | compares the lists with the newer data; the rules are in `decide()` and `signs()` |
 | `tools/bridge-updates.json` | the result: one line per corrected or added bridge, with source and date |
-| `tests/bridge-updates.test.js` | tests |
+| `tools/bridge-roads.json` | which road beneath a low height belongs to, checked one at a time, with sources |
+| `tests/bridge-updates.test.js`, `tests/low-bridges.test.js` | tests |
 
 The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bridge-weights.js`) read the result. **To undo a correction**, delete its line in `bridge-updates.json` and run that list's generator again.
 
@@ -14,11 +15,11 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 
 | List | Before | Now |
 |---|---|---|
-| Low bridges the road goes under | 18,745 | 19,736 (823 changed, 1,174 added; bridges now above 15 ft 1 in drop out) |
+| Low bridges the road goes under | 18,745 | 19,738 (823 changed, 1,174 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,620 (82 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,481 |
-| Posted weight limits with tons | 2,079 | 5,923 (1,478 from Oklahoma, 449 from the federal file, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
-| Marked posted, tons unknown | 410 | 307 |
+| Posted weight limits with tons | 2,079 | 6,087 (1,478 from Oklahoma, 391 from the federal file, 222 from Iowa, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
+| Marked posted, tons unknown | 410 | 304 |
 
 For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer are.
 
@@ -41,16 +42,77 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 12. Colorado's list has no dates by row and still has bridges that were replaced around 2013 (US 36, US 6 in Denver, I-76). So it counts only for a bridge the federal file still has under that number and doesn't measure at 15 ft 1 in or more, and for tunnels, which the federal file doesn't list. It lowered 10 bridges, all county and frontage roads under I-25, I-70 and I-76, and added 9 tunnels.
 13. A sign that was read on the bridge counts over every list. It only lowers a height, except over Colorado's undated list. The lowest sign over a lane is used, not one over the shoulder.
 14. A freeway bridge listed under 10 ft is a typing mistake and is left out (13, such as I-35 in Austin at 1 ft; `mistake()` in `gen-low-bridges.js`). On other roads a height of 5 ft or less stays in the list, but the app only says that the real height isn’t known.
+15. **"ROAD ON TOP OVER ROAD BENEATH".** 209 rows (134 in Vermont, 59 in Ohio) name the road on top first. Only what comes after OVER is beneath (`beneath()` in `gen-low-bridges.js`). Before 2026-12-24 a truck on I-89 counted as going under its own bridge. The railroad and weight lists don't have this problem.
+16. **One height, several roads.** The older federal copy has one height for all roads under a bridge and often names the interstate. `bridge-roads.json` gives the height to the road it was measured over. The roads known to have more room (`clear`) are not stopped or warned there. A low height itself isn't removed unless no road beneath is that low.
+17. Where the 2026 file has a height for the usable lane and a lower one for the lowest point, and no height sign is on the bridge, the usable lane counts. This was done by hand for three bridges (I-90 at Weston, I-465 at Township Line Rd, I-710 at Wardlow Rd), not as a general rule.
 
 **Weights from the federal file**
 
 1. Used only for states without a list of their own. Missouri, Oklahoma, Louisiana and Virginia have their own, so the federal tons aren't used there. Texas, Washington and Alabama use both, because their own lists don't have every bridge; a bridge in the state's list isn't taken from the federal file as well.
-2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
+2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3, and in Iowa the state's own trucks (`iowaSigns()`). A sign written as `T|L` with one number (truck limit and lane limit) is read since 2026-12-24: 5 more limits in West Virginia, one corrected there, and one more Texas sign known to be for ordinary trucks. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
 3. "No longer posted" only removes a note about unknown tons. It never removes a limit.
 4. Missouri's 2018 list gives way to MoDOT's undated but newer layer. 13 of its limits are gone because a new bridge (2019 or later, not posted) stands within 100 m on the same road over the same thing (`replaced` in the file).
 
 5. Texas's list doesn't say when a sign is only for emergency vehicles or trucks with 4 to 7 axles. The federal file does; those bridges are left out (`texas` in the file: `x`). Where the federal file has no tons, the Texas limit only warns. `n`: posted in the older copy, open in the 2026 file; TxDOT's second list isn't used for those.
 6. The federal file writes several limits for one truck together, like `G|D` and `30|16` (30 tons gross, 16 on a tandem axle). Until 2026-12-24 such rows were skipped. Now the gross limit is read: 22 more bridges have federal tons, and Texas limits that only warned are certain where the federal file has the same sign. 8 Texas limits turned out to be for emergency vehicles only and are gone.
+
+## Interstate rows under 13 ft 9 in (2026-12-24)
+
+All 51 rows whose road beneath was an interstate were compared with the 2026 federal file's height for each road. 38 bridges are in `bridge-roads.json` (two only because Ohio's text is cut off). After both changes, 16 interstate rows under 13 ft 9 in are left, instead of 62.
+
+| Bridge | Listed beneath | Height | Now | Source |
+|---|---|---|---|---|
+| 53 0005663A0000000 | I-5 | 11 ft 10 in | LINCOLN ST (clear: I 5) | 2026 federal file, a height for each road beneath: Lincoln St 11.9 ft, I-5 15.4 ft both ways |
+| 53 0007954A0000000 | VIADUCT STA 1396 US 2 | 12 ft 9 in | S WALL ST; S BERNARD ST 14 ft 9 in (clear: US 2) | 2026 federal file, a height for each road beneath: S Wall St 12.8 ft, US 2 16.4 and 24.5 ft, S Bernard St 14.8 ft |
+| 53 0016469A0000000 | SB I-5 | 13 ft 3 in | no longer listed | 2026 federal file, a height for each road beneath: I-5 17.8 ft, its ramp 18.2 ft; the other things beneath are a maintenance area, a trail and a creek |
+| 47 22I00400005 | I40-RL / EAST PINEY RD. | 12 ft 11 in | EAST PINEY RD (clear: I 40) | 2026 federal file, a height for each road beneath: East Piney Rd 12.9 ft; I-40 is on top |
+| 47 22I00400006 | I40-LL / EAST PINEY RD. | 13 ft 0 in | EAST PINEY RD (clear: I 40) | 2026 federal file, a height for each road beneath: East Piney Rd 13.0 ft; I-40 is on top |
+| 47 71I00400015 | I-40 EB / ELMORE TOWN RD | 12 ft 9 in | ELMORE TOWN RD (clear: I 40) | 2026 federal file, a height for each road beneath: a local road 12.7 ft; I-40 is on top |
+| 47 71I00400016 | I-40 WB / ELMORE TOWN RD | 12 ft 9 in | ELMORE TOWN RD (clear: I 40) | 2026 federal file, a height for each road beneath: a local road 12.7 ft; I-40 is on top |
+| 47 47I00750063 | I75 /BULL RUN VALLEY RD. | 13 ft 8 in | BULL RUN VALLEY RD (clear: I 75) | 2026 federal file, a height for each road beneath: Bull Run Valley Rd 13.6 ft; I-75 is on top |
+| 47 79I00400151 | I40-LL-RP-B/2 RTS & RR | 10 ft 0 in | N FRONT ST (clear: I 40) | 2026 federal file, a height for each road beneath: N Front St 10 ft at the lowest point, N Main St 17 ft; I-40 is on top |
+| 34 0904153 | I-78 WB & LOCAL RDS | 12 ft 9 in | COLES STREET; I-78 WB 14 ft 9 in (clear: I 78) | 2026 federal file, a height for each road beneath: Coles St 13.0 ft, Monmouth St 19.5 ft, I-78 14.8 ft in the usable lane |
+| 34 0904154 | I-78 & Coles Street | 12 ft 9 in | COLES STREET (clear: I 78) | 2026 federal file, a height for each road beneath: Coles St 12.8 ft, I-78 18.3 ft |
+| 34 4500010 | DEL RIV I-95 RR&ROADS | 13 ft 8 in | LOCAL ROADS; I-95 14 ft 5 in (clear: I 95) | 2026 federal file, a height for each road beneath: local roads 13.6 ft, I-95 14.5 ft |
+| 42 000000000039265 | DEL RIV I-95 RR&ROADS | 13 ft 8 in | LOCAL ROADS; I-95 14 ft 5 in (clear: I 95) | 2026 federal file, a height for each road beneath: local roads 13.6 ft, I-95 14.5 ft |
+| 36 000000001055090 | RTE I678 FLUSHING RIVER | 12 ft 0 in | MEADOW LAKE PROMENADE (clear: I 678) | 2026 federal file, a height for each road beneath: Meadow Lake Promenade 12 ft; I-678 is above |
+| 36 000000001055100 | RTE I678 FLUSHING RIVER | 12 ft 11 in | MEADOW LAKE PROMENADE (clear: I 678) | 2026 federal file, a height for each road beneath: Meadow Lake Promenade 12 ft; I-678 is above |
+| 36 00000000105578D | RTE I495 FLUSHING RIVER | 11 ft 6 in | MEADOW LAKE PROMENADE; I-495 14 ft 11 in (clear: I 495, I 678) | 2026 federal file, a height for each road beneath: Meadow Lake Promenade 11 ft, I-495 15 ft; I-678 is above |
+| 36 000000001076199 | RTE I495 CEMETERY UNDER | 11 ft 5 in | CEMETERY UNDERPASS (clear: I 495) | 2026 federal file, a height for each road beneath: Cemetery Underpass 11 ft; I-495 is above |
+| 36 000000001240090 | 87I 87IX1M11022 RTE I87 | 11 ft 6 in | WEST 155 STREET; I-87 14 ft 11 in; EAST 161 STREET 13 ft 11 in (clear: I 87) | 2026 federal file, a height for each road beneath: W 155 St 11 ft, E 161 St 14 ft, I-87 15 ft both ways |
+| 36 000000002248160 | QUEENS BLVD RTE I495 Q | 13 ft 5 in | QUEENS BLVD (clear: I 495) | 2026 federal file, a height for each road beneath: Queens Blvd 13 ft both ways; I-495 is above |
+| 17 016259500000000 | I-290 MAINT DRIVE | 13 ft 5 in | MAINT DRIVE (clear: I 290) | 2026 federal file, a height for each road beneath: a local road 13.5 ft is the only one beneath; I-290 is on top |
+| 46 000000043428241 | I90 EF | 13 ft 3 in | LOCAL ROAD (clear: I 90) | 2026 federal file, a height for each road beneath: a local road 13.3 ft is the only one beneath; I-90 is on top |
+| 46 000000043466262 | BIG CK I90 WF | 13 ft 3 in | LOCAL ROAD (clear: I 90) | 2026 federal file, a height for each road beneath: a local road 13.2 ft is the only one beneath; I-90 is on top |
+| 39 3114783 | HIRES LANE UNDER I-71 | 13 ft 5 in | HIRES LANE (clear: I 71) | 2026 federal file, a height for each road beneath: a local road 13.4 ft is the only one beneath; I-71 is on top |
+| 39 1804839 | W 154 ST SB RAMP TO I-71 | 13 ft 5 in | W 154 ST SB RAMP | 2026 federal file, a height for each road beneath: W 154th St is the only road beneath |
+| 39 2500639 | S 4TH ST(US-23) OVER I-7 | 14 ft 7 in | I-70 / I-71 | the name is cut off in the list ("OVER I-7"); it is the same freeway as under S 3rd St next to it |
+| 39 7703570 | 76WB(KENMORELEG) OVER I7 | 14 ft 9 in | I-76 | the name is cut off in the list ("OVER I7"); 2026 federal file, a height for each road beneath |
+| 11 1303(RAMP 1) | I-66 TO W.H. FRWY. | 13 ft 7 in | RAMP 7 WHITEHURST FRWY | 2026 federal file, a height for each road beneath: Ramp 7 13.6 ft; Rock Creek Parkway and 29th St 20 ft |
+| 56 AFP | I-25 Service Road | 13 ft 8 in | SERVICE ROAD (clear: I 25) | the list's own names: I-25 is on top, its service road beneath |
+| 56 AJT | I-25 Service Road | 13 ft 5 in | SERVICE ROAD (clear: I 25) | the list's own names: I-25 is on top, its service road beneath |
+| 56 APQ | I-80 Service Road | 13 ft 8 in | SERVICE ROAD (clear: I 80) | the list's own names: I-80 is on top, its service road beneath |
+| 56 ASS | I-80 Service Road | 12 ft 11 in | SERVICE ROAD (clear: I 80) | the list's own names: I-80 is on top, its service road beneath |
+| 06 35 0220K | INTERSTATE 380 (FUTURE) | 13 ft 1 in | no longer listed | 2026 federal file, a height for each road beneath: "INTERSTATE 380 (FUTURE)" is no road, it was never built |
+| 06 53 0727 | INTERSTATE 710 | 13 ft 8 in | S710-WARDLOW RAMP (clear: I 710) | 2026 federal file, a height for each road beneath: the ramp 13.6 ft, I-710 15.2 ft in the usable lane, and Google Street View (2025-04, 2026-11): a 13 ft 10 in sign over the ramp, none over I-710 |
+| 25 W290394Q0DOTNBI | I 90 | 12 ft 11 in | I-90, 14 ft 5 in | 2026 federal file, a height for each road beneath: I-90 14.5 ft in the usable lane both ways, 12.9 ft only at the lowest point, and Google Street View (2025-07): no height sign either way |
+| 18 050530 | I-465 | 13 ft 4 in | no longer listed | 2026 federal file, a height for each road beneath: I-465 15.1 and 15.2 ft in the usable lane, 13.4 ft only at the lowest point, and Google Street View (2026-05): no height sign either way |
+| 22 071008101905251 | I-10 | 13 ft 1 in | no longer listed | 2026 federal file, a height for each road beneath, inspected 2025-05-28: I-10 15.9 and 16 ft, its ramps 17.3 and 17.9 ft, and Google Street View (2026-11): no height sign eastbound |
+| 22 071008101905252 | I-10 | 13 ft 1 in | no longer listed | 2026 federal file, a height for each road beneath, inspected 2025-05-28: I-10 16.5 and 16.6 ft, its ramps 17 and 17.7 ft, and Google Street View (2026-11): no height sign eastbound |
+| 48 121020050801478 | IH 10 Buffalo Byu UPRR | 11 ft 8 in | ROTHWELL/PROVIDENCE/NANCE ST (clear: I 10) | Google Street View (2026-03): the bridge stands far above the trucks on I-10, without a height sign. Texas has one height for the whole bridge, over 8 local streets; which one is low isn't known |
+
+**Kept as they were:**
+
+| Bridge | Height | Why |
+|---|---|---|
+| I-95 under Jerome Ave and E 174th St, Bronx | 13 ft 3 in | it is low: signs on the bridge say 12'-3" and 12'-10" (picture of 2026-09). The list wasn't lowered to 12'-3", because the picture doesn't show whether that sign is over a lane or the shoulder |
+| I-95 under Castle Hill Ave, Bronx | 13 ft 1 in | the 2026 file has 13 ft at the lowest point and 15 to 16 ft in the usable lane; no picture from the road was found |
+| I-35 lower level, Austin, at Manor Rd and E 32nd St | 13 ft 3 in, 13 ft 5 in | measured 2025-08: 13.4 ft in one direction at each. Signs southbound at Manor Rd: 14 ft 5 in and 13 ft 9 in (2024-03). The upper level isn't stopped |
+| I-190 at NY 5, Buffalo | 13 ft 6 in | probably Erie St (13 ft), but the 2026 file has no height for I-190 |
+| I-95 at Industrial Hwy, Pennsylvania | 13 ft 8 in | the 2026 file has only usable heights, 15 ft and more; none explains the low one |
+| I-43/94 under S Chase Ave, Milwaukee | 13 ft 5 in | the 2026 file still says 13.5 ft northbound |
+| I-94 to WIS 175 ramp, Milwaukee | 13 ft 6 in | higher in the 2026 file, but not measured later |
+| I-110 at US 101, I-395 at K St, I-278 (2), I-495 tunnel (2), I-93 (2) | 13 ft to 13 ft 7 in | the 2026 file still has them |
 
 ## Sources
 
@@ -71,7 +133,7 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 | [Louisiana DOTD bridges](https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0) | 2026-12-04 | none stated | clearances: kept 10 older heights that the federal file would have raised |
 | [Utah UDOT bridges](https://maps.udot.utah.gov/central/rest/services/UDOT/UDOTBridgesOpenData/MapServer/0) | refreshed daily | informational, verify in the field | clearances: 5 added, 2 raises undone |
 | [Delaware DelDOT bridges](https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0) | live, read 2026-12-24 | as is, at your own risk | clearances (nothing to change), weights |
-| [Iowa DOT bridges](https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer) | nightly, from the inspectors' system | none stated | clearances: 4 changed, 2 added |
+| [Iowa DOT bridges](https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/Bridges_Structures_SNBI/FeatureServer) | nightly, from the inspectors' system | none stated | clearances: 4 changed, 2 added. Weights: whether a sign is up; the tons aren't in it yet ([BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md), assumption 32) |
 | [Virginia VDOT bridges](https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0) | live, read 2026-12-24 | see [BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md) | clearances: 4 changed, 18 added |
 | [Kansas KDOT vertical clearances](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Vertical_Clearances/MapServer/0), under 15 ft | read 2026-12-24 | no warranty | clearances: 4 added |
 | [Pennsylvania PennDOT bridges](https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0) | 2026-11-23 | informational and planning purposes | clearances |

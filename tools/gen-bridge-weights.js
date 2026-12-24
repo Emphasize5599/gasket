@@ -47,6 +47,12 @@ const all = t => ({ t2: t, t3: t, tc: t });
  */
 /** Bridge numbers of Texas in the federal file: o = tons for ordinary trucks there too, x = only for emergency vehicles or 4 to 7 axles, n = no sign any more. */
 const TEXAS = new Map(Object.entries(require('./bridge-updates.json').texas || {}));
+/** Iowa's bridges in the federal file, with Iowa's own trucks: [single trucks, combinations, day of the inspection, status]. */
+const IOWA = new Map(Object.entries(require('./bridge-updates.json').iowa || {})), iowaKey = s => String(s).trim().replace(/^0+/, '').padStart(15, '0');
+/** The tons of one Iowa row {st, t: [straight, semi, truck with trailer] by the state's method, c: the same by the county's}. The county's numbers are the ones on the signs (docs/BRIDGE_WEIGHTS.md). 0 = closed, not a limit. */
+function iowa(r) {
+  const n = i => tons((r.c || [])[i]) ?? tons((r.t || [])[i]), one = n(0), tc = least(n(1), n(2)); return IOWA.get(iowaKey(r.id)) || (one == null && tc == null ? null : [one, tc ?? one]);
+}
 /** WSDOT writes tons in words: "Truck- 25 tons. Truck/Semitrailer-36 tons. Truck/Trailer-40 tons". */
 function washington(r) {
   const s = String(r.text || '').replace(/\s+/g, ' '), t = re => { const m = re.exec(s); return m && tons(m[1]); }, gross = r.gvw > 0 && r.gvw < 80000 ? tons(r.gvw / 2000) : null;
@@ -170,6 +176,18 @@ const SOURCES = {
   // Counties', cities' and townships' bridges; IL above has the state's own
   ILL: { on: true, st: '17', name: 'Illinois IDOT, local bridges', key: s => s + '00000000', read: () => layer('https://gis1.dot.illinois.gov/arcgis/rest/services/GAI/ObstructionsRestrictions/MapServer/13', '1=1', '*'),
     row: r => { const m = /SN: ?(\d{7})\b/.exec(r.DESCRIPTION || ''), s = tons(r.SingleUnitLimit); return m && r._g && { id: m[1], lat: r._g.y, lng: r._g.x, over: r.CARRIED, under: r.CROSSED, t2: s, t3: s, tc: tons(r.Combo3S2Limit) }; } },
+  // Three official sources, joined by the bridge's number: whether a sign is up from the nightly table (2), the tons from the federal file, or where it has none from the older service, which stopped in 2026.
+  // Table 6 is where the nightly service will have the tons; still empty on 2026-12-24. -T: the code was carried over from the old format. A limit goes only where the bridge is open without one (PO, TO, SO) or not open yet (N).
+  // The older service has the middle of a bridge, the nightly table and the federal file one end (center: that difference isn't a doubt). A bridge that isn't in the nightly table has the federal status. PR (another restriction), PA (a sign is recommended) and no status: only a warning.
+  IA: { on: true, border: true, center: true, st: '19', name: 'Iowa DOT', key: iowaKey, posted: r => /^[PTS][PDM]/.test(r.st || '') ? true : /^([PTS]O|N)/.test(r.st || '') ? false : null,
+    read: async () => {
+      const u = 'https://gis.iowadot.gov/agshost/rest/services/Bridges_Structures/', six = (await get(u + 'Bridges_Structures_SNBI/FeatureServer/6/query', { where: '1=1', returnCountOnly: 'true' })).count; if (six) console.log('IOWA: table 6 has ' + six + ' rows now. Use its tons instead of the older service (docs/BRIDGE_WEIGHTS.md).');
+      const T = m => ['4', '3S3', '3_3'].map(k => 'ACTUAL_TONS_' + k + '_' + m), F = T('STATE').concat(T('COUNTY')), id = s => String(s).trim().replace(/^0+/, ''), m = new Map();
+      (await layer(u + 'Bridges_Structures_SNBI/FeatureServer/2', '1=1', 'OBJECTID,BID01,BL05,BL06,BPS01_LAST')).forEach(r => m.set(id(r.BID01), { id: id(r.BID01), lat: r.BL05, lng: r.BL06, st: r.BPS01_LAST }));
+      (await layer(u + 'Bridges_Structures/FeatureServer/0', F.map(f => f + ' IS NOT NULL').join(' OR '), ['OBJECTID', 'NBI8', 'NBI16', 'NBI17', 'NBI7', 'NBI6'].concat(F).join())).forEach(r => { const k = id(r.NBI8), o = m.get(k) || m.set(k, { id: k, lat: r.NBI16, lng: r.NBI17 }).get(k); Object.assign(o, r.NBI16 > 40 && r.NBI17 < -89 ? { lat: r.NBI16, lng: r.NBI17 } : {}, { over: r.NBI7, under: r.NBI6, t: T('STATE').map(f => r[f]), c: T('COUNTY').map(f => r[f]) }); });
+      return [...m.values()];
+    },
+    row: r => { const t = /^([PTS]O|N)/.test(r.st || '') ? null : iowa(r); return t && { id: r.id, lat: r.lat, lng: r.lng, over: r.over, under: r.under, doubt: !/^([PTS][PDM]|C)/.test(r.st === undefined ? t[3] || '' : r.st || ''), t2: t[0], t3: t[0], tc: t[1] }; } },
   // Made in 2021 from inspections of 2019 to 2021: only a warning, and only where the federal list still calls the bridge posted
   VT: { on: true, warn: true, still: true, st: '50', name: 'Vermont VTrans 2021', key: s => s, read: () => layer('https://maps.vtrans.vermont.gov/arcgis/rest/services/Layers/Bridges/FeatureServer/0', "StructureOpenPostedClosed='P' AND ActualTonnage IS NOT NULL", 'OBJECTID,StructureNumber,FacilityCarried,FeaturesIntersected,StructureOpenPostedClosed,ActualTonnage'),
     row: r => r._g && r.StructureOpenPostedClosed === 'P' && { id: r.StructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried, under: r.FeaturesIntersected, ...all(tons(r.ActualTonnage)) } }
@@ -207,6 +225,7 @@ function build(nbi, lists, newer = { weights: [], open: [] }) {
   const fed = nbi.filter(r => r.LATDD > 13 && r.LATDD < 72 && r.LONGDD < -60 && r.RECORD_TYPE_005A === '1').map(r => ({ st: r.STATE_CODE_001, no: String(r.STRUCTURE_NUMBER_008).trim(), lat: r.LATDD, lng: r.LONGDD, len: Math.round(Math.min(999, r.STRUCTURE_LEN_MT_049 || 0)),
     over: roadName(r.STATE_CODE_001, r.FACILITY_CARRIED_007), under: clean(r.FEATURES_DESC_006A, 24), cls: r.FUNCTIONAL_CLASS_026, posted: r.OPEN_CLOSED_POSTED_041 === 'P', rebuilt: +r.YEAR_RECONSTRUCTED_106 || 0, rating: r.OPERATING_RATING_064 }));
   const by = new Map(fed.map(b => [b.st + b.no, b])), around = gridOf(fed), gone = new Set((newer.replaced || []).map(x => x[0] + x[1])), count = {}, got = new Map(), fedTons = new Map(newer.weights.map(w => [w[0] + w[1], w]));
+  const up = new Set(); Object.keys(lists).forEach(k => { const S = SOURCES[k]; if (S.posted) lists[k].forEach(r => { const p = S.posted(r), b = p != null && by.get(S.st + S.key(r.id)); if (b) { b.posted = p; if (p) up.add(b.st + b.no); } }); });      // whether a sign is up today
   Object.keys(lists).forEach(k => {
     const S = SOURCES[k], n = count[k] = { rows: 0, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
     lists[k].forEach(raw => {
@@ -222,9 +241,11 @@ function build(nbi, lists, newer = { weights: [], open: [] }) {
       }
       if (!b || S.still && !b.posted) { n.smallRoadOrUnmatched++; return; }
       const over = r.ramp ? clean((/\bRAMP\b/.test(r.over) ? '' : 'RAMP ') + r.over, 60) : b.over.includes(r.over) || sameRoad(b, r) || !r.over ? b.over : clean([b.over, r.over].filter(Boolean).join(' / '), 60);
-      const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2, t3: r.t3, tc: r.tc, warn: !!S.warn || !!r.doubt || far > 100 && !sameRoad(b, r) }, old = got.get(b);
+      const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2, t3: r.t3, tc: r.tc, warn: !!S.warn || !!r.doubt || far > 100 && !S.center && !sameRoad(b, r) }, old = got.get(b);
       const w = S.both && fedTons.get(b.st + b.no); if (w && far > 100 && !sameRoad(b, r)) { o.lat = b.lat; o.lng = b.lng; o.warn = !!S.warn; }      // the same bridge in both: only the state's position is off
       if (w && !(r.date > String(w[2]).replace(/-/g, ''))) { o.t2 = least(o.t2, w[3]); o.t3 = least(o.t3, w[4]); o.tc = least(o.tc, w[5]); }
+      // a bridge to the next state, which has it in its own list too: one bridge, the lower tons, both names
+      const twice = S.border && [...got.values()].find(g => g.st !== b.st && /\bRI?VE?R\b/.test(g.under) && g.under.split(' ')[0] === o.under.split(' ')[0] && meters(g, o) < 400); if (twice) { n.border = (n.border || 0) + 1; ['t2', 't3', 'tc'].forEach(f => { twice[f] = least(twice[f], o[f]); }); twice.over = clean(twice.over + ' / ' + o.over, 60); return; }
       if (S.older && gone.has(b.st + b.no)) { n.rebuilt = (n.rebuilt || 0) + 1; return; }      // a new bridge stands there since
       if (old && old.src === S.older) { n.replaced = (n.replaced || 0) + 1; return; }      // the state's newer list has it
       if (old) { ['t2', 't3', 'tc'].forEach(f => { if (old[f] !== o[f]) old.warn = true; old[f] = least(old[f], o[f]); }); return; }      // listed twice with other tons: the lower one, and only a warning
@@ -241,7 +262,7 @@ function build(nbi, lists, newer = { weights: [], open: [] }) {
   const mine = [...got.values()], sum = b => { const g = got.get(b); return g ? [g.t2, g.t3, g.tc].join() : ''; };
   mine.forEach(o => { o.twin = around(o, 60 + Math.min(o.len / 2, 100)).some(f => f !== o.fed && sameRoad(f, o) && sum(f) !== sum(o.fed)); });
   // posted, tons not in any list we may use: only main roads that aren't freeways, with a rating under 20 metric tons
-  const open = new Set(newer.open.map(x => x[0] + x[1])), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
+  const open = new Set(newer.open.map(x => x[0] + x[1]).filter(x => !up.has(x))), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
   return { mine, maybe, count };
 }
 function pack(list, rest) {
@@ -263,5 +284,5 @@ async function main() {
   console.table(count); const c = f => mine.filter(f).length;
   console.log('bridges with tons', mine.length, '= main roads', c(b => MAIN.includes(b.cls)), '| combination under 40:', c(b => b.tc < 40 && b.tc), '| only warn', c(b => b.warn), '| twin', c(b => b.twin), '| not marked posted in the federal copy', c(b => !b.posted), '| tons unknown', maybe.length, '| bytes', fs.statSync(out).size, 'zipped', require('zlib').gzipSync(fs.readFileSync(out)).length);
 }
-module.exports = { SOURCES, build, roadName, tons, washington };
+module.exports = { SOURCES, build, roadName, tons, washington, iowa };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

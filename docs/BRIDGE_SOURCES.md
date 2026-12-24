@@ -20,7 +20,7 @@ All 50 states searched on 2026-12-24 for a live service of the state's own, for 
 | Idaho | federal file; no state tons found | federal file |
 | Illinois | **live**, local bridges new | federal file; the state's list has no bridge numbers |
 | Indiana | federal file; no state tons found | **live** (new) |
-| Iowa | federal file; the nightly service has a table for posted tons that is still empty | **live** (new) |
+| Iowa | **live** status; tons from the federal file (read by Iowa's own truck names) and the state's older service of 2026-09 | **live** (new) |
 | Kansas | **live**, state roads; other roads only as percent | **live** (new), under 15 ft |
 | Kentucky | **live** | **live** (new) |
 | Louisiana | **live** | **live** (new) |
@@ -61,7 +61,8 @@ Puerto Rico: federal file for both. District of Columbia: live clearances, no to
 
 ## Worth looking at again
 
-- **Iowa** should fill its table of posted tons (table 6 of its nightly bridge service). It would replace the federal file there. Checked again on 2026-12-24: still 0 rows. Until then the federal file supplies Iowa's 60 limits, from Iowa's own reports. Look at the table at the next rebuild. The service names siims.support@iowadot.us for questions.
+- **Iowa** should fill its table of posted tons (table 6 of its nightly bridge service). It would replace the tons used now. Still 0 rows on 2026-12-24; `gen-bridge-weights.js` looks at every rebuild and says so when it has rows. The link isn't broken: whether a bridge is posted, and since when, is live in table 2. The service names siims.support@iowadot.us for questions.
+- **Tennessee, Alabama, Colorado:** the federal file has tons for 446, 258 and 79 more posted bridges, under the states' own truck names. Not used yet, see [BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md), "Other states with trucks of their own".
 - **West Virginia** has a second service with 2026 fields, [Bridges](https://services2.arcgis.com/xLpB90lOmCXYDAWo/arcgis/rest/services/Bridges/FeatureServer/3), that wasn't compared.
 - **Missouri**'s bridge layer has posting codes (S-1, SW-1, S-5 and others) without an explanation.
 - **Massachusetts**: a regional planning agency (Pioneer Valley) lists tons for 308 bridges. Not used: not the state's own.
