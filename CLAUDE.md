@@ -4,6 +4,10 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.688 - Bridges the owner looked at in Street View
+
+Merged bridges/route-check 868e807, plus I-35 in Austin (tools/bridge-roads.json). The answers: docs/BRIDGE_LOOKUPS.md. The "no sign seen" rule (owner, 2026-12-24): docs/RAIL_BRIDGES.md, `noSign` in tools/gen-rail-bridges.js. Known then: Truck Routes 0.1.3 could not add the truck bans to the owner's whole-US map ("Some truck bans were missing after adding them"); 0.1.4 is to fix it.
+
 ## 0.0.687 - Quicker truck route first, roads beneath bridges, Iowa's tons
 
 Merged bridges/route-check e080573. `quickFirst()` in truckroute.js: a route quicker by 5 minutes and 3% goes first, never one with more bridges that probably don't fit, and not one with higher or unknown tolls unless time matters most. "A OVER B" names and tools/bridge-roads.json (38 bridges settled by hand, each with a source): docs/BRIDGE_UPDATES.md rules 15-17. Iowa joins three sources: docs/BRIDGE_WEIGHTS.md assumption 32. Not done: Tennessee, Alabama, Colorado and New Jersey report trucks under names we don't read (same file, last section).

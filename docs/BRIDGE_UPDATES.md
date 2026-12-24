@@ -106,12 +106,13 @@ All 51 rows whose road beneath was an interstate were compared with the 2026 fed
 | 36 000000001001579 | 190IX RTE I190 BUFFALO | 13 ft 6 in | ERIE ST (clear: I 190) | 2026 federal file, a height for each road beneath: Erie St 13 ft at the lowest point, none for I-190, and Google Street View (2025-09, 2026-05), looked at by the owner: no height sign on I-190 either way |
 | 11 3RD ST TUNNEL | (new) I-395 northbound, 3rd St Tunnel | not listed | I 395, 12 ft 11 in | Google Street View (2026-10), found by the owner: a 13 ft 0 in sign over the northbound entrance |
 | 39 SCHRADER RD ARCH | (new) Schrader Rd, Chillicothe | not listed | SCHRADER RD, 10 ft 1 in | Google Street View (2024-06), found by the owner: a 10 ft 2 in sign on the arch under the CSX tracks |
+| 48 142270001513072 | IH 35 LOWER LEVEL (Manor Rd) | 13 ft 3 in | 13 ft 11 in | Google Street View (2024-11, 2024-03), signs read by the owner: 14 ft 0 in northbound and 14 ft 5 in southbound over the right lane; the low signs, 13 ft 1 in and 13 ft 9 in, are for the shoulder. The 2025-08 measurement (13.4 ft in one direction) is taken to be at the shoulder |
+| 48 142270001513071 | IH 35 LOWER LEVEL (E 32nd St) | 13 ft 5 in | 13 ft 11 in | Google Street View (2024-10, 2024-11), signs read by the owner: 14 ft 6 in northbound over the right lane, 13 ft 10 in there for the shoulder, and 14 ft 0 in southbound over the lanes. The same for its 13.4 ft |
 
 **Kept as they were:**
 
 | Bridge | Height | Why |
 |---|---|---|
-| I-35 lower level, Austin, at Manor Rd and E 32nd St | 13 ft 3 in, 13 ft 5 in | measured 2025-08: 13.4 ft in one direction at each. Signs southbound at Manor Rd: 14 ft 5 in and 13 ft 9 in (2024-03). The upper level isn't stopped |
 | I-43/94 under S Chase Ave, Milwaukee | 13 ft 5 in | measured 13.5 ft northbound, inspected 2025-10. The owner saw no sign, but a measured height wins |
 | I-93 north, Braintree MA | 13 ft 7 in | measured 13.6 ft, inspected 2025-06. The owner saw no sign, but a measured height wins |
 | I-278 at the Brooklyn Bridge | 13 ft 3 in | sign 12 ft 4 in, read by the owner: about 13 ft 4 in measured. A truck was seen under it |

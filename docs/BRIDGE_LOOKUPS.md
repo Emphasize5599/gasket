@@ -162,7 +162,7 @@ Made 2026-12-24. Every link was opened that day and lands on the truck's road wi
 ## Already found while checking the links
 
 You don't need to look these up. Put in the list on 2026-12-24 ([RAIL_BRIDGES.md](RAIL_BRIDGES.md)): US 29 Charlotte, US 87/287 Amarillo and US 231 Vincent.
-Not put in: I-35 in Austin, until it is known whether the edge signs are over a lane, and CA 110, because the 2026 federal file gives its 13.5 ft to the freeway, not to a ramp.
+I-35 in Austin was put in on 2026-12-24 after the owner’s answer: the edge signs are for the shoulder. Not put in: CA 110, because the 2026 federal file gives its 13.5 ft to the freeway, not to a ramp.
 
 | Where | Sign | What it would change |
 |---|---|---|

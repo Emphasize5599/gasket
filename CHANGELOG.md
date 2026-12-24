@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.688 — 2026-12-24
+
+- Truck routes open up on main roads where a bridge had no known height or a wrong one, after its signs were looked at in Street View: US 74 west of Charlotte, GA 400 and GA 13 in Atlanta, US 35 and US 23 in Chillicothe, US 97 in Bend, US 49 south of Jackson, US 231 in Alabama, US 460 in Virginia, US 87/287 north of Amarillo, the lower level of I-35 in Austin and others. Atlanta to Cumming is 11 miles shorter for a 13 ft 6 in truck.
+- A railroad bridge where someone looked and saw no height sign now counts as 14 ft 6 in (15 ft in Oregon), because lower ones must have a sign. A measured height always wins.
+- Two low spots no list had: the northbound I-395 tunnel in Washington DC (13 ft 0 in) and Schrader Rd in Chillicothe (10 ft 2 in).
+
 ## 0.0.687 — 2026-12-24
 
 - Truck routes: a clearly quicker route now comes first. Las Vegas to Phoenix started with one that was 53 miles and 43 minutes longer.
