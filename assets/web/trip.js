@@ -567,7 +567,36 @@
   // Per destination (owner, after 0.0.619): each destination along the way is "fill up near the end" (o.fullLegsAt: [d]),
   // "extra to drive around there" (o.extraAt: [{d, gal}]: arrive with the buffer plus gal, which is then burned there) or
   // "keep what I have" (nothing).
+  // A big tank (0.0.683): a semi's 120-240 gal in 0.1 gal steps over 1,000+ stations took minutes on a phone. First a rough
+  // plan over every station in steps of 1/240 tank, then the usual exact one over the stations that could win: those near
+  // the rough plan's stops, and the cheapest and handiest of every few miles. Anything the short list can't settle gets
+  // every station at 0.1 gal, as before. Cars (up to 40 gal) and EVs aren't changed.
+  var BIG_LEVELS = 400, ROUGH_LEVELS = 240, FEW = 120, AROUND = 30, SPREAD = 90;
   function optimize(o, priceFn, stopCostFn) {
+    var step = o.step || .1;
+    if (o.exact || o.cands.length <= FEW || o.capGal / step <= BIG_LEVELS + 1e-9 || (o.destinationCharges || []).length || o.chargeCurve) return optimizeAll(o, priceFn, stopCostFn);
+    var rough = optimizeAll(Object.assign({}, o, { step: o.capGal / ROUGH_LEVELS }), priceFn, stopCostFn), given = rough.fullLegsSkipped || rough.fillNearSkipped;
+    if (rough.ok && !given) {
+      var fine = optimizeAll(Object.assign({}, o, { cands: shortList(o, rough.stops, priceFn, stopCostFn) }), priceFn, stopCostFn);
+      if (fine.ok && !fine.fullLegsSkipped && !fine.fillNearSkipped) return fine;
+    }
+    return optimizeAll(o, priceFn, stopCostFn);
+  }
+  function shortList(o, stops, priceFn, stopCostFn) {
+    var keep = new Set(), span = Math.max(1, o.model.totalMi / SPREAD), bins = new Map();
+    stops.forEach(function (s) {
+      var near = o.cands.filter(function (c) { return Math.abs(c.d - s.c.d) <= AROUND; }), fill = Math.max(1, s.buyGal), all = function (c) { return (priceFn ? priceFn(c) : c.price) * fill + (stopCostFn ? stopCostFn(c) : (c.detourMin || 0) * .05 + (c.detourMi || 0) * .3); };
+      near.sort(function (a, b) { return all(a) - all(b); }).slice(0, 12).forEach(function (c) { keep.add(c); }); keep.add(s.c);
+    });
+    o.cands.forEach(function (c) {
+      var k = Math.floor(c.d / span), b = bins.get(k); if (!b) bins.set(k, b = {});
+      if (!b.p || c.price < b.p.price) b.p = c; if (!b.a || (c.detourMin || 0) < (b.a.detourMin || 0)) b.a = c;
+      if (c.citgo && (!b.r || c.price - (c.citgo.extra || 0) < b.r.price - (b.r.citgo.extra || 0))) b.r = c;
+    });
+    bins.forEach(function (b) { ['p', 'a', 'r'].forEach(function (k) { if (b[k]) keep.add(b[k]); }); });
+    return o.cands.filter(function (c) { return keep.has(c); });
+  }
+  function optimizeAll(o, priceFn, stopCostFn) {
     if (o.fillNearMi > 0) {   // no plan fills up that close: the old rule (any last stop fills the tank), and say so
       var r0 = optimize0(o, priceFn, stopCostFn); if (r0.ok) return r0;
       var far = optimize0(Object.assign({}, o, { fillNearMi: 0 }), priceFn, stopCostFn); if (!far.ok) return r0; far.fillNearSkipped = true; return far;

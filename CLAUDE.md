@@ -4,6 +4,16 @@ Current UX design brief: [docs/UX_CHARTER.md](docs/UX_CHARTER.md) records the ow
 
 UI screenshot tour (on demand, every screen at 412 px, light and dark): `tools/ui-tour`, Actions → UI screenshot tour; see [docs/UI_TOUR.md](docs/UI_TOUR.md). New UI tests can be added to its list in `tools/ui-tour/run.cjs`.
 
+## 0.0.683 - Planning speed on long truck trips
+
+Owner's log 2026-12-24T03:12Z (0.0.677, 2,788 mi round trip, 120 gal tank, 1,164 stations): routing took 67 s, but six time searches of 6-17 min each found nothing.
+- Hidden page: Chromium runs a hidden page's timers about once a second. Every `setTimeout(0)` pause between chunks (googletraffic projectAll/reuse/piece, routewx cooperate, timewindows, trafficflow, overnight, breathe) then cost ~1 s. Measured in a hidden Edge page, same 357 mi traffic read: 29.3 s before, 0.1 s after, same result. The phone itself wasn't measured; the log fits (no native request active, progress lines up to 1 s late). `UiWork.pause()` posts a message when `document.hidden`; `UiWork.paint()` doesn't wait for a frame a hidden page never draws. New chunked loops must use these, never a bare setTimeout(0). keylessgas.js still has one (shared with the companion's reader copies; every 25 areas).
+- trip.js `optimize` is now a wrapper of `optimizeAll`: above 400 fuel levels (40 gal at 0.1) and 120 stations it plans in 1/240-tank steps over all stations, then exactly over a short list (`shortList`: 12 best within 30 mi of each rough stop, cheapest / handiest / best reward of each of 90 stretches). Any failure or skipped fill rule falls back to every station. Not for EVs or destination charging. `o.exact` = the old way. 18 synthetic trips: worst $0.15, mean $0.03 more; 1.5-5x faster. Coarser rough steps cost up to $2.66, so not used.
+- TimeWindows.recommend: previews are checked against automatic declines at their real hours (tripui `windowCrossed`, returns `{crossed:[row]}`); crossed trips are passed over, never asked about unless all are (then up to 8 rows together). A finalist crossed only after full planning is passed over too, and more candidates are planned. Other changed conditions still ask at once.
+- windowModel reads all legs' traffic together; finalPlans reuse 10 -> 45 min; windowRejects reset per pass.
+- Not changed: 24 of the scan's 33 min was a Google check waiting to be done on the companion.
+Tests: slow-planning (release).
+
 ## 0.0.682 - Posted bridge weight limits
 
 Merged maps/bridge-weights (ac4e3c3, docs/BRIDGE_WEIGHTS.md): tools/gen-bridge-weights.js, bridgeweights-data.js, bridgeweights.js; matching is crossing() in lowbridges.js. Georgia, Arkansas, New York, North Carolina, Oregon and Missouri state no terms and are switched off until the owner decides; none of their data is in the repo. Tried on the owner's Umbrel through the full planner, 32 trips with and without the list: only Peotone (semi, 1.7 to 6.4 mi) and KY 100 (articulated bus, 1.9 to 8.4 mi) changed route. Not checked on a phone.
