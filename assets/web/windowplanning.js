@@ -658,5 +658,13 @@
    return null;}
   return {allowPast:allowPast,bindPast:bindPast,excluded:excluded,declines:declines,declining:declining,earlyFix:earlyFix,acceptRest:acceptRest,enabled:enabled,config:config,ready:ready,priorityConfirmed:function(){return priorityConfirmed(config());},confirmPriority:confirmPriority,current:current,bounds:bounds,validate:validate,modeHtml:modeHtml,html:html,bind:bind,configure:configure,review:review,arrivals:arrivals,reviewChanges:function(rows){return rows.length?review(rows):Promise.resolve(true);},readyFor:function(s){var found=s&&sessions.get(sessionKey(C.ownerFor?C.ownerFor(s):s.id,C.keyFor(s)));return fresh(found)&&found.reviewed;},clear:function(){sessions.clear();}};
  }
- root.WindowPlanning={init:init};
+ // A new trip keeps how you plan (rest rules, hours you won't leave every night), never another trip's dates: its windows
+ // used to stay, so a one-way trip was held to the arrival window of an older trip's last stop.
+ function carry(c){
+  if(!c)return null;var out={};['enabled','mode','priority','planningMode','earlyEnabled','delayMinutes'].forEach(function(k){if(c[k]!==undefined)out[k]=c[k];});
+  if(c.daytime)out.daytime=JSON.parse(JSON.stringify(c.daytime));if(c.overnight){out.overnight=JSON.parse(JSON.stringify(c.overnight));if(out.overnight.overrides)out.overnight.overrides=[];}
+  var hours=(c.noLeave||[]).filter(function(r){return !r.night;});if(hours.length)out.noLeave=JSON.parse(JSON.stringify(hours));
+  out.destinations=[];return out;
+ }
+ root.WindowPlanning={init:init,carry:carry};
 })(window);
