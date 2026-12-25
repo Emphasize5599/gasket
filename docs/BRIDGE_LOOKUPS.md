@@ -182,3 +182,17 @@ I-35 in Austin was put in on 2026-12-24 after the owner’s answer: the edge sig
 ## Source for New York's signs
 
 New York posts 1 ft less than the measured height when that is under 14 ft: Section 2B.108 of the state's sign rules, as quoted by a web search on 2026-12-24; the section itself wasn't read. It fits: 12'-3" on the sign, 13 ft 3 in in our list. Read directly: [NYSDOT instruction TSMI 20-01](https://dot.ny.gov/document/tsmi-20-01) says arch bridges with varying heights get a sign above each lane.
+
+## Height tags in the truck map that need a look (open, 2026-12-24)
+
+OpenStreetMap has these heights from surveys, so probably from signs, but the federal file measures much more. For each: what do the signs over the driving lanes say, and is the low one only over the shoulder? If they hold, the lower of lane sign and federal height goes into `heights` in tools/valhalla-sourced-limits.json. Until then the truck map keeps the low height, so taller trucks go around.
+
+| OSM way | Road | Tag | Under | Federal | Look |
+|---|---|---|---|---|---|
+| 1086711049 | I-95, Petersburg VA | 13 ft 1 in | Washington St | 14.5 ft, 14.2 on one of its three roads | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.228583,-77.395422&heading=347&pitch=10 |
+| 9323610 | I-91 north, Springfield MA | 12 ft 8 in | US 5 south | 16.4 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.074636,-72.583876&heading=63&pitch=10 |
+| 338119626 | I-91 south, Springfield MA | 12 ft 8 in | Route 83 ramps, 50 to 60 m from the way, then US 5 south | 14.2, then 16.4 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.077329,-72.580402&heading=0&pitch=10 and https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.075273,-72.582592&heading=244&pitch=10 |
+| 51799380 | I-91 north / US 5, Springfield MA | 12 ft 6 in | Route 83 ramps | 14.2 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.077191,-72.580329&heading=29&pitch=10 |
+| 96744635 | I-91 south, Springfield MA | 12 ft 6 in | US 5 ramp A, then I-91 ramp C | 15.7, then 14.4 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.083175,-72.579279&heading=172&pitch=10 and https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.082405,-72.579160&heading=179&pitch=10 |
+| 42763318 | I-91 south, West Springfield MA | 12 ft 6 in | Brush Hill Ave | 16.4 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.143184,-72.639601&heading=146&pitch=10 |
+| 40416268 | I-90 west, West Springfield MA | 12 ft 6 in | I-91, then Birnie Ave | 14.6, then 14.2 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.153295,-72.647416&heading=266&pitch=10 and https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.153342,-72.652876&heading=272&pitch=10 |
