@@ -941,7 +941,7 @@
     else h += '<label class="nf"><span>Speed curve<small>how its mileage drops at higher speeds' + esc(auto) + '</small></span><select id="gType"' + (k === 'h2' ? ' disabled' : '') + '>' + Object.keys(SP.TYPES).map(function (t) {
       return '<option value="' + t + '"' + ((c.type || 'car') === t ? ' selected' : '') + '>' + SP.TYPES[t].label + '</option>'; }).join('') + '</select></label></div>';
     h += tkExtra;   // 0.0.653 (owner): Brave's tank answer and its buttons right under the tank box, above Commercial truck
-    h += '<label class="nf chk"><span>Weigh stations as rest stops<small>For commercial trucks: include weigh facilities in rest-stop searches.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>' + RigUI.vehicleHtml(c, com);
+    h += '<label class="nf chk"><span>Weigh stations as rest stops<small>For commercial trucks: include weigh facilities in rest-stop searches.</small></span><input type="checkbox" id="gCommercialTruck"' + (c.commercialTruck === true ? ' checked' : '') + '></label>' + RigUI.vehicleHtml(c, com) + (window.DrivingHoursUI ? DrivingHoursUI.garageHtml(c) : '');
     // engine, transmission, drive, fuel and features: changed here (the Garage page's About this car only shows them)
     if(k==='ev'){
       var ep=c.propulsion||{};
@@ -1393,7 +1393,7 @@
       if ($('gTankYes')) $('gTankYes').onclick = function () { c.tankLookup.ok = true; c.tankSrc = 'from Brave Search · you confirmed it'; LG.info('car', 'Tank size confirmed: ' + c.tank + ' gal'); changed(); draw(); };
       if ($('gTankSee')) $('gTankSee').onclick = function () { tankFind(c, true); };
       if ($('gCommercialTruck')) $('gCommercialTruck').onchange = function () { if(this.checked)c.commercialTruck=true;else delete c.commercialTruck;changed(); };
-      RigUI.bindVehicle(ed.body, c, changed, draw);
+      RigUI.bindVehicle(ed.body, c, changed, draw); if (window.DrivingHoursUI) DrivingHoursUI.garageBind(c, changed);
       if ($('gType')) $('gType').onchange = function () { c.type = this.value; changed(); draw(); };
       if ($('gDcKw')) $('gDcKw').onchange = function () { var v = parseFloat(this.value); c.dcKw = v > 0 ? Math.round(v) : ''; c.dcKwSrc = c.dcKw ? 'you entered it' : ''; changed(); draw(); };
       if ($('gDcFind')) $('gDcFind').onclick = function () { if (c.dcKwSrc === 'you entered it') c.dcKwSrc = ''; dcFind(c, false); };

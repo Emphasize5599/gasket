@@ -10,7 +10,7 @@
   function clone(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
   // Worked out for, or answered about, the old trip. tankPrice: what you paid for the fuel you left the old start with.
   var DROP = ['legDepartures', 'hazardExclusions', 'allowPast', 'trafficJourney', 'trafficDateShiftPending', 'restScreen', 'restForecastExtensive',
-    'propulsionRoads', 'propulsionOffset', 'batteryStart', 'truckDetours', 'tankPrice', 'evTankPrice', 'h2TankPrice', 'returnTo', 'leaveFrom', 'timesPastAsk'];
+    'propulsionRoads', 'propulsionOffset', 'batteryStart', 'truckDetours', 'tankPrice', 'evTankPrice', 'h2TankPrice', 'returnTo', 'leaveFrom', 'timesPastAsk', 'hoursLeft'];
   // a stop's own facts; anything else on it (address choices, its old road) belongs to the old route
   var PLACE = ['address', 'label', 'short', 'lat', 'lng', 'placeId', 'fromLink', 'timeZone', 'osmPlace', 'stopRole', 'restId'];
   function place(p) { var o = {}; PLACE.forEach(function (k) { if (p[k] !== undefined) o[k] = clone(p[k]); }); return o; }

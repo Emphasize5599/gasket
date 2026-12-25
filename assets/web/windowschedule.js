@@ -117,6 +117,8 @@
  function restParts(parts,depart,leg,c,deadline,skipped){
   // 0.0.646: daytime rests (leg.daytime) go in first; nightly rests (c) then plan around them like a selected rest.
   if(leg&&leg.daytime&&leg.daytime.on&&DR)parts=DR.insert(parts,depart,leg.daytime,deadline);
+  // Truck drivers' hours (leg.hours) decide the 10-hour stops, so nightly rests stay out.
+  if(leg&&leg.hours)return root.DrivingHours.insert(parts,leg.hours);
   if(!c)return parts;
   var out=[],at=depart,notBefore=depart,nights=0,skip=new Set(skipped||[]),lastStop=null,
       selected=new Set(parts.filter(function(p){return p.kind==='rest'&&p.night;}).map(function(p){return p.night;}));
@@ -191,8 +193,10 @@
    (o.drivingRates||[]).forEach(function(r){minutes+=Math.max(0,Math.min(b,r.to)-Math.max(a,r.from))*r.rate*60;});
    return Math.max(0,minutes);
   }
+  var arrived=null;
   return base.map(function(t,i){
    var ctx=contexts[i]||{},depart=Math.max(clock,t.depart),parts=[],from=t.from;
+   if(ctx.hours&&arrived!=null)root.DrivingHours.stopped(ctx.hours.state,(depart-arrived)/MIN,true,ctx.hours.check);
    (p.stops||[]).filter(function(s){return s.c.d>t.from&&s.c.d<=t.to;}).slice().sort(function(a,b){return a.c.d-b.c.d;}).forEach(function(s){
     if(s.c.d>from)parts.push({kind:'drive',minutes:drive(from,s.c.d)});
     parts.push({kind:o.fuelKind==='ev'?'charge':'fuel',minutes:Trip.stopDelay(o,s)});from=s.c.d;
@@ -208,7 +212,7 @@
    }});
    var result=Object.assign({},t,{estimatedRestStops:restStops,depart:depart,arrive:arrive,ready:ready,waitMinutes:(depart-clock)/MIN,
     restMinutes:rest,restParts:estimated,missedRests:estimated.filter(function(p){return p.kind==='norest';})});
-   clock=ready;return result;
+   clock=ready;arrived=arrive;return result;
   });
  }
  function bind(host,o){
