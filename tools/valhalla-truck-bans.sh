@@ -9,7 +9,8 @@ trap 'docker rm -f "$WEB" >/dev/null 2>&1 || true; sudo rm -rf "$DATA"' EXIT
 # New Mexico is only for this test, so it isn't in the app's list.
 cat > "$DATA/start.js" <<'JS'
 const V = require('/app/server.js');
-const app = V.createApp({ areas: [{ id: 'us-new-mexico', name: 'New Mexico', path: 'north-america/us/new-mexico', bytes: 137262825, check: [[35.0844, -106.6504, 'US', 'NM']] }] });
+// The map server sometimes refuses GitHub for a while: wait 30, 60 and 90 s between tries, not 5, 10 and 15.
+const app = V.createApp({ retryMs: 30000, areas: [{ id: 'us-new-mexico', name: 'New Mexico', path: 'north-america/us/new-mexico', bytes: 137262825, check: [[35.0844, -106.6504, 'US', 'NM']] }] });
 app.boot(); app.ui.listen(3000, '0.0.0.0'); app.gateway.listen(8002, '0.0.0.0');
 JS
 chmod 755 "$DATA"
