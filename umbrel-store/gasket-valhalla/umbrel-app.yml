@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-valhalla
 category: Finance
 name: Gasket Truck Routes
-version: "0.1.5"
+version: "0.1.6"
 tagline: Truck routes for Gasket, worked out on your Umbrel
 icon: https://gasket.sanzone.net/gasket-icon.svg
 description: >-
@@ -19,11 +19,13 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8422
 gallery: []
 releaseNotes: >-
-  Two roads in New York open up for trucks up to 13 ft 6 in: I-678 north
-  under 14th Ave in Queens, and Express Drive North under the Sagtikos State
-  Parkway. The map had the heights on their signs, and New York posts 1 ft
-  less than measured. The app updates the map you already have when it
-  starts: no download and no new install.
+  Seven stretches of interstate open up for 13 ft 6 in trucks, after their
+  signs were looked at: I-91 at Springfield and West Springfield MA, I-90
+  west in West Springfield, and I-95 north in Petersburg VA. The 13 ft 1 in
+  sign in Petersburg is for the exit ramp, which now has that limit. Since
+  0.1.4, also two roads in New York: I-678 north under 14th Ave and Express
+  Drive North. The app updates the map you already have when it starts: no
+  download and no new install.
 dependencies: []
 path: ""
 defaultUsername: ""
