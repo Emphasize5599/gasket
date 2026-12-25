@@ -121,7 +121,7 @@
   var restWeatherUI=RestWeatherUI.init(A,{load:restWeather.load});
   window.addEventListener('cacheclear',function(){restWeather.clear();});
   var siteViews=window.SiteViews&&SiteViews.create(A,{call:call});   // pictures and links shared by rest stops and station scouting
-  var restUI=window.RestUI&&RestUI.init(A,{views:siteViews,
+  var restUI=window.RestUI&&RestUI.init(A,{views:siteViews,hoursOn:function(){return !!(hoursUI&&hoursUI.on());},
     dormant:function(){return savedPlanCurrent()&&!savedRestBrowsing;},activate:function(){savedRestBrowsing=true;},trafficEnabled:function(){return !!(traffic&&traffic.enabled()&&(!savedPlanCurrent()||savedRestBrowsing));},addDraft:restAddDraft,setTime:restSetTime,timingSaved:navRender,commit:restCommit,departLate:function(){var e=departWindowPassed();return e?{at:e,note:departWindowNote(e)}:null;},tolerance:function(d){return restTolerance(d);},trafficSegments:function(){return restSegments();},restTraffic:function(){return restTrafficCfg();},setRestTraffic:function(c){S.trip.restTraffic=Object.assign({},c,{sig:restSegSig()});A.save();},
     weather:function(stay){restWeatherUI.open(stay);},
     prepareForecasts:function(){if(!S.trip.trafficForecast&&(S.googleTraffic!==false||S.hereTraffic===true&&S.hereKey)){S.trip.trafficForecast=true;A.save();}},
@@ -401,6 +401,7 @@
   var windowStopClocks=StopClock.create({get:function(k){var r=A.KV.get('restplaces',k,180*86400000);return r&&r.v;},put:function(k,v){A.KV.put('restplaces',k,v);},fetch:async function(u){var r=await call('fetchJson',u);if(r.error)throw Error(r.error);return typeof r.body==='string'?JSON.parse(r.body):r;}});
   var windows=window.WindowPlanning&&WindowPlanning.init(A,{
     key:function(){return windowStateKey({id:activeKey(),trip:S.trip,speed:S.speed,route:route,alts:alts});},keyFor:windowStateKey,owner:function(){return S.carId;},ownerFor:function(s){return baseId(s.id);},pointZone:windowPointZone,timeZones:async function(){var owner=route,points=owner&&owner.stops||[];await windowStopClocks.load(points.filter(function(p){return Number.isFinite(p.lat)&&Number.isFinite(p.lng);}),function(){return route===owner;});if(route!==owner)throw Error('Trip locations changed while reading time zones.');return points.map(function(p){var z=p.timeZone||p.rest&&p.rest.site&&p.rest.site.timeZone||windowStopClocks.get(p);if(z)p.timeZone=z;return z;});},routes:windowRoutes,duskRoutes:function(i,t){return (choiceLists()[i]||[]).slice(0,3).map(function(a){var car=carModel(),key=JSON.stringify(car),held=duskBaseMemo.get(a);if(!held||held.key!==key){held={key:key,model:T.buildRoute(a,car)};duskBaseMemo.set(a,held);}var p=traffic&&traffic.profile(a,t);return {model:p?Traffic.overlay(held.model,p):held.model,trafficKnown:!!p};});},selected:function(i){return hzSel(i);},
+    hours:function(i){return hoursUI?hoursUI.windowHours(!i):null;},
     scheduleLegs:function(draft){
       var lists=choiceLists(),car=carModel(),vehicle=makeBaseOpts(model,[],hasFuel()?startFuel(model):Garage.tank(),rawRoute);
       return TripStops.groups(route).map(function(g){
@@ -733,7 +734,7 @@ function hazardOverlap(list){
   }
   function windowStateKey(s){
     var c=carOf(s.id),lists=s.route&&s.route.legs?s.route.legs.map(function(l){return l.alts;}):[s.alts||[]];
-    return VehicleCompare.key([VehicleCompare.profile(c),speedKey(s.speed),reviewTimingKey(s.route,s.trip),lists.map(function(list,i){return list.map(function(a){return RouteChoices.key(i,a);});})]);
+    return VehicleCompare.key([VehicleCompare.profile(c),speedKey(s.speed),reviewTimingKey(s.route,s.trip),lists.map(function(list,i){return list.map(function(a){return RouteChoices.key(i,a);});})].concat(window.DrivingHours&&s.trip&&s.trip.hoursLeft&&DrivingHours.rule(c)==='freight'?[[s.trip.hoursLeft,DrivingHours.settings(c)]]:[]));
   }
   // Rest sliders used to copy absolute departures into destination windows. Those
   // copies can survive a later trip start; they are not original destination windows.
@@ -763,6 +764,18 @@ function hazardOverlap(list){
     if(repaired.length)LG.info('timing','Generated rest windows reconciled with rest records',{sections:repaired.map(function(i){return i+1;})});
     if(changed.length){route.restEditing=true;restDraft=null;result=null;compareReviewed=0;A.save();LG.info('timing','Old rest clocks need new departure choices',{sections:changed.map(function(i){return i+1;}),keptSites:true,keptDestinationWindows:true});}
   }
+  // ---------- Truck drivers' hours (drivinghours.js, drivinghoursui.js; docs/DRIVING_HOURS.md) ----------
+  var hoursLines=new WeakMap();
+  var hoursUI=window.DrivingHoursUI&&DrivingHoursUI.init(A,{allowed:function(){return !tmpl&&KIND()!=='ev';},car:function(){return Garage.car();},trip:function(){return S.trip;},route:function(){return route;},model:function(){return model;},result:function(){return result;},state:restClockState,
+    ends:function(){var p=route&&route.stops;return p&&p.length?[p[0],p[p.length-1]]:[{address:S.trip.from},{address:S.trip.to}];},
+    day:function(){var t=NaN;if(windows&&windows.enabled())try{t=windows.bounds(true).depart.start;}catch(e){}return new Date(Number.isFinite(t)?t:departAt().getTime()).toDateString();},
+    departAt:function(){return departAt().getTime();},deadlines:function(){return windows&&windows.enabled()?windows.arrivals():[];},save:function(){A.save();},gate:function(){gateTabs();},
+    changed:function(){if(!result)return;if(windows&&windows.enabled())result=null;else if(result.plan.ok&&!result.plan.lite)recompute();},refresh:function(){if(result&&result.plan.ok)recompute();if(result)keepScroll(showResult);navRender();},openTiming:function(){step=ST_TIMING;renderStep();},
+    search:function(m,f,control){return restUI.corridor(m,f,control);},add:restAddDraft,remove:restRemoveDraft,setTime:restSetTime,commit:restCommit,prepare:function(i){if(result&&result.plan&&result.plan.stops)restDraft=null;route.restEditing=true;return restPrepareTiming(i);},roadSeconds:function(){return parseFloat(rawRoute&&rawRoute.duration)||0;},
+    truckStop:function(c){return DrivingHours.truckStop(c.station.name,c.chain||window.Restrooms&&Restrooms.chainOf(c.station.name,c.station.website))&&!scoutSkip([c]).length;},
+    at:function(m,d){var line=hoursLines.get(m);if(!line){line=TruckRoute.measure(m.pts.map(function(x){return Array.isArray(x)?x:[x.lat,x.lng];}));hoursLines.set(m,line);}var p=TruckRoute.at(line,d/m.totalMi*line.length);return {lat:p[0],lng:p[1]};},
+    traffic:async function(stops){if(!traffic||!traffic.enabled())return null;var owner=route,m=await trafficPrepare(rawRoute,T.buildRoute(rawRoute,carModel()),departAt().getTime(),{stops:stops,waits:[],waitAt:null,phase:'driving-hours',valid:function(){return route===owner;}});if(m.trafficUnavailable)throw Error(m.trafficUnavailable.reason);return m;},
+    when:function(t,d){var ends=model&&model.legEnds||[],i=ends.findIndex(function(x){return d<=x;}),z=windowPointZone(Math.max(0,i)),o={weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short'};if(window.WindowClock&&WindowClock.zone(z))o.timeZone=z;return new Date(t).toLocaleString([],o);},endName:function(){return stopName(route.stops[route.stops.length-1]);}});
   function windowDaytime(c){return window.DaytimeRest&&DaytimeRest.on(c)?DaytimeRest.defaults(c.daytime):null;}
   // Stops: the daytime rests the plan made room for, when you could reach each (from your windows) and a way to look for
   // places to take them (the rest finder, only when you ask: TODO 75). Nothing is searched for this card itself.
@@ -895,26 +908,26 @@ return conditions;
     if(a&&hi<a.start)return {why:'early',leg:i,ms:a.start-hi};if(a&&lo>a.end)return {why:'late',leg:i};}return null;}
   function windowTimeline(o,p){
     // 0.0.646: daytime rests (windowPlan.daytime) are planned through the same rest timeline as nightly rests.
-    var c=windows.config(),day=windowDaytime(c);if(c.planningMode!=='overnight'&&!day)return T.scheduleTimeline(o,p);
-    var arrivals=windows.arrivals(),nightly=c.planningMode==='overnight'?Overnight.defaults(c.overnight):null,ends=o.model.legEnds;
+    var c=windows.config(),day=windowDaytime(c),hrs=hoursUI&&hoursUI.windowHours(true);if(c.planningMode!=='overnight'&&!day&&!hrs)return T.scheduleTimeline(o,p);
+    var arrivals=windows.arrivals(),nightly=c.planningMode==='overnight'&&!hrs?Overnight.defaults(c.overnight):null,ends=o.model.legEnds;
     return WindowSchedule.plannedTimeline(o,p,(ends&&ends.length?ends:[o.model.totalMi]).map(function(_,i){
       var group=TripStops.group(route,i),key=group&&TripStops.nightKey(route,group),skips=(c.driveThroughNights&&c.driveThroughNights[key]||[]).slice();
       // A selected rest already contributes its real stay to this group.
       if(group)route.stops.slice(group.start+1,group.end+1).forEach(function(p){if(p.rest&&p.rest.nightDate)skips.push(p.rest.nightDate);});
-      return {zone:windowPointZone(i),point:route.stops[i],nightly:nightly,daytime:day,deadline:arrivals[i]&&arrivals[i].end,skips:skips};
+      return {zone:windowPointZone(i),point:route.stops[i],nightly:nightly,daytime:day,deadline:arrivals[i]&&arrivals[i].end,hours:hrs,skips:skips};
     }));
   }
   function windowRestPreview(row,m,session){
     var c=windows.config(),day=windowDaytime(c),night=c.planningMode==='overnight';
-    if(!night&&!day||!route||!(m.durationSec>0))return null;
-    var i=row.leg, context=(session.restPreviews||(session.restPreviews=[]))[i];
+    var i=row.leg,hrs=hoursUI&&hoursUI.windowHours(!i);if(!night&&!day&&!hrs||!route||!(m.durationSec>0))return null;
+    var context=(session.restPreviews||(session.restPreviews=[]))[i];
     if(!context){
       var g=TripStops.group(route,i),key=g&&TripStops.nightKey(route,g),skips=(c.driveThroughNights&&c.driveThroughNights[key]||[]).slice();
       if(g)route.stops.slice(g.start+1,g.end+1).forEach(function(p){if(p.rest&&p.rest.nightDate)skips.push(p.rest.nightDate);});
       var zone=windowPointZone(i)||c.windowTimes&&c.windowTimes.zones&&c.windowTimes.zones[i],arrival=windows.arrivals()[i];
       context=session.restPreviews[i]={zone:zone,point:route.stops[i],midpointRest:true,daytime:day,nightly:night?session.previewNightly||(session.previewNightly=Overnight.defaults(c.overnight)):null,deadline:arrival&&arrival.end,skips:skips};
     }
-    var parts=WindowSchedule.restParts([{kind:'drive',minutes:m.durationSec/60}],row.depart,context,context.nightly,context.deadline==null?Infinity:context.deadline,context.skips);
+    context.hours=hrs;var parts=WindowSchedule.restParts([{kind:'drive',minutes:m.durationSec/60}],row.depart,context,context.nightly,context.deadline==null?Infinity:context.deadline,context.skips);
     var drive=0,out=[];
     parts.forEach(function(part){
       if(part.kind==='drive'){drive+=part.minutes;return;}
@@ -926,7 +939,10 @@ return conditions;
     return out;
   }
   function windowRestRange(i,t){
-    var c=windows.config(),day=windowDaytime(c);if(c.planningMode!=='overnight'){if(!day)return {min:0,max:0};var n=DaytimeRest.points(Math.max(0,(t.arrive-t.depart)/60000),day).length*day.minutes;return {min:0,max:n};}
+    var c=windows.config(),day=windowDaytime(c),hrs=hoursUI&&hoursUI.windowHours(!i);
+    // hours used on earlier legs, and fuel stops that count as breaks, can move this either way
+    if(hrs){var hr=DrivingHours.insert([{kind:'drive',minutes:Math.max(0,(t.arrive-t.depart)/60000)}],hrs).reduce(function(n,p){return p.kind==='rest'?n+p.minutes:n;},0),dr=day?DaytimeRest.points(Math.max(0,(t.arrive-t.depart)/60000),day).length*day.minutes:0;return {min:Math.max(0,hr-30),max:hr+dr+(i?DrivingHours.RULES.freight.off+hrs.check+30:0)};}
+    if(c.planningMode!=='overnight'){if(!day)return {min:0,max:0};var n=DaytimeRest.points(Math.max(0,(t.arrive-t.depart)/60000),day).length*day.minutes;return {min:0,max:n};}
     var g=TripStops.group(route,i),skips=g&&c.driveThroughNights&&c.driveThroughNights[TripStops.nightKey(route,g)]||[],
       parts=WindowSchedule.restParts([{kind:'drive',minutes:Math.max(0,(t.arrive-t.depart)/60000)}],t.depart,{zone:windowPointZone(i),point:route.stops[i]},Overnight.defaults(c.overnight),Infinity,skips),
       rest=parts.filter(function(p){return p.kind==='rest';}).reduce(function(n,p){return n+p.minutes;},0);
@@ -1969,7 +1985,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(step===ST_COMPARE&&restPending()&&$('tNext'))$('tNext').textContent='Set rest departure times';
     else if(step===ST_STOPS&&restPending()&&$('tNext'))$('tNext').textContent=restTimingAction();
     else if(step===ST_STOPS&&route&&route.priceRestReview&&$('tNext'))$('tNext').textContent='Choose rest stops';
-    if ($('tNext')) $('tNext').onclick = async function () {if(step===ST_STOPS&&restPending()){restUI.calculate();return;}if(onPlan(step)&&failedPlan()){if(basicMode()){editBasicDefaults(Garage.car(),function(){renderStep();});return;}if(step===ST_ADJ&&evRecovery&&evRecovery.base===result&&evRecovery.options.length)step=ST_STOPS;else step=ST_PARAMS;renderStep();return;} if (speedMode()) { leaveSpeedMode(); return; }if(recommendationActive()){stopRecommendations();choiceComplete=true;renderStep();return;} if(step===ST_HAZ&&windows&&windows.enabled()){if(windows.ready())advance(ST_COMPARE);else windows.review();return;} if (step === ST_HAZ && hzLeg < hzLegs() - 1) { var i=hzLeg,a=hzAlts(i)[hzSel(i)];if(await hzConfirmRisk(a,i,function(){return step===ST_HAZ&&hzLeg===i&&hzAlts(i)[hzSel(i)]===a;}))hzGoLeg(i + 1); return; } advance(nextStep(step)); };
+    if ($('tNext')) $('tNext').onclick = async function () {if(!speedMode()&&hoursNext()){hoursUI.add(false);return;}if(step===ST_STOPS&&restPending()){restUI.calculate();return;}if(onPlan(step)&&failedPlan()){if(basicMode()){editBasicDefaults(Garage.car(),function(){renderStep();});return;}if(step===ST_ADJ&&evRecovery&&evRecovery.base===result&&evRecovery.options.length)step=ST_STOPS;else step=ST_PARAMS;renderStep();return;} if (speedMode()) { leaveSpeedMode(); return; }if(recommendationActive()){stopRecommendations();choiceComplete=true;renderStep();return;} if(step===ST_HAZ&&windows&&windows.enabled()){if(windows.ready())advance(ST_COMPARE);else windows.review();return;} if (step === ST_HAZ && hzLeg < hzLegs() - 1) { var i=hzLeg,a=hzAlts(i)[hzSel(i)];if(await hzConfirmRisk(a,i,function(){return step===ST_HAZ&&hzLeg===i&&hzAlts(i)[hzSel(i)]===a;}))hzGoLeg(i + 1); return; } advance(nextStep(step)); };
     // Two or more ticked vehicles (or plans): Next plans them all; Back is the usual Back (untick or ✕ to drop one).
     if(step===ST_COMPARE&&!restPending()&&queueEngine&&queueEngine.state().jobs.length>1&&$('tNext')){$('tNext').textContent='Plan queued vehicles';$('tNext').disabled=compareLocked();$('tNext').onclick=queueStart;}
     if(basicMode()&&step!==ST_GARAGE){
@@ -2061,7 +2077,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     }
     if (k === ST_TIMING) {
       var tollError=AutoTrip.tollInputError(tollPreference(),planningPriority(Garage.car()));if(tollError){flag($('tTollMax'),'box',tollError);return false;}
-      var tm = timesNeed(); if (tm) { flag($(tm.id), 'box', tm.msg); return false; }
+      var tm = timesNeed(); if (tm) { if(tm.id==='tHours')hoursUI.redraw(); flag($(tm.id), 'box', tm.msg); return false; }
       if(!basicMode()&&model&&planningPriority(Garage.car())==='time'&&!tollRoutesReady()){flag($('tUpdateTollRoutes')||$('tTolls'),'pick','Check toll prices or update routes for your toll preference.');return false;}
       return true;
     }
@@ -2241,7 +2257,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         '<div class="dt-row"><input type="datetime-local" id="tDepart" value="' + esc(S.trip.departNow ? localNow() : futureDepart() ? localStamp(+futureDepart()) : '') + '"><button type="button" class="btn tonal sm" id="tNow">Now</button></div></div>' +
         '<div class="field' + (t.returnTrip ? '' : ' hidden') + '" id="tBackAutoBox"><div class="lbl">Head back right away<small>Starts the way back as soon as you arrive; the weather on that leg is worked out for then. Off: pick when you\'ll head back.</small></div>' + sw('tBackAuto', backAuto()) + '</div>' +
         '<div class="field col' + (t.returnTrip && !backAuto() ? '' : ' hidden') + '" id="tBackBox"><div class="lbl">Head back<span class="req" aria-label="required">*</span><small>When you\'ll start the way back, for the weather on that leg.</small></div>' +
-        '<input type="datetime-local" id="tBackAt" value="' + esc(t.backAt || '') + '"></div>' + '</div>' + (windows?windows.html():'');
+        '<input type="datetime-local" id="tBackAt" value="' + esc(t.backAt || '') + '"></div>' + '</div>' + (hoursUI?hoursUI.timingHtml():'') + (windows?windows.html():'');
     }
     if (k === ST_PARAMS) {
       fuel(); // apply a newly selected demo car's fuel before rendering inputs
@@ -2400,7 +2416,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   }
   /** 0.0.454: Timing (priority, timing mode, leaving / head back, time windows). */
   function bindTiming() {
-    bindPlanningCard();
+    bindPlanningCard();if(hoursUI)hoursUI.bindTiming($('tpS'+ST_TIMING)||tpBody());
     var dEl = $('tDepart'), bEl = $('tBackAt'), minNow = function () { dEl.min = bEl.min = pastTrip() ? '' : localNow(); };
     minNow(); dEl.addEventListener('focus', minNow); bEl.addEventListener('focus', minNow);
     if(traffic)traffic.bind();if(windows){windows.bind();if(windows.enabled())$('tBackBox').classList.add('hidden');}
@@ -2569,14 +2585,14 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   /** When you're leaving: the saved time if it's still ahead, else now. */
   /** Leaving (and, on a round trip without "right away", Head back) must be filled in, in the future, in order. */
   function timesNeed() {
-    if(windows&&windows.enabled()){var error=windows.validate();return error?{id:'twConfigure',msg:error}:null;}
+    var hrs=hoursUI&&hoursUI.need();if(windows&&windows.enabled()){var error=windows.validate();return error?{id:'twConfigure',msg:error}:hrs||null;}
     if (!futureDepart()) return { id: 'tDepart', msg: 'When are you leaving? (Now fills in this minute.)' };
     if (S.trip.returnTrip && !backAuto()) {
       var b = S.trip.backAt ? new Date(S.trip.backAt).getTime() : NaN;
       if (isNaN(b)) return { id: 'tBackAt', msg: 'When will you head back?' };
       if (b <= futureDepart().getTime()) return { id: 'tBackAt', msg: 'Head back after you leave.' };
     }
-    return null;
+    return hrs || null;
   }
   // "Now" means leaving now, however long you look around first: kept at this minute until you pick a time yourself
   setInterval(function () {
@@ -4067,7 +4083,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       bg.querySelector('[data-leave="keep"]').focus();
     });
   }
-  function modeRests(){var c=windows.config();return c.planningMode==='overnight'||!!(window.DaytimeRest&&DaytimeRest.on(c));}
+  function modeRests(){var c=windows.config();return c.planningMode==='overnight'||!!(window.DaytimeRest&&DaytimeRest.on(c))||!!(hoursUI&&hoursUI.on());}
   /**
    * Makes the new trip: its roads, then its saved record, and only then deletes the old one (del). Until it is saved the old
    * record isn't touched, and if anything fails the old trip is put back on screen as it was.
@@ -5622,6 +5638,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   /** Top-ups, trip cost, and the drive back — cheap to redo when you change the top-up choice. */
   function recompute() {
     var r = result, p = r.plan, o = r.opts;
+    if(hoursUI)hoursUI.apply(r);
     if(p.ok&&restWaits(o.model).length){var issues=restPlanIssues(o,p);if(issues.length){p.ok=false;p.restTimingInvalid=true;p.propulsionReason=issues.join(' ');}else r.schedule=T.scheduleTimeline(o,p).map(function(t,i){var l=route.legs&&route.legs[i];return Object.assign(t,{raw:l&&l.alts[l.sel],index:l&&l.sel||0});});}
     r.tops = p.ok && !p.lite && fullEndOn() ? T.topUps(Object.assign({}, o, { cands: p.cands }), p, r.topMi).slice(0, 4) : [];
     if (r.topSel >= r.tops.length) r.topSel = -1;
@@ -5674,7 +5691,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
 
     queueStopsSnapshot();
     var r = result;
-    if(restPending()){var rests=restRows(),summary='<div class="card"><h3>Adding rest stops</h3><p class="lead keep">'+(restUI&&restUI.nightly()?'Choose when to leave each rest to see the next night.':'Keep adding stops, then choose when to leave each one.')+'</p>'+(route.restPlanError?'<p class="warn" role="alert">'+esc(route.restPlanError)+'</p><button class="btn tonal" data-rest-fix-windows>Review trip time windows</button>':'')+(route.restStartAdjustment?'<p class="lead keep">First-leg start moved earlier within your window to '+esc(new Date(S.trip.depart).toLocaleString())+' to keep your original later-leg departures.</p>':'')+rests.map(function(x){return '<p><b>'+esc(x.point.short||x.point.label)+'</b> · about '+Math.round((x.rest.roughDrivingMinutes||0)+x.rest.minimumRest)+' min added, including '+x.rest.minimumRest+' min rest</p>';}).join('')+'<p class="lead small keep">'+'Fuel planning waits until you finish rest timing. Arrival estimates reuse your previous fuel stops; final planning checks range and discovers missing stations if needed.'+'</p></div>';put(summary);[el,ea].filter(Boolean).forEach(function(host){var fix=host.querySelector('[data-rest-fix-windows]');if(fix)fix.onclick=function(){step=ST_TIMING;renderStep();};});var active=step===ST_STOPS?el:ea;if(active){active.insertAdjacentHTML('beforeend',(autoPriority()?automaticRefreshTile():'')+restUI.tile());restUI.bind(active);}routeGate();return;}
+    if(restPending()){var rests=restRows(),summary=(hoursUI?hoursUI.failedHtml():'')+'<div class="card"><h3>Adding rest stops</h3><p class="lead keep">'+(restUI&&restUI.nightly()?'Choose when to leave each rest to see the next night.':'Keep adding stops, then choose when to leave each one.')+'</p>'+(route.restPlanError?'<p class="warn" role="alert">'+esc(route.restPlanError)+'</p><button class="btn tonal" data-rest-fix-windows>Review trip time windows</button>':'')+(route.restStartAdjustment?'<p class="lead keep">First-leg start moved earlier within your window to '+esc(new Date(S.trip.depart).toLocaleString())+' to keep your original later-leg departures.</p>':'')+rests.map(function(x){return '<p><b>'+esc(x.point.short||x.point.label)+'</b> · about '+Math.round((x.rest.roughDrivingMinutes||0)+x.rest.minimumRest)+' min added, including '+x.rest.minimumRest+' min rest</p>';}).join('')+'<p class="lead small keep">'+'Fuel planning waits until you finish rest timing. Arrival estimates reuse your previous fuel stops; final planning checks range and discovers missing stations if needed.'+'</p></div>';put(summary);[el,ea].filter(Boolean).forEach(function(host){var fix=host.querySelector('[data-rest-fix-windows]');if(fix)fix.onclick=function(){step=ST_TIMING;renderStep();};});var active=step===ST_STOPS?el:ea;if(active){active.insertAdjacentHTML('beforeend',(autoPriority()?automaticRefreshTile():'')+restUI.tile());restUI.bind(active);}routeGate();return;}
     if(adjustError&&!busy){put('<div class="msg err">'+esc(adjustError)+'</div>');routeGate();return;}
     [ST_ADJ, ST_STOPS].forEach(function (k) { if (built[k]) { built[k].result = result; built[k].model = model; } });
     if (!r && loadingTrip) { put(skelStops('Opening your trip'), skelAdjust('Opening your trip')); return; }
@@ -5759,7 +5776,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (p.ok&&!autoPriority()) {renderTripSpeed();startDetSweep();}
     if(el&&!p.ok&&el.querySelector('.scout-fail'))scoutUI.bindFail(el,scoutData());
     if ($('tsStopsH')) $('tsStopsH').onclick = function () { r.stopsShut = r.stopsShut === false; keepScroll(showResult); };
-    bindStops();if(restUI){var restHost=$('tsResults');if(restHost&&!restHost.querySelector('[data-rest-tile]')){restHost.insertAdjacentHTML('afterbegin',(autoPriority()?automaticRefreshTile():'')+daytimeTile()+restUI.tile());restUI.bind(restHost);var dayFind=$('tDayFind');if(dayFind)dayFind.onclick=function(){var f=restHost.querySelector('[data-rest-find]');if(f){f.click();f.scrollIntoView({block:'nearest'});}var tile=restHost.querySelector('[data-rest-tile]');if(tile&&!f)tile.scrollIntoView({block:'nearest'});dayFind.disabled=true;};}}
+    bindStops();if(restUI){var restHost=$('tsResults');if(restHost&&!restHost.querySelector('[data-rest-tile]')){restHost.insertAdjacentHTML('afterbegin',(autoPriority()?automaticRefreshTile():'')+(hoursUI?hoursUI.html(r,'stops'):'')+daytimeTile()+restUI.tile());if(hoursUI){hoursUI.bind(restHost,r);if(step===ST_STOPS&&hoursUI.wants(r))navRender();}restUI.bind(restHost);var dayFind=$('tDayFind');if(dayFind)dayFind.onclick=function(){var f=restHost.querySelector('[data-rest-find]');if(f){f.click();f.scrollIntoView({block:'nearest'});}var tile=restHost.querySelector('[data-rest-tile]');if(tile&&!f)tile.scrollIntoView({block:'nearest'});dayFind.disabled=true;};}}
     if (A.qify) { if (el) A.qify(el); if (ea) A.qify(ea); }
     sheetSize();
     routeGate();
@@ -6061,7 +6078,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       (p.ok ? '<div><b>' + stops + '</b><span>' + (KIND() === 'ev' ? 'charging' : 'fuel') + ' stop' + (stops === 1 ? '' : 's') + '</span></div>' : '') +
       (p.ok ? '<div><b>~' + glue(fmtDur(charging * 60)) + '</b><span>'+(KIND()==='ev'?'charging':'refueling')+' '+A.qBtn(KIND()==='ev'?'Estimated charging time, excluding queues.':'Estimated pumping time at 8 gal/min for liquid fuel or 1 kg/min for hydrogen. Trip comparisons also allow 3 minutes per stop for payment and nozzle setup, plus detours. Queues, breaks and slow equipment are not included.')+'</span></div>' : '') + '</div>';
     if (!p.ok) return h + '<div class="msg err">No plan works yet — go back to Stops.</div>';
-    var itinerary=scheduleHtml(r);if(itinerary)h+='<details class="disclosure-tile trip-itinerary" id="tItinerary"><summary>Trip itinerary</summary>'+itinerary+'</details>';h+=trafficDepartureHtml(r);
+    var itinerary=scheduleHtml(r);if(itinerary)h+='<details class="disclosure-tile trip-itinerary" id="tItinerary"><summary>Trip itinerary</summary>'+itinerary+'</details>';h+=(hoursUI?hoursUI.html(r,'depart'):'')+trafficDepartureHtml(r);
     h += '<button class="btn tonal" id="tChooseDirections">Directions by leg or individual stop</button>';
     var t = p.totals, out = summary||r.acc.legs[0], ph = summary ? null : phevCost(r, out);
     var costQ = summary?'Fuel or energy used on this leg, valued at the running average cost in your tank or battery. Purchases at a destination belong to the leg arriving there.':'The ' + out.burnGal.toFixed(1) + ' ' + UN() + ' this drive uses: what\'s already in your ' + (KIND() === 'ev' ? 'battery' : 'tank') + ' at ' + priceText(r.startPrice) + '/' + UN() +
@@ -6526,6 +6543,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     finally{end();trafficRefreshing=false;if(route===owner&&activeKey()===car&&!$('trip').classList.contains('hidden'))renderStep();}
   }
   function bindDeparture() {
+    if(hoursUI&&$('tdHours'))hoursUI.bind($('tdHours'),result);
     if(restUI&&restUI.bindItinerary)restUI.bindItinerary(document.querySelector('#tItinerary'),departureItineraryPoints);
     document.querySelectorAll('[data-depart-scope]').forEach(function(b){b.onclick=function(){departScope=b.dataset.departScope;renderStep();};});
     if($('tDepartLeg'))$('tDepartLeg').onchange=function(){departLeg=+$('tDepartLeg').value;renderStep();};
@@ -6887,7 +6905,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       S.trip.altCompare=false;S.trip.restRoutes=false;S.trip.backAuto=true;S.trip.evDestinations=null;
       S.trip.fuel=null;S.trip.milesLeft='';
     }
-    S.trip.link = link || ''; S.trip.from = ''; S.trip.to = ''; S.trip.via = []; S.trip.returnTrip = false; S.trip.arrivals = null; delete S.trip.returnTo;delete S.trip.propulsionRoads;delete S.trip.propulsionOffset;delete S.trip.batteryStart; delete S.trip.truckRoads; delete S.trip.truckDetours; truckFail = null; truckAt = null; if (link) S.trip.src = 'link';
+    S.trip.link = link || ''; S.trip.from = ''; S.trip.to = ''; S.trip.via = []; S.trip.returnTrip = false; S.trip.arrivals = null; delete S.trip.returnTo;delete S.trip.propulsionRoads;delete S.trip.propulsionOffset;delete S.trip.batteryStart; delete S.trip.truckRoads; delete S.trip.truckDetours; delete S.trip.hoursLeft; truckFail = null; truckAt = null; if (link) S.trip.src = 'link';
     if (link) autoRoute = true;   // a link shared from Google Maps: its routes come by themselves
     A.save();
     openTrip(Garage.need && Garage.need() ? ST_GARAGE : link ? ST_ROUTE : ST_GARAGE);
@@ -7187,6 +7205,8 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     return { offsets: JSON.parse(JSON.stringify(st.offsets || {})), all: st.all, bufMi: result ? result.bufMi : null };
   }
   var dotsHidden = false;
+  /** Next on Stops adds the 10-hour stops and breaks still missing from the trip. */
+  function hoursNext(){return step===ST_STOPS&&!restPending()&&!!hoursUI&&hoursUI.wants(result);}
   function backMode() {
     if(queueWorking||step===ST_COMPARE&&queueEngine&&queueEngine.state().jobs.length>1)return;
     if(step===ST_HAZ&&routeReview){var b=$('tBack'),n=$('tNext');if(b)b.textContent='No';if(n){n.classList.remove('busy');n.textContent='Yes';}return;}
@@ -7202,6 +7222,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if (n && !n.classList.contains('busy') && n._sub !== on) { n._sub = on; n.textContent = on ? 'Save adjustments' : 'Next'; }
     if(n&&!on&&step===ST_COMPARE&&restPending())n.textContent='Set rest departure times';
     if (n && !on && step === ST_STOPS && restPending()) n.textContent = restTimingAction();
+    if (n && !on && hoursNext()) n.textContent = 'Add driving-hours stops';
   }
   /** Save and continue: keep the speeds and close the per-road sliders. */
   function leaveSpeedMode() {
@@ -7724,7 +7745,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     compareEntries.delete(key);if(compareOwner===key)compareOwner=baseId(key);if(planKey===key)planKey=null;if(queueEngine)queueEngine.select(queueEngine.state().jobs.map(function(j){return j.id;}).filter(function(x){return x!==key;}));
     comparePersist();queueEstimateMemo=null;step=ST_COMPARE;renderStep();
   }
-  window.__trip = { roadFuel: roadFuel, tripData: tripData, truckTrip: truckTrip, truckTolls: truckTolls, tripSummary: function () { return model && result ? tripSummary() : null; }, timesNeed: timesNeed, holdCompareLock:function(on){compareCalculating=!!on;}, call: call, callP: callP, open: openTrip, steps:{ROUTE:ST_ROUTE,TIMING:ST_TIMING,PARAMS:ST_PARAMS,HAZ:ST_HAZ,COMPARE:ST_COMPARE,DEPART:ST_DEPART,SCOUT:ST_SCOUT}, comparison:function(){compareCapture();return {selected:activeKey(),rows:compareRows(),view:compareView};},addMode:function(id){return compareAddMode(id);},removeMode:function(id){compareRemoveMode(id);}, relogo: function () {
+  window.__trip = { hours: hoursUI, result: function () { return result; }, roadFuel: roadFuel, tripData: tripData, truckTrip: truckTrip, truckTolls: truckTolls, tripSummary: function () { return model && result ? tripSummary() : null; }, timesNeed: timesNeed, holdCompareLock:function(on){compareCalculating=!!on;}, call: call, callP: callP, open: openTrip, steps:{ROUTE:ST_ROUTE,TIMING:ST_TIMING,PARAMS:ST_PARAMS,HAZ:ST_HAZ,COMPARE:ST_COMPARE,DEPART:ST_DEPART,SCOUT:ST_SCOUT}, comparison:function(){compareCapture();return {selected:activeKey(),rows:compareRows(),view:compareView};},addMode:function(id){return compareAddMode(id);},removeMode:function(id){compareRemoveMode(id);}, relogo: function () {
       drawn = {};
       if (result && onPlan(step)) keepScroll(renderResults);
       if (model && ord(step) >= ST_ADJ && map.hasLayer(layer)) drawRoute();

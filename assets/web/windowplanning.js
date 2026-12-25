@@ -163,7 +163,7 @@
      function skippedWaits(i){return exclusions('noLeaveSkips',i);}
      schedule=WindowSchedule.bind(calendar,{now:function(){var pc=Object.assign({},c,{allowPast:pastBox&&pastBox.checked,clockVersion:2,windowTimes:{depart:{start:value('twDepart').start}}});try{return floor(pc);}catch(e){return Date.now();}},clock24:A.S.clock24,zone:zones[0],endZone:zones[zones.length-1],starts:c.visualStarts||[],esc:A.esc,read:read,write:write,rules:rules,skippedNights:skippedNights,skippedWaits:skippedWaits,setNight:function(i,date,skip){setExclusions('driveThroughNights',i,[date],skip);},setWait:function(i,keys,skip){setExclusions('noLeaveSkips',i,keys,skip);},onIssues:function(issues){visualIssues=issues;updateGate();},legs:legs.map(function(leg,i){
       var location={zone:zones[leg.start],point:leg.point};
-      return {zone:location.zone,point:leg.point,endPoint:leg.endPoint,skippedWaits:function(){return skippedWaits(i);},estimate:function(t){location.daytime=root.DaytimeRest&&DaytimeRest.on(c)?dayRead(b):null;return WindowSchedule.restParts(timedParts(i,t),t,location,scheduleNight(),read(i).ae||Infinity,skippedNights(i));}};
+      return {zone:location.zone,point:leg.point,endPoint:leg.endPoint,skippedWaits:function(){return skippedWaits(i);},estimate:function(t){location.daytime=root.DaytimeRest&&DaytimeRest.on(c)?dayRead(b):null;return (location.hours=C.hours?C.hours(i):null,WindowSchedule).restParts(timedParts(i,t),t,location,scheduleNight(),read(i).ae||Infinity,skippedNights(i));}};
      })});
     }else if(calendar)b.querySelector('#twScheduleCard').hidden=true;
     function readDraft(){

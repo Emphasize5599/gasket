@@ -1217,7 +1217,8 @@
     if(kind==='ev'||!kind&&s.c.kw)return s.c.kw>0?amount/s.c.kw*60:0;
     return kind?amount/(kind==='h2'?1:8):0;
   }
-  function stopDelay(o,s){return (s.c.detourMin||0)+(o.stopMinutes==null?8:o.stopMinutes)+serviceMinutes(s,o.fuelKind);}
+  /** o.holds: {stationId: minutes}, fuel stops made longer so they count as a truck driver's 30-minute break (drivinghoursui.js). */
+  function stopDelay(o,s){var m=(o.stopMinutes==null?8:o.stopMinutes)+serviceMinutes(s,o.fuelKind),hold=o.holds&&s.c.station&&o.holds[s.c.station.id];return (s.c.detourMin||0)+(hold>m?hold:m);}
   function legSummaries(model,p,startGal,startPrice,top,fuelKind){
     var ends=(model.legEnds||[]).slice();if(!ends.length)ends=[model.totalMi];ends[ends.length-1]=model.totalMi;
     var rows=ends.map(function(b,i){var a=i?ends[i-1]:0;return {from:a,to:b,miles:b-a,drivingSec:0,stops:0,chargingMin:0,refuelingMin:0,burnGal:0,cost:0,bought:0,spend:0};});
