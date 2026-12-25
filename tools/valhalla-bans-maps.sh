@@ -54,7 +54,7 @@ fi
 say "the app on the $v map, before the bans"
 D="$W/data"; mkdir -p "$D/maps/x-1"; node "$APP/bans.js" "$W/$v.tar" "$APP/bans.json" "$W/undo-$v" undo; mv "$W/$v.tar" "$D/maps/x-1/valhalla_tiles.tar"
 printf 'x\n1\n -179 15\n -50 15\n -50 75\n -179 75\nEND\nEND\n' > "$D/maps/x-1/area.poly"
-docker run --rm --entrypoint sh "$IMAGE" -c 'valhalla_build_config --mjolnir-tile-dir /data/maps/x-1/none --mjolnir-tile-extract /data/maps/x-1/valhalla_tiles.tar' | jq 'del(.mjolnir.timezone,.mjolnir.admin,.additional_data.elevation)' > "$D/maps/x-1/valhalla.json"
+docker run --rm --entrypoint sh "$IMAGE" -c 'valhalla_build_config --mjolnir-tile-dir /data/maps/x-1/none --mjolnir-tile-extract /data/maps/x-1/valhalla_tiles.tar' | jq 'del(.mjolnir.timezone,.mjolnir.admin,.additional_data.elevation) | .httpd.service.listen="tcp://127.0.0.1:8012"' > "$D/maps/x-1/valhalla.json" # the port server.js expects; 8002 is the app's own
 limits=0; [ "$v" = 0.1.2 ] && limits=1; [ "$v" = today ] && limits=2
 jq -n --argjson l $limits '{area:"us",name:"Test",dir:"x-1",config:"/data/maps/x-1/valhalla.json",borders:1,elevation:false,mapDate:"2026-12-22T00:00:00.000Z",builtAt:"2026-12-22T00:00:00.000Z",mapBytes:1,measured:{}} + (if $l>0 then {truckLimits:$l} else {} end)' > "$D/current.json"
 sudo chown -R 1000:1000 "$D"

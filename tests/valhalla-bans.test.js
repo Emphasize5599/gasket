@@ -105,8 +105,8 @@ const RULES = fs.readFileSync('umbrel-store/gasket-valhalla/truck-limits.lua', '
 // the published list
 const REAL = JSON.parse(fs.readFileSync('umbrel-store/gasket-valhalla/bans.json', 'utf8')), GWB = REAL.semi.raise;
 for (const w of [8028082, 49032026, 1339765260, 1339765258]) assert.deepEqual(GWB[w], ['3628', 13, 0, '2268', '2268'], 'George Washington Bridge');
-for (const [w, r] of Object.entries(GWB)) assert(r[1] >= 5 && r[1] <= 19 && r.slice(3).every((v) => +v < +r[0]), w); for (const p of ['all', 'semi', 'sourced']) B.pick(REAL, p); assert.deepEqual(REAL.sourced.heights, { 950301343: ['371', '421'] }, 'I-95 under Castle Hill Ave');
-assert.equal(REAL.sourced.roads.length, 3); assert.deepEqual(REAL.sourced.ways[185218266][0], [1, 3, 72, 0, '1189']); assert.deepEqual(REAL.sourced.ways[989701853][0], [1, 4, 72, 0, '2721']); fs.rmSync(at('undo'), { force: true });
+for (const [w, r] of Object.entries(GWB)) assert(r[1] >= 5 && r[1] <= 19 && r.slice(3).every((v) => +v < +r[0]), w); for (const p of ['all', 'semi', 'sourced']) B.pick(REAL, p); assert.deepEqual(REAL.sourced.heights, { 122633498: ['384', '414'], 950301343: ['371', '421'], 1526886160: ['381', '411'] }, 'three New York signs');
+assert.equal(REAL.sourced.roads.length, 5); assert.deepEqual(REAL.sourced.ways[185218266][0], [1, 3, 72, 0, '1189']); assert.deepEqual(REAL.sourced.ways[989701853][0], [1, 4, 72, 0, '2721']); fs.rmSync(at('undo'), { force: true });
 
 // ---- cut short at every write: power cut (half of it written) or full disk ----
 const cli = (...a) => spawnSync(process.execPath, ['umbrel-store/gasket-valhalla/bans.js', at('c.tar'), at('list.json'), at('undo'), ...a], { encoding: 'utf8' });
