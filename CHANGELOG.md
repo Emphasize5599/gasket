@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.692 — 2026-12-25
+
+- Driving hours for US truckers: trips are planned within the 11-hour driving limit, the 14-hour shift and the 30-minute break. Type the hours you have left in Timing. The Driving hours card in Stops puts each 10-hour stop as late as is safe, 15 minutes before your time runs out unless you change it, with an earlier backup. It works with time windows too, where 10-hour stops replace nightly rests. The 60/70-hour limits aren't counted, and you still keep your own log.
+- Fixed: Gasket could say you'd arrive days too early while the visual itinerary looked fine. The itinerary drew an empty leg for a stop that had no route of its own. Now the routes are fetched again first.
+- A new trip no longer keeps the dates and time windows of the trip before it. Your rest settings stay.
+- "Arriving early" now says when you'd arrive, how much rest is included and when the window opens.
+- Truck routes: four low heights moved from a main road to the side road they belong to: US 169 in Missouri, US 90 near New Orleans, US 60 in West Virginia and US 281 in Texas.
+
 ## 0.0.691 — 2026-12-25
 
 - Truck tolls from HERE: with your HERE key, truck routes with tolls are priced for your truck's axles, weight and height, without a toll pass. The price is used only when HERE's road is the same as yours.

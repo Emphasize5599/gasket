@@ -12,6 +12,12 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.692 - Driving hours; an itinerary leg without a road
+
+Merged trips/driving-hours (TODO T23): docs/DRIVING_HOURS.md has the rules and every assumption. Owner, 2026-12-25: reach the stop right as the time ends, with an earlier backup; 15 minutes of margin for now; the driver keeps their own log.
+
+Owner's log: "52 h early" with a clean visual itinerary. The trip had three stops but one road (no route.legs), so scheduleLegs drew an empty second leg inside the arrival window, while planning held the one road to that window. Rests were counted. `roadsShort` in tripui.js now drops such roads and asks for routes again, on the windows page and before planning. Where that trip lost its legs isn't known (the log's drive went away). `WindowPlanning.carry`: a new trip keeps how you plan, never dates. Tests: window-stale-ui, windowplanning-ui (toosoon). Four heights moved to their side roads: docs/BRIDGE_UPDATES.md.
+
 ## 0.0.691 - Truck tolls from HERE, unknown tolls kept
 
 Owner, 2026-12-25: "build HERE truck tolls and keep unknown-toll routes". Valhalla knows which roads have tolls, no prices. tolls.js hereQuery with veh.truck: transportMode=truck, kg, cm, axles (total with the trailer's, as for cars), a pass-through point about every 50 miles (8 to 24), HERE's polyline; hereRead takes the price only when the length is within 3% and 98% of our points are within 0.15 mi of HERE's line. ofRoute uses hereTolls on a truck route only with `truck`, and never $0 where the router says there is a toll. Asked again for another weight, height or trailer (`veh`). Planning waits for the prices.
