@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.690 — 2026-12-25
+
+- Fixed: planning a long trip with time windows could seem stuck on Compare. Next did nothing for minutes, and the screen froze while Gasket checked the traffic it had saved. Now it goes straight to Stops, shows how far the check is, and Cancel works.
+- That check takes about a third of the time.
+
 ## 0.0.689 — 2026-12-24
 
 - Truck routes: main roads come first unless back roads save enough time. "Use back roads", below "Avoid tolls" on the Route step and in your trip template, sets how much: 10 minutes unless you change it. The automatic planner follows it too. Around Hopland Grade in California, a truck now gets 49 miles of highway first instead of 26 miles with 19 of them on back roads, which was 4 minutes quicker.

@@ -141,6 +141,18 @@ function load(store,at,speed=50,hold){
    assert.equal(gaps.size,0,'stored sections satisfy the probe');
    assert.equal(x.calls.google,0);
   }
+  {// owner's 0.0.689 log: the check for gaps went through a long truck route's stored hours without ever stepping aside, so the
+   // screen stood still for minutes. It must yield, and it must not make a clock formatter or rewrite the index for each lookup.
+   const data=new Map(),when=Date.UTC(2027,0,2),long=[];for(let i=0;i<=6000;i++)long.push({lat:+(34+Math.sin(i/40)*.05).toFixed(5),lng:+(-92+i*.0015).toFixed(5)});
+   let miles=0;long.forEach((p,i)=>{if(i)miles+=T.hav(long[i-1],p);});const road=T.buildRoute({distanceMeters:miles*1609.344,duration:Math.round(miles*60)+'s',polyline:{encodedPolyline:T.encodePolyline(long)},legs:[]},{city:6,hwy:9,comb:8});
+   const pieces=x=>{const io=x.KV,G=x.ctx.GoogleTraffic;return G.create({concurrency:()=>4,zone:async()=>'America/Chicago',get:(k)=>io.get('traffic',k),put:(k,v)=>io.put('traffic',k,v),fetch:async()=>{throw Error('no read expected');}});};
+   let x=load(data),made=0;const DTF=Intl.DateTimeFormat;x.ctx.Intl={DateTimeFormat:function(...a){made++;return new DTF(...a);}};let at=0;x.ctx.performance={now:()=>at+=4};let pauses=0;x.ctx.UiWork={pause:()=>{pauses++;return new Promise(r=>setTimeout(r,0));}};
+   for(let k=0;k<6;k++)await pieces(x).forecast(road,when+k*900000,{missing(){},approximate:true});
+   assert(pauses>=20,'a search over stored hours steps aside regularly: '+pauses);assert(made<=2,'one clock formatter per zone: '+made);
+   const store=new Map();x=load(store);await x.flow.forecast(m,when);x.ctx.dispatch('pagehide');x=load(store);let writes=0;const put=x.KV.put;x.KV.put=(ns,k,v)=>{if(k==='google-index')writes++;return put(ns,k,v);};
+   for(let k=0;k<4;k++){await x.flow.probeForecast(m,when,()=>{});await new Promise(r=>setTimeout(r,120));}
+   assert.equal(writes,0,'reading stored traffic does not rewrite the whole index several times a second');x.ctx.dispatch('pagehide');assert.equal(writes,1,'it is still written when the app goes away');
+  }
   for(const allow of [true,false]){const c=load(new Map());let prompts=0,answer;const pending={days:3};c.settings.trip.trafficDateShiftPending=pending;c.settings.trip.windowPlan={earlyEnabled:true};c.A.save=()=>{};c.A.confirmDel=()=>{prompts++;return new Promise(r=>answer=r);};const waits=[c.flow.authorizeNewDates(),c.flow.authorizeNewDates()];assert.equal(prompts,1,'date consent is shared');assert.equal(c.calls.google,0);answer(allow);await Promise.all(waits);assert.equal(c.settings.trip.trafficForecast,allow);assert.equal(c.settings.trip.windowPlan.earlyEnabled,allow,'normal times disable an incompatible traffic allowance');assert.equal(c.settings.trip.trafficDateShiftPending,undefined);await c.flow.authorizeNewDates();assert.equal(prompts,1,'answered choice is not repeated');}
   {const c=load(new Map());let answer;c.settings.trip.trafficDateShiftPending={days:3};c.A.save=()=>{};c.A.confirmDel=()=>new Promise(r=>answer=r);const p=c.flow.authorizeNewDates();c.settings.trip={trafficForecast:true};answer(false);await assert.rejects(p,/trip changed/);assert.equal(c.settings.trip.trafficForecast,true,'late answers cannot change another trip');}
   console.log('Traffic forecast/access cache: restart, direction/settings identity, shared/batched timezones, bounded cache and diagnostics passed');

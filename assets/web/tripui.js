@@ -1019,7 +1019,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var profile=traffic&&traffic.profile(row.raw,row.depart);return {cost:proxy.cost,minutes:(Number.isFinite(row.forecastMinutes)?row.forecastMinutes:(profile?profile.seconds:m.durationSec)/60)+proxy.service};
   }
   // Prompt only for a substantial amount of missing traffic. A changed route can still reuse its stored road sections.
-  function windowStoredTraffic(legs,session){if(!traffic||!traffic.cachedForecast)return;var forecasts=session.delayForecasts||(session.delayForecasts=new Map());[].concat.apply([],legs).filter(function(r){return session.consent.allowed(r);}).forEach(function(row){var m=row.model||T.buildRoute(row.raw,carModel()),p=traffic.cachedForecast(m,row.depart);if(p)forecasts.set(row.routeKey+'|'+row.depart,{at:p.at,minutes:p.seconds/60,profile:p});});}
+  async function windowStoredTraffic(legs,session,valid){if(!traffic||!traffic.cachedForecast)return;var forecasts=session.delayForecasts||(session.delayForecasts=new Map());var rows=[].concat.apply([],legs).filter(function(r){return session.consent.allowed(r);}),began=Date.now();for(var row of rows){if(Date.now()-began>12){await breathe();if(valid&&!valid())return;began=Date.now();}var m=row.model||T.buildRoute(row.raw,carModel()),p=traffic.cachedForecast(m,row.depart);if(p)forecasts.set(row.routeKey+'|'+row.depart,{at:p.at,minutes:p.seconds/60,profile:p});}}
   var trafficLocalRun=false;
   /** 0.0.500: every plan arrived early. Offer the fix that needs the least change: lengthen the nightly rest, or widen the
    *  arrival / departure window by the time Gasket needs, rounded up to 15 minutes. -> applied change text or null. */
@@ -1034,16 +1034,16 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       bg.querySelectorAll('[data-early]').forEach(function(b){b.onclick=function(){var how=b.dataset.early;if(!how)return done(null);var text=windows.earlyFix(leg,minutes,how);LG.info('timing','Early-arrival fix chosen',{how:how,minutes:minutes,leg:leg,applied:!!text});if(!text){b.disabled=true;b.textContent='That window isn\u2019t set';return;}done(text);};});
     });
   }
-  async function windowTrafficAsk(legs,session,valid){
+  async function windowTrafficAsk(legs,session,valid,progress){
     if(queueWorking)return true;
-    windowStoredTraffic(legs,session);
+    await windowStoredTraffic(legs,session,valid);if(valid&&!valid())return false;
     var forecasts=session.delayForecasts||(session.delayForecasts=new Map()),rows=[].concat.apply([],legs).filter(function(r){return session.consent.allowed(r);});
     var todo=rows.filter(function(r){var hit=forecasts.get(r.routeKey+'|'+r.depart);return !hit||!(traffic&&traffic.freshForecast?traffic.freshForecast(hit.profile,r.model):Date.now()-hit.at<=600000);});
     if(!todo.length||!traffic||!traffic.enabled()||!traffic.probeForecast)return true;
-    var gaps=new Set(),limit=20,large={};
+    var gaps=new Set(),limit=20,large={},looked=0;
     try{
      for(var row of todo){
-      if(valid&&!valid())return false;
+      if(valid&&!valid())return false;if(progress)progress('Checking saved traffic · '+(++looked)+' / '+todo.length,looked/todo.length);
       try{
        var m=row.model||T.buildRoute(row.raw,carModel());
        var profile=await traffic.probeForecast(m,row.depart,function(key){gaps.add(key);if(gaps.size>limit)throw large;},valid);
@@ -1060,7 +1060,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   async function windowTrafficAllowance(legs,session,valid,progress,local){
     var allowance=+windows.config().delayMinutes;if(!Number.isFinite(allowance)||allowance<0||allowance>240)throw Error('Set a traffic delay allowance of 0–240 minutes');if(!traffic||!traffic.enabled())throw Error('Enable Forecast traffic to use the earlier-departure allowance');
     var queue=[].concat.apply([],legs).filter(function(r){return session.consent.allowed(r);}),next=0,done=0,baseline=new Map();
-    windowStoredTraffic(legs,session);var forecasts=session.delayForecasts||(session.delayForecasts=new Map());
+    await windowStoredTraffic(legs,session,valid);var forecasts=session.delayForecasts||(session.delayForecasts=new Map());
     async function lane(){while(next<queue.length&&valid()){var at=next,row=queue[next++],key=row.routeKey+'|'+row.depart,hit=forecasts.get(key);try{if(local&&!hit){row.forecastMinutes=null;}else if(!hit||!(traffic.freshForecast?traffic.freshForecast(hit.profile,row.model):Date.now()-hit.at<=600000)){var m=await trafficPrepare(row.raw,row.model||T.buildRoute(row.raw,carModel()),row.depart,{valid:valid,approximate:true,queue:{index:at,total:queue.length},label:row.raw.description||'Route '+(at+1)});hit=m.traffic&&!m.trafficUnavailable?{at:Date.now(),minutes:m.durationSec/60,profile:{rows:m.traffic.rows,source:m.traffic.source,coverage:m.traffic.coverage,seconds:m.traffic.seconds,at:m.traffic.at,approximate:!!m.traffic.approximate,depart:row.depart}}:null;if(hit)forecasts.set(key,hit);}row.forecastMinutes=hit?hit.minutes:null;}catch(e){if(!valid())return;if(/cancelled/i.test(e.message||''))throw e;row.forecastMinutes=null;forecasts.delete(key);}if(Number.isFinite(row.forecastMinutes))baseline.set(row.routeKey,Math.min(baseline.has(row.routeKey)?baseline.get(row.routeKey):Infinity,row.forecastMinutes));progress('Comparing traffic delay · '+(++done)+' / '+queue.length);}}
 
     await Promise.all(Array.from({length:Math.min(queue.length,WorkerSettings.trafficCount(A))},function(){return lane();}));session.trafficBaselines=baseline;queue.forEach(function(r){r.trafficDelay=Number.isFinite(r.forecastMinutes)?Math.max(0,r.forecastMinutes-baseline.get(r.routeKey)):local?0:null;});session.trafficUnchecked=local?queue.filter(function(r){return !Number.isFinite(r.forecastMinutes);}).length:0;
@@ -1073,8 +1073,10 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var validatedAt=0,sameSession=true;function valid(){if(schedulePlanning!==state||state.cancelled||route!==owner||activeKey()!==car)return false;if(Date.now()-validatedAt>50){validatedAt=Date.now();sameSession=windows.current()===session;if(!sameSession)state.lost=true;}return sameSession;}
     function progress(text,frac){var stage=text.split(' · ')[0],at=Date.now();if(state.stage!==stage){state.stage=stage;state.stageStarted=at;}if(window.Tasks)Tasks.upsert('window-trip',{text:text,frac:frac==null?null:frac,started:state.stageStarted,etaKey:'window-trip-v2|'+stage,priority:30,cancel:cancelWindowPlanning});}
     try{
-      await planningPreflight();var preLegs=choiceLists().map(function(_,i){return session.rows.filter(function(r){return r.leg===i&&(!route.priceRestReview||r.index===hzSel(i));});});var fillTraffic=!windows.config().earlyEnabled||await windowTrafficAsk(preLegs,session,valid);if(!valid())return;
-      adjustError='';step=ST_STOPS;renderStep();if(!queueWorking)await queueNotify('start','Planning approved routes and hours',car);progress('Preparing shared station coverage');
+      // Stops, its Cancel and the progress come first: these checks used to run behind a Compare screen that looked stuck (0.0.690).
+      adjustError='';step=ST_STOPS;renderStep();progress('Checking saved prices and traffic');await UiWork.paint();if(!valid())return;
+      await planningPreflight();if(!valid())return;var preLegs=choiceLists().map(function(_,i){return session.rows.filter(function(r){return r.leg===i&&(!route.priceRestReview||r.index===hzSel(i));});});var fillTraffic=!windows.config().earlyEnabled||await windowTrafficAsk(preLegs,session,valid,progress);if(!valid())return;
+      if(!queueWorking)await queueNotify('start','Planning approved routes and hours',car);progress('Preparing shared station coverage');
       scheduleCollecting=true;try{await findStops();}finally{scheduleCollecting=false;}if(!valid())return;if(!choicePool)throw Error('Station coverage did not finish. Retry planning from your saved data.');
       session.planning=true;session.estimateCache=new Map();windowRejects={};windowMissSeen={};var legs=choiceLists().map(function(_,i){return session.rows.filter(function(r){return r.leg===i&&(!route.priceRestReview||r.index===hzSel(i));});}),cfg=windows.config(),waits=choiceLists().map(function(_,i){return +windowDestination(i).wait||0;}),depWindows=[null].concat(choiceLists().map(function(_,i){var d=windowDestination(i);return d.leaveStart&&d.leaveEnd?{start:+new Date(d.leaveStart),end:+new Date(d.leaveEnd)}:null;})),pass=0;
       var localAllowance=cfg.earlyEnabled&&fillTraffic==='local';trafficLocalRun=localAllowance;
@@ -1983,7 +1985,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   var jumpTo = 0;   // a step tab pressed while a saved trip was opening: gone to once it's open
   async function advance(to) {
     if(autoPriority()&&to===ST_ADJ)to=ST_STOPS;
-    if(autoPlanning)return;
+    if(autoPlanning||schedulePlanning)return;   // taps that waited while it started aren't a second go
     if(step===ST_COMPARE&&savedPlanCurrent()&&(to===ST_ADJ||to===ST_STOPS)){step=ST_STOPS;renderStep();return;}
     if(step===ST_COMPARE&&restPending()&&(to===ST_ADJ||to===ST_STOPS)){restResume();return;}
     if (busy && loadingTrip) { jumpTo = to; return; }

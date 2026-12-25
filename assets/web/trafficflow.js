@@ -20,7 +20,7 @@
     var fixedGoogle=RestAccess.limiter({rate:12,max:12,readers:function(){return browserMode?1:WorkerSettings.trafficCount(A);}});
     function readers(){return browserMode?1:WorkerSettings.trafficCount(A);}
     var analysisCache=TrafficCache.create(A.KV,{prefix:'analysis',hot:32}),analysisShapes=new WeakMap(),analysisCounts={reused:0,analyzed:0};
-    var cache=TrafficCache.create(A.KV),zones=new Map(),zoneFlights=new Map();
+    var cache=TrafficCache.create(A.KV,{hot:384}),zones=new Map(),zoneFlights=new Map();
     function flush(){cache.flush();analysisCache.flush();}
     root.addEventListener('pagehide',flush);root.addEventListener('visibilitychange',function(){if(document.hidden)flush();});
     function get(k,ttl){return cache.get(k,ttl);}

@@ -10,7 +10,9 @@
  function cacheTtl(seconds,preset){return P.resolve(preset,seconds).ttl;}
  function at(x,p){for(var i=0;i<p.length;i++){if(!Array.isArray(x))return null;x=x[p[i]];}return x;}
  function hash(s){var h=2166136261;for(var i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return (h>>>0).toString(36);}
- function wallValue(t,zone){var parts=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t)),v={};parts.forEach(function(p){v[p.type]=p.value;});return Math.floor(Date.UTC(+v.year,+v.month-1,+v.day,+v.hour%24,+v.minute,+v.second)/1000);}
+ var formats=new Map();   // making one is slow, and each lookup needs a clock
+ function format(zone){var f=formats.get(zone);if(!f){f=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});if(formats.size>=64)formats.clear();formats.set(zone,f);}return f;}
+ function wallValue(t,zone){var parts=format(zone).formatToParts(new Date(t)),v={};parts.forEach(function(p){v[p.type]=p.value;});return Math.floor(Date.UTC(+v.year,+v.month-1,+v.day,+v.hour%24,+v.minute,+v.second)/1000);}
  // Google takes a local wall clock, so the repeated hour when daylight saving ends can't say which of the two it means;
  // it gets the wall clock anyway (traffic an hour apart in the middle of the night is nearly the same). wall.repeated tells.
  function repeated(t,zone){var value=wallValue(t,zone);return wallValue(t-3600000,zone)===value||wallValue(t+3600000,zone)===value||wallValue(t-1800000,zone)===value||wallValue(t+1800000,zone)===value;}
@@ -77,6 +79,16 @@
  function mismatch(best){var e=Error('Google forecast follows different roads ('+Math.round((best?best.coverage:0)*100)+'% matched)');e.details=best&&best.match;e.mismatch=true;return e;}
  // minCover 0 keeps a partly matched profile: its unmatched stretches are already forecast:false gaps at the route's own time.
  function rest(){return typeof UiWork!=='undefined'&&UiWork.pause?UiWork.pause():new Promise(function(r){setTimeout(r,0);});}   // not slowed down while Gasket is hidden (uiwork.js)
+ // Stored answers come back without a real wait, so a search over many departures held the screen for minutes (0.0.690):
+ // whatever is running steps aside once 12 ms have passed since the last pause.
+ var rested=0;function ms(){return typeof performance!=='undefined'&&performance.now?performance.now():Date.now();}
+ async function breathe(){if(ms()-rested<12)return;await rest();rested=ms();}
+ // A route's stretches are the same for every departure compared on it.
+ var cuts=new WeakMap(),lines=new WeakMap();
+ function cutsOf(m){var c=cuts.get(m),is=[m.pts,m.cum,m.segs,m.plain,m.totalMi,m.durationSec];if(!c||c.is.some(function(x,i){return x!==is[i];})){c={is:is,edges:new Map(),bases:new Map()};cuts.set(m,c);}return c;}
+ function edgesOf(m,cell){var c=cutsOf(m);if(!c.edges.has(cell))c.edges.set(cell,boundaries(m,cell));return c.edges.get(cell);}
+ function basesOf(m,breaks){var c=cutsOf(m),k=breaks.join(),b=c.bases.get(k);if(!b){b=breaks.map(function(end,i){return F.slice(m,i?breaks[i-1]:0,end);});if(c.bases.size>=4)c.bases.delete(c.bases.keys().next().value);c.bases.set(k,b);}return b;}
+ function lineOf(m){var l=lines.get(m.pts);if(l==null){l=T.encodePolyline(m.pts);lines.set(m.pts,l);}return l;}
  var projections=new Map();
  // Google's points come in road order, so each is first looked for just past the last one's match; a point not on
  // that stretch (within the .015 mi the matcher uses) falls back to the whole-piece search.
@@ -123,7 +135,7 @@
     return {rows:rows,seconds:a.seconds+b.seconds,baseSeconds:m.durationSec,low:(a.low||a.seconds)+(b.low||b.seconds),high:(a.high||a.seconds)+(b.high||b.seconds),at:Math.min(a.at,b.at),depart:t,cached:!!a.cached&&!!b.cached,sharedRoads:true,coverage:coverage,match:{coverage:coverage,joined:true},sections:{cached:ac.cached+bc.cached,fetched:ac.fetched+bc.fetched}};
   }
   async function piece(m,t,o){
-   var valid=o.valid||function(){return true;},zone=await io.zone(m.pts[0],valid,!!o.missing);if(o.missing&&!zone){o.missing('zone|'+T.encodePolyline(m.pts)+'|'+Math.floor(t/60000));return Object.assign(unmatched(m,'No stored timezone'),{at:Date.now(),depart:t});}var clock=wall(Math.ceil(t/MINUTE)*MINUTE,zone),q=query(m.pts[0],m.pts[m.pts.length-1],clock,o.avoid),line=T.encodePolyline(m.pts),identity=q+'|'+line,key='google-v1|'+hash(identity),now=io.now?io.now():Date.now(),ttl=o.cachePolicy.ttl,held=get(key,ttl),fresh=o.freshAfter||0;
+   var valid=o.valid||function(){return true;},zone=await io.zone(m.pts[0],valid,!!o.missing);if(o.missing&&!zone){o.missing('zone|'+T.encodePolyline(m.pts)+'|'+Math.floor(t/60000));return Object.assign(unmatched(m,'No stored timezone'),{at:Date.now(),depart:t});}var clock=wall(Math.ceil(t/MINUTE)*MINUTE,zone),q=query(m.pts[0],m.pts[m.pts.length-1],clock,o.avoid),line=lineOf(m),identity=q+'|'+line,key='google-v1|'+hash(identity),now=io.now?io.now():Date.now(),ttl=o.cachePolicy.ttl,held=get(key,ttl),fresh=o.freshAfter||0;
    function usable(hp){return hp&&Array.isArray(hp.rows)&&hp.rows.length&&Number.isFinite(hp.at)&&hp.at>=fresh&&now-hp.at<ttl&&hp.seconds>0;}
    if(!valid())throw Error('Traffic lookup cancelled');
    var partial=function(hp){return o.retryPartial&&hp&&!(hp.coverage>=.95);};if(!o.force&&held&&held.identity===identity){if(held.unmatched&&!o.retryPartial&&Number.isFinite(held.at)&&held.at>=fresh&&now-held.at<10*MINUTE)return Object.assign(unmatched(m,held.unmatched),{at:held.at,depart:t,cached:true});var hp=held.profile;if(usable(hp)&&!partial(hp))return Object.assign({},hp,{cached:true});}
@@ -132,10 +144,10 @@
     // A cached interior section is a useful split only near its forecast arrival.
     // Otherwise future-hour/day records fragment a fresh whole-road request into tiny fetches.
     // This gates split hints, never traffic values: actual reuse stays road/clock-checked and missing data is fetched.
-    var gap=null,checked=0,positions=new Map();
+    var gap=null,positions=new Map();
     function position(p){var k=p.lat+'|'+p.lng,r=positions.get(k);if(!r){r=T.project(m,p);positions.set(k,r);}return r;}
     for(var record of io.observations(m,t,ttl,o.avoid)||[]){
-      if(++checked%16===0){await rest();if(!valid())throw Error('Traffic lookup cancelled');}
+      await breathe();if(!valid())throw Error('Traffic lookup cancelled');
       if(record.gap){var delta=record.gap.depart-t;if(!Number.isFinite(delta)||delta< -150000||delta>m.durationSec*1000+150000)continue;var gs=position(record.gap.first),ge=position(record.gap.last);if(gs.offset<=.015&&gs.along>.02&&gs.along<m.totalMi-.02&&ge.along>gs.along+.02&&Number.isFinite(record.gap.depart)&&Math.abs(record.gap.depart-t-m.timeTo(gs.along)*1000)<=150000)gap=gap==null?gs.along:Math.min(gap,gs.along);continue;}
       var ob=record.observation;if(!ob||!ob.pts||!ob.pts.length||ob.avoidKey!==avoidKey(o.avoid)||!usable(record.profile))continue;
       var shared=await reuse(ob,m,t,valid);if(!valid())throw Error('Traffic lookup cancelled');
@@ -194,16 +206,16 @@
    var o=Object.assign({},options||{}),section=o.approximate?approximate:piece,blended=false;o.cachePolicy=io.policy?io.policy(m,o):P.resolve(o.trafficPreset,o.journeySeconds||m.durationSec);var waits=(options&&options.waits||[]).slice(),ends=(m.legEnds&&m.legEnds.length?m.legEnds:[m.totalMi]).slice(),stops=(o.stops||[]).slice().sort(function(a,b){return a.d-b.d;}),breaks=ends.concat(stops.map(function(s){return s.d;}),waits.map(function(w){return w.d;}),o.waitAt?[o.waitAt.d]:[]);
    // Each source profile evaluates its own roads at arrival. Split at destinations, stops and geographic cells to
    // reuse overlapping roads. Never spread a whole-trip delay over every mile.
-   for(var d=tune.pieceMi;d<m.totalMi;d+=tune.pieceMi)breaks.push(d);breaks=breaks.concat(boundaries(m,tune.cellDeg));breaks=Array.from(new Set(breaks.map(function(d){return Math.abs(d-m.totalMi)<1e-6?m.totalMi:d;}).filter(function(d){return d>0&&d<=m.totalMi;}).concat([m.totalMi]))).sort(function(a,b){return a-b;}).filter(function(d,i,a){return !i||d-a[i-1]>1e-6;});
+   for(var d=tune.pieceMi;d<m.totalMi;d+=tune.pieceMi)breaks.push(d);breaks=breaks.concat(edgesOf(m,tune.cellDeg));breaks=Array.from(new Set(breaks.map(function(d){return Math.abs(d-m.totalMi)<1e-6?m.totalMi:d;}).filter(function(d){return d>0&&d<=m.totalMi;}).concat([m.totalMi]))).sort(function(a,b){return a-b;}).filter(function(d,i,a){return !i||d-a[i-1]>1e-6;});
    if(o.progress)o.progress(0,breaks.length);var rows=[],legs=[],clock=depart,start=0,oldest=Infinity,cached=true,cachedPieces=0,fetchedPieces=0,sharedPieces=0,cachedSections=0,fetchedSections=0,seconds=0,low=0,high=0,lookahead=0,lookaheadUsed=0;
-   var began=io.now?io.now():Date.now(),bases=breaks.map(function(end,i){return F.slice(m,i?breaks[i-1]:0,end);}),specs=[],done=false,tolMs=tune.specTolerance*MINUTE,baseSum=0,trafficSum=0;
+   var began=io.now?io.now():Date.now(),bases=basesOf(m,breaks),specs=[],done=false,tolMs=tune.specTolerance*MINUTE,baseSum=0,trafficSum=0;
    function advance(i,c,secs,real){var end=breaks[i];c+=secs*1000;stops.forEach(function(s){if(Math.abs(s.d-end)<.0001)c+=Math.max(0,s.seconds||0)*1000;});waits.forEach(function(w){if(Math.abs(w.d-end)<.0001)c=Math.max(c,w.at);});if(o.waitAt&&Math.abs(o.waitAt.d-end)<.001){if(real&&o.strictWait&&c>o.waitAt.at)throw Error('Return departure is before arrival');c=Math.max(c,o.waitAt.at);}return c;}
    // Lookahead: guess later pieces' departures from the traffic seen so far and read them in idle reader slots.
    function guess(i){var ratio=baseSum>0?trafficSum/baseSum:1,c=clock;for(var j=i;j<Math.min(breaks.length,i+1+tune.lookahead);j++){if(j>i){var list=specs[j]||(specs[j]=[]);if(!list.some(function(e){return Math.abs(e.clock-c)<=tolMs;})){var live=list.filter(function(e){return !e.dead&&!e.started;});if(live.length>=tune.maxSpec)live[0].dead=true;var e={clock:c,dead:false};e.promise=section(bases[j],c,Object.assign({},o,{low:true,progress:null,onStart:(function(e){return function(){e.started=true;};})(e),alive:(function(e){return function(){return !e.dead&&!done;};})(e)}));e.promise.catch(function(){});list.push(e);lookahead++;}}c=advance(j,c,bases[j].durationSec*ratio,false);}}
    chains++;
    try{
    for(var i=0;i<breaks.length;i++){
-    if(o.valid&&!o.valid())throw Error('Traffic lookup cancelled');var end=breaks[i],base=bases[i],hit=(specs[i]||[]).filter(function(e){return Math.abs(e.clock-clock)<=tolMs;}).sort(function(a,b){return Math.abs(a.clock-clock)-Math.abs(b.clock-clock);})[0],p=null,queued,reading=new Promise(function(r){queued=r;}),job=section(base,hit?hit.clock:clock,Object.assign({},o,{onQueue:queued}));job.catch(function(){});
+    await breathe();if(o.valid&&!o.valid())throw Error('Traffic lookup cancelled');var end=breaks[i],base=bases[i],hit=(specs[i]||[]).filter(function(e){return Math.abs(e.clock-clock)<=tolMs;}).sort(function(a,b){return Math.abs(a.clock-clock)-Math.abs(b.clock-clock);})[0],p=null,queued,reading=new Promise(function(r){queued=r;}),job=section(base,hit?hit.clock:clock,Object.assign({},o,{onQueue:queued}));job.catch(function(){});
     // Read ahead only while this piece goes to Google: a stored piece answers at once and the next departure is known.
     if(!o.missing&&tune.speculate&&i+1<breaks.length){var quick=await Promise.race([job.then(function(){return true;},function(){return true;}),reading.then(function(){return false;})]);if(!quick)guess(i);}
     if(hit){try{p=await job;lookaheadUsed++;}catch(e){if(o.valid&&!o.valid())throw e;p=null;}}

@@ -12,6 +12,14 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.690 - Planning no longer looks stuck on Compare
+
+Owner's log 2026-12-25T18:24Z (0.0.689, semi, 2,809 mi, time windows): 15 lines "Stopped at Compare on the way to Stops" from 18:19 to 18:21. The first press had started windowRun; it was in windowTrafficAsk, before `step=ST_STOPS`, so Compare stayed with a live Next, and each later tap met `if(schedulePlanning)return`. The check never yielded: with much traffic saved it doesn't reach 21 gaps early, and stored answers resolve without a macrotask. The log has no line for that stage, so this is inferred from code, tap times and a reproduction (1,245 mi, 13,000 points, 48 hours, Chromium at 6x CPU slowdown): 13.8 s with 3.5 s freezes before, 4.0 s and 0.03 s after, same forecasts. Not measured on the phone.
+- windowRun shows Stops, Cancel and "Checking saved traffic · i / n" first; advance() ignores taps while schedulePlanning.
+- googletraffic breathe() pauses every 12 ms; one clock formatter per zone; a route's stretches and their polylines are kept per model (cutsOf, basesOf, lineOf). trafficcache: hot 384 for Google sections, and a read writes the index after 5 s, not 0.3 s.
+- Not changed: his 06:02Z runs ended with every plan set aside (arriving about two days before the window, or tollPrice), and truck routes took 233 s and 316 s for 31 and 41 questions.
+Tests: trafficflow-cache, windowplanning-ui, traffic-analysis-reuse.
+
 ## 0.0.689 - Back roads only when they save enough
 
 Owner, 2026-12-24: 10 minutes, "a clean way to make it part of the user's traffic preferences section". It is `S.trip.backRoadMin` (tripprefs.js, so also per template), drawn by `drawBackRoads` in tripui.js; the order is `mainFirst` in truckroute.js, assumptions 24-26 in docs/TRUCK_ROUTE_STEP.md. Truck Routes 0.1.4 works on the owner's Umbrel (whole US, bans "checked" on 2026-12-24). Two low roads that mixed federal records hid: docs/BRIDGE_UPDATES.md rule 18.
