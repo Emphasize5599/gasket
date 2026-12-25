@@ -109,6 +109,12 @@ All 51 rows whose road beneath was an interstate were compared with the 2026 fed
 | 39 SCHRADER RD ARCH | (new) Schrader Rd, Chillicothe | not listed | SCHRADER RD, 10 ft 1 in | Google Street View (2024-06), found by the owner: a 10 ft 2 in sign on the arch under the CSX tracks |
 | 48 142270001513072 | IH 35 LOWER LEVEL (Manor Rd) | 13 ft 3 in | 13 ft 11 in | Google Street View (2024-11, 2024-03), signs read by the owner: 14 ft 0 in northbound and 14 ft 5 in southbound over the right lane; the low signs, 13 ft 1 in and 13 ft 9 in, are for the shoulder. The 2025-08 measurement (13.4 ft in one direction) is taken to be at the shoulder |
 | 48 142270001513071 | IH 35 LOWER LEVEL (E 32nd St) | 13 ft 5 in | 13 ft 11 in | Google Street View (2024-10, 2024-11), signs read by the owner: 14 ft 6 in northbound over the right lane, 13 ft 10 in there for the shoulder, and 14 ft 0 in southbound over the lanes. The same for its 13.4 ft |
+| 29 6 | US 169 (I-29 northbound, St. Joseph) | 9 ft 8 in | no longer listed | 2026 federal file, a height for each road beneath, inspected 2024-08: US 169 15.0 ft both ways, and 15.0 ft under the southbound bridge beside it |
+| 22 022604230100031 | US 90 (Causeway Blvd, Jefferson) | 13 ft 4 in | BUS U-TURN (clear: US 90, CAUSEWAY BLVD) | 2026 federal file, a height for each road beneath, inspected 2025-10: the bus U-turn 13.4 ft, Causeway Blvd 14.2 ft, US 90 16.7 and 17.0 ft |
+| 54 00000000010A020 | Kanawha River US60 WV61 (WV 6, Montgomery) | 13 ft 4 in | 5TH AVE (clear: US 60, WV 61, 4TH AVE) | 2026 federal file, a height for each road beneath, inspected 2025-09: 5th Ave 13.4 ft, US 60 17.0 ft, WV 61 21.6 ft, 4th Ave 21.2 ft |
+| 48 150150007308346 | US 281 NB EXIT RAMP (I-410, San Antonio) | 12 ft 11 in | NB EXIT RAMP (clear: US 281) | 2026 federal file, a height for each road beneath, inspected 2024-08: the exit ramp 13.0 ft, US 281 itself 15.1 and 16.7 ft |
+
+The last four were found on 2026-12-25 by driving test trips under 73 listed bridges on main roads.
 
 **Kept as they were:**
 
