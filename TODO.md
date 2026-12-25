@@ -47,7 +47,7 @@ The owner delegated T1-T10, T13 and T14 on 2026-12-22, with detailed documentati
 | T15 | Truck routes | Shipped 0.0.661; needs phone and Umbrel checks |
 | T16 | Low road bridges, US | Shipped 0.0.661 |
 | T17 | Station scouting for rigs | Shipped 0.0.660 |
-| T18 | Truck routes at the Route step | Shipped 0.0.667 (docs/TRUCK_ROUTE_STEP.md). Needs phone checks. Left: truck toll prices from HERE (is truck mode in the free plan?) |
+| T18 | Truck routes at the Route step | Shipped 0.0.667 (docs/TRUCK_ROUTE_STEP.md). Needs phone checks. Left: check a real HERE truck toll answer (0.0.691), a toll pass setting, toll limits with HERE's price |
 | T19 | Bridges with low framing above their own deck | Shipped 0.0.681 (docs/LOW_FRAMING.md), 2,476 US bridges. Needs phone checks. Canada not covered |
 | T20 | Weight limits on main road bridges | Shipped 0.0.682, six more states 0.0.684 (docs/BRIDGE_WEIGHTS.md): 6,087 bridges with tons, 304 with unknown tons; every state compared with the 2026 federal file in 0.0.685 (docs/BRIDGE_UPDATES.md), and all 50 states searched for their own lists in 0.0.686 (docs/BRIDGE_SOURCES.md). Needs phone checks. Iowa’s tons now come from three of its sources (0.0.687); its new table is still empty and the generator looks at every rebuild. Open: Tennessee (446 posted bridges), Alabama (258), Colorado (79) and New Jersey name their own trucks in the federal file; needs each state’s definitions. Read the lists again once a year |
 | T21 | Closed bridges | Not started. 3,587 in the US inventory; first check how many the map misses |

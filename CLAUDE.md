@@ -12,6 +12,14 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.691 - Truck tolls from HERE, unknown tolls kept
+
+Owner, 2026-12-25: "build HERE truck tolls and keep unknown-toll routes". Valhalla knows which roads have tolls, no prices. tolls.js hereQuery with veh.truck: transportMode=truck, kg, cm, axles (total with the trailer's, as for cars), a pass-through point about every 50 miles (8 to 24), HERE's polyline; hereRead takes the price only when the length is within 3% and 98% of our points are within 0.15 mi of HERE's line. ofRoute uses hereTolls on a truck route only with `truck`, and never $0 where the router says there is a toll. Asked again for another weight, height or trailer (`veh`). Planning waits for the prices.
+Not verified: no live HERE truck answer has been seen here (no key, docs.here.com blocked). Unknown: whether the free plan includes truck mode, whether vehicle[axleCount] counts the trailer's axles, which fare `total` picks. The first phone log's "HERE toll prices" / "HERE toll price failed" will tell.
+Unknown tolls: `tollUnknown` on plans and estimates; with cost first, TimeWindows.better, the shortlist (a quarter of its places, keepMixed) and autoChoose put known tolls first and never count an unknown one as $0. tollUnknownNote goes into the plan's notes. Not changed: a toll limit still refuses truck toll routes at the Route step before HERE is asked; the links on Departure don't use HERE's price; no toll pass setting.
+Also: cacheChoiceCandidates skipped gas trips with Other routes off, so autoChoose had no stations.
+Tests: truck-tolls-ui, tolls, window-recommendations.
+
 ## 0.0.690 - Planning no longer looks stuck on Compare
 
 Owner's log 2026-12-25T18:24Z (0.0.689, semi, 2,809 mi, time windows): 15 lines "Stopped at Compare on the way to Stops" from 18:19 to 18:21. The first press had started windowRun; it was in windowTrafficAsk, before `step=ST_STOPS`, so Compare stayed with a live Next, and each later tap met `if(schedulePlanning)return`. The check never yielded: with much traffic saved it doesn't reach 21 gaps early, and stored answers resolve without a macrotask. The log has no line for that stage, so this is inferred from code, tap times and a reproduction (1,245 mi, 13,000 points, 48 hours, Chromium at 6x CPU slowdown): 13.8 s with 3.5 s freezes before, 4.0 s and 0.03 s after, same forecasts. Not measured on the phone.

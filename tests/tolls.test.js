@@ -43,6 +43,15 @@ assert.equal(T.hereRead({routes:[{sections:[sec(165.8)]}]},103.07).cost,0,'no to
 assert.equal(T.hereRead({routes:[{sections:[sec(190,3)]}]},103.07).why,'different route','another road is not priced');
 assert.equal(T.hereRead({routes:[{sections:[{summary:{length:165800,tolls:{total:{currency:'EUR',value:3}}}}]}]},103.07).ok,false);
 assert.equal(T.hereRead({},10).ok,false);
+// a truck is asked as that truck: kilograms, centimeters, all its axles, more points to hold it, HERE's own line back
+{const veh={axles:3,trailers:1,trailerAxles:2,truck:{weightLb:80000,heightIn:162,semi:true}},long=Array.from({length:900},(_,i)=>({lat:35+i*.01,lng:-97}));let q=T.hereQuery(long,veh);
+ assert.match(q,/^transportMode=truck&/);assert.match(q,/return=polyline,summary,tolls&/);assert.match(q,/vehicle%5BgrossWeight%5D=36287&vehicle%5Bheight%5D=411&vehicle%5Btype%5D=tractor/);assert.match(q,/vehicle%5BaxleCount%5D=5&vehicle%5BtrailerCount%5D=1&vehicle%5BtrailerAxleCount%5D=2/);
+ assert.equal((q.match(/passThrough/g)||[]).length,12,'a point about every 50 miles');assert(q.length<4000&&/^[A-Za-z0-9=&%,._!\-]+$/.test(q),'accepted by MainActivity.fetchHere');
+ q=T.hereQuery(long,{axles:3,trailers:0,trailerAxles:0,truck:{weightLb:null,heightIn:150,semi:false}});assert.match(q,/vehicle%5BaxleCount%5D=3/);assert(!/grossWeight|tractor|trailer/.test(q),'nothing made up');
+ // the same length on another road is another road; HERE's sparse line along ours is ours
+ const mi=899*.69,sec1=(line,v)=>({routes:[{sections:[{polyline:line,summary:{length:mi*1609.344,tolls:{total:{currency:'USD',value:v}}}}]}]}),dec=x=>x,near=[long[0],long[899]],off=long.map((p,i)=>({lat:p.lat,lng:p.lng+(i>400&&i<460?.05:0)}));
+ assert.equal(T.hereRead(sec1(near,61),mi,long,dec).cost,61);assert.equal(T.hereRead(sec1(off,61),mi,long,dec).why,'different route');assert.equal(T.hereRead(sec1(null,61),mi,long,dec).ok,false,'no line to check: not used');
+ const t={hasToll:true},a=(o)=>T.ofRoute({truck:t,hereTolls:o});assert.deepEqual(a({ok:true,cost:61,truck:true}),{has:true,cost:61,src:'here'});assert.equal(a({ok:true,cost:61}).cost,null,'a car price is never used for a truck');assert.equal(a({ok:true,cost:0,truck:true}).cost,null,'$0 on a toll road means no price');}
 const priced=r('I-44 E',103,{websiteTolls:true,hereTolls:{ok:true,cost:5.75}});assert.deepEqual(T.ofRoute(priced),{has:true,cost:5.75,src:'here'});
 assert.equal(T.ofRoute(priced,{[T.sig(priced)]:3}).cost,3,'your amount still wins');
 assert.deepEqual(T.ofRoute(r('x',5,{websiteTolls:true,hereTolls:{ok:false,why:'different route'}})),{has:true,cost:null,src:'maps'},'a failed HERE answer leaves it unknown');

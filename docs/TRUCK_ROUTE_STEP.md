@@ -46,7 +46,7 @@ Each stretch between two stops gets the best route and up to two real alternativ
 | The trip leaves the installed map | The truck map doesn't cover this trip |
 | No truck route / only with tolls / toll limit / closed at that hour / low bridge in the only way | That, for the stretch it concerns |
 
-**Tolls.** Toll choice and limits work as now. A truck route with tolls has an amount only if the driver typed one for that route; otherwise it
+**Tolls.** Toll choice and limits work as now. A truck route with tolls has an amount only if the driver typed one or HERE priced it for this truck (below); otherwise it
 says "truck toll not known", is refused when a limit is set, and no car price is shown.
 
 **Hazards.** Weather and departure times follow from the route's shape. Above the weather is a card for the chosen route: bridges listed too
@@ -110,12 +110,12 @@ Ours unless a source is named. The last column is where to change each.
 | 14 | A place known only by its address is looked up through Google's directions page first; its roads aren't used | `truckAlts` in tripui.js |
 | 15 | Stations kept from before are matched to the new roads by where they are | `StationStore.routeRows` |
 
-## What truck toll prices would need (not built)
+## Truck toll prices (0.0.691)
 
-HERE's routing takes the axle count, trailer count and trailer axles, and prices a road held by points along it (tolls.js already does this for a car with a trailer).
-For trucks it also needs truck mode, gross weight, height, a tax or emission class where a toll road uses one, and the pass (E-ZPass and others change
-the price). Gasket has axles and trailers from Garage, and the weight. Still to find out: whether truck mode is in the free plan, and how
-often its road matches ours within the 3% now required.
+With a HERE key, `hereTolls` in tripui.js prices each truck route with tolls: truck mode, axles, gross weight, height and trailer from Garage, held to
+our road by points along it. The price counts only when HERE's length is within 3% and its line runs along ours. No toll pass is asked for.
+Not known yet, until a real answer is seen: whether truck mode is in the free plan, how often HERE's road matches, and whether HERE's axle count includes
+the trailer's. Tolls that use an emission class aren't told one. A toll limit still refuses these routes at the Route step, before HERE is asked.
 
 ## Roads closed to trucks
 

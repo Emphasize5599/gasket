@@ -938,7 +938,7 @@ return conditions;
   // The first trip set aside for each reason, with its times (UTC) and the nights' rest estimate, for the log.
   function windowMissSample(miss,timeline){if(windowMissSeen[miss.why])return;var i=miss.leg,t=timeline[i],a=windows.arrivals()[i],iso=function(x){return Number.isFinite(+x)&&+x?new Date(+x).toISOString():null;};windowMissSeen[miss.why]={leg:i,depart:iso(t&&t.depart),arrive:iso(t&&t.arrive),restMinutes:t&&t.restMinutes||0,missedRests:t&&t.missedRests||[],windowStart:iso(a&&a.start),windowEnd:iso(a&&a.end),startAt:iso(timeline[0]&&timeline[0].depart)};}
 function windowReject(why){windowRejects[why]=(windowRejects[why]||0)+1;return null;}
-  var WINDOW_WHY={declined:'they meet a hazard you decline automatically',rest:'a nightly rest could not fit its arrival, departure and minimum-stay bounds',passed:'its departure hour had already passed',tolls:'it used paid tolls your toll setting does not allow',stations:'station coverage for that road was missing',limits:'speed limits did not load',tollPrice:'a toll price was unknown',plan:'no fuel plan worked',reserve:'it started below your reserve',windows:'arrival or departure fell outside your time windows',noLeave:'it left during hours you chose not to leave',early:'it reached a destination before its arrival window even when leaving as late as allowed',late:'it reached a destination after its arrival window',leave:'it reached a stop after the time you need to leave it',wait:'it waited longer than you allow at a destination',hours:'stops or waits moved it out of the approved hours',trafficDelay:'traffic exceeded the delay allowance',trafficForecast:'a traffic forecast was unavailable',conditions:'conditions changed and need your review'};
+  var WINDOW_WHY={declined:'they meet a hazard you decline automatically',rest:'a nightly rest could not fit its arrival, departure and minimum-stay bounds',passed:'its departure hour had already passed',tolls:'it used paid tolls your toll setting does not allow',stations:'station coverage for that road was missing',limits:'speed limits did not load',plan:'no fuel plan worked',reserve:'it started below your reserve',windows:'arrival or departure fell outside your time windows',noLeave:'it left during hours you chose not to leave',early:'it reached a destination before its arrival window even when leaving as late as allowed',late:'it reached a destination after its arrival window',leave:'it reached a stop after the time you need to leave it',wait:'it waited longer than you allow at a destination',hours:'stops or waits moved it out of the approved hours',trafficDelay:'traffic exceeded the delay allowance',trafficForecast:'a traffic forecast was unavailable',conditions:'conditions changed and need your review'};
   function windowRejectText(){var keys=Object.keys(windowRejects).sort(function(a,b){return windowRejects[b]-windowRejects[a];}).slice(0,2);return keys.length?' Most checked trips were set aside because '+keys.map(function(k){return (WINDOW_WHY[k]||k)+' ('+windowRejects[k]+')';}).join('; ')+'.':'';}
   async function windowEvaluate(originalPath,valid,changed,optimize,attempt){
     var began=performance.now(),phase={modelMs:0,optionsMs:0,skippedReserve:0,kernelMs:0,kernelWaitMs:0,conditionsMs:0,plans:0,previewStations:0,stations:0},path=originalPath.slice();if(!valid())return null;
@@ -956,7 +956,7 @@ function windowReject(why){windowRejects[why]=(windowRejects[why]||0)+1;return n
       if(!applyChoiceLimits(m,bundle.sel,limits))return windowReject('limits');
     }
     if(KIND()!=='gas'){var pool=choicePool,stations=(pool.official||[]).concat.apply(pool.official||[],pool.google||[]),exact=await gatherAlt([m],function(){},{},{localOnly:true,skipNetworkPrices:true,google:[{list:mergeRouteStations(stations)}]},[bundle.raw]);g=exact.per[0];}
-    if(!tollPolicyCheck(bundle.raw).ok)return windowReject('tolls');var priority=planningPriority(Garage.car()),toll=tripTolls(bundle.raw);if(priority==='cost'&&toll.cost==null)return windowReject('tollPrice');
+    if(!tollPolicyCheck(bundle.raw).ok)return windowReject('tolls');var priority=planningPriority(Garage.car()),toll=tripTolls(bundle.raw);
     var templateAt=performance.now(),template=windowOptions(bundle,g,path,start);phase.optionsMs=Math.round(performance.now()-templateAt);
     async function params(x){
       var o=Object.assign({},template,{legDepartures:template.legDepartures.slice(),waits:template.waits.map(function(w){return Object.assign({},w);}),propulsionContext:template.propulsionContext&&Object.assign({},template.propulsionContext)});
@@ -993,7 +993,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         timeline=windowTimeline(o,p);miss=windowMiss(timeline);
       }
       if(miss){windowMissSample(miss,timeline);return windowReject(miss.why);}var leave=o.rewardDepartAt;
-      var finish=timeline[timeline.length-1].ready,cost=choiceCost({plan:p,startGal:o.startGal});return {cost:cost==null||toll.cost==null?null:cost+toll.cost,minutes:(finish-leave)/60000,weather:path.reduce(function(n,r){return n+TimeWindows.weatherScore(r.reading);},0),waitMinutes:timeline.reduce(function(n,t){return n+t.waitMinutes;},0),depart:leave,legs:timeline,plan:p,opts:o,bundle:bundle,candidates:g,buffer:x.buffer,detour:x.detour};
+      var finish=timeline[timeline.length-1].ready,cost=choiceCost({plan:p,startGal:o.startGal});return {cost:cost==null?null:cost+(toll.cost||0),tollUnknown:toll.cost==null,minutes:(finish-leave)/60000,weather:path.reduce(function(n,r){return n+TimeWindows.weatherScore(r.reading);},0),waitMinutes:timeline.reduce(function(n,t){return n+t.waitMinutes;},0),depart:leave,legs:timeline,plan:p,opts:o,bundle:bundle,candidates:g,buffer:x.buffer,detour:x.detour};
     }
     var best=optimize?await AutoTrip.search({floor:bufFloor(),buffer:tripBuf(),detour:Math.max(1,Math.min(30,+S.trip.maxDetourMin||10)),detours:DET_STEPS,priority:priority,width:Planner.size(),valid:valid,evaluate:params}):await params({buffer:bufFloor(),detour:30});
     if(!best||!valid())return null;
@@ -1007,7 +1007,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     }
     best.path=path;best.phase=phase;
     if(!optimize){LG.debug('timing','Candidate planning phases',phase);return best;}
-    best.minutes=(timeline[timeline.length-1].ready-best.depart)/60000;var energy=choiceCost({plan:best.plan,startGal:best.opts.startGal});best.cost=energy==null||toll.cost==null?null:energy+toll.cost;
+    best.minutes=(timeline[timeline.length-1].ready-best.depart)/60000;var energy=choiceCost({plan:best.plan,startGal:best.opts.startGal});best.cost=energy==null?null:energy+(toll.cost||0);best.tollUnknown=toll.cost==null;
     if(finals){if(finals.size>=4)finals.delete(finals.keys().next().value);finals.set(finalKey,{at:Date.now(),value:best});}
     var verifying=performance.now(),verified=await windowConditions(path,best.opts,best.plan,changed,valid);phase.conditionsMs=Math.round(performance.now()-verifying);LG.debug('timing','Finalist planning phases',phase);if(!verified)return valid()?windowReject('conditions'):null;best.legs=verified;best.weather=verified.reduce(function(n,r){return n+TimeWindows.weatherScore(r.reading);},0);return best;
   }
@@ -1015,8 +1015,8 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var session=schedulePlanning&&schedulePlanning.session||windows.current(),cache=session.estimateCache||(session.estimateCache=new Map()),proxy=cache.get(row.routeKey),m=row.model;
     if(!proxy){var kind=KIND(),capacity=Garage.tank(),energy=m.totalMi*m.combGpm,stops=Math.max(0,Math.ceil(Math.max(0,energy-startFuel(m)+bufFloor()*m.combGpm)/Math.max(.001,capacity-bufFloor()*m.combGpm))),g=choiceCandidates.get(row.routeKey),prices=(g&&g.cands||[]).map(function(c){return c.price;}).filter(function(p){return Number.isFinite(p)&&p>=0;}),rate=prices.length?prices.reduce(function(n,p){return n+p;},0)/prices.length:Number(kind==='gas'?S.trip.tankPrice:ChargerData.referencePrice(kind)),toll=tripTolls(row.raw).cost;
       if(!Number.isFinite(rate)||rate<0)rate=kind==='ev'?.4:kind==='h2'?30:4;
-      proxy={cost:energy*rate+(Number.isFinite(toll)?toll:0),service:stops*(kind==='ev'?35:kind==='h2'?12:10)};cache.set(row.routeKey,proxy);}
-    var profile=traffic&&traffic.profile(row.raw,row.depart);return {cost:proxy.cost,minutes:(Number.isFinite(row.forecastMinutes)?row.forecastMinutes:(profile?profile.seconds:m.durationSec)/60)+proxy.service};
+      proxy={cost:energy*rate+(Number.isFinite(toll)?toll:0),tollUnknown:toll==null,service:stops*(kind==='ev'?35:kind==='h2'?12:10)};cache.set(row.routeKey,proxy);}
+    var profile=traffic&&traffic.profile(row.raw,row.depart);return {cost:proxy.cost,tollUnknown:proxy.tollUnknown,minutes:(Number.isFinite(row.forecastMinutes)?row.forecastMinutes:(profile?profile.seconds:m.durationSec)/60)+proxy.service};
   }
   // Prompt only for a substantial amount of missing traffic. A changed route can still reuse its stored road sections.
   async function windowStoredTraffic(legs,session,valid){if(!traffic||!traffic.cachedForecast)return;var forecasts=session.delayForecasts||(session.delayForecasts=new Map());var rows=[].concat.apply([],legs).filter(function(r){return session.consent.allowed(r);}),began=Date.now();for(var row of rows){if(Date.now()-began>12){await breathe();if(valid&&!valid())return;began=Date.now();}var m=row.model||T.buildRoute(row.raw,carModel()),p=traffic.cachedForecast(m,row.depart);if(p)forecasts.set(row.routeKey+'|'+row.depart,{at:p.at,minutes:p.seconds/60,profile:p});}}
@@ -1075,6 +1075,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     try{
       // Stops, its Cancel and the progress come first: these checks used to run behind a Compare screen that looked stuck (0.0.690).
       adjustError='';step=ST_STOPS;renderStep();progress('Checking saved prices and traffic');await UiWork.paint();if(!valid())return;
+      if(S.hereKey){await hereTolls();if(!valid())return;}
       await planningPreflight();if(!valid())return;var preLegs=choiceLists().map(function(_,i){return session.rows.filter(function(r){return r.leg===i&&(!route.priceRestReview||r.index===hzSel(i));});});var fillTraffic=!windows.config().earlyEnabled||await windowTrafficAsk(preLegs,session,valid,progress);if(!valid())return;
       if(!queueWorking)await queueNotify('start','Planning approved routes and hours',car);progress('Preparing shared station coverage');
       scheduleCollecting=true;try{await findStops();}finally{scheduleCollecting=false;}if(!valid())return;if(!choicePool)throw Error('Station coverage did not finish. Retry planning from your saved data.');
@@ -1105,7 +1106,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       var raisedDelay=cfg.earlyEnabled&&effectiveDelay>+cfg.delayMinutes;
       if(raisedDelay)LG.info('timing','Traffic allowance raised for this plan',{requested:+cfg.delayMinutes,used:effectiveDelay});
       if(legsMode()){route.legs.forEach(function(l,i){l.sel=best.bundle.sel[i];});rebuildAlts();altSel=0;}else altSel=best.bundle.sel[0];rawRoute=alts[altSel];model=best.opts.model;S.trip.depart=windowLocal(best.depart);S.trip.departNow=false;S.trip.legDepartures=best.legs.map(function(t){return t.depart;});S.trip.bufferMi=best.buffer;S.trip.maxDetourMin=best.detour;
-      result={plan:full,opts:best.opts,cands:best.candidates.cands,notes:best.candidates.notes.concat(TimeWindows.dataNotices(best.legs),[cfg.earlyEnabled?(raisedDelay?'Traffic allowance raised from '+cfg.delayMinutes+' to '+effectiveDelay+' min to keep your windows. ':'')+'Earlier departure within the '+effectiveDelay+' min whole-trip traffic allowance · about '+Math.round(best.trafficDelay)+' min extra traffic among checked options. Later departures may use less fuel.':'Recommended trips prioritize '+(cfg.priority==='time'?'total elapsed time':'estimated cost')+', then clearer weather. Other combinations may be '+(cfg.priority==='time'?'faster.':'cheaper.')],localAllowance&&session.trafficUnchecked?['Earlier-departure traffic check used on-device forecasts only: '+session.trafficUnchecked+' approved hour'+(session.trafficUnchecked===1?' had':'s had')+' none and weren\'t compared for traffic delay.']:[]),unpriced:best.candidates.unpriced,stale:best.candidates.stale,grade:best.candidates.grade,startGal:best.opts.startGal,bufMi:best.buffer,topMi:S.trip.topUpMi,topSel:-1,planOffs:'',schedule:best.legs,approvedHours:approvedWindowHours(session)};
+      result={plan:full,opts:best.opts,cands:best.candidates.cands,notes:best.candidates.notes.concat(best.tollUnknown?[tollUnknownNote()]:[],TimeWindows.dataNotices(best.legs),[cfg.earlyEnabled?(raisedDelay?'Traffic allowance raised from '+cfg.delayMinutes+' to '+effectiveDelay+' min to keep your windows. ':'')+'Earlier departure within the '+effectiveDelay+' min whole-trip traffic allowance · about '+Math.round(best.trafficDelay)+' min extra traffic among checked options. Later departures may use less fuel.':'Recommended trips prioritize '+(cfg.priority==='time'?'total elapsed time':'estimated cost')+', then clearer weather. Other combinations may be '+(cfg.priority==='time'?'faster.':'cheaper.')],localAllowance&&session.trafficUnchecked?['Earlier-departure traffic check used on-device forecasts only: '+session.trafficUnchecked+' approved hour'+(session.trafficUnchecked===1?' had':'s had')+' none and weren\'t compared for traffic delay.']:[]),unpriced:best.candidates.unpriced,stale:best.candidates.stale,grade:best.candidates.grade,startGal:best.opts.startGal,bufMi:best.buffer,topMi:S.trip.topUpMi,topSel:-1,planOffs:'',schedule:best.legs,approvedHours:approvedWindowHours(session)};
       compareReviewed=Date.now();compareReviewKey=compareSafetyKey();compareReviewProof={context:compareReviewContext(),routes:choiceLists().map(function(list,i){return list.filter(function(a){return session.consent.roadAllowed(i,RouteChoices.key(i,a));}).map(function(a){return RouteChoices.key(i,a);});})};choiceComplete=true;recompute();compareCapture();A.save();if(choicePool){var savedRows=(choicePool.official||[]).concat.apply(choicePool.official||[],choicePool.google||[]);saveTrip({official:mergeRouteStations(savedRows).map(function(st){var c=Object.assign({},st);delete c.detourExact;delete c.detourMi;delete c.detourRange;return c;}),google:[[]],kind:choicePool.kind||KIND()},[altSel]);}step=ST_STOPS;state.completed=true;session.createdAt=Date.now();
       LG.info('schedule','Verified flexible-time trip ready',{checked:checked,priority:cfg.priority,cost:best.cost,minutes:best.minutes,legs:best.legs.map(function(t){return {depart:t.depart,arrive:t.arrive,waitMinutes:t.waitMinutes};})});
     }catch(e){result=oldResult;model=oldModel;rawRoute=oldRaw;A.toast(e.message);LG.warn('schedule','Flexible-time planning stopped',{reason:e.message,checked:checked});adjustError=e.message;step=ST_STOPS;renderStep();}
@@ -1239,7 +1240,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     function valid(){return autoPlanning===state&&!state.cancelled&&route===owner&&activeKey()===car&&step===ST_STOPS&&document.body.classList.contains('trip-on')&&autoPriority()===priority;}
     function progress(text){if(optEta)text+=' · '+eta.text(false);if(window.Tasks)Tasks.upsert('auto-trip',{text:text,frac:null,cancel:function(){state.cancelled=true;}});}
     try{
-      renderStep();progress('Preparing automatic trip planning');await findStops();if(!valid())return;if(!result)throw Error(adjustError||'Station discovery did not finish.');
+      renderStep();progress('Preparing automatic trip planning');if(S.hereKey)await hereTolls();await findStops();if(!valid())return;if(!result)throw Error(adjustError||'Station discovery did not finish.');
       var base=result,lists=choiceLists(),selected=choiceSelections(),it=RouteChoices.combinations(lists,selected,route.priceRestReview?{}:routeFlow()?choiceAnswers():{}),best=null,checked=0,missing=0,review=compareReviewContext(),speeds=JSON.stringify([S.speed,S.trip.propulsionOffset,S.trip.propulsionRoads]);
       await prepareRecommendationSpeeds(valid,function(i,n){progress('Checking approved routes’ speed limits '+i+' / '+n);});if(!valid())return;
       var pool=choicePool,rows=pool?(pool.official||[]).concat.apply(pool.official||[],pool.google||[]):[],snapshot={localOnly:true,skipNetworkPrices:true,google:[{list:mergeRouteStations(rows)}]};
@@ -1248,7 +1249,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         var sel=next.value,raw=recommendationRaw(sel),m=buildModel(raw,carModel()),g=cachedChoiceCandidates(raw,m);
         if(!g||g.guessed||sel.some(function(k,i){return !recommendationSpeeds.has(RouteChoices.key(i,lists[i][k]));})){missing++;continue;}
         if(KIND()!=='gas'){var exact=await gatherAlt([m],function(){},{},snapshot,[raw]);g=exact.per[0];if(!valid())return;}
-        var toll=tripTolls(raw);if(!tollPolicyCheck(raw).ok){missing++;continue;}if(priority==='cost'&&toll.cost==null){missing++;continue;}
+        var toll=tripTolls(raw);if(!tollPolicyCheck(raw).ok){missing++;continue;}
         if(!optEta){var sample=recommendationOpts(m,g,sel,raw),ms=eta.rate('kernel|'+KIND(),KIND()==='gas'?60:120)*TripETA.work(sample)/Math.max(1,Planner.size());optEta=eta.begin('optimize','optimize|'+KIND()+'|'+Math.round(sample.cands.length/250),it.total*optPer,Math.max(100,ms),'Route optimization ('+it.total+' combinations)');}
         var routeBest=await AutoTrip.search({floor:bufFloor(),buffer:tripBuf(),detour:Math.max(1,Math.min(30,+S.trip.maxDetourMin||10)),detours:DET_STEPS,priority:priority,width:Planner.size(),valid:valid,
           evaluate:async function(x){var o=recommendationOpts(m,g,sel,raw);setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority==='time'?'time':null;o.lite=true;
@@ -1256,7 +1257,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
             // station when it's applied. A sampled pool that can't make the trip retries with all of them (0.0.439).
             var full=o.cands,sample=T.previewCandidates(o);o.cands=sample;o._full=full;var p=await planAsync(o,valid,10);if((!p.ok||p.firstDip)&&sample.length<full.length&&valid()){o.cands=full;p=await planAsync(o,valid,10);}if(!p.ok||p.firstDip)return null;var saved=KIND()==='gas'?sel.reduce(function(n,k,i){return n+(recommendationTimeSaved.get(RouteChoices.key(i,lists[i][k]))||0);},0):0;return {cost:choiceCost({plan:p,startGal:base.startGal})+(toll.cost||0),minutes:routeMin({model:m,res:{plan:p,opts:o}})-saved,opts:o,plan:p};},
           progress:function(n){if(optEta)optEta.progress(optDone+n);progress('Optimizing approved trip '+(checked+1)+' / '+it.total+' · '+n+' settings checked');}});
-        if(!valid())return;checked++;optDone+=optPer;if(optEta)optEta.progress(optDone);var backs=window.TruckRoads?TruckRoads.backs(sel.map(function(k,i){return lists[i][k];})):0;if(routeBest&&(!best||backs<best.backs||backs===best.backs&&AutoTrip.better(routeBest,best,priority)))best=Object.assign(routeBest,{sel:sel.slice(),candidates:g,backs:backs});await breathe();
+        if(!valid())return;checked++;optDone+=optPer;if(optEta)optEta.progress(optDone);var backs=window.TruckRoads?TruckRoads.backs(sel.map(function(k,i){return lists[i][k];})):0;var noToll=toll.cost==null,known=best&&priority==='cost'&&noToll!==best.tollUnknown;if(routeBest&&(!best||(known?!noToll:backs<best.backs||backs===best.backs&&AutoTrip.better(routeBest,best,priority))))best=Object.assign(routeBest,{tollUnknown:noToll,sel:sel.slice(),candidates:g,backs:backs});await breathe();
       }
       if(!valid())return;
       if(!best){var noPlan=Error('No approved route meets your reserve floor and toll preferences.');noPlan.noPlan=true;throw noPlan;}
@@ -1269,6 +1270,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       best.autoBuffer=best.buffer;best.autoValid=function(){return valid()&&compareReviewContext()===review&&JSON.stringify([S.speed,S.trip.propulsionOffset,S.trip.propulsionRoads])===speeds;};
       if(!await replaceRecommendation(best))throw Error('The selected automatic trip could not be applied.');
       if(missing)result.notes.push('Automatic planning could not compare '+missing+' route combinations with missing speed, station or toll data. Best of the checked options shown.');
+      if(best.tollUnknown)result.notes.push(tollUnknownNote());
       result.notes.push('Automatically prioritized '+(priority==='time'?'shortest estimated total time':'lowest estimated cost')+'. Speed unchanged; buffer '+best.buffer+' mi, detour '+best.detour+' min.');
       LG.info('routes','Automatic trip selected',{priority:priority,checked:checked,missing:missing,bufferMi:best.buffer,maxDetourMin:best.detour,cost:best.cost,minutes:best.minutes});
       choiceComplete=true;step=ST_STOPS;
@@ -1435,7 +1437,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     finally{if(epoch===recommendationEpoch){choicePlanning=false;if(window.Tasks)Tasks.remove('route-comparison');if(recommendationActive())renderResults();navRender();}}
   }
   function cacheChoiceCandidates(raw,m,g){
-    if(!routeFlow()&&!(windows&&windows.enabled())&&KIND()!=='ev')return;choiceLists().forEach(function(list,i){var k=legsMode()?(raw&&raw._sel?raw._sel[i]:hzSel(i)):alts.indexOf(raw),a=list[k];if(!a)return;var from=i?(m.legEnds[i-1]||0):0,to=m.legEnds[i]||m.totalMi;
+    if(!routeFlow()&&!(windows&&windows.enabled())&&!autoPriority()&&KIND()!=='ev')return;choiceLists().forEach(function(list,i){var k=legsMode()?(raw&&raw._sel?raw._sel[i]:hzSel(i)):alts.indexOf(raw),a=list[k];if(!a)return;var from=i?(m.legEnds[i-1]||0):0,to=m.legEnds[i]||m.totalMi;
       var take=function(cs){return (cs||[]).filter(function(c){return (c.leg||0)===i;}).map(function(c){return Object.assign({},c,{d:c.d-from});});};
       var key=RouteChoices.key(i,a),had=choiceCandidates.get(key);if(g.guessed&&had&&!had.guessed)return;   // another route's guess never replaces this leg's searched stations
       var cands=take(g.cands),unpriced=take(g.unpricedCands);choiceCandidates.set(key,{cands:cands,unpricedCands:unpriced,notes:g.notes.slice(),stale:cands.filter(function(c){return c.calc&&c.calc.stale;}).length,unpriced:unpriced.length,grade:g.grade,miles:to-from,guessed:!!g.guessed,incomplete:!!g.incomplete});
@@ -3516,6 +3518,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
    * has tolls and you type the amount on Route. One more Maps page (or Routes call) per leg.
    */
   /** A whole trip option's tolls: its legs' (a joined multi-leg option keeps which option each leg is, _sel). */
+  function tollUnknownNote(){return 'This route has tolls Gasket couldn’t price, so they aren’t in the cost.'+(planningPriority(Garage.car())==='cost'?' No checked route with known tolls worked.':'')+' You can type the amount under Tolls on the Route step.';}
   function tripTolls(raw) {
     if (!window.Tolls || !raw) return { has: null, cost: null };
     var parts = raw._sel && route && route.legs ? route.legs.map(function (l, i) { return l.alts[raw._sel[i]]; }) : [raw];
@@ -3535,26 +3538,34 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
    * a failure or a different route HERE found is kept too, so it is never asked again on its own. The monthly cap is
    * enforced natively (`fetchHere`).
    */
-  var hereBusy = false, hereSeen = new WeakSet();
+  var hereBusy = false, hereJob = null, hereSeen = new WeakSet();
   function hereVehicle() {
     var t = (Garage.car() || {}).tires || {}, hooked = t.towMode ? (t.trailers || []).filter(function (x) { return x.hooked; }) : [];
     return { axles: 2 + (window.TireMath ? TireMath.extraAxles(t).length : 0), trailers: hooked.length, trailerAxles: hooked.reduce(function (n, x) { return n + Math.max(1, Math.min(3, +x.axles || 1)); }, 0) };
   }
+  // Truck routes are priced as this truck: its axles, weight and height (rig.js). What HERE is asked with goes into the key.
+  function hereTruckVehicle() { var rig = Rig.of(Garage.car()); return Object.assign(hereVehicle(), { truck: { weightLb: rig.weightLb, heightIn: rig.heightIn, semi: !!rig.semi } }); }
+  function hereKeyOf(veh) { return (veh.truck ? 'truck' + [veh.axles, veh.truck.weightLb || 0, veh.truck.heightIn || 0, veh.truck.semi ? 1 : 0].join('/') + '|' : '') + veh.trailers + 't' + veh.trailerAxles + (veh.trailers && veh.axles > 2 ? 'a' + veh.axles : ''); }
+  function herePricing() { return tollPricing() || truckOn() && !(S.trip.avoid || {}).tolls; }
   // tolls of no known amount, or an option nobody has said anything about (a route saved before tolls were checked:
   // HERE answers $0 for a toll-free road, so that's still one request, kept like any other)
-  function hereWanted(a) { var t = tollsOf(a); return !a.truck && !truckOn() && (t.has === true && t.cost == null || t.has === null) && !a.tollFree && (!a.hereTolls||!a.hereTolls.ok) && !hereSeen.has(a); }
+  function hereWanted(a) {
+    if (a.truck) { if (!truckOn() || !window.Rig || !a.truck.hasToll || a.truck.bus) return false; if (a.hereTolls && a.hereTolls.veh !== hereKeyOf(hereTruckVehicle())) { delete a.hereTolls; hereSeen.delete(a); } }   // another trailer, weight or height: another price
+    var t = tollsOf(a); return (a.truck || !truckOn()) && (t.has === true && t.cost == null || t.has === null) && !a.tollFree && (!a.hereTolls||!a.hereTolls.ok) && !hereSeen.has(a); }
   var hereSkip = null;
-  async function hereTolls() {
-    if (S.hereKey && window.Tolls && model && !tollPricing()) {
+  /** Asks for what is missing; a second call while one runs waits for that one. */
+  function hereTolls() { if (!hereJob) hereJob = hereTolls0().catch(function (e) { LG.warn('route', 'HERE toll prices failed', String(e && e.message || e)); }).finally(function () { hereJob = null; }); return hereJob; }
+  async function hereTolls0() {
+    if (S.hereKey && window.Tolls && model && !herePricing()) {
       var why = (S.trip.avoid || {}).tolls ? 'avoiding tolls' : 'Compare with and without tolls (Route → Other routes) is off';
       if (hereSkip !== why) { hereSkip = why; LG.info('route', 'HERE toll prices not asked: ' + why); }
       return;
     }
     hereSkip = null;
-    if (hereBusy || !S.hereKey || !tollPricing() || !window.Tolls || !model) return;
+    if (hereBusy || !S.hereKey || !herePricing() || !window.Tolls || !model) return;
     var todo = []; choiceLists().forEach(function (l) { l.forEach(function (a) { if (hereWanted(a) && todo.indexOf(a) < 0) todo.push(a); }); });
     if (!todo.length) return;
-    hereBusy = true; var owner = route, veh = hereVehicle(), vk = veh.trailers + 't' + veh.trailerAxles + (veh.trailers && veh.axles > 2 ? 'a' + veh.axles : ''), cached = 0, asked = 0;
+    hereBusy = true; var owner = route, veh = truckOn() ? hereTruckVehicle() : hereVehicle(), vk = hereKeyOf(veh), asTruck = veh.truck ? { truck: true, veh: vk } : {}, cached = 0, asked = 0;
     var end = window.Tasks ? Tasks.begin('here-tolls', { text: 'Getting toll prices from HERE' }) : function () { };
     try {
       for (var i = 0; i < todo.length && route === owner; i++) {
@@ -3571,8 +3582,8 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
         if (window.__apiCount) window.__apiCount();
         if (res.code === 'here_cap') { LG.warn('route', res.error); toastMsg(res.error); break; }
         var j = null; try { j = res.body ? JSON.parse(res.body) : null; } catch (e) { }
-        if (res.error || !j) { a.hereTolls = { ok: false, why: res.error || 'unreadable', at: Date.now() }; LG.warn('route', 'HERE toll price failed', { via: a.description, error: res.error || 'unreadable', detail: j && (j.title || j.cause) }); continue; }
-        a.hereTolls = Object.assign(Tolls.hereRead(j, mi), { at: Date.now() });
+        if (res.error || !j) { a.hereTolls = Object.assign({ ok: false, why: res.error || 'unreadable', at: Date.now() }, asTruck); LG.warn('route', 'HERE toll price failed', { via: a.description, error: res.error || 'unreadable', detail: j && (j.title || j.cause) }); continue; }
+        a.hereTolls = Object.assign(veh.truck ? Tolls.hereRead(j, mi, pts, Traffic.decode) : Tolls.hereRead(j, mi), { at: Date.now() }, asTruck);
         A.KV.put('tolls', key, a.hereTolls.ok?a.hereTolls:null);
       }
     } finally { hereBusy = false; end(); }
@@ -3748,7 +3759,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
       if (lists.length > 1) rows += '<div class="sub-h">Leg ' + (i + 1) + ' · ' + esc(legName(route, i)) + '</div>';
       list.forEach(function (a) {
         var t = tollsOf(a), sg = Tolls.sig(a), mine = (S.trip.tollAmounts || {})[sg];
-        rows += '<div class="field toll-row"><div class="lbl">via ' + esc(a.description || 'route') + '<small class="keep">' + esc(Tolls.text(t) || 'Tolls not known') + (t.src === 'google' && t.cost != null ? ' (Google\'s estimate)' : t.src === 'here' ? ' (HERE\'s price' + (hereVehicle().trailers ? ', with your trailer' : '') + ')' : a.hereTolls && !a.hereTolls.ok ? ' · HERE couldn\'t price it' + (a.hereTolls.why === 'different route' ? ' (it found another road)' : '') : S.hereKey && tollPair() && t.has && t.cost == null && !a.hereTolls ? ' · asking HERE…' : '') + '</small></div>' +
+        rows += '<div class="field toll-row"><div class="lbl">via ' + esc(a.description || 'route') + '<small class="keep">' + esc(Tolls.text(t) || 'Tolls not known') + (t.src === 'google' && t.cost != null ? ' (Google\'s estimate)' : t.src === 'here' ? ' (HERE\'s price' + (a.truck ? ' for your truck, without a toll pass' : hereVehicle().trailers ? ', with your trailer' : '') + ')' : a.hereTolls && !a.hereTolls.ok ? ' · HERE couldn\'t price it' + (a.hereTolls.why === 'different route' ? ' (it found another road)' : '') : a.truck && a.hereTolls && !(a.hereTolls.cost > 0) ? ' · HERE lists no price for this toll road' : S.hereKey && (a.truck ? herePricing() : tollPair()) && t.has && t.cost == null && !a.hereTolls ? ' · asking HERE…' : '') + '</small></div>' +
           (t.has === false && t.src !== 'you' ? '' : '<input type="number" inputmode="decimal" min="0" step="0.01" class="toll-in" data-toll="' + esc(sg) + '" aria-label="Tolls on this route ($)" placeholder="' + (t.cost != null ? t.cost.toFixed(2) : '$') + '" value="' + (Number.isFinite(mine) ? mine : '') + '">') + '</div>';
       });
     });

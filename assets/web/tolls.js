@@ -23,8 +23,13 @@
     if (!a) return { has: null, cost: null, src: null };
     var mine = entered && entered[sig(a)];
     if (Number.isFinite(mine) && mine >= 0) return { has: mine > 0, cost: mine, src: 'you' };
-    // truck roads: only an amount you typed is a truck's price. Every other source here prices a car.
-    if (a.truck) return a.truck.hasToll ? { has: true, cost: null, src: 'truck' } : { has: false, cost: 0, src: 'truck' };
+    // truck roads: an amount you typed, or HERE's when it was asked as this truck. Every other source here prices a car.
+    // The router knows which roads have tolls, so $0 from HERE on a toll road means HERE has no price, not that it's free.
+    if (a.truck) {
+      if (!a.truck.hasToll) return { has: false, cost: 0, src: 'truck' };
+      var h = a.hereTolls;
+      return h && h.ok && h.truck && h.cost > 0 ? { has: true, cost: h.cost, src: 'here' } : { has: true, cost: null, src: 'truck' };
+    }
     if (a.tollFree) return { has: false, cost: 0, src: 'avoid' };
     var info = a.travelAdvisory && a.travelAdvisory.tollInfo;
     if (info) {
@@ -70,12 +75,21 @@
    * HERE Routing v8 query (without the key) for one option's line pts [{lat, lng}]: its ends plus VIA pass-through
    * points spread along it (so HERE prices these roads, not its own pick), car, one route, the toll total in USD.
    * veh {axles, trailers, trailerAxles}: a hooked trailer changes what tolls cost (axles in total include the trailer's).
+   * veh.truck {weightLb, heightIn, semi}: priced as a truck (kg, cm), held by more points, and with HERE's own line so
+   * hereRead can see it is the same road. No toll pass is asked for, so these are prices without one.
    */
   function hereQuery(pts, veh) {
     var n = pts.length, at = function (p) { return p.lat.toFixed(5) + ',' + p.lng.toFixed(5); }, enc = function (k) { return k.replace(/\[/g, '%5B').replace(/\]/g, '%5D'); };
-    var q = ['transportMode=car', 'origin=' + at(pts[0]), 'destination=' + at(pts[n - 1])];
-    for (var k = 1; k <= VIA && n > 2; k++) q.push('via=' + at(pts[Math.round(k * (n - 1) / (VIA + 1))]) + '!passThrough=true');
-    q.push('return=summary,tolls', enc('tolls[summaries]') + '=total', 'currency=USD');
+    var truck = veh && veh.truck, mi = 0; if (truck) for (var i = 1; i < n; i++) mi += far(pts[i - 1], pts[i]);
+    var most = truck ? Math.max(VIA, Math.min(24, Math.round(mi / 50))) : VIA, q = ['transportMode=' + (truck ? 'truck' : 'car'), 'origin=' + at(pts[0]), 'destination=' + at(pts[n - 1])];
+    for (var k = 1; k <= most && n > 2; k++) q.push('via=' + at(pts[Math.round(k * (n - 1) / (most + 1))]) + '!passThrough=true');
+    q.push('return=' + (truck ? 'polyline,' : '') + 'summary,tolls', enc('tolls[summaries]') + '=total', 'currency=USD');
+    if (truck) {
+      if (!(veh.trailers > 0)) q.push(enc('vehicle[axleCount]') + '=' + (veh.axles || 2));
+      if (truck.weightLb > 0) q.push(enc('vehicle[grossWeight]') + '=' + Math.round(truck.weightLb * 0.45359237));
+      if (truck.heightIn > 0) q.push(enc('vehicle[height]') + '=' + Math.round(truck.heightIn * 2.54));
+      if (truck.semi) q.push(enc('vehicle[type]') + '=tractor');
+    }
     if (veh && veh.trailers > 0) q.push(enc('vehicle[axleCount]') + '=' + ((veh.axles || 2) + veh.trailerAxles), enc('vehicle[trailerCount]') + '=' + veh.trailers, enc('vehicle[trailerAxleCount]') + '=' + veh.trailerAxles);
     return q.join('&');
   }
@@ -84,7 +98,22 @@
    * USD (each section's summary.tolls.total, else each toll's cheapest fare). No tolls listed = $0. Another currency
    * or a shape we don't know = not ok (asked again never: the caller keeps the failure for this route).
    */
-  function hereRead(json, wantMi) {
+  function far(a, b) { var x = (b.lng - a.lng) * 69.17 * Math.cos((a.lat + b.lat) * Math.PI / 360), y = (b.lat - a.lat) * 69; return Math.sqrt(x * x + y * y); }
+  /** Share (0–1) of points spread along `ours` that lie within 0.15 mi of the line `theirs`. */
+  function along(ours, theirs) {
+    var n = Math.min(400, ours.length), on = 0; if (theirs.length < 2 || !n) return 0;
+    for (var i = 0; i < n; i++) {
+      var p = ours[n < 2 ? 0 : Math.round(i * (ours.length - 1) / (n - 1))], kx = 69.17 * Math.cos(p.lat * Math.PI / 180);
+      for (var k = 1; k < theirs.length; k++) {
+        var ax = (theirs[k - 1].lng - p.lng) * kx, ay = (theirs[k - 1].lat - p.lat) * 69, dx = (theirs[k].lng - p.lng) * kx - ax, dy = (theirs[k].lat - p.lat) * 69 - ay, L = dx * dx + dy * dy;
+        var t = L > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0, x = ax + t * dx, y = ay + t * dy;
+        if (x * x + y * y <= 0.0225) { on++; break; }
+      }
+    }
+    return on / n;
+  }
+  /** pts, decode: also check that HERE's own line runs along ours (98%); used for trucks. */
+  function hereRead(json, wantMi, pts, decode) {
     var r = json && json.routes && json.routes[0];
     if (!r || !Array.isArray(r.sections) || !r.sections.length) return { ok: false, why: 'no route' };
     var m = 0, cost = 0, bad = false;
@@ -100,6 +129,10 @@
     var mi = m / 1609.344;
     if (bad) return { ok: false, why: 'currency', mi: mi };
     if (!(wantMi > 0) || Math.abs(mi - wantMi) > wantMi * 0.03) return { ok: false, why: 'different route', mi: mi };
+    if (pts) {
+      var line = []; try { r.sections.forEach(function (s) { if (s.polyline) line = line.concat(decode(s.polyline)); }); } catch (e) { line = []; }
+      if (along(pts, line) < 0.98) return { ok: false, why: line.length ? 'different route' : 'no line', mi: mi };
+    }
     return { ok: true, cost: Math.round(cost * 100) / 100, mi: mi };
   }
   function text(t) { return t.has === false ? 'No tolls' : t.cost != null ? 'Tolls about $' + t.cost.toFixed(2) : t.has ? t.src === 'truck' ? 'Truck toll not known' : 'Has tolls (amount unknown)' : ''; }

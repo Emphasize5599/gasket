@@ -107,7 +107,7 @@
     async function lane(){while(next<jobs.length&&valid()){var row=jobs[next++],reading;await rest();if(!valid())return;try{reading=await config.read(row,{valid:valid,progress:function(frac){if(config.detail)config.detail(out.length,jobs.length,row,frac);}});}catch(e){reading={error:String(e.message||e),hazards:[]};}if(!valid())return;out.push(Object.assign({},row,{reading:reading,signature:signature(reading)}));if(config.progress)config.progress(out.length,jobs.length);}}
     await Promise.all([lane(),lane()]);return valid()?out:null;
   }
-  function better(a,b,priority,early){if(!a)return false;if(!b)return true;if(early&&Number.isFinite(a.depart)&&Number.isFinite(b.depart)&&a.depart!==b.depart)return a.depart<b.depart;var keys=priority==='time'?['minutes','weather','cost','waitMinutes']:['cost','weather','minutes','waitMinutes'];for(var i=0;i<keys.length;i++){var av=Number.isFinite(a[keys[i]])?a[keys[i]]:Infinity,bv=Number.isFinite(b[keys[i]])?b[keys[i]]:Infinity,d=av-bv;if(Math.abs(d)>1e-7)return d<0;}return a.depart<b.depart;}
+  function better(a,b,priority,early){if(!a)return false;if(!b)return true;if(priority!=='time'&&!a.tollUnknown!==!b.tollUnknown)return !a.tollUnknown;if(early&&Number.isFinite(a.depart)&&Number.isFinite(b.depart)&&a.depart!==b.depart)return a.depart<b.depart;var keys=priority==='time'?['minutes','weather','cost','waitMinutes']:['cost','weather','minutes','waitMinutes'];for(var i=0;i<keys.length;i++){var av=Number.isFinite(a[keys[i]])?a[keys[i]]:Infinity,bv=Number.isFinite(b[keys[i]])?b[keys[i]]:Infinity,d=av-bv;if(Math.abs(d)>1e-7)return d<0;}return a.depart<b.depart;}
   // The evaluator must run the real fuel/charging/tariff planner and return actual leg
   // clocks. An estimate cannot become a recommendation merely because it was screened.
   async function search(c){
@@ -133,8 +133,11 @@
   }
   // Rank every approved hourly route in a bounded dynamic-programming frontier.
   // This is a recommendation shortlist, not a proof of a global cost optimum.
-  function rankLabel(a,b,c){var keys=['penalty'].concat(c.minimumTraffic?['delay']:[],c.earlyEnabled?['depart']:[],c.priority==='time'?['minutes','weather','cost']:['cost','weather','minutes']);for(var i=0;i<keys.length;i++){var d=(a[keys[i]]||0)-(b[keys[i]]||0);if(Math.abs(d)>1e-7)return d;}return a.depart-b.depart;}
+  function rankLabel(a,b,c){var keys=['penalty'].concat(c.priority==='time'?[]:['unknown'],c.minimumTraffic?['delay']:[],c.earlyEnabled?['depart']:[],c.priority==='time'?['minutes','weather','cost']:['cost','weather','minutes']);for(var i=0;i<keys.length;i++){var d=(a[keys[i]]||0)-(b[keys[i]]||0);if(Math.abs(d)>1e-7)return d;}return a.depart-b.depart;}
   function keepLabels(rows,limit,c,diverseStarts){function rank(a,b){return rankLabel(a,b,c);}rows.sort(rank);var keep=[],used=new Set(),routes=new Set();rows.forEach(function(r){var key=r.path.map(function(x){return x.routeKey;}).join('|')+(diverseStarts?'|'+r.depart:'');if(!routes.has(key)&&keep.length<limit){routes.add(key);used.add(r);keep.push(r);}});for(var i=0;i<rows.length&&keep.length<limit;i++)if(!used.has(rows[i]))keep.push(rows[i]);return keep.sort(rank);}
+  // Trips whose tolls nobody knows rank after the others, so they'd be cut before anyone found that the others don't work: a quarter of the places stay theirs.
+  function keepMixed(rows,limit,c,diverseStarts){var un=c.priority==='time'?[]:rows.filter(function(r){return r.unknown;});if(!un.length||un.length===rows.length)return keepLabels(rows,limit,c,diverseStarts);
+    var some=keepLabels(un,Math.max(1,Math.floor(limit/4)),c,diverseStarts),rest=keepLabels(rows.filter(function(r){return !r.unknown;}),limit-some.length,c,diverseStarts);if(rest.length+some.length<limit)some=keepLabels(un,limit-rest.length,c,diverseStarts);return rest.concat(some);}
   async function shortlist(c){
     var valid=c.valid||function(){return true;},previous=[],screened=0,rejected={},byLeg=[],total=c.legs.reduce(function(n,l){return n+l.filter(function(r){return c.consent.allowed(r);}).length;},0),slice=Date.now();
     for(var i=0;i<c.legs.length;i++){
@@ -147,13 +150,13 @@
           if(k%256===0&&Date.now()-slice>8){await rest();slice=Date.now();if(!valid())return null;}var p=parents[k];if(i&&row.depart+slotWidth(row)<=p.path[p.path.length-1].depart){reject('chronology');continue;}
           var delay=(p.delay||0)+(Number.isFinite(row.trafficDelay)?row.trafficDelay:0);if(c.earlyEnabled&&!Number.isFinite(row.trafficDelay)){reject('forecast');continue;}if(c.earlyEnabled&&delay>c.delayMinutes+1e-7){reject('trafficDelay');continue;}var dw=c.departWindows&&c.departWindows[i],start=i?Math.max(p.arrive,row.depart):row.depart,drive=start+estimate.minutes*60000,rr=c.restRange?c.restRange(i,{depart:start,arrive:drive}):null,rlo=drive+(rr&&rr.min||0)*60000,rhi=drive+(rr&&rr.max||0)*60000,window=c.arrivals&&c.arrivals[i],arrival=window?Math.min(rhi,Math.max(rlo,window.start)):rlo,wait=i?Math.max(0,start-p.arrive)/60000:0,allow=c.waits&&c.waits[i-1]||0;
           var penalty=p.penalty+Math.max(0,start-(row.depart+slotWidth(row)-1))/60000+(dw?Math.max(0,dw.start-start,start-dw.end)/60000:Math.max(0,wait-allow));if(window)penalty+=Math.max(0,window.start-rhi,rlo-window.end)/60000;
-          candidates.push({path:p.path.concat([row]),depart:p.depart,arrive:arrival,cost:p.cost+estimate.cost,minutes:(arrival-p.depart)/60000,weather:p.weather+weatherScore(row.reading),penalty:penalty,delay:delay});
+          candidates.push({path:p.path.concat([row]),depart:p.depart,arrive:arrival,cost:p.cost+estimate.cost,unknown:(p.unknown||0)+(estimate.tollUnknown?1:0),minutes:(arrival-p.depart)/60000,weather:p.weather+weatherScore(row.reading),penalty:penalty,delay:delay});
         }
-        next=next.concat(keepLabels(candidates,c.perState||8,c));screened++;if(c.progress)c.progress(screened,total);
+        next=next.concat(keepMixed(candidates,c.perState||8,c));screened++;if(c.progress)c.progress(screened,total);
       }
       previous=next;if(!previous.length)break;
     }
-    return {candidates:keepLabels(previous,c.limit||48,c,true),screened:screened,total:total,rejected:rejected,byLeg:byLeg,blockedLeg:previous.length?null:byLeg.length};
+    return {candidates:keepMixed(previous,c.limit||48,c,true),screened:screened,total:total,rejected:rejected,byLeg:byLeg,blockedLeg:previous.length?null:byLeg.length};
   }
   async function recommend(c){
     var ranked=await shortlist(c);if(!ranked)return null;var valid=c.valid||function(){return true;},best=null,verified=[],checked=0,review=[],crossed=[],seenPlans=new Set();

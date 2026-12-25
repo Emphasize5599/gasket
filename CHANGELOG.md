@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.691 — 2026-12-25
+
+- Truck tolls from HERE: with your HERE key, truck routes with tolls are priced for your truck's axles, weight and height, without a toll pass. The price is used only when HERE's road is the same as yours.
+- With lowest cost as the priority, routes whose tolls aren't known are no longer thrown out. They're used when no route with known tolls works, and Stops says the toll isn't in the cost.
+- Fixed: with Other routes off, automatic planning for a gas or diesel vehicle always said no trip works.
+
 ## 0.0.690 — 2026-12-25
 
 - Fixed: planning a long trip with time windows could seem stuck on Compare. Next did nothing for minutes, and the screen froze while Gasket checked the traffic it had saved. Now it goes straight to Stops, shows how far the check is, and Cancel works.
