@@ -83,6 +83,11 @@ const patch = (m, raise, ways, extra) => { fs.rmSync(at('undo'), { force: true }
   for (const other of [366, 372, 391, 450]) { const m = tall(0, other); t = patch(m, {}, {}, H); assert.equal(t.r.tiles, 0); assert(fs.readFileSync(at('m.tar')).equals(m.map), 'any other value is left alone'); }
   { const r = row(4, 100), m = made(r, over(r, [])); t = patch(m, {}, {}, H); assert(fs.readFileSync(at('m.tar')).equals(m.map), 'no tag, nothing to do'); }
   { const m = tall(0), l = { version: 'x', tiles: m.tiles, ways: { 999: [[1, 4, 8, 0, '1']] }, sourced: H.sourced }; assert.equal(B.pick(l, 'all').heights.size, 1); assert.equal(B.pick(l, 'all', true).heights.size, 0, 'the fallback raises no height either'); }
+  // A height OpenStreetMap doesn't have, on a road of its own or next to a wrong tag: the hop gets the lowest one.
+  { const add = (way, v) => ({ [way]: [1, 0].map((d) => [d, 1, 72, 0, v]) }), r = row(4, 100), N = (ways, heights) => ({ sourced: { tiles: [], ways, heights: heights || {} } });
+    t = patch(made(r, over(r, [])), {}, {}, N(add(3, '399'))); assert.deepEqual([t.l[3], t.l[2], t.l.hop], ['1:399', undefined, '1:399']); assert.equal(t.safe.status, 0, t.safe.stdout); assert(!fits(t.l.hop, 4.11));
+    t = patch(tall(0), {}, {}, N(add(3, '399'), H.sourced.heights)); assert.deepEqual([t.l[2], t.l[3], t.l.hop], ['1:421 4:900', '1:399', '1:399 1:421 4:900']); assert.equal(t.safe.status, 0, t.safe.stdout);
+    t = patch(tall(0), {}, {}, N(Object.assign(add(3, '399'), add(4, '380')), H.sourced.heights)); assert.equal(t.l.hop, '1:380 1:421 4:900', 'only the lowest'); assert.equal(t.safe.status, 0, t.safe.stdout); }
   // Any mix: always settles with the full list, and no hop is looser than a road under it.
   let seed = 7; const rnd = (n) => (seed = seed * 48271 % 2147483647) % n, VALUES = ['400', '500', '900', '3628'];
   const maps = Array.from({ length: 150 }, () => {
@@ -105,8 +110,8 @@ const RULES = fs.readFileSync('umbrel-store/gasket-valhalla/truck-limits.lua', '
 // the published list
 const REAL = JSON.parse(fs.readFileSync('umbrel-store/gasket-valhalla/bans.json', 'utf8')), GWB = REAL.semi.raise;
 for (const w of [8028082, 49032026, 1339765260, 1339765258]) assert.deepEqual(GWB[w], ['3628', 13, 0, '2268', '2268'], 'George Washington Bridge');
-for (const [w, r] of Object.entries(GWB)) assert(r[1] >= 5 && r[1] <= 19 && r.slice(3).every((v) => +v < +r[0]), w); for (const p of ['all', 'semi', 'sourced']) B.pick(REAL, p); assert.deepEqual(REAL.sourced.heights, { 122633498: ['384', '414'], 950301343: ['371', '421'], 1526886160: ['381', '411'] }, 'three New York signs');
-assert.equal(REAL.sourced.roads.length, 5); assert.deepEqual(REAL.sourced.ways[185218266][0], [1, 3, 72, 0, '1189']); assert.deepEqual(REAL.sourced.ways[989701853][0], [1, 4, 72, 0, '2721']); fs.rmSync(at('undo'), { force: true });
+for (const [w, r] of Object.entries(GWB)) assert(r[1] >= 5 && r[1] <= 19 && r.slice(3).every((v) => +v < +r[0]), w); for (const p of ['all', 'semi', 'sourced']) B.pick(REAL, p); assert.deepEqual(REAL.sourced.heights, { 122633498: ['384', '414'], 950301343: ['371', '421'], 1526886160: ['381', '411'], 1086711049: ['399', '432'], 9323610: ['386', '499'], 338119626: ['386', '432'], 51799380: ['381', '432'], 96744635: ['381', '438'], 42763318: ['381', '499'], 40416268: ['381', '424'] }, 'three New York signs, and seven the owner looked at');
+assert.equal(REAL.sourced.roads.length, 13); assert.deepEqual(REAL.sourced.ways[20590352][0], [1, 1, 72, 0, '399'], 'the ramp in Petersburg'); assert.deepEqual(REAL.sourced.ways[185218266][0], [1, 3, 72, 0, '1189']); assert.deepEqual(REAL.sourced.ways[989701853][0], [1, 4, 72, 0, '2721']); fs.rmSync(at('undo'), { force: true });
 
 // ---- cut short at every write: power cut (half of it written) or full disk ----
 const cli = (...a) => spawnSync(process.execPath, ['umbrel-store/gasket-valhalla/bans.js', at('c.tar'), at('list.json'), at('undo'), ...a], { encoding: 'utf8' });

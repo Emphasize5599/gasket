@@ -9,7 +9,7 @@ const fs = require('fs');
 const B = require('../umbrel-store/gasket-valhalla/bans.js');
 const SOURCED = require('./valhalla-sourced-limits.json');
 
-const LENGTH = 3, WEIGHT = 4, ALL = 233, UNITS = { '': 1, t: 1, tonne: 1, tonnes: 1, st: 1, ton: 1, tons: 1, lb: 1 / 2000, lbs: 1 / 2000, kg: 1 / 1000 };
+const HEIGHT = 1, LENGTH = 3, WEIGHT = 4, ALL = 233, UNITS = { '': 1, t: 1, tonne: 1, tonnes: 1, st: 1, ton: 1, tons: 1, lb: 1 / 2000, lbs: 1 / 2000, kg: 1 / 1000 };
 const hundredths = (v) => { const f = Math.fround; return Math.trunc(f(f(v) * 100)); };
 /** Short tons as written to what a US map holds. */
 const stored = (st) => B.metric(hundredths(st));
@@ -67,9 +67,9 @@ const sorted = (s) => [...s].sort((a, b) => a - b);
 function sourced(list) {
   const own = { tiles: new Set(), ways: {}, heights: {}, roads: [] };
   for (const s of SOURCED.roads) {
-    const value = s.type === 'length' ? hundredths(Math.round(s.feet * 0.3048 * 100) / 100) : stored(s.pounds / 2000);
-    for (const w of s.ways) { own.ways[w] = [1, 0].map((d) => [d, s.type === 'length' ? LENGTH : WEIGHT, 72, 0, String(value)]); }
-    s.tiles.forEach((t) => own.tiles.add(t)); own.roads.push({ name: s.name, limit: s.type === 'length' ? s.feet + ' ft' : s.pounds + ' lb', source: s.source, checked: s.checked });
+    const [type, value] = s.type === 'height' ? [HEIGHT, s.cm] : s.type === 'length' ? [LENGTH, hundredths(Math.round(s.feet * 0.3048 * 100) / 100)] : [WEIGHT, stored(s.pounds / 2000)];
+    for (const w of s.ways) own.ways[w] = [1, 0].map((d) => [d, type, 72, 0, String(value)]);
+    s.tiles.forEach((t) => own.tiles.add(t)); own.roads.push({ name: s.name, limit: s.type === 'height' ? 'height ' + s.cm + ' cm' : s.type === 'length' ? s.feet + ' ft' : s.pounds + ' lb', source: s.source, checked: s.checked });
   }
   for (const s of SOURCED.heights) { own.heights[s.way] = [String(s.tagged), String(s.value)]; s.tiles.forEach((t) => own.tiles.add(t)); own.roads.push({ name: s.name, limit: `height ${s.value} cm instead of ${s.tagged}`, source: s.source, checked: s.checked }); }
   list.sourced = { tiles: sorted(own.tiles), ways: own.ways, heights: own.heights, roads: own.roads };

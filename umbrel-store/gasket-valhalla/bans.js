@@ -134,7 +134,7 @@ function changes(fd, index, { rules, raise, heights, tiles }) {
   };
   const seenOn = (x, n) => new Set(x.list.filter((r) => r.edge === n).map(name));
   const note = (x, n, before, ways, hop) => { if (stats.left.length < 5) stats.left.push(`${hop ? 'long hop over ' : ''}way ${ways.slice(0, 4).join(', ')}: ${x.list.filter((r) => r.edge === n).map(name).filter((r) => !before.has(r)).join(' and ') || 'the same limit twice'}`); };
-  const lasts = (r) => r[1] === LENGTH || r[1] === WEIGHT || r[1] === AXLES;
+  const lasts = (r) => r[1] === HEIGHT || r[1] === LENGTH || r[1] === WEIGHT || r[1] === AXLES;
   for (const id of tiles) {
     const x = open(id); if (!x) continue;
     for (let n = 0; n < x.t.edges; n++) {
@@ -206,7 +206,7 @@ function changes(fd, index, { rules, raise, heights, tiles }) {
     for (let n = 0; n < x.t.edges; n++) {
       const e = x.t.edgeAt + n * EDGE; if (!isShortcut(x.b, e)) continue;
       const s = shape(x.b, infoAt(x.b, x.t, e), isForward(x.b, e)), o = over(s, id & 7); if (!o.ways.size) continue;
-      const before = seenOn(x, n), all = o.raised || o.higher ? limitsUnder(s, id & 7) : null, limits = o.raised && all; let any = false;
+      const before = seenOn(x, n), all = o.raised || o.higher ? limitsUnder(s, id & 7) : null, done = (type) => all && (type === WEIGHT ? o.raised : type === HEIGHT && o.higher); let any = false;
       if ((o.raised || o.higher) && !all) stats.kept++;
       if (all) for (const type of [o.raised && WEIGHT, o.higher && HEIGHT].filter(Boolean)) {
         // Worked out again from the roads: for trucks and for the rest, the lowest, with and without an exception for deliveries.
@@ -214,7 +214,7 @@ function changes(fd, index, { rules, raise, heights, tiles }) {
         const now = [...low.values()].filter((r) => !r.except || !low.has(r.modes + ' 0') || low.get(r.modes + ' 0').value > r.value), had = x.list.filter((r) => r.edge === n && r.type === type), key = (l) => l.map(name).sort().join();
         if (key(now) !== key(had)) { x.list = x.list.filter((r) => !had.includes(r)).concat(now); any = x.dirty = true; }
       }
-      for (const r of o.low) if (!limits || r[1] !== WEIGHT) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
+      for (const r of o.low) if (!done(r[1])) any = add(x, n, r[1], r[2], r[3], BigInt(r[4])) || any;
       if (any) { stats.shortcuts++; note(x, n, before, [...o.ways], true); }
     }
     keep(x);

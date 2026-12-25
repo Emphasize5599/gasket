@@ -183,9 +183,9 @@ I-35 in Austin was put in on 2026-12-24 after the owner’s answer: the edge sig
 
 New York posts 1 ft less than the measured height when that is under 14 ft: Section 2B.108 of the state's sign rules, as quoted by a web search on 2026-12-24; the section itself wasn't read. It fits: 12'-3" on the sign, 13 ft 3 in in our list. Read directly: [NYSDOT instruction TSMI 20-01](https://dot.ny.gov/document/tsmi-20-01) says arch bridges with varying heights get a sign above each lane.
 
-## Height tags in the truck map that need a look (open, 2026-12-24)
+## Height tags in the truck map (answered 2026-12-24)
 
-OpenStreetMap has these heights from surveys, so probably from signs, but the federal file measures much more. For each: what do the signs over the driving lanes say, and is the low one only over the shoulder? If they hold, the lower of lane sign and federal height goes into `heights` in tools/valhalla-sourced-limits.json. Until then the truck map keeps the low height, so taller trucks go around.
+OpenStreetMap had these heights from surveys, but the federal file measures much more. The owner looked at each. Petersburg: the 13'1" sign stands beyond the exit ramp's guardrail, so it is for the ramp, and a full-size truck drives under on I-95. The five on I-91: no sign seen, full-size trucks at two of them. I-90: 13'11" signs at both bridges. What was put in: docs/VALHALLA_UMBREL.md, "Wrong heights", revision 5.
 
 | OSM way | Road | Tag | Under | Federal | Look |
 |---|---|---|---|---|---|
