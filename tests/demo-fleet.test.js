@@ -83,6 +83,21 @@ for (const [what, change] of Object.entries(edits)) for (let i = 0; i < 4; i++) 
   for (const [what, change] of Object.entries({ 'broken A/C': c => { c.climate.acBroken = true; }, 'a trailer tire model': c => { (c.tires.trailers || []).length ? c.tires.trailers[0].model = 'X' : c.nick = 'x'; }, 'an axle': c => { c.tires.corners = Object.assign({}, c.tires.corners, { axles: [{ dual: true }] }); }, 'a wear grade': c => { c.tires.utqg = { tw: 500 }; } })) { const l = v3(); l.forEach(change); assert.deepEqual(D.upgrade(l), [], what); }
 }
 
+{
+  // 0.0.678 to 0.0.692's fifteen, after looking at every tire page: all replaced, and edits to spares or axles count as edits
+  const v4 = () => JSON.parse(fs.readFileSync('tests/fixtures/demo-set-4.json', 'utf8')), hauling = c => (c.tires.trailers || [])[0];
+  { const l = v4(); assert.equal(D.upgrade(l).length, 15); assert(l.every(c => c.demoSet === D.VERSION)); assert.equal(l.find(c => c.id === 'demo-semi').tires.spare.kind, 'full'); }
+  for (const [what, change] of Object.entries({ 'a spare': c => { c.tires.spare = { kind: 'compact', location: 'rear' }; }, 'which axle the spare fits': c => { c.tires.spareAxle = 'rear'; }, 'another spare': c => { c.tires.extraSparesEnabled = true; c.tires.extraSpares = ['all']; } })) { const l = v4(); l.forEach(change); assert.deepEqual(D.upgrade(l), [], what); }
+  for (const [what, change] of Object.entries({ 'a trailer spare': x => { x.spareKind = 'none'; }, 'a moved axle': x => { x.axlePositions = x.axlePositions.map(v => v - .1); }, 'more trailer spares': x => { x.extraSparesEnabled = true; x.extraSpares = ['rear', 'rear']; } })) { const l = v4(), n = l.filter(hauling).length; l.filter(hauling).forEach(c => change(hauling(c))); assert.equal(D.upgrade(l).length, 15 - n, what); }
+}
+
+// ---------- spares ----------
+assert.deepEqual(cars.filter(c => !['full', 'compact'].includes(c.tires.spare.kind)).map(c => [c.id, c.tires.spare.kind]), [['demo-prime', 'kit'], ['demo-tesla', 'none'], ['demo-daycab', 'none'], ['demo-tanker', 'none'], ['demo-f650', 'none'], ['demo-artic', 'none']]);
+for (const c of cars) { const sp = c.tires.spare; if (/full|compact/.test(sp.kind)) assert(['inside', 'under', 'rear'].includes(sp.location) && M.dotOk(sp.dot), c.id + ': where its spare is, and its date'); for (const x of c.tires.trailers || []) assert(/^(full|compact)$/.test(x.spareKind) && x.spareAxle, x.id + ' has a spare'); }
+assert.deepEqual(by['demo-ram3500'].tires.trailers.map(x => (x.extraSpares || []).length), [1, 0, 0]);
+// where a trailer's axles are drawn doesn't move when its page is opened
+for (const c of cars) for (const x of c.tires.trailers || []) { const was = x.axlePositions.slice(), y = JSON.parse(JSON.stringify(x)), h = D.hash(D.print(c)); M.normalizeTrailer(y, c.tires.corners); was.forEach((v, i) => assert(Math.abs(v - y.axlePositions[i]) < .004, x.id)); const d = JSON.parse(JSON.stringify(c)); d.tires.trailers.forEach(z => M.normalizeTrailer(z, d.tires.corners)); assert.equal(D.hash(D.print(d)), h, c.id + ' is still untouched'); }
+
 // ---------- tires: nothing a person sees is blank ----------
 for (const c of cars) {
   const t = c.tires, all = [t].concat(t.trailers || []), each = k => t.corners && t.corners[k] || {};

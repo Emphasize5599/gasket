@@ -13,7 +13,7 @@ Demo vehicles (`assets/web/demoui.js`). Tests: `tests/demo-fleet.test.js`, `test
 - Adding, choosing or removing a demo changes no trip setting and no template. Before, adding them wrote a buffer, detour, price and minimum
   saving into the trip settings, and choosing one wrote its own maximum detour, also while a template was open. The only thing a demo still
   brings to a trip is how full its tank is.
-- **Older demos** (0.0.143 to 0.0.676): at the next start, one that nobody edited gets the new data and keeps its place, photos, recalls and trip choices. If
+- **Older demos** (0.0.143 to 0.0.692): at the next start, one that nobody edited gets the new data and keeps its place, photos, recalls and trip choices. If
   anything on it was changed, it stays exactly as it is. To get the new version, remove it and add its set again.
 
 ## Grades
@@ -110,6 +110,7 @@ City mileage of every commercial vehicle except `demo-artic` is **I**: no source
 - DEF use and tank of the two diesel pickups: no maker publishes a pickup's DEF use. The app shows what it needs.
 - Mileage of the fifth wheel, both flatbeds behind other trucks, and the class A with its car: Gasket estimates these, so estimating gets tested too.
 - VINs: never in a demo.
+- A spare's size and make: the app has no box for them.
 - Tread, tire dates, the mileage log and climate settings are made up on all of them. The four original demos keep their deliberate tire problems.
 
 ## Tires
@@ -156,6 +157,40 @@ Problems on purpose:
 | `demo-tundra` | one camper tire over ten years old |
 
 The other eight are in good shape, to compare with.
+
+## Spares
+
+Kind, place and date are filled in for each vehicle's own spare; a trailer's spare has only a kind and which axle it fits. The app has no box for a spare's size or make.
+Dates are made up (I). "Assumed" = no source says this vehicle has one; where practice varies it got one.
+
+| Demo | Spare | Grade | Why |
+|---|---|---|---|
+| `demo-prime` | repair kit | | on purpose |
+| `demo-tesla` | none | | on purpose |
+| `demo-mirai` | compact, inside | | as before |
+| `demo-ram3500`, `demo-silverado`, `demo-tundra` | full-size, under the bed | | as before |
+| 50 ft horse trailer | full-size, and one more | A for one: Featherlite lists a matching spare and carrier as standard on its 9600 and 9808 [23]. I for the second | |
+| fifth wheel | full-size | C | RVGuide: spare standard, mounted outside, 2024 Solitude 380FL [24] |
+| 30 ft flatbed | full-size | A | Big Tex 22GN: spare and mount on the neck, standard [6] |
+| 24 ft enclosed trailer | full-size | I | an option from most builders; one builder's 8.5 × 24 has a spare compartment as listed |
+| 24 ft camper | full-size | C | RVGuide: standard, mounted outside, on the similar Imagine 2600RB [25] |
+| `demo-semi` | full-size, on the frame behind the cab ("under") | I | practice varies: some owner-operators carry one, fleets mostly call for help. Carriers for tractors and for under trailers are sold [26] |
+| 53 ft van, both 48 ft flatbeds, gasoline tank | full-size | I | the same; the tank maker's sheet doesn't mention one |
+| `demo-daycab`, `demo-tanker` | none on the tractor | I | the other common practice, to compare with |
+| `demo-npr` | full-size, under the frame | I | not standard: a Washington state contract lists the 2024 NPR-HD's spare as N/A [27] |
+| `demo-f650` | none | I | its figures are U-Haul's, whose rentals come with roadside help [28]; whether the truck has a spare isn't said |
+| `demo-coach` | full-size, in the nose ("inside") | C | MCI's J-Series brochure lists a spare tire compartment roller as standard [29]; that a tire is in it is assumed |
+| `demo-artic` | none | C | city buses are met by a tire crew (TransLink, Vancouver) [30] |
+| `demo-classa` | full-size, under the rear | I | not in Winnebago's data; Vista owners add one, one of them on an underbody rack |
+| car it tows | compact | I | |
+| `demo-classc` | full-size, inside | I | owners report both: some have a well for it in the rear storage, a 2020 Four Winds came without |
+
+## Size of each vehicle, for its drawing
+
+The big vehicles use the lengths and widths in the tables above. The six others have theirs in `SIZES` in `democars.js`, used only to draw them
+([TIRE_ESTIMATES.md](TIRE_ESTIMATES.md)). Length × width, wheelbase, inches: Prius Prime 182.9 × 69.3, 106.3; Model 3 184.8 × 72.8, 113.2; Mirai 195.8 × 74.2, 114.9;
+Silverado 231.9 × 81.2, 147.4; Tundra 233.6 × 80.2, 145.7 (iseecars.com, KBB and TrueCar, C); Ram 260.8 × 96.5, 169 (Ram [2], A; its table is jumbled). The Model 3's width is from
+memory of Tesla's sheet, not found again (I). Bumper to front axle is I on all six. Trailer axles are placed where that kind usually has them (I), 49 in apart on the tank (A [12]).
 
 ## Air conditioning
 
@@ -266,3 +301,11 @@ It prints `gap` for the length and weight trips a plain Valhalla is known to mis
 20. https://business.michelinman.com/tires/michelin-x-line-energy-z-coach
 21. https://business.michelinman.com/tires/michelin-x-incity-z-sl and https://business.michelinman.com/tires/michelin-x-incity-grip-d
 22. https://business.michelinman.com/tires/michelin-xrv
+23. https://fthr.com/product/horse-trailers/gooseneck/model-9600 and https://www.fthr.com/product/horse-trailers/living-quarters/model-9808/ (search summary)
+24. https://www.rvguide.com/specs/grand-design/fifth-wheel/2024/solitude/380fl.html
+25. https://www.rvguide.com/specs/grand-design/travel-trailer/2024/imagine/2600rb.html
+26. https://www.truckingtruth.com/truckers-forum/Topic-8597/Page-1/spare-tire-carrier and https://raneystruckparts.com/spare-tire-carriers (search summaries)
+27. https://apps.des.wa.gov/cars/VehicleSpecifications.aspx?id=2313 (search summary)
+28. https://www.uhaul.com/Tips/about-u-haul-roadside-assistance-20869/ (search summary)
+29. https://www.mcicoach.com/site-content/uploads/2023/07/MCI-Jseries_Brochure.pdf
+30. https://buzzer.translink.ca/2015/06/you-keep-us-moving-burney/ (search summary)
