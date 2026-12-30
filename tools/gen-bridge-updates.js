@@ -31,7 +31,7 @@ const SOURCES = {
   S: { name: 'Kansas DOT vertical clearances', link: 'https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Vertical_Clearances/MapServer/0' },
   T: { name: 'Texas DOT bridges', link: 'https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0' },
   R: { name: 'Colorado DOT vertical clearances', link: 'https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Bridges_Vertical_Clearance/FeatureServer/0' },
-  G: { name: 'Height signs on the bridge, seen in Google Street View', date: '2026-12-24', link: 'https://www.google.com/maps' }
+  G: { name: 'Height signs on the bridge, seen in Google Street View', date: '2026-12-29', link: 'https://www.google.com/maps' }
 };
 const RR = /\bR\.?R\.?\b|RAIL ?ROAD|RIALROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bCSXT?\b|CONRAIL|NORFOLK ?(&|AND)? ?S|\bNS\b|\bUPRR\b|\bMETRO ?RAIL\b/i;
 /** What isn't a road a truck drives on. */
@@ -74,7 +74,8 @@ const STATE = {
     return { ...at, u: m[2], o: m[1], rail: RR.test(m[1]), freeway: /^I[ -]?\d/.test(m[2]) }; }]
 };
 /** Signs read one at a time, for bridges where the lists disagree. The lowest one over a lane, not the ones over the shoulder. [state, number, ft, in, month of the picture]. All signs: docs/BRIDGE_UPDATES.md. */
-const SEEN = [['CO', 'E-16-EW', 14, 6, '2026-08'], ['CO', 'E-16-EO', 14, 6, '2026-08'], ['CO', 'F-16-DA', 14, 6, '2026-08'], ['CO', 'F-16-UA', 14, 0, '2025-06'], ['CO', 'D-20-G_MINOR', 13, 10, '2026-04']];
+const SEEN = [['CO', 'E-16-EW', 14, 6, '2026-08'], ['CO', 'E-16-EO', 14, 6, '2026-08'], ['CO', 'F-16-DA', 14, 6, '2026-08'], ['CO', 'F-16-UA', 14, 0, '2025-06'], ['CO', 'D-20-G_MINOR', 13, 10, '2026-04'],
+  ['NJ', '0917157', 13, 6, '2025-10'], ['NJ', '0917158', 13, 6, '2026-08'], ['NJ', '0917159', 13, 6, '2026-08'], ['NJ', '0917160', 13, 6, '2025-10'], ['NJ', '0917161', 13, 6, '2026-08']];      // NJ 495 eastbound to the Lincoln Tunnel, left lane
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function get(u, q) { for (let i = 0; ; i++) try { const j = await (await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(90000) })).json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; } catch (e) { if (i > 3) throw e; await wait(4000); } }

@@ -220,8 +220,8 @@ function meters(a, b) { return Math.hypot((a.lat - b.lat) * 110574, (a.lng - b.l
 function gridOf(list) { const g = new Map(); list.forEach(b => { const k = Math.floor(b.lat * 100) + ',' + Math.floor(b.lng * 100); (g.get(k) || g.set(k, []).get(k)).push(b); }); return (p, m) => { const out = []; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const b of g.get((Math.floor(p.lat * 100) + i) + ',' + (Math.floor(p.lng * 100) + j)) || []) if (meters(p, b) <= m) out.push(b); return out; }; }
 const sameRoad = (a, b) => named([a.over], b.over) || named([b.over], a.over);
 
-/** nbi: federal rows; lists: {KY: [records]}; newer: bridge-updates.json (docs/BRIDGE_UPDATES.md). -> {rows, count}. */
-function build(nbi, lists, newer = { weights: [], open: [] }) {
+/** nbi: federal rows; lists: {KY: [records]}; newer: bridge-updates.json (docs/BRIDGE_UPDATES.md); hand: bridge-weight-signs.json. -> {rows, count}. */
+function build(nbi, lists, newer = { weights: [], open: [] }, hand = { signs: [], settled: [] }) {
   const fed = nbi.filter(r => r.LATDD > 13 && r.LATDD < 72 && r.LONGDD < -60 && r.RECORD_TYPE_005A === '1').map(r => ({ st: r.STATE_CODE_001, no: String(r.STRUCTURE_NUMBER_008).trim(), lat: r.LATDD, lng: r.LONGDD, len: Math.round(Math.min(999, r.STRUCTURE_LEN_MT_049 || 0)),
     over: roadName(r.STATE_CODE_001, r.FACILITY_CARRIED_007), under: clean(r.FEATURES_DESC_006A, 24), cls: r.FUNCTIONAL_CLASS_026, posted: r.OPEN_CLOSED_POSTED_041 === 'P', rebuilt: +r.YEAR_RECONSTRUCTED_106 || 0, rating: r.OPERATING_RATING_064 }));
   const by = new Map(fed.map(b => [b.st + b.no, b])), around = gridOf(fed), gone = new Set((newer.replaced || []).map(x => x[0] + x[1])), count = {}, got = new Map(), fedTons = new Map(newer.weights.map(w => [w[0] + w[1], w]));
@@ -258,11 +258,17 @@ function build(nbi, lists, newer = { weights: [], open: [] }) {
     let b = by.get(st + no); if (b && got.has(b)) return; US.limits++; if (b) US.byNumber++; else b = { st, no, lat, lng, len: Math.min(999, len), over: roadName(st, over), under: clean(under, 24), cls: '', posted: true, rebuilt: 0, rating: 0 };
     got.set(b, { ...b, fed: b, src: 'US', t2, t3, tc, warn: false });
   });
+  // signs read by hand, only where no list has tons; one put in doubt by a newer record only warns
+  const SV = count.SIGN = { rows: hand.signs.length, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
+  hand.signs.forEach(x => {
+    const b = by.get(x.state + x.id); if (!b) { SV.smallRoadOrUnmatched++; return; } if (got.has(b)) { SV.replaced = (SV.replaced || 0) + 1; return; }
+    SV.limits++; SV.byNumber++; if (x.at) SV.placeCorrected++; got.set(b, { ...b, ...(x.at ? { lat: x.at[0], lng: x.at[1] } : {}), over: x.map ? clean(b.over + ' / ' + x.map, 60) : b.over, fed: b, src: 'SIGN', t2: x.t2, t3: x.t3, tc: x.tc, warn: !!x.warn });
+  });
   // a bridge beside it on the same road with another limit, or none: which one the route takes can't be told from a line on a map
   const mine = [...got.values()], sum = b => { const g = got.get(b); return g ? [g.t2, g.t3, g.tc].join() : ''; };
   mine.forEach(o => { o.twin = around(o, 60 + Math.min(o.len / 2, 100)).some(f => f !== o.fed && sameRoad(f, o) && sum(f) !== sum(o.fed)); });
   // posted, tons not in any list we may use: only main roads that aren't freeways, with a rating under 20 metric tons
-  const open = new Set(newer.open.map(x => x[0] + x[1]).filter(x => !up.has(x))), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
+  const open = new Set(newer.open.map(x => x[0] + x[1]).filter(x => !up.has(x)).concat(hand.settled.map(x => x.state + x.id))), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
   return { mine, maybe, count };
 }
 function pack(list, rest) {
@@ -270,12 +276,12 @@ function pack(list, rest) {
 }
 async function main() {
   const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=')[1], dir = process.argv.slice(2).find(a => !a.startsWith('--')), only = flag('only') ? flag('only').split(',') : null;
-  const newer = only ? undefined : require('./bridge-updates.json');
+  const newer = only ? undefined : require('./bridge-updates.json'), hand = only ? undefined : require('./bridge-weight-signs.json');
   const keys = Object.keys(SOURCES).filter(k => SOURCES[k].on && (!only || only.includes(k))), lists = {}, dates = {};
   async function kept(name, make) { const f = dir && path.join(dir, name + '.json'); if (f && fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')); const v = { read: new Date().toISOString().slice(0, 10), data: await make() }; if (f) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify(v)); } return v; }
   const [fed, ...own] = await Promise.all([kept('nbi', () => inventory([...new Set(keys.map(k => SOURCES[k].st).concat(newer ? newer.weights.map(w => w[0]) : []))]))].concat(keys.map(k => kept(k, SOURCES[k].read)))); keys.forEach((k, i) => { lists[k] = own[i].data; dates[k] = own[i].read; });
-  const { mine, maybe, count } = build(fed.data.rows, lists, newer), v = x => x == null ? '' : x;
-  if (newer) { keys.push('US'); SOURCES.US = { name: 'National Bridge Inventory 2026' }; dates.US = newer.sources.N.date; }
+  const { mine, maybe, count } = build(fed.data.rows, lists, newer, hand), v = x => x == null ? '' : x;
+  if (newer) { keys.push('US'); SOURCES.US = { name: 'National Bridge Inventory 2026' }; dates.US = newer.sources.N.date; keys.push('SIGN'); SOURCES.SIGN = { name: 'Weight sign, read in Google Street View' }; dates.SIGN = hand.read; }
   const text = pack(mine, b => [keys.indexOf(b.src), v(b.t2), b.t3 === b.t2 ? '' : b.t3 == null ? '-' : b.t3, b.tc === b.t2 ? '' : b.tc == null ? '-' : b.tc, b.warn ? 'w' : b.twin ? 't' : '']), rated = pack(maybe, b => [b.rated]);
   const head = '/* Made by tools/gen-bridge-weights.js; see docs/BRIDGE_WEIGHTS.md. Bridges with a posted weight limit on main and collector roads: ' + mine.length + '.\n * Positions and names: US National Bridge Inventory (public domain), copy last edited ' + fed.data.date + '. Tons (US short tons): ' + keys.map(k => SOURCES[k].name + ', read ' + dates[k]).join('; ') + '.\n' +
     ' * text: latitude (steps) | longitude | length m | crosses | road | source | tons with 2 axles | 3 or more | combination | w only warns, t a twin beside it.\n *   3 or more and combination: empty = the same as 2 axles, - = no limit for that kind.\n * rated: ' + maybe.length + ' posted bridges whose tons aren’t known, with the federal operating rating in short tons instead. */\n';

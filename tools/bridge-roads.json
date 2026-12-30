@@ -52,6 +52,7 @@
 {"state":"29","id":"6","was":297,"drop":true,"listed":"US 169","source":"2026 federal file, a height for each road beneath, inspected 2024-08: US 169 15.0 ft both ways, and 15.0 ft under the southbound bridge beside it; the 9 ft 8 in is only in the older copy"},
 {"state":"22","id":"022604230100031","was":408,"under":"BUS U-TURN","clear":"US 90|CAUSEWAY BLVD","listed":"US 90","source":"2026 federal file, a height for each road beneath, inspected 2025-10: the bus U-turn 13.4 ft, Causeway Blvd 14.2 ft, its other U-turn 15.3 ft, Jefferson Highway (US 90) 17.0 and 16.7 ft"},
 {"state":"54","id":"00000000010A020","was":408,"under":"5TH AVE","clear":"US 60|WV 61|4TH AVE","listed":"Kanawha River US60 WV61","source":"2026 federal file, a height for each road beneath, inspected 2025-09: 5th Ave 13.4 ft, US 60 17.0 ft, WV 61 21.6 ft, 4th Ave 21.2 ft"},
-{"state":"48","id":"150150007308346","was":396,"under":"NB EXIT RAMP","clear":"US 281","listed":"US 281 NB EXIT RAMP","source":"2026 federal file, a height for each road beneath, inspected 2024-08: the northbound exit ramp 13.0 ft, US 281 itself 15.1 and 16.7 ft"}
+{"state":"48","id":"150150007308346","was":396,"under":"NB EXIT RAMP","clear":"US 281","listed":"US 281 NB EXIT RAMP","source":"2026 federal file, a height for each road beneath, inspected 2024-08: the northbound exit ramp 13.0 ft, US 281 itself 15.1 and 16.7 ft"},
+{"state":"18","id":"015050","was":410,"under":"US 41 NB","cm":431,"listed":"US 41 NB (Old US 41, Terre Haute)","source":"Google Street View (2026-09): 14 ft 2 in over the traffic lane, 13 ft 6 in over the right shoulder; 2026 federal file: 14.7 ft in the usable lane, 13.5 ft only at the lowest point"}
 ]
 }

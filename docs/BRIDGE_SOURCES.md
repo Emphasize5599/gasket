@@ -45,7 +45,7 @@ All 50 states searched on 2026-12-24 for a live service of the state's own, for 
 | Oregon | **live** | federal file |
 | Pennsylvania | **live** | **live**, above the deck |
 | Rhode Island | federal file; the state says posted or not, no tons | federal file |
-| South Carolina | federal file; no tons by kind of truck | federal file |
+| South Carolina | federal file; no tons by kind of truck. The state's [road conditions page](https://ris.scdot.org/RoadConditionsForm.aspx?bridge=on) lists 868 load restricted bridges with tons, but its [terms](https://www.scdot.org/disclaimer.html) forbid passing it on without written permission: not used (2026-12-29) | federal file |
 | South Dakota | federal file; no state tons found | federal file |
 | Tennessee | federal file; the state's PDFs refuse automated reading | federal file |
 | Texas | **live**; the 2025-09 bridge layer fills gaps | federal file; the 2025-09 bridge layer fills gaps, mostly railroad bridges |

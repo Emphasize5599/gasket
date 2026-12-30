@@ -19,7 +19,7 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 | Bridges with low framing above the deck | 2,476 | 2,620 (82 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,481 |
 | Posted weight limits with tons | 2,079 | 6,087 (1,478 from Oklahoma, 391 from the federal file, 222 from Iowa, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
-| Marked posted, tons unknown | 410 | 304 |
+| Marked posted, tons unknown | 410 | 304 (271 since the weight signs of 2026-12-29) |
 
 For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer are.
 
@@ -113,8 +113,9 @@ All 51 rows whose road beneath was an interstate were compared with the 2026 fed
 | 22 022604230100031 | US 90 (Causeway Blvd, Jefferson) | 13 ft 4 in | BUS U-TURN (clear: US 90, CAUSEWAY BLVD) | 2026 federal file, a height for each road beneath, inspected 2025-10: the bus U-turn 13.4 ft, Causeway Blvd 14.2 ft, US 90 16.7 and 17.0 ft |
 | 54 00000000010A020 | Kanawha River US60 WV61 (WV 6, Montgomery) | 13 ft 4 in | 5TH AVE (clear: US 60, WV 61, 4TH AVE) | 2026 federal file, a height for each road beneath, inspected 2025-09: 5th Ave 13.4 ft, US 60 17.0 ft, WV 61 21.6 ft, 4th Ave 21.2 ft |
 | 48 150150007308346 | US 281 NB EXIT RAMP (I-410, San Antonio) | 12 ft 11 in | NB EXIT RAMP (clear: US 281) | 2026 federal file, a height for each road beneath, inspected 2024-08: the exit ramp 13.0 ft, US 281 itself 15.1 and 16.7 ft |
+| 18 015050 | US 41 NB (Old US 41, Terre Haute) | 13 ft 5 in | US 41 NB, 14 ft 1 in | Google Street View (2026-09): 14 ft 2 in over the traffic lane, 13 ft 6 in over the right shoulder; 2026 federal file: 14.7 ft in the usable lane, 13.5 ft only at the lowest point |
 
-The last four were found on 2026-12-25 by driving test trips under 73 listed bridges on main roads.
+The US 41 row was added on 2026-12-29. The four before it were found on 2026-12-25 by driving test trips under 73 listed bridges on main roads.
 
 **Kept as they were:**
 
@@ -154,7 +155,7 @@ The last four were found on 2026-12-25 by driving test trips under 73 listed bri
 The older copy of the low bridge list is the federal one of June 2025, edited 2025-08-11. The federal site answered with an error all day, so its 2026 files were read from the Internet Archive (copies of 2026-11-08).
 | [Texas TxDOT Bridges](https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0) | edited 2025-09-02 | "Copyright 2022"; no commercial use, and **no passing on to others without TxDOT's written consent**. On by the owner's decision, only for gaps | clearances: 55 added; railroad bridges: 310; weights: 8 |
 | [Colorado CDOT vertical clearances](https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Bridges_Vertical_Clearance/FeatureServer/0) | edited 2026-07, no date by row | as is, no ban found | clearances: 10 changed, 9 added; railroad bridges |
-| Height signs on the bridges, seen in Google Street View | pictures of 2025-08 to 2026-11, viewed 2026-12-24 | facts read off a sign; no picture is kept | clearances: 5 changed |
+| Height signs on the bridges, seen in Google Street View | pictures of 2025-08 to 2026-11, viewed 2026-12-24 and 2026-12-29 | facts read off a sign; no picture is kept | clearances: 10 changed |
 
 **I-25 in Denver, the signs.** Colorado's list has 12 ft 8 in for Speer Boulevard, the federal file 14 ft 6 in to 14 ft 8 in. The signs explain it: the low number is the shoulder under the arch.
 
