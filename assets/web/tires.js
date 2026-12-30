@@ -152,6 +152,8 @@
     if(!known)m=['','205','75','15'];
     return {width:+m[1]/304.8,diameter:(+m[3]*25.4+2*(+m[1])*(+m[2])/100)/304.8,known:known};
   }
+  /** A car towed on its own wheels: an open "trailer" with one axle near each end. */
+  function rolls(tr,g) { return tr.shape==='open'&&g.centers.length===2&&g.centers[1]-g.centers[0]>.45*g.geometry.lengthFt; }
   /** Physical layout; no sorting or renaming axle/tire identities. Grow a too-short body rather than overlap wheels. */
   function trailerGeometry(tr,corners) {
     corners=corners||{};
@@ -181,6 +183,9 @@
       var center=Math.max(i?centers[i-1]+gaps[i]:front,Math.min(back-future,front+Math.max(0,Math.min(1,wanted))*travel));
       centers.push(center);positions.push(travel>1e-8?Math.round(Math.max(0,Math.min(1,(center-front)/travel))*1e12)/1e12:0);
     }
+    // no wider than the road allows: past 8.5 ft in all, the tires sit under the body (a 102 in van, a camper), not beside it
+    var g0={geometry:{lengthFt:length},centers:centers},under=rolls(tr,g0)?99:Math.max(0,(left+right+leftReach+rightReach-Math.max(8.5,left+right))/2),tuck={left:Math.min(under,leftReach),right:Math.min(under,rightReach)};
+    axles.forEach(function(a){a.wheels.forEach(function(w){w.offset-=tuck[w.side];});});leftReach-=tuck.left;rightReach-=tuck.right;
     return {geometry:{lengthFt:length,leftFt:left,rightFt:right,symmetric:symmetric},requestedLength:requested,expanded:length>requested+.0001,minLength:minLength,
       axles:axles,gaps:gaps,positions:positions,centers:centers,front:front,travel:travel,padding:pad,leftReach:leftReach,rightReach:rightReach,known:known};
   }
@@ -1934,32 +1939,6 @@
     });
   }
 
-  function spareRing(x,y,kind,label){
-    var r=kind==='compact'?7.5:9;
-    return '<g class="tz-w tz-spare" data-spare="'+kind+'"><title>'+esc(label)+'</title><circle cx="'+x+'" cy="'+y+'" r="'+r+'" style="fill:var(--line)"/><circle cx="'+x+'" cy="'+y+'" r="'+r*.62+'" class="tz-rim"/><circle cx="'+x+'" cy="'+y+'" r="'+r*.2+'" class="tz-hub"/></g>';
-  }
-
-  function extraSparesSvg(unit,top,length,center,primary,towing){
-    var spares=unit.extraSparesEnabled?(unit.extraSpares||[]):[];
-    if(!spares.length)return '';
-    var perColumn=Math.max(2,Math.floor(Math.max(length,40)/20)), used=[];
-    return spares.map(function(axle,i){
-      var middle=spares.length===1&&!primary&&!towing&&axle!=='front';
-      var target=axle==='front'?0:axle==='rear'?perColumn-1:Math.floor((perColumn-1)/2);
-      var slot=target;
-      while(used.includes(slot)){
-        var first=Math.floor(slot/perColumn)*perColumn;
-        var open=Array.from({length:perColumn},function(_,j){return first+j;}).filter(function(j){return !used.includes(j);});
-        slot=open.length?open.sort(function(a,b){return Math.abs(a-first-target)-Math.abs(b-first-target);})[0]:first+perColumn+target;
-      }
-      used.push(slot);
-      var row=slot%perColumn, column=Math.floor(slot/perColumn);
-      var x=middle?center:(column%2?14:126)+(column%2?-1:1)*Math.floor(column/2)*20;
-      var y=middle?top+length+11:top+Math.min(10,length/2)+row*Math.min(20,Math.max(0,length-20)/Math.max(1,perColumn-1));
-      return spareRing(x,y,'full','Additional spare '+(i+1)+' · '+axle);
-    }).join('');
-  }
-
   function bind(c) {
     var t = tires(c);
     var set = function (fn) { return function () { fn.call(this); save(); draw(); onChange(); }; };
@@ -2267,64 +2246,136 @@
     if (i.drw === 'no') return 'no';
     return !ty || ty === 'truck' || ty === 'v8deact' ? 'maybe' : 'no';
   }
+  /** Outline of a car-like body in a w x l box at x, y: rounded nose, straight sides, softer tail. */
+  function carPath(x, y, w, l) {
+    var r = x + w, b = y + l, c = x + w / 2, p = function (a, d) { return a.toFixed(2) + ' ' + d.toFixed(2); };
+    return 'M' + p(x + .13 * w, y + .06 * l) + ' Q' + p(c, y - .06 * l) + ' ' + p(r - .13 * w, y + .06 * l) + ' Q' + p(r, y + .09 * l) + ' ' + p(r, y + .2 * l) + ' L' + p(r, b - .12 * l) + ' Q' + p(r, b - .03 * l) + ' ' + p(r - .14 * w, b - .015 * l) + ' Q' + p(c, b + .015 * l) + ' ' + p(x + .14 * w, b - .015 * l) + ' Q' + p(x, b - .03 * l) + ' ' + p(x, b - .12 * l) + ' L' + p(x, y + .2 * l) + ' Q' + p(x, y + .09 * l) + ' ' + p(x + .13 * w, y + .06 * l) + ' Z';
+  }
+  function svgRect(x, y, w, h, rx, cls, more) { return '<rect x="' + x.toFixed(2) + '" y="' + y.toFixed(2) + '" width="' + Math.max(0, w).toFixed(2) + '" height="' + Math.max(0, h).toFixed(2) + '" rx="' + rx + '" class="' + cls + '"' + (more || '') + '/>'; }
+  /** The vehicle from above, nose up, by its kind (VehicleSize.of). s = drawing units per foot. */
+  function vehicleSvg(v, cx, y, s) {
+    var k = v.kind, w = v.widthFt * s, l = v.lengthFt * s, x = cx - w / 2, cab = v.cabFt * s, h = '', glass = function (a, b, narrow) { var g = w * (narrow || .7); return svgRect(cx - g / 2, y + a * l, g, (b - a) * l, 1.5, 'tz-glass'); };
+    var body = function (bx, by, bw, bh, rx) { return svgRect(bx, by, bw, bh, rx, 'il-body'); }, path = function (d) { return '<path d="' + d + '" class="il-body"/>'; };
+    if (k === 'daycab' || k === 'sleeper') {
+      var fw = 3.2 * s;
+      h = body(cx - fw / 2, y + cab - 1, fw, l - cab + 1, 1) + '<circle cx="' + cx + '" cy="' + (y + (v.rearAxles[0] + v.rearAxles[v.rearAxles.length - 1]) / 2 * s).toFixed(2) + '" r="' + (1.5 * s).toFixed(2) + '" class="il-body"/>' +
+        path(carPath(cx - .47 * w, y, .94 * w, cab)) + svgRect(cx - .36 * w, y + 5.2 * s, .72 * w, 1.6 * s, 1.5, 'tz-glass');
+    } else if (k === 'box' || k === 'box26') h = path(carPath(cx - .43 * w, y, .86 * w, cab)) + svgRect(cx - .34 * w, y + (k === 'box' ? .9 : 4) * s, .68 * w, 1.5 * s, 1.5, 'tz-glass') + body(x, y + cab + .4 * s, w, l - cab - .4 * s, 1.5);
+    else if (k === 'classc') h = path(carPath(cx - .41 * w, y, .82 * w, cab * 2)) + body(x, y + cab, w, l - cab, 3);
+    else if (k === 'artic') {
+      var j = (v.rearAxles[0] + 4.6) * s, fold = 3.4 * s, inset = .07 * w;
+      h = body(x, y, w, j, 4) + svgRect(x + inset, y + j, w - 2 * inset, fold, 1, 'tz-bed') + body(x, y + j + fold, w, l - j - fold, 4) + svgRect(x + 3, y + .5 * s, w - 6, 1.4 * s, 1.5, 'tz-glass');
+      for (var f = 1; f < 4; f++) h += '<path d="M' + (x + inset) + ' ' + (y + j + fold * f / 4) + ' H' + (x + w - inset) + '" class="tz-fold"/>';
+    } else if (k === 'bus' || k === 'coach' || k === 'classa') h = body(x, y, w, l, 4) + svgRect(x + 3, y + .5 * s, w - 6, 1.4 * s, 1.5, 'tz-glass');
+    else if (k === 'dually') {
+      var n = .865 * w, ax = v.rearAxles[0] * s, a = y + ax - 2.4 * s, b = Math.min(y + l - 2, y + ax + 2.4 * s);
+      h = '<rect x="' + x + '" y="' + a.toFixed(2) + '" width="' + w + '" height="' + (b - a).toFixed(2) + '" rx="4" class="il-body"/>' + path(carPath(cx - n / 2, y, n, l)) + glass(.25, .32, .6) + glass(.5, .53, .6) + svgRect(cx - .37 * w, y + .57 * l, .74 * w, .4 * l, 2, 'tz-bed');
+    } else if (/^pickup/.test(k)) h = path(carPath(x, y, w, l)) + glass(.27, .34) + glass(.54, .57) + svgRect(cx - .42 * w, y + .6 * l, .84 * w, .37 * l, 2, 'tz-bed');
+    else { var van = k === 'van' || k === 'minivan', suv = /^suv/.test(k); h = path(carPath(x, y, w, l)) + glass(van ? .17 : .27, van ? .25 : .36) + (k === 'van' ? '' : glass(van || suv ? .9 : .76, van || suv ? .94 : .85)); }
+    return h + '<path d="M' + cx + ' ' + (y - 9) + ' l5 6 l-10 0 Z" class="il-front"/>';
+  }
+  /** Where spares lie in a body (x0..x1, y0..y1): each as near as it can to the end it belongs at, smaller only when they don't all fit. */
+  function spareSpots(box, r, wants) {
+    var n = wants.length, w = box.x1 - box.x0, h = box.y1 - box.y0, rows, cols; if (!n) return [];
+    for (;; r *= .92) { rows = Math.max(1, Math.floor((h + 1) / (2 * r + 1))); cols = Math.max(1, Math.floor((w + 1) / (2 * r + 1))); if (rows * cols >= n || r < 1.5) break; }
+    var free = [], cx = (box.x0 + box.x1) / 2;
+    for (var i = 0; i < rows; i++) for (var j = 0; j < cols; j++) free.push({ y: rows > 1 ? box.y0 + r + i * (h - 2 * r) / (rows - 1) : box.y1 - r, off: j % 2 ? (j + 1) / 2 : -j / 2 });
+    var spots = wants.map(function (want) {
+      var at = want === 'front' ? box.y0 : want === 'middle' ? (box.y0 + box.y1) / 2 : box.y1;
+      free.sort(function (a, b) { return Math.abs(a.y - at) - Math.abs(b.y - at) || Math.abs(a.off) - Math.abs(b.off); });
+      return { x: cx, y: (free.shift() || { y: box.y1 - r }).y, r: r };
+    });
+    // side by side only where a row holds more than one
+    spots.forEach(function (a) { var row = spots.filter(function (b) { return b.y === a.y; }); a.x = cx + (row.indexOf(a) - (row.length - 1) / 2) * (2 * r + 1); });
+    return spots;
+  }
+  function spareRing(p, kind, label, fill, guess) {
+    var ring = function (r, cls) { return '<circle cx="' + p.x.toFixed(2) + '" cy="' + p.y.toFixed(2) + '" r="' + r.toFixed(2) + '"' + cls + '/>'; }, r = p.r;
+    return '<g class="tz-w tz-spare" data-spare="' + kind + '"><title>' + esc(label) + '</title>' + ring(r, ' style="fill:' + (fill || 'var(--line)') + '"' + (guess ? ' stroke-dasharray="2 1.5" class="tz-spare-guess"' : '')) + ring(r * .62, ' class="tz-rim"') + ring(r * .52, ' class="tz-rim-lip"') + ring(r * .2, ' class="tz-hub"') +
+      [0, 1, 2, 3, 4].map(function (i) { var a = -Math.PI / 2 + i * 2 * Math.PI / 5; return '<circle cx="' + (p.x + r * .34 * Math.cos(a)).toFixed(2) + '" cy="' + (p.y + r * .34 * Math.sin(a)).toFixed(2) + '" r="' + (r * .065).toFixed(2) + '" class="tz-lug"/>'; }).join('') + '</g>';
+  }
+  /** Tags down one side, each beside what it names, moved apart just enough not to touch. */
+  function spread(tags, step, min) {
+    var groups = [];
+    tags.sort(function (a, b) { return a.y - b.y; }).forEach(function (t) {
+      groups.push({ list: [t], sum: t.y, at: Math.max(min, t.y) });
+      while (groups.length > 1) {
+        var b = groups[groups.length - 1], a = groups[groups.length - 2]; if (b.at - a.at >= a.list.length * step) break;
+        a.sum += b.sum - a.list.length * step * b.list.length; a.list = a.list.concat(b.list); a.at = Math.max(min, a.sum / a.list.length); groups.pop();
+      }
+    });
+    groups.forEach(function (g) { g.list.forEach(function (t, i) { t.at = g.at + i * step; }); });
+  }
   /**
-   * The car from above, nose up (a dually: wider at the back, two tires a side), and a trailer behind it when you tow
-   * one, with its axles. Each wheel is numbered like the boxes below and colored by its tread (gray: not measured).
+   * The vehicle from above, nose up, and the trailers hooked to it, all at one scale (feet -> drawing units): lengths, widths, axles
+   * and tires (docs/TIRE_ESTIMATES.md). Every wheel is colored by its tread (gray: not known) and numbered like the boxes below on a
+   * tag beside it: at scale a wheel is too narrow for its number. carOnly leaves the trailers out.
    */
+  var DRAW = { wide: 220, cx: 70, top: 11, perFoot: 6.5, tall: 320, least: 2.6 };
   function wheelSvg(c, t, carOnly) {
-    var C = t.corners || {}, P = positions(t), num = {};
-    P.forEach(function (p, n) { num[p.k] = n + 1; });
-    var W = 140, more = extraAxles(t), back = more.length * 22, du = !!C.dually || more.some(function (x) { return x.dual; }), body = back ? 'M50 10 Q70 2 90 10 L90 60 L98 64 L98 ' + (104 + back) + ' Q70 ' + (112 + back) + ' 42 ' + (104 + back) + ' L42 64 L50 60 Z' : du ? 'M52 10 Q70 2 88 10 L90 60 L100 64 L100 104 Q70 112 40 104 L40 64 L50 60 Z' : 'M50 10 Q70 2 90 10 L92 102 Q70 110 48 102 Z';
-    var h = '<path d="' + body + '" class="il-body"/><rect x="56" y="22" width="28" height="16" rx="4" class="il-glass"/><rect x="56" y="' + (du ? 46 : 74) + '" width="28" height="' + (du ? 10 : 12) + '" rx="3" class="il-glass"/>' +
-      (du ? '<rect x="50" y="62" width="40" height="' + (38 + back) + '" rx="3" class="tz-bed"/>' : '') + '<path d="M70 0 L75 7 L65 7 Z" class="il-front"/>';
-    var wheel = function (k, x, y, width, diameter) {
-      width=width||10;diameter=diameter||16;
-      var d = depthAt(t, P.filter(function (p) { return p.k === k; })[0] || { k: k, unit: t },c.info&&c.info.drive), f = d != null ? depthGood(d) : null;
-      var font=Math.min(7,width*.9/(String(num[k]).length>1?1.5:1)), tiny=k.indexOf(':')>=0||width*.9/1.5<4.5;   // trailer numbers always use readable external tags
-      // too small to read inside the wheel: its number goes on a tag beside it (wheels on one side of an axle share one)
-      if(tiny){var side=x<W/2?'l':'r',key=side+Math.round(y),tg=tags[key]||(tags[key]={side:side,y:y,edge:x,nums:[]});tg.nums.push({n:num[k],x:x});tg.edge=side==='l'?Math.min(tg.edge,x-width/2):Math.max(tg.edge,x+width/2);}
-      return '<g class="tz-w" data-car-wheel="'+k+'" data-depth="'+(d==null?'':d)+'"><title>'+esc(cname(k,C))+': '+(d==null?'details needed':(t.tread&&t.tread.mode==='measure'?'':'estimated ')+d+'/32 in')+'</title><rect x="' + (x - width/2) + '" y="' + (y - diameter/2) + '" width="'+width+'" height="'+diameter+'" rx="2.5" style="fill:' + (f != null ? hue(f) : 'var(--line)') + '"/>'+(tiny?'':'<text x="' + x + '" y="' + (y + font*.4) + '" style="font-size:'+font+'px" text-anchor="middle">' + num[k] + '</text>')+'</g>';
+    var C = t.corners || {}, P = positions(t), num = {}, byKey = {}, cx = DRAW.cx, top = DRAW.top, car = Object.assign({}, c, { tires: t });
+    P.forEach(function (p, n) { num[p.k] = n + 1; byKey[p.k] = p; });
+    var list = (carOnly ? [] : hooked(t)).map(function (tr) { return { tr: tr, g: trailerGeometry(tr, C) }; });
+    var rig = VehicleSize.place(car, list.map(function (x) { return { id: x.tr.id, shape: x.tr.shape, lengthFt: x.g.geometry.lengthFt }; })), v = rig.vehicle;
+    var s = Math.max(DRAW.least, Math.min(DRAW.perFoot, DRAW.tall / rig.totalFt)), half = v.widthFt / 2, at = function (ft) { return top + ft * s; };
+    var h = '', axles = '', wheels = '', spares = '', left = [], right = [];
+    // one end of an axle: [{ key, offset from the middle in feet (always positive), width, diameter }]
+    var side = function (ws, sign, y) {
+      if (!ws.length) return;
+      ws.forEach(function (w) {
+        var x = cx + sign * w.x * s, d = depthAt(t, byKey[w.k] || { k: w.k, unit: t }, c.info && c.info.drive), f = d != null ? depthGood(d) : null;
+        wheels += '<g class="tz-w" data-car-wheel="' + esc(w.k) + '" data-depth="' + (d == null ? '' : d) + '"><title>' + esc(cname(w.k, C)) + ': ' + (d == null ? 'details needed' : (t.tread && t.tread.mode === 'measure' ? '' : 'estimated ') + d + '/32 in') + '</title><rect x="' + (x - w.w * s / 2).toFixed(2) + '" y="' + (y - w.d * s / 2).toFixed(2) + '" width="' + (w.w * s).toFixed(2) + '" height="' + (w.d * s).toFixed(2) + '" rx="1.2" style="fill:' + (f != null ? hue(f) : 'var(--line)') + '"/></g>';
+      });
+      var out = ws.reduce(function (a, b) { return Math.max(a, b.x + b.w / 2); }, 0);
+      (sign < 0 ? left : right).push({ y: y, edge: out * s, text: ws.slice().sort(function (a, b) { return sign * (a.x - b.x); }).map(function (w) { return num[w.k]; }).join(' ') });
     };
-    var tags={};
-    h += wheel('lf', 44, 26) + wheel('rf', 96, 26);
-    if (C.dually) h += wheel('lr', 30, 86) + wheel('lri', 42, 86) + wheel('rri', 98, 86) + wheel('rr', 110, 86);
-    else h += back ? wheel('lr', 42, 86) + wheel('rr', 98, 86) : wheel('lr', 44, 84) + wheel('rr', 96, 84);
-    more.forEach(function (x, i) { var y = 108 + i * 22, xs = x.dual ? [30, 42, 98, 110] : [42, 98]; axleKeys(i + 2, x.dual).forEach(function (k, j) { h += wheel(k, xs[j], y); }); });
-    var H = 116 + back, top = 108 + back,topX=70, towing=!carOnly&&hooked(t).length>0;
-    // the spare, lying on its side: behind the car, or beside it on the right while a trailer takes the space behind
-    var sk = spareKind(t), primary=sk==='full'||sk==='compact', extra=t.extraSparesEnabled&&t.extraSpares&&t.extraSpares.length;
-    if (sk === 'full' || sk === 'compact') {
-      var sp = spare(t), sdot = dotOk(sp.dot) ? sp.dot : spareDot(c.year), sa = ageYears(sdot), ss = ageStatus(sa);
-      // lying flat (rim on the floor): from above, a ring around the rim; a compact spare is smaller
-      var r = sk === 'compact' ? 7.5 : 9, front=t.spareAxle==='front', sx = towing || extra || front ? 109 : 70, sy = front ? 14 : towing || extra ? 111 : top + 4 + r;
-      h += '<g class="tz-w tz-spare" data-spare="' + sk + '"><title>Spare (' + (sk === 'compact' ? 'compact' : 'full-size') + (sp.kind ? '' : ', not confirmed') + ')' + (sa != null ? ': ' + (dotOk(sp.dot) ? 'made ' : 'assumed made ') + agePhrase(sa).replace(' old', ' ago') : '') + '</title>' +
-        '<circle cx="' + sx + '" cy="' + sy + '" r="' + r + '" style="fill:' + (ss ? hue({ fine: 1, inspect: .6, old: .3, replace: 0 }[ss]) : 'var(--line)') + '"' + (sp.kind ? '' : ' stroke-dasharray="2 1.5" class="tz-spare-guess"') + '/>' +
-        '<circle cx="' + sx + '" cy="' + sy + '" r="' + (r * .62).toFixed(2) + '" class="tz-rim"/>' +
-        '<circle cx="' + sx + '" cy="' + sy + '" r="' + (r * .52).toFixed(2) + '" class="tz-rim-lip"/>' +
-        '<circle cx="' + sx + '" cy="' + sy + '" r="' + (r * .2).toFixed(2) + '" class="tz-hub"/>' +
-        [0, 1, 2, 3, 4].map(function (i) { var a = -Math.PI / 2 + i * 2 * Math.PI / 5, rr = r * .34; return '<circle cx="' + (sx + rr * Math.cos(a)).toFixed(2) + '" cy="' + (sy + rr * Math.sin(a)).toFixed(2) + '" r="' + (r * .065).toFixed(2) + '" class="tz-lug"/>'; }).join('') + '</g>';
-      tags.spare = {side:'r', y:sy, edge:sx+r, nums:[{n:P.length+1,x:sx}]};
-      if (!towing) { top = sy + r + 2; H = Math.max(H, top + 4); }
-    }
-    h += extraSparesSvg(t,0,108,70,primary,towing);
-    if(extra&&!towing)H=Math.max(H,132);
-    (carOnly?[]:hooked(t)).forEach(function (tr,i,trailers) {        // each trailer hooked up, one behind the other
-      var g=trailerGeometry(tr,C),z=g.geometry,span=z.leftFt+z.rightFt+g.leftReach+g.rightReach,s=Math.min(100/span,160/z.lengthFt),len=z.lengthFt*s,y0=top+16;
-      var x=(W-span*s)/2+(z.leftFt+g.leftReach)*s,left=x-z.leftFt*s,right=x+z.rightFt*s;
-      h+='<line x1="'+topX+'" y1="'+top+'" x2="'+x+'" y2="'+y0+'" class="tz-hitch"/><rect x="'+left+'" y="'+y0+'" width="'+((z.leftFt+z.rightFt)*s)+'" height="'+len+'" rx="4" class="il-body"/>';
-      g.axles.forEach(function(ax,i){var y=y0+g.centers[i]*s;h+='<line x1="'+(left-g.leftReach*s)+'" y1="'+y+'" x2="'+(right+g.rightReach*s)+'" y2="'+y+'" class="tz-axle"/>';ax.wheels.forEach(function(w){h+=wheel(w.key,w.side==='left'?left-w.offset*s:right+w.offset*s,y,w.width*s,w.diameter*s);});});
-      var trPrimary=tr.spareKind==='full'||tr.spareKind==='compact';
-      if(trPrimary)h+=spareRing(109,y0+(tr.spareAxle==='front'?Math.min(10,len/2):len-1),tr.spareKind,(tr.name||'Trailer')+' spare');
-      var following=i<trailers.length-1, count=tr.extraSparesEnabled&&tr.extraSpares&&tr.extraSpares.length;
-      h+=extraSparesSvg(tr,y0,len,x,trPrimary,following);
-      top=y0+len;topX=x;H=top+(count&&!following?24:trPrimary?12:10);
+    var own = function (keys, y, wide) {      // the vehicle's own axle: tires just inside its sides
+      [['l', -1], ['r', 1]].forEach(function (e) {
+        var mine = keys.filter(function (k) { return e[0] === 'l' ? /^(l|r\dl)/.test(k) : /^(rf|rr|r\dr)/.test(k); }), at0 = wide - .08;
+        side(mine.sort(function (a, b) { return /i$/.test(a) - /i$/.test(b); }).map(function (k) { var f = tireFootprint(sizeAt(t, { k: k, unit: t })), w = { k: k, x: at0 - f.width / 2, w: f.width, d: f.diameter }; at0 -= f.width * 1.16; return w; }), e[1], y);
+      });
+    };
+    own(['lf', 'rf'], at(v.frontAxle), half * (v.kind === 'dually' ? .865 : v.kind === 'box' || v.kind === 'classc' ? .9 : 1));
+    var rear = C.dually ? ['lr', 'lri', 'rri', 'rr'] : ['lr', 'rr'], narrow = v.kind === 'dually' && !C.dually ? .865 : 1;
+    own(rear, at(v.rearAxles[0]), half * narrow);
+    extraAxles(t).forEach(function (x, i) { own(axleKeys(i + 2, x.dual), at(v.rearAxles[i + 1]), half); });
+    // spares: lying flat in the body they belong to, the vehicle's own numbered after every tire
+    var lay = function (unit, primary, where, box, diameter, label, look) {
+      var extra = unit.extraSparesEnabled ? unit.extraSpares || [] : [], wants = (primary ? [where] : []).concat(extra.map(function (a) { return a === 'front' || a === 'rear' ? a : 'middle'; }));
+      var spots = spareSpots(box, Math.max(5, diameter * s / 2 * (primary === 'compact' ? .88 : 1)), wants);
+      if (primary) { spares += spareRing(spots[0], primary, label, look && look.fill, look && look.guess); if (look) right.push({ y: spots[0].y, edge: spots[0].x - cx + spots[0].r, text: String(P.length + 1), spare: true }); }
+      extra.forEach(function (a, i) { spares += spareRing(spots[i + (primary ? 1 : 0)], 'full', 'Additional spare ' + (i + 1) + ' · ' + a); });
+    };
+    var sk = spareKind(t), primary = sk === 'full' || sk === 'compact' ? sk : '', sp = spare(t), sdot = dotOk(sp.dot) ? sp.dot : spareDot(c.year), sa = ageYears(sdot), ss = ageStatus(sa);
+    var cover = rig.trailers[0] && rig.trailers[0].over ? rig.trailers[0].top - .3 : v.lengthFt, room = Math.max(1, half - 1.3), noseSpare = t.spareAxle === 'front' || (v.kind === 'coach' || v.kind === 'bus') && sp.location === 'inside';
+    lay(t, primary, noseSpare ? 'front' : 'rear', { x0: cx - room * s, x1: cx + room * s, y0: at(noseSpare ? 1.9 : Math.min(2.5, v.lengthFt * .1)), y1: at(cover) - 2 }, tireFootprint(t.size).diameter,
+      'Spare (' + (sk === 'compact' ? 'compact' : 'full-size') + (sp.kind ? '' : ', not confirmed') + ')' + (sa != null ? ': ' + (dotOk(sp.dot) ? 'made ' : 'assumed made ') + agePhrase(sa).replace(' old', ' ago') : ''),
+      { fill: ss ? hue({ fine: 1, inspect: .6, old: .3, replace: 0 }[ss]) : '', guess: !sp.kind });
+    list.forEach(function (x, i) {      // each trailer hooked up, one behind the other
+      var tr = x.tr, g = x.g, z = g.geometry, p = rig.trailers[i], y0 = at(p.top), len = z.lengthFt * s, l = cx - z.leftFt * s, wide = (z.leftFt + z.rightFt) * s, from = i ? rig.trailers[i - 1].top + list[i - 1].g.geometry.lengthFt : v.lengthFt, attrs = ' data-rig-body="' + esc(tr.id) + '"' + (p.over ? ' fill-opacity=".82"' : '');
+      if (!p.over) h += '<path d="M' + cx + ' ' + at(from).toFixed(2) + ' V' + (y0 - (y0 - at(from)) * .45).toFixed(2) + ' M' + (l + wide * .22).toFixed(2) + ' ' + y0.toFixed(2) + ' L' + cx + ' ' + (y0 - (y0 - at(from)) * .5).toFixed(2) + ' L' + (l + wide * .78).toFixed(2) + ' ' + y0.toFixed(2) + '" class="tz-hitch tz-tongue"/>';
+      h += rolls(tr, g) ? '<path d="' + carPath(l, y0, wide, len) + '" class="il-body"' + attrs + '/>' + svgRect(l + wide * .15, y0 + .27 * len, wide * .7, .09 * len, 1.5, 'tz-glass') + svgRect(l + wide * .15, y0 + .88 * len, wide * .7, .05 * len, 1.5, 'tz-glass')
+        : svgRect(l, y0, wide, len, tr.shape === 'tank' ? (wide * .42).toFixed(1) : 2, 'il-body', attrs) + (tr.shape === 'flatbed' ? svgRect(l + 2, y0 + 2, wide - 4, len - 4, 1, 'tz-bed') : '');
+      if (p.over) h += '<circle cx="' + cx + '" cy="' + at(p.hitch).toFixed(2) + '" r="2" class="il-front"/>';
+      g.axles.forEach(function (ax, n) {
+        var y = y0 + g.centers[n] * s, ends = { left: [], right: [] };
+        axles += '<line x1="' + (l - g.leftReach * s).toFixed(2) + '" y1="' + y.toFixed(2) + '" x2="' + (l + wide + g.rightReach * s).toFixed(2) + '" y2="' + y.toFixed(2) + '" class="tz-axle"/>';
+        ax.wheels.forEach(function (w) { ends[w.side].push({ k: w.key, x: (w.side === 'left' ? z.leftFt : z.rightFt) + w.offset, w: w.width, d: w.diameter }); });
+        side(ends.left, -1, y); side(ends.right, 1, y);
+      });
+      var kind = tr.spareKind === 'full' || tr.spareKind === 'compact' ? tr.spareKind : '';
+      lay(tr, kind, tr.spareAxle === 'front' ? 'front' : 'rear', { x0: Math.max(l + 1, cx - wide / 2 + 1.2 * s), x1: Math.min(l + wide - 1, cx + wide / 2 - 1.2 * s), y0: y0 + 2, y1: y0 + len - 2 }, tireFootprint(tr.size).diameter, (tr.name || 'Trailer') + ' spare');
     });
-    // the tags for tiny wheels: a gray pill with the numbers, a short line to the wheels (like the map's tags)
-    Object.keys(tags).forEach(function (k) {
-      var g = tags[k], txt = g.nums.sort(function (a, b) { return a.x - b.x; }).map(function (v) { return v.n; }).join(' '), w = txt.length * 6 + 10, gap = 4, x0 = g.side === 'l' ? g.edge - gap - w : g.edge + gap;
-      h += '<g class="tz-tag" data-tag="' + k + '" aria-hidden="true"><line x1="' + (g.side === 'l' ? x0 + w : x0) + '" y1="' + g.y + '" x2="' + g.edge + '" y2="' + g.y + '"/><rect x="' + x0 + '" y="' + (g.y - 8) + '" width="' + w + '" height="16" rx="6"/><text x="' + (x0 + w / 2) + '" y="' + (g.y + 3.5) + '" text-anchor="middle">' + txt + '</text></g>';
+    // the tags: a gray pill with the numbers and a thin line to the wheels (like the map's tags), in one column down each side
+    var H = at(rig.totalFt) + 5, tags = '', reach = Math.max.apply(null, [half * s].concat(list.map(function (x) { return Math.max(x.g.geometry.leftFt + x.g.leftReach, x.g.geometry.rightFt + x.g.rightReach) * s; }))) + 6;
+    [[left, -1], [right, 1]].forEach(function (e) {
+      spread(e[0], 17.5, 9);
+      e[0].forEach(function (g) {
+        var w = g.text.length * 6 + 10, x0 = e[1] < 0 ? cx - reach - w : cx + reach; H = Math.max(H, g.at + 10);
+        tags += '<g class="tz-tag" data-tag="' + (g.spare ? 'spare' : (e[1] < 0 ? 'l' : 'r') + Math.round(g.y)) + '" aria-hidden="true"><line x1="' + (cx + e[1] * reach).toFixed(2) + '" y1="' + g.at.toFixed(2) + '" x2="' + (cx + e[1] * g.edge).toFixed(2) + '" y2="' + g.y.toFixed(2) + '"/><rect x="' + x0.toFixed(2) + '" y="' + (g.at - 8).toFixed(2) + '" width="' + w + '" height="16" rx="6"/><text x="' + (x0 + w / 2).toFixed(2) + '" y="' + (g.at + 3.5).toFixed(2) + '" text-anchor="middle">' + g.text + '</text></g>';
+      });
     });
-    return '<svg viewBox="-40 0 220 ' + H + '">' + h + '</svg>';
+    return '<svg viewBox="' + (cx - DRAW.wide / 2) + ' 0 ' + DRAW.wide + ' ' + H.toFixed(1) + '" data-per-foot="' + s.toFixed(4) + '" data-kind="' + v.kind + '"><g data-rig-body="vehicle" data-feet="' + v.lengthFt + '">' + vehicleSvg(v, cx, top, s) + '</g>' + h + axles + wheels + spares + tags + '</svg>';
   }
 
   /** What Advisory says about the tires: [{ level: 'warn'|'info', title, text, check? }]. */

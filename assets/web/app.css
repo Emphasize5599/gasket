@@ -1791,6 +1791,10 @@ input.vin-unresolved, select.vin-unresolved { outline:2px solid #d93025 !importa
 .tz-w text { font-size: 7px; font-weight: 900; fill: #111; }
 .tz-bed { fill: none; stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: .6; }
 .tz-hitch { stroke: var(--ink-2); stroke-width: 3; }
+.tz-tongue { stroke-width: 1.4; fill: none; }
+.tz-overview .tz-axle, .tz-car-visual .tz-axle { stroke-width: 1.2; }
+.tz-glass { fill: var(--ink-2); opacity: .22; }
+.tz-fold { stroke: var(--ink-2); stroke-width: .7; opacity: .6; }
 .tz-axle { stroke: var(--ink-2); stroke-width: 2; }
 .tz-grp { margin: 6px 0; }
 .tz-gh { font-size: 12px; font-weight: 800; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 2px; }

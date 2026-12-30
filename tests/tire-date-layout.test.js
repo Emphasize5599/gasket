@@ -24,7 +24,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  await p.evaluate(()=>{const t=Garage.car().tires;t.corners.dually=true;t.towMode=true;t.trailers=[{id:'tag-test',hooked:true,axles:2,per:4,size:'235/80R17'}];Garage.redraw();});
  assert.equal(await p.locator('#gTires [data-tag="spare"] text').textContent(),'15','spare follows every road tire, including trailer tires');
  const tags=await p.locator('#gTires .tz-tag text').evaluateAll(es=>es.map(e=>{const svg=e.ownerSVGElement,v=svg.viewBox.baseVal,r=e.getBBox(),scale=svg.getScreenCTM().a;return {text:e.textContent,px:parseFloat(getComputedStyle(e).fontSize)*scale,inside:r.x>=v.x&&r.x+r.width<=v.x+v.width};}));
- assert.equal(tags.length,5,'four trailer side/axle tags plus spare');assert(tags.every(t=>t.px>=12&&t.inside),JSON.stringify(tags));
+ assert.equal(tags.length,9,'a tag on each side of every axle, plus the spare');assert(tags.every(t=>t.px>=12&&t.inside),JSON.stringify(tags));
  await p.locator('#gTires .tz-pic').scrollIntoViewIfNeeded();if(process.env.UI_SHOTS)await p.screenshot({path:path.join(process.env.UI_SHOTS,'tire-tags-'+width+'.png')});
  await p.click('#tzDet');await p.click('[data-same="0"]');await p.click('[data-tire="lf"]');
  assert(await p.locator('#tpDot').evaluate(e=>e.closest('label').getBoundingClientRect().width>200),'individual tire date gets the same full-width layout');

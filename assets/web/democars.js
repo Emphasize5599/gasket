@@ -6,15 +6,15 @@
  * DemoCars.create(ids)  new copies (all of them, or only these ids)
  * DemoCars.upgrade(cars)  replaces demos from an older version that nobody edited; an edited one stays as it is */
 (function(root){'use strict';
-  var VERSION=4,STARTER=['demo-prime','demo-ram3500','demo-tesla','demo-mirai'];
+  var VERSION=5,STARTER=['demo-prime','demo-ram3500','demo-tesla','demo-mirai'];
   var SETS=[
     {id:'everyday',label:'Everyday',note:'Plug-in hybrid, electric and hydrogen.',ids:['demo-prime','demo-tesla','demo-mirai']},
     {id:'towing',label:'Towing',note:'Pickups with trailers: fifth wheel, goosenecks, camper and enclosed.',ids:['demo-ram3500','demo-silverado','demo-tundra']},
     {id:'trucks',label:'Semis and box trucks',note:'Heavy and light, tall and low, and a gasoline tanker.',ids:['demo-semi','demo-daycab','demo-tanker','demo-npr','demo-f650']},
     {id:'buses',label:'Buses and motorhomes',note:'45 ft coach, 60 ft articulated bus, class A and class C.',ids:['demo-coach','demo-artic','demo-classa','demo-classc']}
   ];
-  function trailer(id,name,shape,o){   // o: ft, wide (ft), high (in), lb (loaded), axles, per, size
-    return {id:id,name:name,hooked:!!o.hooked,axles:o.axles,per:o.per,size:o.size,type:'Trailer',shape:shape,heightIn:o.high,weightLb:o.lb,geometry:{lengthFt:o.ft,leftFt:o.wide/2,rightFt:o.wide/2,symmetric:true}};
+  function trailer(id,name,shape,o){   // o: ft, wide (ft), high (in), lb (loaded), axles, per, size, at (where the axles are, as the trailer page keeps it), spare, more
+    return Object.assign({id:id,name:name,hooked:!!o.hooked,axles:o.axles,per:o.per,size:o.size,type:'Trailer',shape:shape,heightIn:o.high,weightLb:o.lb,geometry:{lengthFt:o.ft,leftFt:o.wide/2,rightFt:o.wide/2,symmetric:true},axlePositions:o.at.slice(),spareKind:o.spare||'full',spareAxle:'all'},o.more?{extraSparesEnabled:true,extraSpares:o.more}:{});
   }
   /* Real tires sold in each demo's size, with their maker's tread depth when new (newDepth, 32nds), wear grades and mileage
    * warranty (docs/DEMO_FLEET.md, Tires). Truck, bus and trailer tires have neither grades nor a warranty. How worn they are, their
@@ -85,64 +85,64 @@
       {id:'demo-silverado',year:2024,make:'Chevrolet',model:'Silverado 2WD',trim:'LT',epaId:'46815',epa:{city:23,hwy:29,comb:26,fuel:'Diesel'},type:'truck',power:'diesel',grade:'diesel',tank:24,
        info:{engine:'3.0L Inline 6 Cyl',asp:'turbo',trans:'auto',drive:'rwd',body:'Pickup',features:['Direct injection']},paint:'#2f4f6f',climate:NICE,
        def:{uses:true},   // no maker's figure for a pickup's DEF use was found: that's left for you
-       demoFeatures:'a half-ton diesel with an EPA rating, an enclosed trailer, and DEF still to fill in.',demoMpg:'The EPA’s without a trailer. Towing: 14.3 mpg, measured at the pump by TFLtruck with a 24 ft, 4,000 lb enclosed trailer, on a GMC Sierra 1500 4WD with this engine; 70 mph is their usual test speed.',
+       demoFeatures:'a half-ton diesel with an EPA rating, an enclosed trailer, spares for both, and DEF still to fill in.',demoMpg:'The EPA’s without a trailer. Towing: 14.3 mpg, measured at the pump by TFLtruck with a 24 ft, 4,000 lb enclosed trailer, on a GMC Sierra 1500 4WD with this engine; 70 mph is their usual test speed.',
        tires:tires('275/60R20',T.ltx,{tread:{mode:'miles',miles:21000,rotated:'yes',dot:'0824'},towMode:true,vehicleHeightIn:75.5,vehicleEmptyLb:5000,spare:{kind:'full',location:'under',dot:'2024'},
-        trailers:[trailer('demo-enclosed','Enclosed trailer, 24 ft','cargo',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8.5,high:114,lb:4000})],
+        trailers:[trailer('demo-enclosed','Enclosed trailer, 24 ft','cargo',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8.5,high:114,lb:4000,at:[0.617,0.753]})],
         rigs:{'demo-enclosed':{lengthFt:46,weightLb:9000,widthIn:102,hazmat:false,propane:false,towMpg:14.3,towMph:70}}})},
       {id:'demo-tundra',year:2022,make:'Toyota',model:'Tundra 4WD',trim:'SR5',epaId:'44900',epa:{city:17,hwy:23,comb:19,fuel:'Regular Gasoline'},type:'truck',power:'gas',grade:'regular',tank:32.2,
        info:{engine:'3.4L V6',asp:'turbo',trans:'auto',drive:'4wd',body:'Pickup',features:['Direct injection','Port injection']},paint:'#7a7f86',climate:NICE,
-       demoFeatures:'a gas half-ton with a tall camper: air drag, wind, and propane on board. Its air conditioning is broken. Tires: one camper tire is over ten years old.',acBroken:true,demoMpg:'The EPA’s without a trailer. Towing: 11.6 mpg, measured by Pickup Truck Talk with a 24 ft, 6,395 lb camper on a hilly 50-mile loop; they drove the climbs at about 55 mph.',
+       demoFeatures:'a gas half-ton with a tall camper: air drag, wind, and propane on board. Its air conditioning is broken. Tires: one camper tire is over ten years old; truck and camper each have a spare.',acBroken:true,demoMpg:'The EPA’s without a trailer. Towing: 11.6 mpg, measured by Pickup Truck Talk with a 24 ft, 6,395 lb camper on a hilly 50-mile loop; they drove the climbs at about 55 mph.',
        tires:tires('265/70R18',T.hts,{tread:{mode:'measure',depth:9,dot:'1822'},towMode:true,vehicleHeightIn:78,vehicleEmptyLb:5600,spare:{kind:'full',location:'under',dot:'2022'},
-        trailers:[trailer('demo-camper','Travel trailer, 24 ft','camper',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8,high:134,lb:6395})],
+        trailers:[trailer('demo-camper','Travel trailer, 24 ft','camper',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8,high:134,lb:6395,at:[0.594,0.729]})],
         rigs:{'demo-camper':{lengthFt:45,weightLb:12000,widthIn:96,hazmat:false,propane:true,towMpg:11.6,towMph:55}}})},
 
       // ---------- semis and box trucks ----------
       commercial('semi',{id:'demo-semi',nick:'Semi, 80,000 lb and 13 ft 6 in',year:2024,make:'Freightliner',model:'Cascadia',power:'diesel',grade:'diesel',tank:240,obs:{city:6,hwy:9.5},
        info:{engine:'Detroit DD15 Inline 6 Cyl',asp:'turbo',trans:'amt',drive:'rwd',body:'Truck-Tractor',features:['Direct injection']},paint:'#8c1d18',climate:CAB,def:{uses:true,useMode:'pct',usePct:3,tankGal:23,levelPct:60,lowPct:10},
-       demoFeatures:'the biggest ordinary truck: low bridges, weight, truck bans, weigh stations, a DEF refill. A low flatbed is saved with it. Ten tires in good shape, to compare the others with.',demoMpg:'Average flat-road mileage of loaded semis at 65 mph (Oak Ridge National Laboratory, 2006–08 trucks): 7.9 mpg near 73,000 lb with the van. Without a load it uses their 34,000 lb figure, 9.5. City is made up.',
-       tires:tires('295/75R22.5',T.r213,{corners:wheels({dually:true,mode:'depth',axles:[{dual:true}]},[[FRONT,14,'1024'],[REAR,16,'1024',T.m713],[REAR2,16,'1024',T.m713]]),towMode:true,vehicleHeightIn:156,vehicleEmptyLb:19000,
-        trailers:[trailer('demo-van53','53 ft dry van','van',{hooked:true,axles:2,per:4,size:'295/75R22.5',ft:53,wide:8.5,high:162,lb:61000}),trailer('demo-flat48','48 ft flatbed, loaded low','flatbed',{axles:2,per:4,size:'255/70R22.5',ft:48,wide:8.5,high:100,lb:50000})],
+       demoFeatures:'the biggest ordinary truck: low bridges, weight, truck bans, weigh stations, a DEF refill. A low flatbed is saved with it. Ten tires in good shape, to compare the others with, a spare on the tractor and one under each trailer.',demoMpg:'Average flat-road mileage of loaded semis at 65 mph (Oak Ridge National Laboratory, 2006–08 trucks): 7.9 mpg near 73,000 lb with the van. Without a load it uses their 34,000 lb figure, 9.5. City is made up.',
+       tires:tires('295/75R22.5',T.r213,{spare:{kind:'full',location:'under',dot:'1024'},corners:wheels({dually:true,mode:'depth',axles:[{dual:true}]},[[FRONT,14,'1024'],[REAR,16,'1024',T.m713],[REAR2,16,'1024',T.m713]]),towMode:true,vehicleHeightIn:156,vehicleEmptyLb:19000,
+        trailers:[trailer('demo-van53','53 ft dry van','van',{hooked:true,axles:2,per:4,size:'295/75R22.5',ft:53,wide:8.5,high:162,lb:61000,at:[0.843,0.926]}),trailer('demo-flat48','48 ft flatbed, loaded low','flatbed',{axles:2,per:4,size:'255/70R22.5',ft:48,wide:8.5,high:100,lb:50000,at:[0.845,0.937]})],
         rigs:{'':alone(28,19500,102),'demo-van53':{lengthFt:72,weightLb:80000,widthIn:102,hazmat:false,propane:false,towMpg:7.9,towMph:65,towMpgWeightLb:73200},'demo-flat48':{lengthFt:68,weightLb:69000,widthIn:102,hazmat:false,propane:false}}})}),
       commercial('semi',{id:'demo-daycab',nick:'Day cab, light and low',year:2024,make:'Freightliner',model:'Cascadia',power:'diesel',grade:'diesel',tank:120,obs:{city:6,hwy:9.5},
        info:{engine:'Detroit DD13 Inline 6 Cyl',asp:'turbo',trans:'amt',drive:'rwd',body:'Truck-Tractor',features:['Direct injection']},paint:'#e8e4da',climate:CAB,def:{uses:true,useMode:'pct',usePct:3,tankGal:13,levelPct:20,lowPct:10},
-       demoFeatures:'the same make of truck, light and low: roads closed only by height or weight open up. Low DEF at the start. Tires: a worn drive axle.',demoMpg:'9.5 mpg: flat-road average of semis near 34,300 lb at 65 mph (Oak Ridge National Laboratory). City is made up.',
+       demoFeatures:'the same make of truck, light and low: roads closed only by height or weight open up. Low DEF at the start. Tires: a worn drive axle, and a spare on the trailer but none on the tractor.',demoMpg:'9.5 mpg: flat-road average of semis near 34,300 lb at 65 mph (Oak Ridge National Laboratory). City is made up.',
        tires:tires('295/75R22.5',T.r213,{corners:wheels({dually:true,mode:'depth',axles:[{dual:true}]},[[FRONT,12,'3223'],[REAR,11,'3223',T.m713],[['r2lo','r2ro'],4,'0822',T.m713],[['r2li','r2ri'],3,'0822',T.m713]]),towMode:true,vehicleHeightIn:120,vehicleEmptyLb:17000,
-        trailers:[trailer('demo-flat-light','48 ft flatbed, light load','flatbed',{hooked:true,axles:2,per:4,size:'255/70R22.5',ft:48,wide:8.5,high:96,lb:17300})],
+        trailers:[trailer('demo-flat-light','48 ft flatbed, light load','flatbed',{hooked:true,axles:2,per:4,size:'255/70R22.5',ft:48,wide:8.5,high:96,lb:17300,at:[0.845,0.937]})],
         rigs:{'':alone(23,17500,102),'demo-flat-light':{lengthFt:62,weightLb:34300,widthIn:102,hazmat:false,propane:false,towMpg:9.5,towMph:65,towMpgWeightLb:34300}}})}),
       commercial('semi',{id:'demo-tanker',nick:'Gasoline tanker (hazmat)',year:2024,make:'Freightliner',model:'Cascadia',power:'diesel',grade:'diesel',tank:120,obs:{city:6,hwy:9.5},
        info:{engine:'Detroit DD13 Inline 6 Cyl',asp:'turbo',trans:'amt',drive:'rwd',body:'Truck-Tractor',features:['Direct injection']},paint:'#b8bcc2',climate:CAB,def:{uses:true,useMode:'pct',usePct:3,tankGal:13,levelPct:80,lowPct:10},
-       demoFeatures:'hazardous material: tunnels and roads closed to it. Tires: one inner dual replaced with a deeper, different model.',demoMpg:'7.9 mpg near 73,000 lb at 65 mph: the same Oak Ridge average, which is for semis in general, not tankers. City is made up.',
+       demoFeatures:'hazardous material: tunnels and roads closed to it. Tires: one inner dual replaced with a deeper, different model, and a spare on the trailer but none on the tractor.',demoMpg:'7.9 mpg near 73,000 lb at 65 mph: the same Oak Ridge average, which is for semis in general, not tankers. City is made up.',
        tires:tires('295/75R22.5',T.r213,{corners:wheels({dually:true,mode:'depth',axles:[{dual:true}]},[[FRONT,13,'0424'],[REAR,14,'0424',T.m713],[['r2lo','r2ri','r2ro'],14,'0424',T.m713],[['r2li'],22,'3125',T.m760]]),towMode:true,vehicleHeightIn:120,vehicleEmptyLb:17000,
-        trailers:[trailer('demo-tank','Petroleum tank, 9,500 gal','tank',{hooked:true,axles:2,per:4,size:'11R24.5',ft:45,wide:8,high:126,lb:63000})],
+        trailers:[trailer('demo-tank','Petroleum tank, 9,500 gal','tank',{hooked:true,axles:2,per:4,size:'11R24.5',ft:45,wide:8,high:126,lb:63000,at:[0.839,0.94]})],
         rigs:{'':alone(23,17500,102),'demo-tank':{lengthFt:59,weightLb:80000,widthIn:102,hazmat:true,propane:false,towMpg:7.9,towMph:65,towMpgWeightLb:73200}}})}),
       commercial('straight',{id:'demo-npr',year:2023,make:'Isuzu',model:'NPR-HD',power:'gas',grade:'regular',tank:38.6,obs:{city:8,hwy:12},
        info:{engine:'6.6L V8',asp:'na',trans:'auto',drive:'rwd',body:'Truck',features:['Direct injection','Pushrod']},paint:'#ffffff',climate:CAB,
-       demoFeatures:'a light box truck: under most weight limits, still a truck where trucks are banned. Its air conditioning is broken.',acBroken:true,demoMpg:'Isuzu’s own statement of 7 to 12 mpg for gas models, and one owner’s log at 8.3. Rough.',
-       tires:tires('225/70R19.5',T.m704,{vehicleHeightIn:132,corners:wheels({dually:true,mode:'depth'},[[FRONT,14,'1523'],[REAR,13,'1523']]),rigs:{'':alone(21,14500,96)}})}),
+       demoFeatures:'a light box truck: under most weight limits, still a truck where trucks are banned. It carries a spare. Its air conditioning is broken.',acBroken:true,demoMpg:'Isuzu’s own statement of 7 to 12 mpg for gas models, and one owner’s log at 8.3. Rough.',
+       tires:tires('225/70R19.5',T.m704,{spare:{kind:'full',location:'under',dot:'1523'},vehicleHeightIn:132,corners:wheels({dually:true,mode:'depth'},[[FRONT,14,'1523'],[REAR,13,'1523']]),rigs:{'':alone(21,14500,96)}})}),
       commercial('straight',{id:'demo-f650',year:2024,make:'Ford',model:'F-650',power:'gas',grade:'regular',tank:60,obs:{city:8,hwy:10},
        info:{engine:'7.3L V8',asp:'na',trans:'auto',drive:'rwd',body:'Truck',features:['Port injection','Pushrod']},paint:'#e07b20',climate:CAB,
-       demoFeatures:'a 26 ft box truck at 26,000 lb: over the common 5- and 10-ton limits.',demoMpg:'U-Haul’s estimate for its 26 ft truck, 8 to 10 mpg. Optimistic when loaded.',
+       demoFeatures:'a 26 ft box truck at 26,000 lb: over the common 5- and 10-ton limits. No spare: a rental company sends help.',demoMpg:'U-Haul’s estimate for its 26 ft truck, 8 to 10 mpg. Optimistic when loaded.',
        tires:tires('255/70R22.5',T.r250,{vehicleHeightIn:144,vehicleEmptyLb:13140,corners:wheels({dually:true,mode:'miles'},[[FRONT.concat(REAR),{miles:38000,rotated:'yes'},'2024',T.r250]]),rigs:{'':alone(35,25999,102)}})}),
 
       // ---------- buses and motorhomes ----------
       commercial('bus',{id:'demo-coach',year:2021,make:'MCI',model:'J4500',power:'diesel',grade:'diesel',tank:183,obs:{city:4,hwy:6.4},
        info:{engine:'Inline 6 Cyl diesel',asp:'turbo',trans:'auto',drive:'rwd',body:'Bus',features:['Direct injection']},paint:'#1f5fa8',climate:CAB,def:{uses:true,useMode:'pct',usePct:3,tankGal:15,levelPct:50,lowPct:10},
-       demoFeatures:'bus routing: a 45 ft coach may use roads closed to trucks but open to buses.',demoMpg:'6.4 mpg: the average U.S. motorcoach (American Bus Association, 2017). City is made up.',
-       tires:tires('315/80R22.5',T.zcoach,{corners:wheels({dually:true,mode:'depth',axles:[{dual:false}]},[[FRONT,13,'4523'],[REAR,11,'4523'],[TAG,12,'4523']]),vehicleHeightIn:141,rigs:{'':alone(45.5,54000,102)}})}),
+       demoFeatures:'bus routing: a 45 ft coach may use roads closed to trucks but open to buses. It carries a spare in the nose.',demoMpg:'6.4 mpg: the average U.S. motorcoach (American Bus Association, 2017). City is made up.',
+       tires:tires('315/80R22.5',T.zcoach,{spare:{kind:'full',location:'inside',dot:'4523'},corners:wheels({dually:true,mode:'depth',axles:[{dual:false}]},[[FRONT,13,'4523'],[REAR,11,'4523'],[TAG,12,'4523']]),vehicleHeightIn:141,rigs:{'':alone(45.5,54000,102)}})}),
       commercial('bus',{id:'demo-artic',year:2004,make:'New Flyer',model:'D60LF',power:'diesel',grade:'diesel',tank:125,obs:{city:2.5,hwy:3},
        info:{engine:'8.8L Inline 6 Cyl (Caterpillar C9)',asp:'turbo',trans:'auto',drive:'rwd',body:'Bus',features:['Direct injection']},paint:'#2f7d5b',climate:Object.assign({},CAB,{noAc:true}),
-       demoFeatures:'60 ft of bus without a trailer: length limits, and a diesel too old for DEF. It never had air conditioning.',demoMpg:'Measured by the National Renewable Energy Laboratory on ten of these in Seattle: 2.55 mpg in service, about 3 on its test route.',
+       demoFeatures:'60 ft of bus without a trailer: length limits, and a diesel too old for DEF. It never had air conditioning, and like most city buses it has no spare.',demoMpg:'Measured by the National Renewable Energy Laboratory on ten of these in Seattle: 2.55 mpg in service, about 3 on its test route.',
        tires:tires('305/70R22.5',T.cityZ,{corners:wheels({dually:true,mode:'depth',axles:[{dual:true}]},[[FRONT,15,'2823'],[REAR,17,'2823',T.cityD],[REAR2,15,'2823',T.cityD]]),vehicleHeightIn:132,vehicleEmptyLb:43500,rigs:{'':alone(60.7,60000,102)}})}),
       commercial('motorhome',{id:'demo-classa',year:2022,make:'Winnebago',model:'Vista',power:'gas',grade:'regular',tank:80,obs:{city:6,hwy:7.4},
        info:{engine:'7.3L V8',asp:'na',trans:'auto',drive:'rwd',body:'Motorhome',features:['Port injection','Pushrod']},paint:'#c9b79c',climate:NICE,
-       demoFeatures:'a class A towing a car: tall, long and with a propane tank. Its towing mileage is left empty, so Gasket estimates it.',demoMpg:'7.4 mpg: one owner’s log of a 2019 motorhome on the same Ford chassis. City is made up.',
-       tires:tires('235/80R22.5',T.xrv,{towMode:true,vehicleHeightIn:149,vehicleEmptyLb:16500,corners:wheels({dually:true,mode:'depth'},[[FRONT,13,'1422'],[REAR,13,'1422']]),
-        trailers:[trailer('demo-towed-car','Car towed on its own wheels','open',{hooked:true,axles:2,per:2,size:'225/65R17',ft:15,wide:6,high:65,lb:3500})],
+       demoFeatures:'a class A towing a car: tall, long and with a propane tank. Its towing mileage is left empty, so Gasket estimates it. Both carry a spare, the car a compact one.',demoMpg:'7.4 mpg: one owner’s log of a 2019 motorhome on the same Ford chassis. City is made up.',
+       tires:tires('235/80R22.5',T.xrv,{spare:{kind:'full',location:'under',dot:'1422'},towMode:true,vehicleHeightIn:149,vehicleEmptyLb:16500,corners:wheels({dually:true,mode:'depth'},[[FRONT,13,'1422'],[REAR,13,'1422']]),
+        trailers:[trailer('demo-towed-car','Car towed on its own wheels','open',{hooked:true,axles:2,per:2,size:'225/65R17',ft:15,wide:6,high:65,lb:3500,at:[0.127,0.832],spare:'compact'})],
         rigs:{'':alone(31.2,18000,102,true),'demo-towed-car':{lengthFt:50,weightLb:21500,widthIn:102,hazmat:false,propane:true}}})}),
       commercial('motorhome',{id:'demo-classc',year:2022,make:'Thor Motor Coach',model:'Four Winds',power:'gas',grade:'regular',tank:55,obs:{city:7,hwy:8},
        info:{engine:'7.3L V8',asp:'na',trans:'auto',drive:'rwd',body:'Motorhome',features:['Port injection','Pushrod']},paint:'#f1efe9',climate:NICE,
-       demoFeatures:'a class C with propane: tunnels that turn propane away, and parkways. Its air conditioning is broken.',acBroken:true,demoMpg:'8 mpg: ten owners’ logs of motorhomes and vans on Ford’s E-450. City is made up.',
-       tires:tires('225/75R16',T.ht2,{vehicleHeightIn:132,corners:wheels({dually:true,mode:'depth'},[[FRONT,10,'2622'],[REAR,9,'2622']]),rigs:{'':alone(30,14500,101,true)}})})
+       demoFeatures:'a class C with propane: tunnels that turn propane away, and parkways. It carries a spare. Its air conditioning is broken.',acBroken:true,demoMpg:'8 mpg: ten owners’ logs of motorhomes and vans on Ford’s E-450. City is made up.',
+       tires:tires('225/75R16',T.ht2,{spare:{kind:'full',location:'inside',dot:'2622'},vehicleHeightIn:132,corners:wheels({dually:true,mode:'depth'},[[FRONT,10,'2622'],[REAR,9,'2622']]),rigs:{'':alone(30,14500,101,true)}})})
     ];
     // each trailer's wheels: [tire, depth, date made, the odd ones out]
     var roll={'demo-enclosed':[T.endurance,7,'2223'],'demo-camper':[T.endurance,6,'2321',{a2r:[4,'1515',T.marathon]}],'demo-van53':[T.r123,8,'1024'],'demo-flat48':[T.r123,9,'1024'],'demo-flat-light':[T.r123,7,'3223'],'demo-tank':[T.r123,8,'0424'],'demo-towed-car':[Object.assign({},T.quiet,{newDepth:9}),7,'0923']};
@@ -152,12 +152,12 @@
   function ram(){
     var c={id:'demo-ram3500',entryMode:'custom',year:2024,make:'RAM',model:'3500',trim:'Tradesman',epa:null,type:'truck',power:'diesel',grade:'diesel',tank:32,obs:{city:12,hwy:15},catalog:{source:'nhtsa',makeId:'496',modelId:'13622'},
       info:{engine:'6.7L Inline 6 Cyl',asp:'turbo',trans:'auto',drive:'4wd',drw:'yes',body:'Pickup',features:['Direct injection']},paint:'#aa3939',climate:{auto:false,fanMax:5,rear:true,seatHeat:true,noFilter:true},def:{uses:true},
-      demoFeatures:'dual rear wheels, no EPA rating, and three trailers to swap: a loaded gooseneck, a tall fifth wheel and a flatbed. Tires: unrotated fronts past their warranty, a mismatched inner dual, a 12-year-old tire, 10-year-old trailer tires.',
+      demoFeatures:'dual rear wheels, no EPA rating, and three trailers to swap: a loaded gooseneck, a tall fifth wheel and a flatbed, each with its own spare (the gooseneck has two). Tires: unrotated fronts past their warranty, a mismatched inner dual, a 12-year-old tire, 10-year-old trailer tires.',
       demoMpg:'Measured by TFLtruck on the 2019 model with this engine: 15 mpg over 750 miles empty, and 8.7 mpg at 70 mph with a 50 ft horse trailer loaded to 29,000 lb. City is made up.',
       tires:{size:'235/80R17',type:'Highway All-Season',brand:'General',model:'Grabber HTS60',warrantyMi:50000,newDepth:14,tread:{mode:'miles',miles:18000,rotated:'sometimes',dot:'1420'},towMode:true,vehicleHeightIn:79.3,vehicleEmptyLb:8900,corners:{split:true,dually:true,mode:'miles'},spare:{kind:'full',location:'under',dot:'0224'},
-       trailers:[trailer('demo-cargo','Gooseneck horse trailer, 50 ft','cargo',{hooked:true,axles:3,per:4,size:'235/80R16',ft:50,wide:8,high:120,lb:29000}),
-        trailer('demo-fifthwheel','Fifth-wheel camper, 41 ft','fifthwheel',{axles:2,per:2,size:'215/75R17.5',ft:41.3,wide:8.4,high:161,lb:16800}),
-        trailer('demo-gooseneck','Gooseneck flatbed, 30 ft','flatbed',{axles:2,per:4,size:'235/80R16',ft:30,wide:8.5,high:72,lb:18000})],
+       trailers:[trailer('demo-cargo','Gooseneck horse trailer, 50 ft','cargo',{hooked:true,axles:3,per:4,size:'235/80R16',ft:50,wide:8,high:120,lb:29000,at:[0.67,0.733,0.797],more:['all']}),
+        trailer('demo-fifthwheel','Fifth-wheel camper, 41 ft','fifthwheel',{axles:2,per:2,size:'215/75R17.5',ft:41.3,wide:8.4,high:161,lb:16800,at:[0.639,0.72]}),
+        trailer('demo-gooseneck','Gooseneck flatbed, 30 ft','flatbed',{axles:2,per:4,size:'235/80R16',ft:30,wide:8.5,high:72,lb:18000,at:[0.729,0.839]})],
        rigs:{'demo-cargo':{lengthFt:66,weightLb:37900,widthIn:96.5,hazmat:false,propane:false,towMpg:8.7,towMph:70},'demo-fifthwheel':{lengthFt:57,weightLb:25700,widthIn:101,hazmat:false,propane:true},'demo-gooseneck':{lengthFt:46,weightLb:26900,widthIn:102,hazmat:false,propane:false}}}};
     var t=c.tires;['lf','rf','lr','lri','rri','rr'].forEach(function(k,i){t.corners[k]=Object.assign(copy(T.htsLt),{size:t.size,miles:[62000,62000,30000,5000,30000,30000][i],rotated:i<2?'no':'yes',dot:['1420','1420','1420','2226','1214','1420'][i]});});
     Object.assign(t.corners.lri,copy(T.ht2),{newDepth:15});   // one inner dual replaced with another model (its maker gives no mileage warranty: the truck's is used)
@@ -166,7 +166,7 @@
   }
   function create(ids){
     return fleet().filter(function(c){return !ids||ids.indexOf(c.id)>=0;}).map(function(c){
-      c.name=[c.year,c.make,c.model,c.model.indexOf(c.trim)>=0?'':c.trim].join(' ').trim();c.demoMileage=true;c.demoSet=VERSION;c.demoTrailerTypes=1;c.picMode='';c.paint={rgb:c.paint};c.tankSrc=c.id==='demo-tesla'?'usable capacity of the selected pack':'demo capacity';c.obs=c.obs||{};c.entries=c.entries||[];c.tires.sizeSrc='user';
+      c.name=[c.year,c.make,c.model,c.model.indexOf(c.trim)>=0?'':c.trim].join(' ').trim();c.demoMileage=true;c.demoSet=VERSION;c.demoTrailerTypes=1;c.picMode='';c.paint={rgb:c.paint};c.tankSrc=c.id==='demo-tesla'?'usable capacity of the selected pack':'demo capacity';c.obs=c.obs||{};c.entries=c.entries||[];c.tires.sizeSrc='user';c.tires.tread=c.tires.tread||{mode:'miles'};
       c.demoFuel=c.power==='ev'?{mode:'pct',pct:'80'}:{mode:'gauge',n16:STARTER.indexOf(c.id)>=0?1:8};c.demoFuelV=2;
       var caps=Object.assign({},c.climate);c.climate={caps:caps,presets:[]};if(c.acBroken)c.climate.acBroken=true;delete c.acBroken;
       if(root.ClimateMath){['winter','spring','summer','fall'].forEach(function(s){c.climate.presets.push(root.ClimateMath.starter('season',s,caps));root.ClimateMath.situations(s).forEach(function(w){var p=root.ClimateMath.starter('weather',w[0],caps);p.season=s;c.climate.presets.push(p);});});var p=root.ClimateMath.starter('custom','',caps);p.name='Demo road-trip comfort';c.climate.presets.push(p);}
@@ -192,12 +192,21 @@
   function later(t,k,tr,lim){
     var o={};if(lim.acBroken)o.ac=1;if(k.axles)o.axles=k.axles;if(t.utqg)o.utqg=t.utqg;
     tr.forEach(function(x){if(x.mode||x.brand||x.model)o[x.id]=[x.mode||'',x.brand||'',x.model||'',x.utqg||''];});
+    var extra=function(u){return u.extraSparesEnabled?u.extraSpares||[]:[];};
+    if(t.spareAxle&&t.spareAxle!=='all'||extra(t).length)o.spare=[t.spareAxle||'all',extra(t)];
+    tr.forEach(function(x){
+      if(x.spareKind||extra(x).length)o[x.id+':spare']=[x.spareKind||'',x.spareAxle||'all',extra(x)];
+      // opening a trailer's page fills in where its axles are drawn: only axles somewhere else are an edit
+      var M=root.TireMath,own=M&&x.axlePositions&&x.axlePositions.length&&M.trailerGeometry(Object.assign({},x,{axlePositions:null}),k).positions;
+      if(own&&x.axlePositions.some(function(v,i){return Math.abs(v-own[i])>.004;}))o[x.id+':axles']=x.axlePositions.map(function(v){return Math.round(v*100)/100;});
+    });
     return Object.keys(o).length?'|'+JSON.stringify(o):'';
   }
   function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);}
-  // as installed: demoSet 2 (0.0.143 to 0.0.673), demoSet 3 (0.0.676)
-  var UNTOUCHED={2:{'demo-prime':['nb8pz4'],'demo-ram3500':['9k2dyn'],'demo-tesla':['60f4z8'],'demo-mirai':['wp3rq6']},
-    3:{'demo-prime':['1xaoe8w'],'demo-ram3500':['1b6h76t'],'demo-tesla':['1x0iriy'],'demo-mirai':['tel8rw'],'demo-silverado':['152d24f'],'demo-tundra':['1dd7eiu'],'demo-semi':['1trukro'],'demo-daycab':['1l6apxt'],'demo-tanker':['18m3mke'],'demo-npr':['pavvrc'],'demo-f650':['1h8o3sd'],'demo-coach':['1ojwszs'],'demo-artic':['13of1df'],'demo-classa':['ni2iuw'],'demo-classc':['9tqrs5']}};
+  // as installed: demoSet 2 (0.0.143 to 0.0.673), demoSet 3 (0.0.676), demoSet 4 (0.0.678 to 0.0.692)
+  var UNTOUCHED={2:{'demo-prime':['nb8pz4'],'demo-ram3500':['9k2dyn','1al2d0m'],'demo-tesla':['60f4z8'],'demo-mirai':['wp3rq6']},
+    3:{'demo-prime':['1xaoe8w'],'demo-ram3500':['1b6h76t'],'demo-tesla':['1x0iriy'],'demo-mirai':['tel8rw'],'demo-silverado':['152d24f'],'demo-tundra':['1dd7eiu'],'demo-semi':['1trukro'],'demo-daycab':['1l6apxt'],'demo-tanker':['18m3mke'],'demo-npr':['pavvrc'],'demo-f650':['1h8o3sd'],'demo-coach':['1ojwszs'],'demo-artic':['13of1df'],'demo-classa':['ni2iuw'],'demo-classc':['9tqrs5']},
+    4:{'demo-prime':['nyw05g'],'demo-ram3500':['1iq7dhj'],'demo-tesla':['808hux'],'demo-mirai':['1jtfm0w'],'demo-silverado':['lzvs7k'],'demo-tundra':['qd6g9t'],'demo-semi':['1bw0zv3','1644g1x'],'demo-daycab':['dofno2','1ohzlda'],'demo-tanker':['k8trqf','33vagz'],'demo-npr':['g9e1p3','dfbfo9'],'demo-f650':['1iqb6iw','1oqj2ma'],'demo-coach':['1v52lwq','1h4e4sm'],'demo-artic':['14i54d3','yzaiaj'],'demo-classa':['1z0w16h','rsyn5f'],'demo-classc':['1o1pcl9','3v9wip']}};   // two: before and after its tire page was opened, which filled in 'miles'
   function untouched(c){var known=UNTOUCHED[c.demoSet]&&UNTOUCHED[c.demoSet][c.id];return !!known&&known.indexOf(hash(print(c)))>=0;}
   /** -> ids replaced. Order, photos, recalls and the car's own trip choices stay. */
   function upgrade(cars){
@@ -229,5 +238,12 @@
   };
   /** The demo's own photo, while it's still that vehicle -> { url, page, artist, license, note } or null. */
   function photo(c){var p=c&&c.demoMileage&&PHOTOS[c.id];return p&&p[0]===[c.year,c.make,c.model].join(' ')?{url:p[1],page:p[2],artist:p[3],license:p[4],note:p[5]}:null;}
-  root.DemoCars={photo:photo,VERSION:VERSION,SETS:SETS,STARTER:STARTER,create:create,upgrade:upgrade,untouched:untouched,print:print,hash:hash};
+  /* Each car and pickup's own size, for drawing it only (vehiclesize.js): [car, length, width, wheelbase, bumper to front axle], inches.
+   * Sources: docs/DEMO_FLEET.md. The big vehicles keep theirs with their truck route sizes. */
+  var SIZES={
+    'demo-prime':['2021 Toyota Prius Prime',182.9,69.3,106.3,38],'demo-tesla':['2021 Tesla Model 3 Long Range AWD',184.8,72.8,113.2,33],'demo-mirai':['2021 Toyota Mirai XLE',195.8,74.2,114.9,38],
+    'demo-ram3500':['2024 RAM 3500',260.8,96.5,169,39],'demo-silverado':['2024 Chevrolet Silverado 2WD',231.9,81.2,147.4,37],'demo-tundra':['2022 Toyota Tundra 4WD',233.6,80.2,145.7,38]
+  };
+  function size(c){var z=c&&c.demoMileage&&SIZES[c.id];return z&&z[0]===[c.year,c.make,c.model].join(' ')?{lengthFt:z[1]/12,widthFt:z[2]/12,frontAxle:z[4]/12,rearAxle:(z[4]+z[3])/12}:null;}
+  root.DemoCars={photo:photo,size:size,VERSION:VERSION,SETS:SETS,STARTER:STARTER,create:create,upgrade:upgrade,untouched:untouched,print:print,hash:hash};
 })(typeof window==='object'?window:globalThis);
