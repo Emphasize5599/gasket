@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.693 — 2026-12-29
+
+- Garage, tires: the vehicle, its trailers and their tires are now drawn to one scale. A semi is longer than a Prius, and a 53 ft trailer is longer than the truck pulling it. Each kind of vehicle has its own shape. When a size isn't known, a typical one is used for the drawing only, never for routes.
+- Tire numbers are always on a tag beside the tire.
+- Demo vehicles: every trailer now has a spare (the horse trailer has two), and so do the semi with the dry van, the Isuzu box truck, the coach and both motorhomes. Demos you changed stay as they are.
+
 ## 0.0.692 — 2026-12-25
 
 - Driving hours for US truckers: trips are planned within the 11-hour driving limit, the 14-hour shift and the 30-minute break. Type the hours you have left in Timing. The Driving hours card in Stops puts each 10-hour stop as late as is safe, 15 minutes before your time runs out unless you change it, with an earlier backup. It works with time windows too, where 10-hour stops replace nightly rests. The 60/70-hour limits aren't counted, and you still keep your own log.

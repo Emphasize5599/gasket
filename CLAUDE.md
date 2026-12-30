@@ -12,6 +12,10 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.693 - Tires tile to scale; demo spares
+
+Owner, 2026-12-29: the drawing didn't match the real dimensions, and the demos had too few spares. Merged garage/tire-scale: `vehicleSvg` and `VehicleSize` (vehiclesize.js) draw everything at one scale. Typical sizes are for the drawing only and must never reach Rig or a route. Sources and assumptions: docs/TIRE_ESTIMATES.md (sizes), docs/DEMO_FLEET.md (spares). Open: on the RAM horse trailer's page the three axle handles are about 14 px apart.
+
 ## 0.0.692 - Driving hours; an itinerary leg without a road
 
 Merged trips/driving-hours (TODO T23): docs/DRIVING_HOURS.md has the rules and every assumption. Owner, 2026-12-25: reach the stop right as the time ends, with an earlier backup; 15 minutes of margin for now; the driver keeps their own log.
