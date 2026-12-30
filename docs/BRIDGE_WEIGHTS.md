@@ -51,7 +51,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 | [Kansas, KDOT Posted Bridges](https://kanplan.ksdot.gov/arcgis_web_adaptor/rest/services/Structures/Posted_Bridges/MapServer/0) | 64 | 48 | liability disclaimer. **Warns only**, see assumption 7 |
 
 | [Connecticut, CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0), updated nightly | 31 | 13 | disclaimer only |
-| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-08-04 | 768 | 391 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
+| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-10-05 | 799 | 422 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
 | Weight signs read in Google Street View, 2026-12-29 | 22 | 22 | facts read off a sign; no picture is kept. Each with its link and month: [BRIDGE_LOOKUPS.md](BRIDGE_LOOKUPS.md#weight-signs-read-2026-12-29) |
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
@@ -110,10 +110,10 @@ No state list with tons found (the federal file has some for a few of them): see
 
 ## What is in the list
 
-- 6,109 bridges with tons: 1,598 on main roads, 4,511 on collectors (07 and 17) or without a class. 4,074 have a combination limit under 40 tons.
-- 205 of them only ever warn (4 weight signs read by hand, 55 in Louisiana, 9 in Iowa, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska, 6 in Texas), and 221 have a bridge beside them with another limit or none.
+- 6,140 bridges with tons: 1,615 on main roads, 4,525 on collectors (07 and 17) or without a class. 4,106 have a combination limit under 40 tons.
+- 202 of them only ever warn (3 weight signs read by hand, 55 in Louisiana, 7 in Iowa, 31 in Missouri, 21 in Oklahoma, 20 each in Arkansas and Nebraska, 6 in Texas), and 221 have a bridge beside them with another limit or none.
 - 716 aren't marked posted in the federal copy. The state's list is newer, so they stay.
-- 271 with unknown tons (304 before the signs were read: 22 now have tons, 11 were replaced or aren't posted any more): main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
+- 265 with unknown tons (304 before the signs were read: 22 now have tons, 11 were replaced or aren't posted any more; 6 more settled by the per-state federal files): main roads that aren't freeways, marked posted, federal operating rating under 20 metric tons. The rig must be heavier than the rating.
 - For 282 bridges the federal position was over 500 m off. The state's is used where the road name agrees.
 
 The proposal said 312 with unknown tons. That count had left out bridges with an OpenStreetMap limit nearby, which may not shape this list.

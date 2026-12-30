@@ -1,0 +1,61 @@
+# Bridges listed as closed
+
+Added 2026-12-29 (TODO T21). Truck and bus routes look for bridges that the national bridge list of 2026 calls closed to all traffic. A closed bridge can have reopened, so the app says "listed as closed" with the month of the status, never "is closed", and never refuses a route for one.
+
+| File | What it is |
+|---|---|
+| `tools/gen-closed-bridges.js` | makes the list from the per-state federal files (the cache folder of `gen-bridge-updates.js`) |
+| `tools/closed-bridges.json` | bridges checked against a second source, with source and date. Delete a row to undo it |
+| `assets/web/closedbridges-data.js` | the list: 157 KB, 72 KB zipped, loaded when a truck route is planned |
+| `assets/web/closedbridges.js` | which of them a route crosses, with `crossing()` in `lowbridges.js` |
+| `offClosed()` in `assets/web/truckroute.js` | going around |
+| `tests/closed-bridges.test.js` | tests |
+
+## What a route does
+
+| Group | Bridges | On the route |
+|---|---|---|
+| `c` a second source says closed too | 31 | goes around, however long. No other way: stays on it, with a warning |
+| `a` closed in the 2025 and 2026 lists, main or collector road, no other bridge within 120 m | 233 | goes around if that costs up to 10 miles or 5%, whichever is more; else a warning |
+| none: freeways, closed only in the 2026 list, another bridge close by, or a source that says open | 439 | a warning |
+| `l` local or unclassified road | 2,817 | a warning, only when the route certainly crosses it |
+
+Going around also needs certainty that the route is on that bridge: its place and its road name. Otherwise it is only a warning.
+
+3,594 bridges are closed in the federal file. Left out: 65 with a newer, open bridge in their place, 5 without a road, and 4 that reopened.
+
+## The strong cases
+
+The coordinator's 201 strong cases (closed in both years, main or collector road, the owner's truck map still crosses, no other bridge within 120 m) were compared with state lists where one could be read, and 23 roads were looked up in the news on 2026-12-29.
+
+| Result | Bridges |
+|---|---|
+| Closed in a second source | 31: Oklahoma 8, Louisiana 6, Pennsylvania 6, North Dakota 3, and one each in Arkansas, Georgia, Indiana (SR 225), Minnesota, Montana, North Carolina, Vermont (VT 155), Virginia (Commerce Rd, Richmond) |
+| Reopened or replaced, left out | 4: Mukilteo Blvd in Everett WA (2026-04-28), W Washington St in Indianapolis (2025-11-18), Blackiston Mill Rd in Clarksville IN (2025-07-25), KY 289 over Rolling Fork (new bridge of 2026) |
+| Another source says or suggests open, only a warning | 11: 6 in Virginia, 2 in Pennsylvania, 1 in Arkansas, SR 28 over the Pearl River MS, Franklin Blvd over the Mokelumne overflow CA |
+| Freeways, only a warning | 5, all in North Carolina |
+| Nothing newer found | the other 150 |
+
+## Assumptions
+
+1. The federal status `C` means closed to all traffic. It says nothing about why.
+2. The month shown is the federal status date. South Carolina, Virginia, Mississippi, Louisiana, Arkansas and North Carolina give nearly all bridges one date, so there it is the date of their list and not of the closing. Dates that can't be right are left out.
+3. Some bridges in group `a` have reopened. Of the 6 with clear news, 3 had (Everett, Indianapolis, Clarksville) and 3 hadn't (SR 225 IN, VT 155, SC 83). That is why this group only takes a short detour, which is softer than "avoid".
+4. "Closed in 2025" is code K in the older federal copy.
+5. Classes 1 and 2 are freeways, 3 to 6 main and collector roads, 7 or none local.
+6. A bridge within 120 m may be the replacement or the other half of a divided road. The app can't tell which one the route takes, so it only warns.
+7. Replaced means: a bridge that gives this number as its former one and is open, or one built since 2015 within 250 m on a road of the same name.
+8. A state layer is as new as the day it was read. Virginia's says open for 6 of 7 bridges that the federal file calls closed in both years. Neither is clearly newer.
+9. Only the truck route is checked, not the line Google Maps draws where it differs. Google closes roads itself.
+10. On a planned route that was already settled, group `a` is not asked about again between the fuel stops.
+11. South Carolina's own list isn't used (its terms). Its 10 strong cases stay in group `a`.
+12. Street View wasn't used: its pictures are mostly older than these closings.
+
+## Cost
+
+Reading the list takes about 5 ms and checking a 3,000 mile line about 50 ms on a PC. A route that crosses none asks the truck map nothing more. Going around costs one or two more requests, within the same limit of 10 as for low bridges.
+
+## Later
+
+- **Cars.** A closed bridge is closed for cars too. For now only truck and bus routes look for them, because car routes come from Google, which knows most closings.
+- The list ages. Run the generator again when a new federal file comes out, and look at `closed-bridges.json` first.

@@ -27,7 +27,7 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 
 **Clearances**
 
-1. The same bridge means: the same number, or the number the new file gives as its previous one, within 500 m. If the new file mixes up bridges with the same number, only the part with our road names counts.
+1. The same bridge means: the same number, or the number the new file gives as its previous one, within 500 m. A number used twice within one state is skipped (44 numbers). Since 2026-12-29 the file is read state by state, so a number used in several states is no longer a problem.
 2. A difference up to 5 cm (2 in) is the same height. New York's new numbers are whole feet, so an old height within the same foot stays.
 3. **Lower:** taken. Exceptions: only the edge dropped a lot while the lane is as before; on interstates and freeways, only the edge is low; under 5 ft, a mistake.
 4. **Higher:** taken only if it was measured later and every road beneath has a height. A rise over 35 cm (14 in) also needs work or a rebuild listed since 2022. All 40 such raises have that.
@@ -45,7 +45,9 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 15. **"ROAD ON TOP OVER ROAD BENEATH".** 209 rows (134 in Vermont, 59 in Ohio) name the road on top first. Only what comes after OVER is beneath (`beneath()` in `gen-low-bridges.js`). Before 2026-12-24 a truck on I-89 counted as going under its own bridge. The railroad and weight lists don't have this problem.
 16. **One height, several roads.** The older federal copy has one height for all roads under a bridge and often names the interstate. `bridge-roads.json` gives the height to the road it was measured over. The roads known to have more room (`clear`) are not stopped or warned there. A low height itself isn't removed unless no road beneath is that low.
 17. Where the 2026 file has a height for the usable lane and a lower one for the lowest point, and no height sign is on the bridge, the usable lane counts. This was done by hand for three bridges (I-90 at Weston, I-465 at Township Line Rd, I-710 at Wardlow Rd), not as a general rule.
-18. **Mixed records whose names don't match are skipped** (rule 1), which can hide a low road. Checked 2026-12-24: of 8,321 skipped records, 37 have a low road by the name of the upper road alone, and 6 of those had no bridge of ours within 150 m. Two were real and are in `bridge-roads.json` (Exit 19 ramp at Wells, Maine; Valley Parkway under SR 237, Ohio). Two were already listed, a little further away, and two heights belong to another state's bridge.
+18. **Read state by state since 2026-12-29.** The whole-US file joins its tables by bridge number alone, so 32,453 numbers used in more than one state carried each other's statuses, tons and heights, and those records were skipped. FHWA's zip of state workbooks doesn't have this problem. See "The per-state files" below.
+19. A height above a bridge's own deck is left out when the usable lane has no limit and the lowest point is the same as the height of the road beneath: it was written down for the wrong road (14 bridges, such as I-40 near Adamana, Arizona).
+20. A former number counts only when both bridges are within 500 m.
 
 **Weights from the federal file**
 
@@ -128,11 +130,46 @@ The US 41 row was added on 2026-12-29. The four before it were found on 2026-12-
 | CA 110 at US 101, Los Angeles | 13 ft 6 in | the 2026 file has 13.5 ft for the freeway under US 101 northbound (inspected 2025-05), no ramp. A northbound sign says 15 ft 0 in on the lower bridge; not settled |
 | I-395 at K St, I-278 (2), I-495 tunnel (2), I-93 (2) | 13 ft to 13 ft 7 in | the 2026 file still has them |
 
+## The per-state files (2026-12-29)
+
+624,996 bridges in 53 files (zip dated 2026-10-05, sha256 e3cdc9b87053edd2356f5d8b4b7314f2dd43bdd512f5bdc1772bcea6b4958916). Low bridges in the app: 22,361 before, 22,369 now (26 added, 18 gone, 15 changed). Weight limits, with the unknown ones: 6,380 before, 6,405 now (29 added, 4 gone, 5 changed), most of them in Rhode Island and New Jersey.
+
+Fewer weight limits came in than the rough count of 143. Nearly all of Idaho's are axle limits, not limits for the whole truck, and the app has no place for those. Alabama names its trucks in its own way, which isn't read yet.
+
+Every changed height on an interstate or US highway:
+
+| Bridge | Before | Now |
+|---|---|---|
+| I-95 under Dry Bread Rd, VA | 14 ft 8 in | 14 ft 11 in |
+| US 41 NB under US 50, IN | 14 ft 7 in | 14 ft 10 in |
+| LP 70 under I-70 E, MO | 14 ft 7 in | 14 ft 10 in |
+| I-66 under Ashville Rd, VA | 13 ft 11 in | 14 ft 8 in |
+| Wooddale Rd under I-290 WB, IL | 14 ft 7 in | 14 ft 9 in |
+| ramp to I-64 E, St. Louis (own deck) | 14 ft 11 in | 14 ft 9 in |
+| Midland Ave under I-80, IL | 14 ft 10 in, WB | 14 ft 10 in, EB (one row for the pair) |
+| I-95 NB "W Harris St" (a place in Iowa), Payne Rd under I-295 ME | 14 ft 11 in, 14 ft 4 in | gone |
+| own deck: US 175 EB TX, I-635 frontage TX, private road over I-15 NV, I-65 at E Ormsby Ave KY | 14 ft 5 in to 14 ft 9 in | gone (rule 19, or no longer low) |
+| Service Rd under US 70, Morehead City NC | not listed | 10 ft 10 in |
+| own deck: 2 1/2 Mile Rd over I-15, ID | not listed | 11 ft 3 in at the lowest point, lane clear |
+| Linn Rd under I-57, IL | not listed | 13 ft 4 in |
+| TR 163B under I-57 SB, IL | not listed | 13 ft 10 in |
+| own deck: US 2B over the Red River, ND | not listed | 13 ft 11 in, lane 16 ft 8 in |
+| I-95 under Coles Hill Rd, ME | not listed | 14 ft 2 in |
+| Trendley Ave under I-55/64, IL; Koch Rd under I-255 N, MO | not listed | 14 ft 7 in |
+| Exit 19 ramp under I-95 NB, ME | not listed | 14 ft 8 in |
+| US 59 under I-29 S, MO | not listed | 14 ft 9 in |
+| Kingsley Rd under I-635 WB, TX | not listed | 14 ft 10 in |
+| NE Parvin Rd under I-29 S, MO; CR 121 under US 36, OH; NC 49S under I-40/85, NC; I-94 EB under MSAS 154, MN | not listed | 14 ft 11 in |
+
+The two Virginia bridges and US 41 went up because the clean file shows that only the edge is low there: the usable lane has 15.5 to 16 ft (rule 3). US 206 (S Broad St, Trenton NJ, over Assunpink Creek) now has its 8 tons. US 176 over the NS railroad in Inman SC is open in the clean file, so its note about unknown tons is gone.
+
+The tables above and "Per state" below are from 2026-12-24.
+
 ## Sources
 
 | Source | Date | Terms, as stated | Used for |
 |---|---|---|---|
-| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm) | 2026-08-04 | public domain | all states and Puerto Rico |
+| [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), the [zip of state workbooks](https://www.fhwa.dot.gov/bridge/nbi/2026/Excel/2026%20NBI%20Excel%20Data%20Files.zip) | 2026-10-05 | public domain | all states and Puerto Rico |
 | [Connecticut CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0) | updated nightly, read 2026-12-23 | disclaimer only | clearances, railroad bridges, weights |
 | [Ohio ODOT bridges](https://services1.arcgis.com/1AlElnGrgBM62OSj/arcgis/rest/services/View_Bridges_gdb/FeatureServer/0) | 2026-10-12 | public information | clearances, railroad bridges |
 | [Minnesota MnDOT bridges](https://webgis.dot.state.mn.us/65agsf1/rest/services/sdw_infra/BRIDGES/MapServer/0) | 2026-07-07 | no restriction, credit appreciated | clearances, railroad bridges |
