@@ -159,7 +159,13 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
       assert.match(await p.innerText('[data-truck-heavy-leg="1:0"]'), /^Probably too heavy for a bridge/); assert.match(await p.innerText('.truck-watch'), /A bridge on this route may have a posted weight limit; the tons aren’t known: US 70 bridge over BEAR CREEK/); assert.ok(!/SNAKE RIVER/.test(await p.innerText('.truck-watch')), 'said once');
       await p.locator('[data-truck-heavy]').scrollIntoViewIfNeeded(); await shot('weight-limit'); await ask(); assert.match(await p.innerText('#cfm'), /Possible weight limit[\s\S]*18 tons[\s\S]*40,001 lb[\s\S]*Google Maps won’t warn you about it/); await p.waitForTimeout(250); await shot('weight-limit-ask'); await p.click('#cfmYes'); await gone();
       await back(); assert.match(await p.innerText('[data-truck-heavy-tile]'), /probably too heavy for a bridge/); await open(); await p.waitForSelector('[data-truck-heavy]');
-      await p.evaluate(() => { BridgeWeights.open = __limits; __rig = __light; __v.noWay = false; });
+      // a bridge listed as closed, with no way around
+      await p.evaluate(() => { BridgeWeights.open = __limits; window.__shut = ClosedBridges.open; ClosedBridges.open = () => __shut({ date: '2026-10-05', text: [(35e5).toString(36), Math.round((-92 + 200 / 56.6) * 1e5).toString(36), 20, 'SNAKE RIVER', 'US 70', 'c', (124 * 12 + 9).toString(36)].join('|') }); __rig = Object.assign({}, __light, { heightIn: 163 }); });
+      await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]');
+      assert.match(await p.innerText('[data-truck-closed]'), /This route crosses a bridge listed as closed[\s\S]*Leg 2: US 70 bridge over SNAKE RIVER: listed as closed in the national bridge list, status of October 2024\.[\s\S]*It may have reopened\. Check before you drive\./);
+      assert.match(await p.innerText('[data-truck-closed-leg="1:0"]'), /^Crosses a bridge listed as closed/); assert.ok(!/SNAKE RIVER/.test(await p.innerText('.truck-watch')), 'said once'); await p.locator('[data-truck-closed]').scrollIntoViewIfNeeded(); await shot('closed-bridge');
+      await back(); assert.match(await p.innerText('[data-truck-closed-tile]'), /crosses a bridge listed as closed/); await open(); await p.waitForSelector('[data-truck-closed]');
+      await p.evaluate(() => { ClosedBridges.open = __shut; __rig = __light; __v.noWay = false; });
 
       // departure time and traffic: off, on, unreadable, and a trip that now leaves at another time
       const again = async () => { await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-busy]', { state: 'detached' }); await p.waitForSelector('[data-truck-ok]'); }, note = () => p.innerText('[data-truck-traffic]'), reopen = async () => { await back(); await open(); await p.waitForSelector('[data-truck-ok]'); };

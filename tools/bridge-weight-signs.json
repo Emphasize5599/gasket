@@ -1,0 +1,41 @@
+{
+"about": "Weight signs read in Google Street View by hand; docs/BRIDGE_WEIGHTS.md, docs/BRIDGE_LOOKUPS.md. t2, t3, tc: tons for a single truck with 2 axles, with 3 or more, for a combination. seen: month of the picture. view: lat,lng,heading,pitch,field of view of the picture. warn: a newer record puts the sign in doubt, so it only warns. map: the road's name on the map, where the list has another. at: the real place, where the list's is far off. Used only where no list has tons. settled: posted in the older federal copy, not any more. Delete a line and run tools/gen-bridge-weights.js to undo it.",
+"read": "2026-12-29",
+"signs": [
+{"state":"05","id":"000000000002508","road":"US 79, Cow Bayou Relief","t2":20,"t3":20,"tc":34,"seen":"2026-04","view":"34.8384,-90.6445,54,0,60","at":[34.8386,-90.6442],"sign":"2 to 5 axles 20, 6 or more 23, combinations 34"},
+{"state":"45","id":"000000000000148","road":"US 176, Padgetts Creek","t2":12,"t3":12,"tc":21,"seen":"2024-10","view":"34.5455,-81.6042,33,0,15","warn":"not among the state's load restricted bridges today","sign":"2 or 3 axles 12, 4 or more 13, combinations 21"},
+{"state":"45","id":"000000000000020","road":"US 15, Sparrow Swamp","t2":9,"t3":9,"tc":15,"seen":"2024-07","view":"34.27305,-80.12850,99,0,15","sign":"2 or 3 axles 9, 4 or more 9, combinations 15"},
+{"state":"45","id":"000000000000703","road":"US 15 southbound, Pocotaligo River","t2":32,"t3":32,"tc":40,"seen":"2025-03","view":"33.87670,-80.35216,217,3,15","sign":"2 or 3 axles 32, 4 or more 34, combinations 40"},
+{"state":"45","id":"000000000000557","road":"US 76, Reedy River","t2":20,"t3":20,"tc":29,"seen":"2025-03","view":"34.50702,-82.22096,290,0,20","warn":"perhaps rebuilt in 2025; not among the state's load restricted bridges today","sign":"2 or 3 axles 20, 4 or more 20, combinations 29"},
+{"state":"25","id":"C010314DRDOTNBI","road":"US 3, MA 2 and MA 16 over the Red Line, Alewife","t2":19,"t3":21,"tc":28,"seen":"2026-09","view":"42.39582,-71.14064,13,4,15","sign":"2 axles 19, 3 axles 21, combination 28"},
+{"state":"25","id":"L1600811YDOTNBI","road":"MA 21, Chicopee River, Ludlow","t2":17,"t3":20,"tc":33,"seen":"2026-06","view":"42.15728,-72.48428,230,5,15","sign":"2 axles 17, 3 axles 20, combination 33"},
+{"state":"45","id":"000000000000579","road":"SC 49, Tyger River","t2":16,"t3":16,"tc":40,"seen":"2024-10","view":"34.66415,-81.74035,60,0,15","sign":"2 or 3 axles 16, 4 or more 24, combinations 40"},
+{"state":"05","id":"000000000021800","road":"W 10th St, King Bayou Ditch, Stuttgart","t2":7,"t3":8,"tc":9,"seen":"2024-11","view":"34.49417,-91.56495,300,0,25","sign":"7, 8 and 9 tons by kind of truck, \"danger low weight limit\""},
+{"state":"45","id":"000000000001116","road":"SC 39, South Edisto River Swamp","t2":9,"t3":9,"tc":16,"seen":"2026-03","view":"33.48133,-81.30983,71,0,15","at":[33.482239,-81.308736],"sign":"2 or 3 axles 9, 4 or more 9, combinations 16"},
+{"state":"41","id":"19C454 388  838","map":"OR 99","road":"County Rd 388, Sutherlin Creek","t2":15,"t3":15,"tc":24,"seen":"2026-09","view":"43.33525,-123.33455,38,0,15","sign":"single 15, 4 axles 14, 5-6 axles 15, 7 axles 17, semi 24, truck and trailer 29"},
+{"state":"20","id":"000000000060512","map":"RICHARDS RD","road":"Richards Rd (RS 2104), Fort Scott","t2":7,"t3":7,"tc":12,"seen":"2024-08","view":"37.80642,-94.69624,30,-3,20","sign":"single 7, semi 12, truck and trailer 19"},
+{"state":"12","id":"874275","road":"SW 42nd Ave, Coral Gables Canal","t2":11,"t3":11,"tc":16,"seen":"2026-10","view":"25.70640,-80.26086,203,2,15","sign":"single 11, semi 16, truck and trailer 18"},
+{"state":"45","id":"000000000000580","road":"SC 49, Fairforest Creek","t2":16,"t3":16,"tc":40,"seen":"2024-10","view":"34.68155,-81.68870,108,1,15","sign":"2 or 3 axles 16, 4 or more 24, combinations 40"},
+{"state":"41","id":"19C452 388  490","map":"OR 99","road":"Old Hwy 99 N (County Rd 388), Cooper Creek","t2":19,"t3":19,"tc":28,"seen":"2026-05","view":"43.37950,-123.31812,33,0,15","sign":"single 19, 4 axles 17, 5 axles 18, 6-7 axles 19, semi 28, truck and trailer 40"},
+{"state":"53","id":"000000IU0000000","road":"WA 503, Lewis River (Yale Bridge)","t2":20,"t3":20,"tc":34,"seen":"2024-09","view":"45.96152,-122.37360,158,0,15","sign":"single 20, semi 34, truck and trailer 36"},
+{"state":"34","id":"3300160","map":"BRIDGE ST","road":"Centre Bridge-Stockton, Delaware River","t2":5,"t3":5,"tc":5,"seen":"2024-10","view":"40.40155,-74.98033,30,0,60","sign":"bridge weight limit 5 tons GVWR; the bridge commission's own page says the same (drjtbc.org/bridge-limits)"},
+{"state":"41","id":"19C451 388  431","map":"OR 99","road":"Old Hwy 99 N (County Rd 388), Sutherlin Creek","t2":21,"t3":21,"tc":33,"seen":"2026-05","view":"43.38820,-123.31485,42,3,20","sign":"single 21, 4 axles 19, 5-6 axles 22, 7 axles 25, semi 33, truck and trailer 40"},
+{"state":"22","id":"625308533900001","map":"NORTH HOOVER RD","road":"LA 3158, Hammond","t2":10,"t3":10,"tc":15,"seen":"2024-07","view":"30.47680,-90.41430,188,1,15","sign":"single 10, combination 15"},
+{"state":"45","id":"000000000000365","road":"SC 72, Cox Creek","t2":14,"t3":14,"tc":40,"seen":"2024-01","view":"34.59525,-81.44380,106,0,15","warn":"not among the state's load restricted bridges today","sign":"2 or 3 axles 14, 4 or more 19, combinations 40"},
+{"state":"22","id":"040900970116911","road":"LA 525, Boggy Bayou","t2":10,"t3":10,"tc":15,"seen":"2024-10","view":"32.37092,-93.85218,50,1,15","sign":"single 10, combination 15"},
+{"state":"47","id":"330C9580001","map":"BOY SCOUT RD","road":"Boy Scout Rd, North Chickamauga Creek","t2":18,"t3":18,"tc":18,"seen":"2025-01","view":"35.17480,-85.22840,82,0,15","sign":"weight limit 18 tons, the same both ways; the 2026 federal file has 28, the lower number counts"}
+],
+"settled": [
+{"state":"17","id":"066000400000000","road":"US 67, Henderson Creek","why":"replaced 2025 by 0660020, open without a limit (2026 federal file)"},
+{"state":"05","id":"000000000003781","road":"AR 140, National Ditch","why":"replaced by 07562, open without a limit"},
+{"state":"05","id":"0000000000M0285","road":"AR 9, Fulton County","why":"replaced 2025 by X1745, open without a limit (2026 federal file)"},
+{"state":"05","id":"0000000000M0286","road":"AR 9, Little Strawberry Creek","why":"replaced 2025 by 07454, open without a limit (2026 federal file)"},
+{"state":"45","id":"000000000002447","road":"SC 421, Little Horse Creek","why":"replaced 2025 by 10464, open without a limit (2026 federal file)"},
+{"state":"37","id":"000000000850066","road":"SR 1793 over I-95","why":"the state's list has 99 tons for both kinds: no limit"},
+{"state":"22","id":"046001110203321","road":"LA 531 over I-20","why":"replaced 2025 by 046000, open without a limit (2026 federal file)"},
+{"state":"05","id":"000000000002886","road":"AR 135, Ditch No 47","why":"replaced 2025 by 07650, open without a limit (2026 federal file)"},
+{"state":"05","id":"0000000000M4060","road":"AR 158, Little Bay Ditch","why":"replaced by 07639, open without a limit"},
+{"state":"42","id":"000000000023179","road":"PA 329, Lehigh River","why":"PennDOT's newer record (68404) is open without a limit"},
+{"state":"22","id":"610302670209481","road":"LA 431, Villar Canal","why":"replaced 2025 by 610017, open without a limit (2026 federal file)"}
+]
+}

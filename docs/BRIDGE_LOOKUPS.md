@@ -196,3 +196,93 @@ OpenStreetMap had these heights from surveys, but the federal file measures much
 | 96744635 | I-91 south, Springfield MA | 12 ft 6 in | US 5 ramp A, then I-91 ramp C | 15.7, then 14.4 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.083175,-72.579279&heading=172&pitch=10 and https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.082405,-72.579160&heading=179&pitch=10 |
 | 42763318 | I-91 south, West Springfield MA | 12 ft 6 in | Brush Hill Ave | 16.4 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.143184,-72.639601&heading=146&pitch=10 |
 | 40416268 | I-90 west, West Springfield MA | 12 ft 6 in | I-91, then Birnie Ave | 14.6, then 14.2 ft | https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.153295,-72.647416&heading=266&pitch=10 and https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.153342,-72.652876&heading=272&pitch=10 |
+
+## Weight signs (read 2026-12-29)
+
+The 74 bridges on numbered roads outside Puerto Rico that were posted with unknown tons, looked at in Street View by Claude. The readings are in `tools/bridge-weight-signs.json`; to correct one, change its line and run `tools/gen-bridge-weights.js`. The date is the picture's month and opens it. Tons used: single truck with 2 axles / with 3 or more / combination.
+
+| Result | Bridges |
+|---|---|
+| Sign read and used | 22 (4 only warn) |
+| Sign read, no limit the app has a place for | 2 |
+| Sign seen, not legible | 2 |
+| Replaced, or no longer posted | 11 |
+| Closed, or being replaced | 4 |
+| Limit in a list, but none for our kinds of truck | 7 |
+| No sign seen | 24 |
+| No usable picture | 2 |
+
+| Bridge | Picture | The sign, tons | Used | In the app |
+|---|---|---|---|---|
+| US 79, Cow Bayou Relief (05 2508) | [2026-04](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.8384,-90.6445&heading=54&pitch=0&fov=60) | 2 to 5 axles 20, 6 or more 23, combinations 34 | 20 / 20 / 34 | avoided; moved to its real place |
+| US 176, Padgetts Creek (45 148) | [2024-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.5455,-81.6042&heading=33&pitch=0&fov=15) | 2 or 3 axles 12, 4 or more 13, combinations 21 | 12 / 12 / 21 | only warns: not among the state's load restricted bridges today |
+| US 15, Sparrow Swamp (45 20) | [2024-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.27305,-80.12850&heading=99&pitch=0&fov=15) | 2 or 3 axles 9, 4 or more 9, combinations 15 | 9 / 9 / 15 | avoided |
+| US 15 southbound, Pocotaligo River (45 703) | [2025-03](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=33.87670,-80.35216&heading=217&pitch=3&fov=15) | 2 or 3 axles 32, 4 or more 34, combinations 40 | 32 / 32 / 40 | avoided |
+| US 76, Reedy River (45 557) | [2025-03](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.50702,-82.22096&heading=290&pitch=0&fov=20) | 2 or 3 axles 20, 4 or more 20, combinations 29 | 20 / 20 / 29 | only warns: perhaps rebuilt in 2025; not among the state's load restricted bridges today |
+| US 3, MA 2 and MA 16 over the Red Line, Alewife (25 C010314DRDOTNBI) | [2026-09](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.39582,-71.14064&heading=13&pitch=4&fov=15) | 2 axles 19, 3 axles 21, combination 28 | 19 / 21 / 28 | avoided |
+| MA 21, Chicopee River, Ludlow (25 L1600811YDOTNBI) | [2026-06](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=42.15728,-72.48428&heading=230&pitch=5&fov=15) | 2 axles 17, 3 axles 20, combination 33 | 17 / 20 / 33 | avoided |
+| SC 49, Tyger River (45 579) | [2024-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.66415,-81.74035&heading=60&pitch=0&fov=15) | 2 or 3 axles 16, 4 or more 24, combinations 40 | 16 / 16 / 40 | avoided |
+| W 10th St, King Bayou Ditch, Stuttgart (05 21800) | [2024-11](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.49417,-91.56495&heading=300&pitch=0&fov=25) | 7, 8 and 9 tons by kind of truck, "danger low weight limit" | 7 / 8 / 9 | only warns: the newer federal record calls it open without a limit |
+| SC 39, South Edisto River Swamp (45 1116) | [2026-03](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=33.48133,-81.30983&heading=71&pitch=0&fov=15) | 2 or 3 axles 9, 4 or more 9, combinations 16 | 9 / 9 / 16 | avoided; moved to its real place |
+| County Rd 388, Sutherlin Creek (41 19C454 388  838) | [2026-09](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.33525,-123.33455&heading=38&pitch=0&fov=15) | single 15, 4 axles 14, 5-6 axles 15, 7 axles 17, semi 24, truck and trailer 29 | 15 / 15 / 24 | avoided |
+| Richards Rd (RS 2104), Fort Scott (20 60512) | [2024-08](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=37.80642,-94.69624&heading=30&pitch=-3&fov=20) | single 7, semi 12, truck and trailer 19 | 7 / 7 / 12 | avoided |
+| SW 42nd Ave, Coral Gables Canal (12 874275) | [2026-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=25.70640,-80.26086&heading=203&pitch=2&fov=15) | single 11, semi 16, truck and trailer 18 | 11 / 11 / 16 | avoided |
+| SC 49, Fairforest Creek (45 580) | [2024-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.68155,-81.68870&heading=108&pitch=1&fov=15) | 2 or 3 axles 16, 4 or more 24, combinations 40 | 16 / 16 / 40 | avoided |
+| Old Hwy 99 N (County Rd 388), Cooper Creek (41 19C452 388  490) | [2026-05](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.37950,-123.31812&heading=33&pitch=0&fov=15) | single 19, 4 axles 17, 5 axles 18, 6-7 axles 19, semi 28, truck and trailer 40 | 19 / 19 / 28 | avoided |
+| WA 503, Lewis River (Yale Bridge) (53 0IU0000000) | [2024-09](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=45.96152,-122.37360&heading=158&pitch=0&fov=15) | single 20, semi 34, truck and trailer 36 | 20 / 20 / 34 | avoided |
+| Centre Bridge-Stockton, Delaware River (34 3300160) | [2024-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.40155,-74.98033&heading=30&pitch=0&fov=60) | bridge weight limit 5 tons GVWR; the bridge commission's own page says the same (drjtbc.org/bridge-limits) | 5 / 5 / 5 | avoided |
+| Old Hwy 99 N (County Rd 388), Sutherlin Creek (41 19C451 388  431) | [2026-05](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.38820,-123.31485&heading=42&pitch=3&fov=20) | single 21, 4 axles 19, 5-6 axles 22, 7 axles 25, semi 33, truck and trailer 40 | 21 / 21 / 33 | avoided |
+| LA 3158, Hammond (22 625308533900001) | [2024-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=30.47680,-90.41430&heading=188&pitch=1&fov=15) | single 10, combination 15 | 10 / 10 / 15 | avoided |
+| SC 72, Cox Creek (45 365) | [2024-01](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.59525,-81.44380&heading=106&pitch=0&fov=15) | 2 or 3 axles 14, 4 or more 19, combinations 40 | 14 / 14 / 40 | only warns: not among the state's load restricted bridges today |
+| LA 525, Boggy Bayou (22 40900970116911) | [2024-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=32.37092,-93.85218&heading=50&pitch=1&fov=15) | single 10, combination 15 | 10 / 10 / 15 | avoided |
+| Boy Scout Rd, North Chickamauga Creek (47 330C9580001) | [2025-01](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=35.17480,-85.22840&heading=82&pitch=0&fov=15) | weight limit 18 tons, the same both ways; the 2026 federal file has 28, the lower number counts | 18 / 18 / 18 | avoided |
+
+Signs often have a line for single trucks with 4 or more axles. The app only knows "3 or more", so it uses the lower number for them. For combinations it uses the lower of semi and truck with trailer. "Only warns": the sign was up when the picture was taken, but a newer record speaks against it, so no road is closed for it.
+
+**Read, but not used**
+- MS 25, Cripple Deer Creek ([2024-08](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.6979,-88.22053&heading=26&pitch=-1&fov=15)): tandem axle 9 tons, single axle 7 tons. The app has no axle limits; the note stays. A loaded semi is far over this.
+- OR 99, North Umpqua, Winchester ([2026-05](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.2814,-123.35499&heading=13&pitch=1&fov=15)): only for single trucks with 4 (23), 5 (25), 6 or 7 axles (27), and emergency vehicles.
+
+**Sign seen, not legible (for the owner)**
+- US 176 over the railroad, Inman SC ([2024-09](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=35.03657,-82.07044&heading=121&pitch=1&fov=15)): three numbers on the sign right at the bridge.
+- SC 18, Jonesville SC ([2024-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.83355,-81.67973&heading=43&pitch=0&fov=15)): the sign near the bridge, the first line looks like 8.
+
+**Replaced, or no longer posted: taken off the list**
+
+| Bridge | Why |
+|---|---|
+| US 67, Henderson Creek (17 66000400000000) | replaced 2025 by 0660020, open without a limit (2026 federal file) |
+| AR 140, National Ditch (05 3781) | replaced by 07562, open without a limit |
+| AR 9, Fulton County (05 0M0285) | replaced 2025 by X1745, open without a limit (2026 federal file) |
+| AR 9, Little Strawberry Creek (05 0M0286) | replaced 2025 by 07454, open without a limit (2026 federal file) |
+| SC 421, Little Horse Creek (45 2447) | replaced 2025 by 10464, open without a limit (2026 federal file) |
+| SR 1793 over I-95 (37 850066) | the state's list has 99 tons for both kinds: no limit |
+| LA 531 over I-20 (22 46001110203321) | replaced 2025 by 046000, open without a limit (2026 federal file) |
+| AR 135, Ditch No 47 (05 2886) | replaced 2025 by 07650, open without a limit (2026 federal file) |
+| AR 158, Little Bay Ditch (05 0M4060) | replaced by 07639, open without a limit |
+| PA 329, Lehigh River (42 23179) | PennDOT's newer record (68404) is open without a limit |
+| LA 431, Villar Canal (22 610302670209481) | replaced 2025 by 610017, open without a limit (2026 federal file) |
+
+**Closed or being replaced, note kept:** Keys Bridge PA and OK 100 at Tenkiller (closed in the federal file), AR 31 Cypress Bayou (the new bridge isn't open yet), US 14 Flint Creek IL (roadworks in the 2026-08 picture, not in the 2026 file).
+
+**A limit in a list, none for our kinds of truck, note kept:** TX 180 westbound (axles only) and, by Oregon's Route Map 8, US 101 Business at Old Youngs Bay, US 101 Beaver Creek, OR 99 Rocky Point, OR 99W Arthur St, OR 281 Tucker Bridge and OR 99E Clackamas River.
+
+**No sign seen, note kept.** That doesn't prove there is no limit. US 30 Honeyman Creek OR (2026-05), US 176 over the old S.C.L. railroad (SC 578), US 80 Brandon MS, SC 121 (1133), SE 32nd Ave Portland (2025-06), LA 1026 (2026-02), RI 7 Orms St (2025-08), US 84 Tullos LA (2025-01, a new bridge is being built), N Main St Myrtle Creek OR (2026-05, from the east only), LA 1 Lettsworth (2026-04), Broad Causeway FL (2026-10), NE 3rd Ave Camas WA (2026-05), MO 142 (2025-05), US 190 over US 61 Baton Rouge, both directions (2026-08, 2025-12), Mount Hope Bridge RI (2026-08), NW 9th St Corvallis (2024-05), MO 19 (2024-12), OR 140 Klamath Falls (2024-08), Holladay ramp and N Interstate ramp Portland (2024-09, 2025-04), KS 156 Pawnee River (2024-06), LA 182 Houma (2025-11), Pleasant Ridge Rd Knoxville (2026-09, 2026-03). No usable picture: NM 203 Sumner Dam, KY 676.
+
+**Left for later:** 202 bridges on roads without a number, and 28 in Puerto Rico. 88 of the 202 are on principal roads or rural minor arterials. Without Tennessee, where the federal file mostly has the tons under names we don't read yet, and Hawaii, 49 look worth doing.
+
+## Height signs (read 2026-12-29)
+
+WA 503 Yale Bridge also has a 14 ft 3 in sign on its own frame (2024-09). The list has 14 ft 6 in there; not changed yet.
+
+| Bridge | Picture | Seen | Now |
+|---|---|---|---|
+| US 41 north, Terre Haute IN (18 015050) | [2026-09](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=39.56900,-87.37050&heading=62&pitch=8&fov=60) | 14 ft 2 in over the traffic lane, 13 ft 6 in over the right shoulder | 14 ft 1 in instead of 13 ft 5 in: open to a 13 ft 6 in truck |
+| NJ 495 east, Union City NJ: Central (34 0917157), Bergenline (…158), New York (…159), Palisade (…160) and Hudson Ave (…161) | 2025-10, 2026-08, 2026-08, 2025-10, 2026-08 | 13 ft 6 in over the left lane; 13 ft 8 in over the right one at the first three | 13 ft 5 in instead of 13 ft 7 in to 14 ft 6 in. Both directions, because the list has one entry each |
+| US 77, Schulenburg TX | 2024-05 | 13 ft 8 in both ways | stays at 13 ft 7 in, the lower federal height |
+| US 46 under Horseneck Rd NJ (34 0722151) | 2026-05 | 13 ft 7 in eastbound over the lanes, no sign westbound | stays |
+| WV 2 under I-70, Wheeling | 2026-10 | 13 ft 6 in over both lanes | stays |
+| US 75 under US 275, Omaha NE (31 S275 18910) | 2026-10 | no sign either way | stays; the federal file has 15.2 ft in the usable lane, 13.5 ft at the lowest point |
+| US 15/501 under Franklin St, Chapel Hill NC (37 …1350041) | 2024-04 | no sign southbound | stays; 14.0 ft in the usable lane, 13.5 ft at the lowest point |
+| TN 29/61, Harriman TN | 2024-05, 2024-04 | no sign either way | stays |
+| US 1 under High St and Washington St, Newburyport MA | 2024-11, 2019-10 | no sign | stays |
