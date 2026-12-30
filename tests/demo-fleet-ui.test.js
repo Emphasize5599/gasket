@@ -16,9 +16,10 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
       });
       await p.click('#btnSettings'); await require('./settings-ui')(p, 'help'); await p.click('#sDemo'); await p.waitForSelector('.demo-set');
       assert.equal(await p.locator('.demo-set').count(), 4); assert.equal(await p.isDisabled('#demoRemoveAll'), true); assert.equal(await wide(), false); await shot('sets');
+      const rest = () => p.evaluate(() => { const o = Object.assign({}, __app.S); delete o.cars; return JSON.stringify(o); }), restBefore = await rest();
       for (const id of ['everyday', 'towing', 'trucks', 'buses']) await p.click('[data-demo-add="' + id + '"]');
       assert.equal(await p.evaluate(() => __app.S.cars.length), 16); assert.equal(await p.evaluate(() => __app.S.carId), 'mine', 'your car stays selected');
-      assert.equal(await p.evaluate(() => keep()), before, 'trip settings, defaults, templates and your car: unchanged'); await shot('added');
+      assert.equal(await p.evaluate(() => keep()), before, 'trip settings, defaults, templates and your car: unchanged'); assert.equal(await rest(), restBefore, 'no other setting either'); await shot('added');
       await p.click('[data-demo-remove="buses"]'); await p.click('#cfmYes'); await p.waitForFunction(() => __app.S.cars.length === 12); assert.equal(await p.locator('[data-demo-add="buses"]').count(), 1);
       await p.click('[data-demo-add="buses"]'); await p.click('.sub-page .sub-back'); await p.click('#sDone');
 
@@ -34,6 +35,16 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
         await p.evaluate(() => __trip.step(4)); await p.waitForSelector('#tMaxMin', { state: 'attached' });
         assert.deepEqual(await p.evaluate(() => [__app.S.trip.bufferMi, __app.S.trip.minSave, __app.S.trip.maxDetourMin]), [33, 2.5, 12], id + ' leaves the trip settings alone');
       }
+      // what the demos fill in is on the page: the log and its averages, the hours rules
+      await p.evaluate(() => { __trip.step(1); __app.S.carId = 'demo-prime'; Garage.redraw(); document.querySelector('#gObs').open = true; });
+      assert.match(await p.innerText('#gObs'), /56\.4 city \(1\)/); assert.match(await p.innerText('#gObs'), /highway \(3\)/); assert.equal(await p.locator('#oLog tbody tr').count(), 5); assert.equal(await wide(), false);
+      // a demo turned into another vehicle keeps none of its example answers
+      await p.evaluate(() => { __app.S.carId = 'demo-f650'; Garage.redraw(); }); await p.click('#gEdit'); await p.waitForSelector('.car-edit #gHoursRules'); assert.equal(await p.inputValue('#gHoursRules'), 'none');
+      await p.click('#gDiscard'); await p.click('#cfmYes'); await p.waitForFunction(() => !document.querySelector('.car-edit') && !document.querySelector('#cfm'));
+      await p.evaluate(() => { __app.S.carId = 'demo-ram3500'; const c = Garage.car(); c.hoursRules = 'none'; c.propulsion = { heatPump: true }; Garage.redraw(); }); await p.click('#gEdit'); await p.waitForSelector('#gCustomModel', { state: 'attached' });
+      await p.evaluate(() => { const e = document.querySelector('#gCustomModel'); e.value = 'Othermodel'; e.onchange(); });
+      assert.deepEqual(await p.evaluate(() => { const c = Garage.car(); return [c.model, c.hoursRules, c.propulsion, c.demoFeatures, c.demoMpg].map(x => x === undefined ? null : x); }), ['Othermodel', null, null, null, null]);
+      await p.click('#gDiscard'); await p.click('#cfmYes'); await p.waitForFunction(() => !document.querySelector('.car-edit') && !document.querySelector('#cfm'));
       await p.evaluate(() => { __trip.close(); window.old = JSON.stringify(__app.S.cars.find(c => c.id === 'mine')); });
       await p.click('#btnSettings'); await require('./settings-ui')(p, 'help'); await p.click('#sDemo'); await p.click('#demoRemoveAll'); await p.click('#cfmYes');
       await p.waitForFunction(() => __app.S.cars.length === 1); assert.equal(await p.evaluate(() => JSON.stringify(__app.S.cars[0]) === old && __app.S.carId === 'mine'), true, 'only your car is left, as it was');
@@ -43,8 +54,8 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
     const p = await b.newPage(), cars = JSON.parse(fs.readFileSync('tests/fixtures/demo-set-2.json', 'utf8')); cars[3].tank = 5;
     await p.addInitScript(s => sessionStorage.setItem('standinRestored', JSON.stringify({ s })), JSON.stringify({ setupDone: true, cars, carId: 'demo-ram3500' }));
     await p.goto(url + '#restored');
-    assert.deepEqual(await p.evaluate(() => __app.S.cars.map(c => [c.id, c.demoSet])), [['demo-prime', 5], ['demo-ram3500', 5], ['demo-tesla', 5], ['demo-mirai', 2]]);
-    assert.deepEqual(await p.evaluate(() => [__app.S.cars[3].tank, __app.S.carId, __app.S.cars[1].climate.presets.length > 5, JSON.parse(__app.N.loadSettings()).cars[1].demoSet]), [5, 'demo-ram3500', true, 5], 'the edit, the selection and the climate presets are there, and it is saved');
+    assert.deepEqual(await p.evaluate(() => __app.S.cars.map(c => [c.id, c.demoSet])), [['demo-prime', 6], ['demo-ram3500', 6], ['demo-tesla', 6], ['demo-mirai', 2]]);
+    assert.deepEqual(await p.evaluate(() => [__app.S.cars[3].tank, __app.S.carId, __app.S.cars[1].climate.presets.length > 5, JSON.parse(__app.N.loadSettings()).cars[1].demoSet]), [5, 'demo-ram3500', true, 6], 'the edit, the selection and the climate presets are there, and it is saved');
     console.log('320/448px: demo sets add and remove cleanly, all 15 open and edit, no trip setting changes, old demos update');
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

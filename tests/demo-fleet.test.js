@@ -20,7 +20,7 @@ for (const c of cars) {
   assert(c.demoMpg && c.demoFeatures, at + 'says where its mileage comes from and what it is for');
   assert(doc.includes('`' + c.id + '`'), at + 'in docs/DEMO_FLEET.md');
   if (c.use === 'commercial') assert(Use.models(c.useKind, c.useType, c.make, c.year).some(m => m.value === c.model), at + 'is a vehicle NHTSA lists for that year');
-  if (c.def && c.def.useMode) assert.deepEqual(['usePct', 'tankGal', 'levelPct', 'lowPct'].filter(k => Def.valid(k, c.def[k]) == null), [], at + 'DEF');
+  if (c.def && c.def.useMode) assert.deepEqual([c.def.useMode === 'mpg' ? 'useMpg' : 'usePct', 'tankGal', 'levelPct', 'lowPct'].filter(k => Def.valid(k, c.def[k]) == null), [], at + 'DEF');
   if (c.year < 2009) assert(!c.def, at + 'too old for DEF');
   const complete = (list, what) => { const r = Rig.of(c, list); assert.deepEqual(r.missing, [], at + what + ' has every size'); return r; };
   if (Rig.large(c)) complete([], 'on its own');
@@ -91,8 +91,26 @@ for (const [what, change] of Object.entries(edits)) for (let i = 0; i < 4; i++) 
   for (const [what, change] of Object.entries({ 'a trailer spare': x => { x.spareKind = 'none'; }, 'a moved axle': x => { x.axlePositions = x.axlePositions.map(v => v - .1); }, 'more trailer spares': x => { x.extraSparesEnabled = true; x.extraSpares = ['rear', 'rear']; } })) { const l = v4(), n = l.filter(hauling).length; l.filter(hauling).forEach(c => change(hauling(c))); assert.equal(D.upgrade(l).length, 15 - n, what); }
 }
 
+{
+  // 0.0.693's fifteen: all replaced; what they never had, typed in by a person, counts as an edit
+  const v5 = () => JSON.parse(fs.readFileSync('tests/fixtures/demo-set-5.json', 'utf8'));
+  { const l = v5(); assert.equal(D.upgrade(l).length, 15); assert.equal(l.find(c => c.id === 'demo-f650').tires.spare.kind, 'full'); assert.deepEqual(D.upgrade(l), []); }
+  for (const [what, change] of Object.entries({ 'driving hours rules': c => { c.hoursRules = 'none'; }, 'a heat pump': c => { c.propulsion = { heatPump: false }; }, 'a slow-charging adapter': c => { c.acAdapter = false; }, 'gears': c => { c.info.transN = 5; }, 'a weather profile': c => { c.info.hazardProfile = 'low'; } })) { const l = v5(); l.forEach(change); assert.deepEqual(D.upgrade(l), [], what); }
+}
+
+// ---------- what a person sees in the Garage and Route ----------
+const DH = require('../assets/web/drivinghours.js'), PH = globalThis.PHEV || (require('../assets/web/phev.js'), globalThis.PHEV);
+for (const c of cars) for (const e of c.entries) assert(/^(city|highway|mixed)$/.test(e.kind) && e.mpg > 0 && Date.parse(e.date) < Date.parse('2026-12-29') && e.date > c.year + '', c.id + ' log');
+assert.deepEqual(cars.filter(c => c.entries.length).map(c => c.id), ['demo-prime', 'demo-tesla', 'demo-mirai']);
+{ const mean = (c, k) => { const l = c.entries.filter(e => e.kind === k); return Math.round(l.reduce((a, e) => a + e.mpg, 0) / l.length * 10) / 10; }, m = by['demo-mirai']; assert.deepEqual([m.obs.city, m.obs.hwy], [mean(m, 'city'), mean(m, 'highway')], 'its mileage is what its log says'); }
+assert.deepEqual(by['demo-prime'].phev, PH.effective(by['demo-prime'].phevEpa, by['demo-prime'].phevUser)); assert.equal(by['demo-prime'].phev.evRangeMi, 23);
+assert.deepEqual(['demo-semi', 'demo-npr', 'demo-f650', 'demo-tundra', 'demo-ram3500', 'demo-coach'].map(id => DH.rule(by[id])), ['freight', 'freight', 'none', 'none', 'ask', 'none']);
+{ const d = by['demo-coach'].def, r = Def.ratio(d, by['demo-coach'].obs.hwy); assert(d.useMode === 'mpg' && Def.valid('useMpg', d.useMpg) && r > .029 && r < .031, 'about 3%, entered the other way'); }
+assert(!by['demo-prime'].climate.caps.wheelHeat && !by['demo-mirai'].climate.caps.seatCool && !by['demo-tesla'].climate.caps.sunroof, 'not on these versions');
+for (const c of cars.filter(c => c.info.transN)) assert(/^(auto|amt)$/.test(c.info.trans), c.id);
+
 // ---------- spares ----------
-assert.deepEqual(cars.filter(c => !['full', 'compact'].includes(c.tires.spare.kind)).map(c => [c.id, c.tires.spare.kind]), [['demo-prime', 'kit'], ['demo-tesla', 'none'], ['demo-daycab', 'none'], ['demo-tanker', 'none'], ['demo-f650', 'none'], ['demo-artic', 'none']]);
+assert.deepEqual(cars.filter(c => !['full', 'compact'].includes(c.tires.spare.kind)).map(c => [c.id, c.tires.spare.kind]), [['demo-prime', 'kit'], ['demo-tesla', 'none'], ['demo-artic', 'none']]);
 for (const c of cars) { const sp = c.tires.spare; if (/full|compact/.test(sp.kind)) assert(['inside', 'under', 'rear'].includes(sp.location) && M.dotOk(sp.dot), c.id + ': where its spare is, and its date'); for (const x of c.tires.trailers || []) assert(/^(full|compact)$/.test(x.spareKind) && x.spareAxle, x.id + ' has a spare'); }
 assert.deepEqual(by['demo-ram3500'].tires.trailers.map(x => (x.extraSpares || []).length), [1, 0, 0]);
 // where a trailer's axles are drawn doesn't move when its page is opened
