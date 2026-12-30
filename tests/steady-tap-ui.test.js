@@ -43,5 +43,13 @@ const shown=p=>p.evaluate(()=>document.body.classList.contains('tasks-visible'))
  await press('#gNoTrim',async()=>{await p.evaluate(()=>{__hold=false;});await p.waitForFunction(()=>document.querySelectorAll('#eOpt option').length>2);});
  if(!await p.evaluate(()=>Garage.car().noTrim===true))lost.push(by+': This car has no trim, the versions arrived ['+await require('./tap-notes').last(p)+']');
  await p.waitForFunction(()=>!document.getElementById('epaLoading').textContent);
+ // the versions arrive after the finger has lifted but before the touch's click (it failed so on GitHub, 0.0.693): the same wait
+ if(touch){await discard();await idle();await p.click('.g-add');await pick('eYear','2025');await pick('eMake','Toyota');await p.evaluate(()=>{__hold=true;__tapGap=20000;});await pick('eModel','RAV4 AWD');
+  await p.waitForFunction(()=>/Loading the versions/.test(document.getElementById('epaLoading').textContent));await p.waitForSelector('#gNoTrim');await frames(p);
+  const moved=await p.evaluate(async()=>{const el=document.getElementById('gNoTrim'),y=el.getBoundingClientRect().top,ev=k=>el.dispatchEvent(new PointerEvent(k,{bubbles:true,pointerType:'touch',pointerId:9}));
+   ev('pointerdown');ev('pointerup');__hold=false;while(document.querySelectorAll('#eOpt option').length<=2&&Garage.trimBusy())await new Promise(r=>setTimeout(r,20));await new Promise(r=>setTimeout(r,300));
+   const same=el.isConnected&&Math.abs(el.getBoundingClientRect().top-y)<1;el.click();return !same;});
+  if(moved)lost.push(by+': the versions arrived between the lift and the click, and moved the box');
+  else await p.waitForFunction(()=>Garage.car().noTrim===true&&!document.getElementById('epaLoading').textContent);}
  assert.deepEqual(errors,[]);await p.close();
 }assert.deepEqual(lost,[],'taps that did nothing');console.log('320/448px mouse and touch: the status bar coming or going, or the versions arriving, mid-press never loses the tap; the bar catches up after it');}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

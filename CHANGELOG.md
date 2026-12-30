@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.694 — 2026-12-29
+
+- Garage, editing a car: now and then a tap did nothing, because something finished loading just after your finger lifted and moved the page. It now waits until the tap has gone through.
+
 ## 0.0.693 — 2026-12-29
 
 - Garage, tires: the vehicle, its trailers and their tires are now drawn to one scale. A semi is longer than a Prius, and a 53 ft trailer is longer than the truck pulling it. Each kind of vehicle has its own shape. When a size isn't known, a typical one is used for the drawing only, never for routes.

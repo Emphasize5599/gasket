@@ -12,6 +12,10 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.694 - A tap lost between the lift and the click
+
+The first 0.0.693 build failed on steady-tap-ui: a real bug, not a slow machine. A touch's click comes a little after pointerup, and garage.js `tapping()` was already false by then, so a redraw arriving in that gap moved the page. `lifted` now counts the tap as unfinished until its click (400 ms at most, touch only). The test forces the gap.
+
 ## 0.0.693 - Tires tile to scale; demo spares
 
 Owner, 2026-12-29: the drawing didn't match the real dimensions, and the demos had too few spares. Merged garage/tire-scale: `vehicleSvg` and `VehicleSize` (vehiclesize.js) draw everything at one scale. Typical sizes are for the drawing only and must never reach Rig or a route. Sources and assumptions: docs/TIRE_ESTIMATES.md (sizes), docs/DEMO_FLEET.md (spares). Open: on the RAM horse trailer's page the three axle handles are about 14 px apart.

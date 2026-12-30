@@ -275,16 +275,19 @@
   // redrew the editor under "This car has no trim"; Brave / photo answers landing mid-tap did the same to Remove).
   // Wait for the tap to finish (its click, or 400 ms after the finger lifts; 1.5 s at most) and redraw then.
   // Lines in the editor that come and go (what's loading, the EPA note) move what's below them: they wait too (afterTap).
-  // window.__tapMax (tests): a slow test machine can hold its press longer than a person does.
-  var ptrDown = 0, tapWait = null, tapSince = 0;
+  // A touch's click comes a little after the finger lifts: until it does (400 ms at most) the tap isn't finished either (lifted).
+  // window.__tapMax, __tapGap (tests): a slow test machine can hold its press longer than a person does.
+  var ptrDown = 0, tapWait = null, tapSince = 0, lifted = 0;
   function tapMax() { return window.__tapMax || 1500; }
   function tapDone() { if (ptrDown || !tapWait) return; var t = tapWait; tapWait = null; clearTimeout(t.timer); setTimeout(function () { if (t.draw) draw(); t.fns.forEach(function (f) { f(); }); }, 0); }
-  function tapping() { return ptrDown && Date.now() - tapSince < tapMax(); }
-  function tapHold() { return tapWait || (tapWait = { fns: [], timer: setTimeout(function () { ptrDown = 0; tapDone(); }, Math.max(0, tapMax() - (Date.now() - tapSince))) }); }
+  function tapGap() { return window.__tapGap || 400; }
+  function tapping() { return ptrDown ? Date.now() - tapSince < tapMax() : !!lifted && Date.now() - lifted < tapGap(); }
+  function tapHold() { return tapWait || (tapWait = { fns: [], timer: setTimeout(function () { ptrDown = 0; tapDone(); }, Math.max(0, ptrDown ? tapMax() - (Date.now() - tapSince) : tapGap() - (Date.now() - lifted))) }); }
   function afterTap(fn) { if (tapping()) tapHold().fns.push(fn); else fn(); }
   if (typeof document !== 'undefined') {
-    document.addEventListener('pointerdown', function () { ptrDown++; tapSince = Date.now(); }, true);
-    ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () { ptrDown = Math.max(0, ptrDown - 1); if (!ptrDown && tapWait) { clearTimeout(tapWait.timer); tapWait.timer = setTimeout(tapDone, 400); } }, true); });
+    document.addEventListener('pointerdown', function () { ptrDown++; tapSince = Date.now(); lifted = 0; }, true);
+    ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function (e) { ptrDown = Math.max(0, ptrDown - 1); lifted = !ptrDown && k === 'pointerup' && e.pointerType === 'touch' ? Date.now() : 0; if (!ptrDown && tapWait) { clearTimeout(tapWait.timer); tapWait.timer = setTimeout(tapDone, tapGap()); } }, true); });
+    document.addEventListener('click', function () { lifted = 0; }, true);   // first, so what the click itself draws isn't held back
     document.addEventListener('click', function () { if (!ptrDown && tapWait) setTimeout(tapDone, 0); });
   }
   function draw() {
