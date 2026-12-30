@@ -13,8 +13,9 @@ Demo vehicles (`assets/web/demoui.js`). Tests: `tests/demo-fleet.test.js`, `test
 - Adding, choosing or removing a demo changes no trip setting and no template. Before, adding them wrote a buffer, detour, price and minimum
   saving into the trip settings, and choosing one wrote its own maximum detour, also while a template was open. The only thing a demo still
   brings to a trip is how full its tank is.
-- **Older demos** (0.0.143 to 0.0.692): at the next start, one that nobody edited gets the new data and keeps its place, photos, recalls and trip choices. If
+- **Older demos** (0.0.143 to 0.0.693): at the next start, one that nobody edited gets the new data and keeps its place, photos, recalls and trip choices. If
   anything on it was changed, it stays exactly as it is. To get the new version, remove it and add its set again.
+- A demo changed into another vehicle (another make or model) loses its example answers: heat pump, adapters, driving hours, electric range.
 
 ## Grades
 
@@ -33,6 +34,11 @@ C: only a search summary of the page was read, or one owner's log. **I**: illust
 | | 76 kWh usable and the charging curve | A | [TESLA_PACKS.md](TESLA_PACKS.md) |
 | `demo-mirai` 2021 Mirai XLE | 76 / 71 / 74 mi per kg, 402 mi | A | EPA 47543 [1] |
 | | 5.6 kg | I | carried over from the old demo; not re-checked |
+| | its own mileage, 71.3 city and 60.9 highway | I | the averages of its made-up log |
+
+Also filled in on these three: the Prius Prime's electric range today, 23 miles (I: 25 when new); the Model 3's heat pump and heated steering wheel
+(C: Electrek on the 2021 update, which doesn't name the trim [35]), its J1772 adapter (C: Tesla's shop says one came with every car [36]) and warming the battery
+before fast charging (I: the car does that when its own navigation leads to the charger). Mileage logs on all three are made up (I): five, three and four entries.
 
 Their size and weight are left out: the app asks for them only on large or towing vehicles.
 
@@ -113,6 +119,119 @@ City mileage of every commercial vehicle except `demo-artic` is **I**: no source
 - A spare's size and make: the app has no box for them.
 - Tread, tire dates, the mileage log and climate settings are made up on all of them. The four original demos keep their deliberate tire problems.
 
+## Which demo shows what
+
+Every box and choice in the Garage, and everything elsewhere that depends on the vehicle, gone through on 2026-12-29. **None** = no demo shows it; the reason or what it
+would take is in the last column. Trips themselves are in the test matrix further down.
+
+### Kind of vehicle and engine
+
+| Feature | Demo | Note |
+|---|---|---|
+| EPA-rated car or pickup | prime, tesla, mirai, silverado, tundra |  |
+| Custom, no EPA rating | ram3500 |  |
+| Commercial: semi, straight truck, bus, motorhome | the trucks and buses sets |  |
+| Commercial: heavy-duty pickup or van | **None** | the Ram is entered as an ordinary custom pickup. New demo 4 below |
+| Gas; diesel | tundra, npr, f650, classa, classc; silverado, ram3500, semis, coach, artic |  |
+| Plug-in hybrid; EV with a known battery pack; hydrogen | prime; tesla; mirai |  |
+| Hybrid that doesn’t plug in | **None** | new demo 1 |
+| EV with an efficiency curve only, or no curves; a typed charging curve; CCS port; commercial electric | **None** | new demo 3 (the first four). An electric bus or truck: not worth one yet |
+| Midgrade or premium gas; E85, natural gas | **None** | premium: new demo 2. E85 and natural gas aren’t in the fuel choices of a trip |
+| Name of your own | semi, daycab, tanker | the others go by year, make and model |
+| VIN, VIN scan, open-recall check by VIN | **None** | on purpose: no demo has a VIN |
+| Recalls on record | every one whose name NHTSA knows | looked up on the phone, nothing stored in the demo |
+| Engine, air intake, transmission and its gears, drive | all; gears on every ordinary automatic except coach and artic | their gears weren’t found |
+| Air intake: none, turbo, twin turbo | prime; the diesels; tundra | supercharger: **None** |
+| Transmission: automatic, automated manual, hybrid, single speed | silverado; semis; prime; tesla | manual, dual-clutch, CVT: **None**, new demo 2 (manual) |
+| Drive: front, rear, all-wheel, part-time 4WD | prime; mirai; tesla; tundra | all-wheel when needed: **None**, new demo 1 |
+| Features list | all; most on prime and tundra | cylinder shut-off: **None**, new demo 1 |
+| “Worth turning off” advice | tundra (engine stops at red lights) | left unanswered, so the question shows |
+| Weather-risk profile | found by itself: tall for trucks, buses, motorhomes | low-riding: **None**, new demo 2 |
+| Picture: photo; drawing; color | thirteen; classa, classc; all | Fuel API colors need your key |
+| Order, compare vehicles | any two |  |
+
+### Mileage, fuel and charging
+
+| Feature | Demo | Note |
+|---|---|---|
+| EPA mileage; your own city and highway | prime, tesla, silverado, tundra; mirai and all without a rating |  |
+| Mileage log: city, highway, mixed, with and without speeds | prime, tesla, mirai | not on the towing and commercial demos: theirs are measured figures, and a made-up log would argue with them |
+| Best cruising speed, tuned by the log | prime, mirai | tesla’s isn’t tuned by a log (EVs never are) |
+| Tank size, looked up or typed | all | Brave’s answer is only asked for vehicles without one |
+| Usable battery and curve from the pack; heat pump; warming the battery first | tesla |  |
+| Fast-charging adapter; slow-charging (J1772) adapter | tesla | the second one’s switch is in Route |
+| Slow-charging power of the car (kW) | **None** | the app reads it but has no box for it |
+| Electric range of an older plug-in battery | prime | usable kWh is left blank: Toyota gives only the full 8.8 kWh [37] |
+| Destination charging, networks, prices | tesla, on a trip |  |
+| Fuel in the tank at the start | low (1/16) on prime, ram3500, mirai; half on the rest; 80% on tesla |  |
+| DEF: % of diesel; miles per gallon; not filled in; none | semis; coach; silverado and ram3500; artic | low at the start: daycab |
+
+### Towing, size, trucks
+
+| Feature | Demo | Note |
+|---|---|---|
+| Trailer shapes: camper, fifth wheel, cargo, flatbed, open, tank, van | tundra, ram3500, silverado, semi, classa, tanker | boat: **None** |
+| Several saved trailers | ram3500 (3), semi (2) |  |
+| Two trailers at once | **None** | doubles or a boat behind a camper: rare, no demo suggested |
+| Towing mileage measured at one weight and speed; estimated | silverado, tundra, ram3500, semis; fifth wheel, saved flatbeds, classa |  |
+| City mileage while towing | **None** | no source gives one |
+| Height, length, weight, width; hazardous load; propane | all large and towing; tanker; tundra, fifth wheel, classa, classc |  |
+| Weigh stations as rest stops | semis, npr, f650 |  |
+| Truck routes, bus routes, low bridges, weights, bans, tolls by size | see the test matrix |  |
+| Driving hours: US freight; none; still to choose | semis, npr; f650 (a household move), tundra (a family’s camper), buses; ram3500 with a trailer | FMCSA: trucks of 10,001 lb and up used in business between states [38]. Who uses each demo is made up |
+| Your own margin and pre-trip check minutes | **None** | those are the driver’s habits, not the vehicle’s |
+
+### Tires, spares, climate, hazards
+
+| Feature | Demo | Note |
+|---|---|---|
+| Same set by miles; by depth; every tire by itself | mirai, silverado; tundra; prime, tesla, ram3500 and all commercial |  |
+| Different front and rear sizes | **None** | new demo 2 |
+| Dual rear wheels; two and three axles | ram3500, npr, f650, classa, classc; semis, coach, artic |  |
+| Tire kinds: touring, highway, trailer, commercial steer, drive, all-position, trailer | cars; pickups; trailers; trucks and buses | all-terrain, winter, summer, run-flat: **None**, new demos 1 and 2. An all-terrain for the Tundra was looked for: no maker’s tread depth and grades found together |
+| Worn, old, mismatched, never rotated, past warranty | see Problems on purpose |  |
+| Spare: full-size, compact, repair kit, none | eleven vehicles; mirai, the car classa tows; prime; tesla, artic | run-flats instead: **None**, new demo 2 |
+| Spare’s place: inside; under | mirai, coach, classc; the trucks and pickups | outside at the back: **None**, new demo 1 |
+| Spare that fits some axles only; more than one spare | daycab; horse trailer |  |
+| Trailer spare | every trailer | its size, make, place and date: no box in the app |
+| Air pressure ticks (tires, spare) | not ticked | ticking them would claim a check nobody made |
+| Climate presets by season and weather, one of your own | all |  |
+| Automatic, two zones, rear controls, heated seats and wheel, rear defroster, no cabin filter | prime; tundra; ram3500; prime; tesla; silverado; semis | cooled seats, sunroof: **None**, new demo 1. The Mirai XLE and Model 3 had them by mistake, see Fixed |
+| A/C broken; never fitted | tundra, npr, classc; artic |  |
+| Worn tires in rain, tall in wind, no A/C in heat | prime, daycab; the tall ones; tundra |  |
+
+### Trip choices kept with a vehicle
+
+| Feature | Demo | Note |
+|---|---|---|
+| Save money or time, automatic planning, tolls, detour, saved route choices | **None** | on purpose: a demo doesn’t set trip choices |
+| Maintenance, odometer, oil changes | **None** | the app has no such feature |
+
+### Fixed on the way
+
+- The Prius Prime's one log entry was marked `hwy`; the app says `highway`, so it never counted in the averages.
+- Not on these versions, by Toyota's 2021 brochures: a heated steering wheel on the Prius Prime LE (Limited only) [37], cooled seats on the Mirai XLE (heated only) [39].
+  The brochure mentions no second climate zone for the Prius Prime either. The Model 3's glass roof doesn't open (I, from memory), so it isn't a sunroof. The two motorhomes had automatic two-zone climate and a rear window defroster; they now have plain fan controls (I).
+- The Tundra's engine has two turbos [40].
+
+Gears: Ram 6 [2], NPR-HD 6 [13], F-650 6 [41], Vista 6 [16], Tundra 10 [40], Cascadia 12 (Freightliner lists 12-speed automated transmissions; which one is assumed). Silverado 10 and the E-450
+under the class C 6 are from memory (I). The Tundra brochure lists the stop-start system; which engines have it is hard to read there (C).
+
+### Suggested new demos
+
+Not built. Each closes several gaps at once:
+
+1. **An ordinary family SUV, gas or hybrid.** The fleet has no ordinary car at all. All-wheel drive when needed, a sunroof, cooled seats, a spare on the back or under the floor, winter or all-terrain tires, and
+   cylinder shut-off if it's a gas V6.
+2. **A low sports car.** Premium gas, manual, summer or run-flat tires, different sizes front and rear, low-riding.
+3. **An EV that isn't a Tesla.** CCS port with an adapter for Superchargers, no known pack, a typed charging curve.
+4. **A delivery van or one-ton work truck** (commercial heavy-duty pickup or van), last: it adds only that one kind.
+
+### Suggested new boxes
+
+- A trailer spare's size, make, place and date, and a vehicle spare's size and make.
+- An EV's slow-charging power (kW): charging at a destination already uses it, at 7.2 kW for everyone.
+
 ## Tires
 
 Every box on every tire page is filled in: each wheel of the vehicle, of every trailer (hooked up or saved), and the spare. The
@@ -176,11 +295,12 @@ Dates are made up (I). "Assumed" = no source says this vehicle has one; where pr
 | 24 ft camper | full-size | C | RVGuide: standard, mounted outside, on the similar Imagine 2600RB [25] |
 | `demo-semi` | full-size, on the frame behind the cab ("under") | I | practice varies: some owner-operators carry one, fleets mostly call for help. Carriers for tractors and for under trailers are sold [26] |
 | 53 ft van, both 48 ft flatbeds, gasoline tank | full-size | I | the same; the tank maker's sheet doesn't mention one |
-| `demo-daycab`, `demo-tanker` | none on the tractor | I | the other common practice, to compare with |
+| `demo-daycab` | full-size, on the frame ("under"), a drive tire for the rear axles only | owner | **the owner decided it has one** (2026-12-29). Place, date and "rear axles only" are I |
+| `demo-tanker` | full-size, on the frame ("under") | owner | **the owner decided it has one** (2026-12-29). Place and date are I |
 | `demo-npr` | full-size, under the frame | I | not standard: a Washington state contract lists the 2024 NPR-HD's spare as N/A [27] |
-| `demo-f650` | none | I | its figures are U-Haul's, whose rentals come with roadside help [28]; whether the truck has a spare isn't said |
+| `demo-f650` | full-size, under the frame | owner | **the owner decided it has one** (2026-12-29). Place and date are I. U-Haul, whose truck it is, offers roadside help [28] and doesn't say whether there's a spare |
 | `demo-coach` | full-size, in the nose ("inside") | C | MCI's J-Series brochure lists a spare tire compartment roller as standard [29]; that a tire is in it is assumed |
-| `demo-artic` | none | C | city buses are met by a tire crew (TransLink, Vancouver) [30] |
+| `demo-artic` | none | A for low-floor city buses in general | bid papers: Gillig, "our Low Floor coach design does not allow the Agency to carry a spare tire", and the agency dropped the wish [31]; New Flyer, this bus's maker, "no room for a spare wheel/tire in the bus", it ships loose [32]; Tuscaloosa's bid, "No spare tire/wheel required" [33]. Washington's contract that includes 60 ft articulated buses doesn't mention one [34]. These are bids of 2016 to 2020, and none is about a 60 ft bus by name; nothing found names the 2004 D60LF. A crew brings the tire (TransLink, Vancouver) [30] |
 | `demo-classa` | full-size, under the rear | I | not in Winnebago's data; Vista owners add one, one of them on an underbody rack |
 | car it tows | compact | I | |
 | `demo-classc` | full-size, inside | I | owners report both: some have a well for it in the rear storage, a 2020 Four Winds came without |
@@ -309,3 +429,14 @@ It prints `gap` for the length and weight trips a plain Valhalla is known to mis
 28. https://www.uhaul.com/Tips/about-u-haul-roadside-assistance-20869/ (search summary)
 29. https://www.mcicoach.com/site-content/uploads/2023/07/MCI-Jseries_Brochure.pdf
 30. https://buzzer.translink.ca/2015/06/you-keep-us-moving-burney/ (search summary)
+31. https://partnc.org/DocumentCenter/View/1267/Approved-Equal-Response-03092020---Gillig-AE-FORM---TECH-02282020?bidId= (Piedmont Triad region, North Carolina, 2020)
+32. https://www.btd.org/wp-content/uploads/2019/11/Heavy-Duty-Bus-Addendum-4-RFP-HDBUS2019.pdf (Brazos Transit District, Texas, 2019)
+33. http://www.tuscaloosatransit.com/template/Docs/LowFloorTransitBusRFP2016.pdf
+34. https://apps.des.wa.gov/contracting/09214s.doc
+35. https://electrek.co/2021/01/03/tesla-updates-model-3-new-design-accent-heated-steering-wheel/
+36. https://shop.tesla.com/product/sae-j1772-charging-adapter (search summary)
+37. https://www.toyota.com/content/dam/toyota/brochures/pdf/2021/priusprime_ebrochure.pdf
+38. https://www.fmcsa.dot.gov/sites/fmcsa.dot.gov/files/2022-04/FMCSA-HOS-395-DRIVERS-GUIDE-TO-HOS%282022-04-28%29_0.pdf (search summary)
+39. https://www.toyota.com/content/dam/toyota/brochures/pdf/2021/mirai_ebrochure.pdf
+40. https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/tundra_ebrochure.pdf
+41. https://apps.des.wa.gov/cars/VehicleSpecifications.aspx?id=2478 (2025 model) and https://ford.ca/commercial-trucks/f650-f750/2024/features/power (search summaries)

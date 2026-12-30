@@ -1781,6 +1781,7 @@
   function vehicleChanged(c,was,other){
     var now=vehicleWas(c),fuel=was.fuel!==now.fuel;
     if(other||fuel||was.epaId&&now.epaId&&was.epaId!==now.epaId)delete c.def;   // another version can have another engine
+    if(other&&/^demo-/.test(c.id))['propulsion','hoursRules','adapter','acAdapter','phevUser','demoFeatures','demoMpg'].forEach(function(k){delete c[k];});   // a demo turned into another vehicle keeps none of its example answers
     if(other){Rig.newVehicle(c);VehicleUse.keepKind(c);if(c.info)delete c.info.body;}else if(fuel)Rig.forgetMileage(c);
   }
   function detachVin(c){if(!c.vin)return;['vin','vinDecodeRev','vinHints','vpicModel','recalls','recallCheck','trimSrc','trimBy'].forEach(function(k){delete c[k];});var i=c.info||{},src=i.src||{},fs=i.featSrc||{};Object.keys(src).forEach(function(k){if(src[k]==='vin'){delete i[k];delete src[k];}});i.features=(i.features||[]).filter(function(k){if(fs[k]==='vin'){delete fs[k];return false;}return true;});}
