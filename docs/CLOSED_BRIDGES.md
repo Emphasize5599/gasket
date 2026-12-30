@@ -6,7 +6,7 @@ Added 2026-12-29 (TODO T21). Truck and bus routes look for bridges that the nati
 |---|---|
 | `tools/gen-closed-bridges.js` | makes the list from the per-state federal files (the cache folder of `gen-bridge-updates.js`) |
 | `tools/closed-bridges.json` | bridges checked against a second source, with source and date. Delete a row to undo it |
-| `assets/web/closedbridges-data.js` | the list: 157 KB, 72 KB zipped, loaded when a truck route is planned |
+| `assets/web/closedbridges-data.js` | the list: 155 KB, 71 KB zipped, loaded when a truck route is planned |
 | `assets/web/closedbridges.js` | which of them a route crosses, with `crossing()` in `lowbridges.js` |
 | `offClosed()` in `assets/web/truckroute.js` | going around |
 | `tests/closed-bridges.test.js` | tests |
@@ -17,12 +17,14 @@ Added 2026-12-29 (TODO T21). Truck and bus routes look for bridges that the nati
 |---|---|---|
 | `c` a second source says closed too | 31 | goes around, however long. No other way: stays on it, with a warning |
 | `a` closed in the 2025 and 2026 lists, main or collector road, no other bridge within 120 m | 233 | goes around if that costs up to 10 miles or 5%, whichever is more; else a warning |
-| none: freeways, closed only in the 2026 list, another bridge close by, or a source that says open | 439 | a warning |
-| `l` local or unclassified road | 2,817 | a warning, only when the route certainly crosses it |
+| none: other freeways and interstate ramps, closed only in the 2026 list, another bridge close by, or a source that says open | 401 | a warning |
+| `l` local or unclassified road | 2,814 | a warning, only when the route certainly crosses it |
 
-Going around also needs certainty that the route is on that bridge: its place and its road name. Otherwise it is only a warning.
+Going around also needs certainty that the route is on that bridge: its place and its road name. For group `c` the place is enough (within 15 m with the road's name, 8 m without), because the lists often name a road otherwise: E1100 is Southwest 44th Street. Otherwise it is only a warning.
 
-3,594 bridges are closed in the federal file. Left out: 65 with a newer, open bridge in their place, 5 without a road, and 4 that reopened.
+A way around can be one of the routes the truck map already gave. Then that one goes first; the one over a group `c` bridge isn't offered beside it, and a route over any listed bridge never goes first for being quicker.
+
+3,594 bridges are closed in the federal file. Left out: 65 with a newer, open bridge in their place, 5 without a road, 4 that reopened, and 41 on interstates or on one side of another freeway.
 
 ## The strong cases
 
@@ -50,6 +52,11 @@ The coordinator's 201 strong cases (closed in both years, main or collector road
 10. On a planned route that was already settled, group `a` is not asked about again between the fuel stops.
 11. South Carolina's own list isn't used (its terms). Its 10 strong cases stay in group `a`.
 12. Street View wasn't used: its pictures are mostly older than these closings.
+13. Interstate bridges are left out, ramps excepted. 20 of the 23 that the map crosses have an open bridge right beside them: one side is being rebuilt and the traffic uses the other, or a new bridge. Before that, ordinary trips on I-90 in Boston and I-35 in Waco got a false warning.
+
+## Checked on the truck map (2026-12-30)
+
+Short semi trips across 99 of the bridges. All 10 of group `c` that the map would cross were gone around. The new route was 2 to 32 miles longer, and in one case 1.4 miles shorter. The other 21 couldn't be tested this way: the map doesn't cross them, or no truck route comes near. 36 ordinary trips between cities kept their routes.
 
 ## Cost
 

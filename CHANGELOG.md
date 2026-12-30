@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.695 — 2026-12-29
+
+- Truck and bus routes now look for bridges listed as closed. A route goes around when a second source also says closed, or when going around is short. Otherwise it warns you, with the month of the listing, because a bridge can have reopened.
+- Bridge limits: the weight signs of 22 more bridges were read in Street View. Low bridges and weight limits now come from the federal files of each state, which adds bridges that were skipped before.
+- US 41 in Terre Haute, IN: 14 ft 1 in instead of 13 ft 5 in, because the low sign is only for the shoulder. NJ 495 in Union City, NJ: 13 ft 5 in at five bridges.
+- Demo vehicles: the day cab, the tanker tractor and the F-650 have a spare. More of what the app can do now shows in the demos, such as mileage logs, a heat pump and driving hours. Demos you changed stay as they are.
+
 ## 0.0.694 — 2026-12-29
 
 - Garage, editing a car: now and then a tap did nothing, because something finished loading just after your finger lifted and moved the page. It now waits until the tap has gone through.

@@ -581,16 +581,22 @@
    * around: the route stays, with a warning, because a bridge can have reopened since the list was made.
    */
   async function offClosed(c, routes, i, tollFree) {
-    var S = c.S, r = routes.list[i]; if (!r.shut || r.shutDone) return null;
+    var S = c.S, r = routes.list[i], known = null; if (!r.shut || r.shutDone) return null;
     var on = r.shut.on.filter(function (h) { return h.avoid && (h.sure || !(r.guided && h.d >= r.guided.from && h.d <= r.guided.to)); }), sure = on.filter(function (h) { return h.sure; }); if (!on.length || c.dodges >= c.opt.bridgeRounds) return null;
     r.shutDone = true; var base = r.first || r.miles, had = S.avoid.length;
     async function around(list, most) {
-      c.dodges++; list.forEach(function (h) { S.avoid.push(at(r.line, h.d - 20), at(r.line, h.d + 20)); }); var w = await again(routes, tollFree);
-      if (w && w.miles + w.accessMi <= Math.min(c.budget, most) && Math.max(w.endGapFt, w.startGapFt) <= c.opt.maxGapFt) return w; S.avoid.splice(had, S.avoid.length - had); return null;
+      c.dodges++; list.forEach(function (h) { S.avoid.push(at(r.line, h.d - 20), at(r.line, h.d + 20)); }); var info = {}, w = await again(routes, tollFree, info); known = null;
+      function fine(x) { return !!x && x !== r && x.miles + x.accessMi <= Math.min(c.budget, most) && Math.max(x.endGapFt, x.startGapFt) <= c.opt.maxGapFt; }
+      if (fine(w)) return w; if (fine(info.known)) return known = info.known;      // the way around is one we have
+      S.avoid.splice(had, S.avoid.length - had); return null;
     }
     var way = await around(on, sure.length === on.length ? Infinity : base + Math.max(c.opt.likelyMi, base * 0.05)), off = on;
     if (!way && sure.length && sure.length < on.length && c.dodges < c.opt.bridgeRounds) { off = sure; way = await around(sure, Infinity); }
-    if (!way) return null; way.alternate = r.alternate; off.forEach(function (h) { c.shutMet.set(h.bridge.id, h.bridge); });
+    if (!way) return null; if (!known) way.alternate = r.alternate; off.forEach(function (h) { c.shutMet.set(h.bridge.id, h.bridge); });
+    if (known) {      // its turn comes, or has been: this one after it, or only if nothing else works out
+      if (sure.length) { r.shutHeld = true; c.held.push(r); return { skip: true, closed: true, low: null, added: 0 }; }
+      var k = routes.list.indexOf(known); if (k < i) return null; routes.list.splice(k + 1, 0, r); return { skip: true, low: null, added: 1 };
+    }
     if (sure.length) { r.shutHeld = true; c.held.push(r); routes.list.splice(i + 1, 0, way); return { skip: true, closed: true, low: null, added: 1 }; }
     way.first = base; routes.list.splice(i + 1, 0, way, r); return { skip: true, low: null, added: 2 };
   }
@@ -641,7 +647,7 @@
     } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail, code: e.code || null, unknown: !!e.unknown }); throw e; }
   }
   function toll(r) { return r.tolls && r.tolls.cost != null ? r.tolls.cost : r.hasToll ? Infinity : 0; }
-  function doubts(r) { return (r.low ? r.low.unsure.filter(function (h) { return h.likely; }).length : 0) + (r.load ? r.load.likely.length : 0) + (r.rail ? r.rail.unknown.length : 0); }
+  function doubts(r) { return (r.low ? r.low.unsure.filter(function (h) { return h.likely; }).length : 0) + (r.load ? r.load.likely.length : 0) + (r.rail ? r.rail.unknown.length : 0) + (r.shut ? r.shut.on.length : 0); }
   /**
    * The router can put a route first that takes far longer by the posted limits (Las Vegas to Phoenix by way of I-10: 53
    * miles and 43 minutes more). One that is clearly quicker, by 5 minutes and 3%, goes first, unless its tolls are higher

@@ -16,7 +16,7 @@ function month(d, now) { const s = String(d || '').replace(/-/g, ''); return /^(
  * kind: c closed says a second source too, a closed in both years on a main or collector road, '' only a warning, l a local road (only a warning).
  */
 function build(fresh, old, hand, now = '202612') {
-  const out = [], left = { noRoad: 0, noPlace: 0, replaced: 0, reopened: 0 }, used = new Set(), cells = new Map(), at = (la, ln) => Math.floor(la * 200) + ',' + Math.floor(ln * 200);
+  const out = [], left = { noRoad: 0, noPlace: 0, replaced: 0, reopened: 0, freeway: 0 }, used = new Set(), cells = new Map(), at = (la, ln) => Math.floor(la * 200) + ',' + Math.floor(ln * 200);
   fresh.forEach(r => { if (r.ln > 0 && r.ln < 130) r.ln = -r.ln; if (r.la) { const k = at(r.la, r.ln); (cells.get(k) || cells.set(k, []).get(k)).push(r); } });
   const former = new Map(fresh.filter(r => num(r.pv) && num(r.pv) !== num(r.id)).map(r => [num(r.pv), r]));
   for (const r of fresh) {
@@ -28,6 +28,8 @@ function build(fresh, old, hand, now = '202612') {
     // a newer bridge that is open took its place
     if (n && n.ps && n.ps[1] !== 'C' && dist(r.la, r.ln, n.la, n.ln) < 500 || near.some(([x, d]) => d < 250 && x.yb >= 2015 && x.yb > r.yb && x.ps && /^P/.test(x.ps[1] || '') && top(x) && alike(top(x)[2], h[2]) >= .5)) { left.replaced++; continue; }
     const c = +h[3] || 0, both = old.get(key(r.s, r.id)) === true, main = c >= 3 && c <= 6, sure = both && main && !near.some(([, d]) => d < 120);
+    // a closed interstate bridge is nearly always one side of it being rebuilt, with the traffic on the other side or a new bridge
+    if (!(said && said.says === 'closed') && !/\bRA?MP\b/i.test(h[2]) && (c === 1 || /\bI[HRS]?[ -]?\d/i.test(h[2]) || c === 2 && near.some(([x, d]) => d < 120 && x.ps && x.ps[1] !== 'C'))) { left.freeway++; continue; }
     const kind = said && said.says === 'closed' ? 'c' : c === 7 || c === 0 ? 'l' : sure && !(said && said.says === 'doubt') ? 'a' : '';
     out.push({ s: r.s, id: r.id, lat: r.la, lng: r.ln, len: Math.round(Math.min(999, (r.len || 0) * .3048)), under: clean(b && b[2], 24), over: clean(h[2], 30), kind, since: month(r.ps[0], now), cls: c });
   }

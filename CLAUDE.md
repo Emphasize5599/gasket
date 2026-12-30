@@ -12,6 +12,10 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.695 - Bridges listed as closed; weight signs; demos show more
+
+Merged bridges/weight-signs and garage/demo-coverage. The federal whole-US 2026 file mixes bridges of different states that share a number: only use the per-state workbooks (docs/BRIDGE_UPDATES.md). Closed bridges (docs/CLOSED_BRIDGES.md): 31 confirmed by a second source are gone around however far, 233 only when it costs up to 10 miles or 5 %, the rest warn. Softer than first planned, because 3 of the 6 with clear news had reopened. A route is never refused for one. Checking it on the real truck map found three things the tests had missed: a second route over the same bridge was put first for being quicker, confirmed ones under another road name were only warned about, and interstates being rebuilt gave false warnings (left out now). docs/DEMO_FLEET.md has a table of which demo shows which feature, and the gaps left.
+
 ## 0.0.694 - A tap lost between the lift and the click
 
 The first 0.0.693 build failed on steady-tap-ui: a real bug, not a slow machine. A touch's click comes a little after pointerup, and garage.js `tapping()` was already false by then, so a redraw arriving in that gap moved the page. `lifted` now counts the tap as unfinished until its click (400 ms at most, touch only). The test forces the gap.
