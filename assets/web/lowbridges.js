@@ -100,7 +100,8 @@
       hit.d = cut && long > 200 ? p.d : (run.from + run.to) / 2;
       hit.sure = p.off <= (top ? ON : fits ? SPOT : -1); hit.likely = !hit.sure && (top ? p.off <= NEAR && run.twoWay : p.off <= (fits ? 2 * SPOT : cut ? SPOT : -1));
     } else {
-      if (!close || p.d <= 30 || p.d >= line.length - 30 || !top && !(water && b.lenM <= 60 && p.off <= SPOT)) return null; hit.likely = top && p.off <= ON;
+      if (!close || p.d <= 30 || p.d >= line.length - 30 || !top && !(water && b.lenM <= 60 && p.off <= SPOT)) { if (!hit.spot) return null; hit.only = true; }      // only: nothing but the place speaks for it, which isn't enough for a height
+      hit.likely = top && p.off <= ON;
     }
     if (b.laneCm >= needCm) { hit.likely = hit.likely || hit.sure; hit.sure = false; }
     if (b.doubt || b.other && b.laneCm >= needCm) hit.sure = hit.likely = false; return hit;
@@ -112,7 +113,7 @@
     near(db, line, needCm).forEach(function (h) { h.passes.forEach(function (p) {
       var b = h.bridge, half = Math.min(b.lenM / 2, 100), close = p.off <= 40 + Math.min(half, 60), hit = { bridge: b, d: p.d, offM: Math.round(p.off) };
       if (p.off > 100 + half) return;
-      if (b.across) { var x = crossing(b, line, pieces, p, Math.round(needCm)); if (x) (x.sure ? out.under : out.unsure).push(x); return; }
+      if (b.across) { var x = crossing(b, line, pieces, p, Math.round(needCm)); if (x && !x.only) (x.sure ? out.under : out.unsure).push(x); return; }
       if (!pieces) { if (close) out.unsure.push(hit); return; }
       function on(d) { for (var i = 0; i < pieces.length; i++) if (pieces[i].to >= d) return pieces[i]; return pieces[pieces.length - 1]; }
       function names(d) { return on(d).names || []; }
