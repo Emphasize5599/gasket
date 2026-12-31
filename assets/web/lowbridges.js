@@ -67,7 +67,7 @@
 
   // meters from the listed point: ON = certainly this bridge if the name fits too, NEAR = it can still be, SPOT = no other bridge fits in there
   var ON = 15, NEAR = 30, SPOT = 8, WATER = /\b(RIVER|RIV|RVR|CREEK|CRK|BROOK|BRK|BRANCH|RUN|FORK|BAYOU|LAKE|CANAL|POND|STREAM|SLOUGH|DITCH|DRAIN|KILL|WASH|BAY|INLET|SWAMP)\b/, PART = /\b(OLD|SERVICE|SVC|FRONTAGE|FRTG|(ON|OFF)? ?RAMPS?|OFFRP|ONRP|RP|CONN|CONNECTOR|CONNCTR|CNNCTR)\b/;
-  var OVER = /\b(CRK|CK|TRIB\w*|DRAINAGE|DRAW|GULCH|COULEE|LAGOON|LATERAL|RELIEF|OVERFLOW|SLU|PRONG|LICK|DAM|RR|RAILROAD|RAILWAY|RWY|BNSF|CSXT?|UPRR|NSRR|AMTRAK)\b/;      // beneath, and not a road either
+  var OVER = /\b(CRK|CEEK|CR(?! ?\d)|CK|SPRINGS?|CHANNEL|OFLO|OVRFL|IRRIGATION|TRIB\w*|DRAINAGE|DRAW|GULCH|COULEE|LAGOON|LATERAL|RELIEF|OVERFLOW|SLU|PRONG|LICK|DAM|RR|RAILROAD|RAILWAY|RWY|BNSF|CSXT?|UPRR|NSRR|AMTRAK)\b/;      // beneath, and not a road either
   /**
    * A bridge with low framing above its own deck: does the route go over it? -> null (no), or {bridge, d, offM, sure, likely};
    * d is the middle of the deck, so leaving out a spot either side keeps the router off this bridge.
