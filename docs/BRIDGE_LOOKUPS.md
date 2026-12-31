@@ -237,15 +237,18 @@ The 74 bridges on numbered roads outside Puerto Rico that were posted with unkno
 | LA 525, Boggy Bayou (22 40900970116911) | [2024-10](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=32.37092,-93.85218&heading=50&pitch=1&fov=15) | single 10, combination 15 | 10 / 10 / 15 | avoided |
 | Boy Scout Rd, North Chickamauga Creek (47 330C9580001) | [2025-01](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=35.17480,-85.22840&heading=82&pitch=0&fov=15) | weight limit 18 tons, the same both ways; the 2026 federal file has 28, the lower number counts | 18 / 18 / 18 | avoided |
 
-Signs often have a line for single trucks with 4 or more axles. The app only knows "3 or more", so it uses the lower number for them. For combinations it uses the lower of semi and truck with trailer. "Only warns": the sign was up when the picture was taken, but a newer record speaks against it, so no road is closed for it.
+Signs often have a line for single trucks with 4 or more axles. Since 2026-12-31 the app uses it for trucks with 4 axles (`t4` in the file); before, they got the number for 3. For combinations it uses the lower of semi and truck with trailer. "Only warns": the sign was up when the picture was taken, but a newer record speaks against it, so no road is closed for it.
 
-**Read, but not used**
-- MS 25, Cripple Deer Creek ([2024-08](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.6979,-88.22053&heading=26&pitch=-1&fov=15)): tandem axle 9 tons, single axle 7 tons. The app has no axle limits; the note stays. A loaded semi is far over this.
-- OR 99, North Umpqua, Winchester ([2026-05](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.2814,-123.35499&heading=13&pitch=1&fov=15)): only for single trucks with 4 (23), 5 (25), 6 or 7 axles (27), and emergency vehicles.
+**Added 2026-12-31**
+
+| Bridge | Picture | On the sign | In the list | |
+|---|---|---|---|---|
+| SC 18 over the railroad, Jonesville (45 000000000000986) | [2024-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.83355,-81.67973&heading=43&pitch=0&fov=15) | read by the owner: 2 or 3 axles 8, 4 or more 8, combinations 8; emergency vehicles single axle 4, tandem 6, gross 8 | 8 / 8 / 8 | avoided. The federal record of 2025-11-14 still says posted |
+| MS 25, Cripple Deer Creek (28 310002507119880) | [2024-08](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.6979,-88.22053&heading=26&pitch=-1&fov=15) | tandem axle 9 tons, single axle 7 tons | axle 7, tandem 9 | avoided when certain. Still posted on 2026-01-01 |
+| OR 99, North Umpqua, Winchester (41 00839 234 01221) | [2026-05](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=43.2814,-123.35499&heading=13&pitch=1&fov=15) | only for single trucks with 4 axles (23), 5 (25), 6 or 7 (27), and emergency vehicles | 4 axles 23 | avoided |
 
 **Sign seen, not legible (for the owner)**
 - US 176 over the railroad, Inman SC ([2024-09](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=35.03657,-82.07044&heading=121&pitch=1&fov=15)): three numbers on the sign right at the bridge.
-- SC 18, Jonesville SC ([2024-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=34.83355,-81.67973&heading=43&pitch=0&fov=15)): the sign near the bridge, the first line looks like 8.
 
 **Replaced, or no longer posted: taken off the list**
 

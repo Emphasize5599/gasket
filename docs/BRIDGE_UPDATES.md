@@ -52,11 +52,11 @@ For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer a
 **Weights from the federal file**
 
 1. Used only for states without a list of their own. Missouri, Oklahoma, Louisiana and Virginia have their own, so the federal tons aren't used there. Texas, Washington and Alabama use both, because their own lists don't have every bridge; a bridge in the state's list isn't taken from the federal file as well.
-2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3, and in Iowa the state's own trucks (`iowaSigns()`). A sign written as `T|L` with one number (truck limit and lane limit) is read since 2026-12-24: 5 more limits in West Virginia, one corrected there, and one more Texas sign known to be for ordinary trucks. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 4 to 7 axles never count.
+2. Only posted tons for the ordinary trucks: type 3, 3S2 and 3-3, and in Iowa the state's own trucks (`iowaSigns()`). A sign written as `T|L` with one number (truck limit and lane limit) is read since 2026-12-24: 5 more limits in West Virginia, one corrected there, and one more Texas sign known to be for ordinary trucks. A 3S2 or 3-3 limit is for combinations. Limits for emergency vehicles and trucks with 5 to 7 axles never count. Since 2026-12-31 the ones for single trucks with 4 axles and on single and tandem axles are kept apart in `more` (`beyond()`): state, number, date, tons for type 3, for combinations, for SU4, on a single axle, on a tandem. Rules: assumptions 34 to 36 in [BRIDGE_WEIGHTS.md](BRIDGE_WEIGHTS.md#assumptions).
 3. "No longer posted" only removes a note about unknown tons. It never removes a limit.
 4. Missouri's 2018 list gives way to MoDOT's undated but newer layer. 13 of its limits are gone because a new bridge (2019 or later, not posted) stands within 100 m on the same road over the same thing (`replaced` in the file).
 
-5. Texas's list doesn't say when a sign is only for emergency vehicles or trucks with 4 to 7 axles. The federal file does; those bridges are left out (`texas` in the file: `x`). Where the federal file has no tons, the Texas limit only warns. `n`: posted in the older copy, open in the 2026 file; TxDOT's second list isn't used for those.
+5. Texas's list doesn't say when a sign is only for emergency vehicles or trucks with 4 to 7 axles. The federal file does; for ordinary trucks those bridges are left out (`texas` in the file: `x`), but a limit for 4 axles counts. Where the federal file has no tons, the Texas limit only warns. `n`: posted in the older copy, open in the 2026 file; TxDOT's second list isn't used for those.
 6. The federal file writes several limits for one truck together, like `G|D` and `30|16` (30 tons gross, 16 on a tandem axle). Until 2026-12-24 such rows were skipped. Now the gross limit is read: 22 more bridges have federal tons, and Texas limits that only warned are certain where the federal file has the same sign. 8 Texas limits turned out to be for emergency vehicles only and are gone.
 
 ## Interstate rows under 13 ft 9 in (2026-12-24)
@@ -134,7 +134,7 @@ The US 41 row was added on 2026-12-29. The four before it were found on 2026-12-
 
 624,996 bridges in 53 files (zip dated 2026-10-05, sha256 e3cdc9b87053edd2356f5d8b4b7314f2dd43bdd512f5bdc1772bcea6b4958916). Low bridges in the app: 22,361 before, 22,369 now (26 added, 18 gone, 15 changed). Weight limits, with the unknown ones: 6,380 before, 6,405 now (29 added, 4 gone, 5 changed), most of them in Rhode Island and New Jersey.
 
-Fewer weight limits came in than the rough count of 143. Nearly all of Idaho's are axle limits, not limits for the whole truck, and the app has no place for those. Alabama names its trucks in its own way, which isn't read yet.
+Fewer weight limits came in than the rough count of 143. Nearly all of Idaho's are axle limits, and only for trucks with 4 to 7 axles, emergency vehicles and rating loads, with the same number for all. Idaho has none for ordinary trucks (checked 2026-12-31), so they aren't used. Alabama names its trucks in its own way, which isn't read yet.
 
 Every changed height on an interstate or US highway:
 

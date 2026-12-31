@@ -44,9 +44,30 @@ const all = t => ({ t2: t, t3: t, tc: t });
 /**
  * key: how the state's number is written in the federal list; row: one record -> {id, lat, lng, over, under, t2, t3, tc} in tons:
  * t2 a truck with two axles, t3 one with three or more, tc a combination. null = the sign has no limit for that kind.
+ * Where the list has them: t4 a single truck with four axles; s [tons of a semi with 3 or fewer, 4, 5 or more axles]; a and d, tons on a single and on a tandem axle.
  */
 /** Bridge numbers of Texas in the federal file: o = tons for ordinary trucks there too, x = only for emergency vehicles or 4 to 7 axles, n = no sign any more. */
 const TEXAS = new Map(Object.entries(require('./bridge-updates.json').texas || {}));
+/** What the federal file has for four axles and for axles: number -> [3, combination, SU4, single axle, tandem axle]. */
+const MORE = new Map((require('./bridge-updates.json').more || []).map(m => [m[0] + m[1], m.slice(3)]));
+/**
+ * TxDOT gives one number a bridge, in thousands of pounds: the gross limit (codes 3 and 9), the tandem's (5) or a single or tandem axle's (6). A sign can have more: "AXLE OR TANDEM 20,000,
+ * SINGLE UNIT VEH 4 AXLES OR MORE 31,000" (SH 92) is 3 with 31 here. The federal file has a number for each kind, without the half tons. Where it knows TxDOT's number, its kinds count.
+ * k: what TEXAS says; m: the federal numbers. -> limits, doubt when the two don't agree or the federal file has none; or null.
+ */
+function texas(code, kips, k, m) {
+  code = String(code || '')[0]; const n = tons(kips / 2), near = x => x != null && n - x >= 0 && n - x < 1; let [one, tc, t4, a, d] = m || [];
+  if (n == null || k === 'x' && !(t4 != null && /[39]/.test(code))) return null;
+  if (code === '5' || code === '6') {
+    if (n >= 17) return null; const same = a != null && a === d, gross = { t2: one, t3: one, tc, t4 }; if (d == null) return { ...gross, d: n, a: code === '6' && n < 10 ? n : null, doubt: true };
+    return near(d) ? { ...gross, d: n, a: same ? n : a } : { ...gross, d: Math.min(d, n), a: a == null ? null : least(a, n), doubt: true };
+  }
+  if (!/[39]/.test(code)) return null; const G = m ? [one, tc, t4].map(x => near(x) ? n : x) : [], ax = { a, d };
+  if (k === 'x') return { ...ax, t4: G[2] };
+  if (m && one == null && tc == null) return { ...ax, t4: G[2] ?? null };      // the number is the one for single trucks with 4 axles or more
+  if (m && one != null && tc != null && one !== tc && [one, tc].some(near)) return { ...ax, t2: G[0], t3: G[0], t4: G[2], tc: G[1] };
+  return { ...ax, ...all(n), t4: m && t4 != null && near(one) && t4 !== one ? t4 : null, doubt: k !== 'o' };
+}
 /** Iowa's bridges in the federal file, with Iowa's own trucks: [single trucks, combinations, day of the inspection, status]. */
 const IOWA = new Map(Object.entries(require('./bridge-updates.json').iowa || {})), iowaKey = s => String(s).trim().replace(/^0+/, '').padStart(15, '0');
 /** The tons of one Iowa row {st, t: [straight, semi, truck with trailer] by the state's method, c: the same by the county's}. The county's numbers are the ones on the signs (docs/BRIDGE_WEIGHTS.md). 0 = closed, not a limit. */
@@ -56,7 +77,7 @@ function iowa(r) {
 /** WSDOT writes tons in words: "Truck- 25 tons. Truck/Semitrailer-36 tons. Truck/Trailer-40 tons". */
 function washington(r) {
   const s = String(r.text || '').replace(/\s+/g, ' '), t = re => { const m = re.exec(s); return m && tons(m[1]); }, gross = r.gvw > 0 && r.gvw < 80000 ? tons(r.gvw / 2000) : null;
-  const one = least(t(/(?:^|[:.)] ?)Truck ?[-:] ?(\d+) tons/i), t(/2-5 Axles: (\d+) tons/i), gross), tc = least(t(/Semi[- ]?Trailer ?[-:] ?(\d+) tons/i), t(/Truck ?\/? ?Trailer ?[-:] ?(\d+) tons/i), gross); return one == null && tc == null ? null : { t2: one, t3: one, tc };
+  const one = least(t(/(?:^|[:.)] ?)Truck ?[-:] ?(\d+) tons/i), t(/2-5 Axles: (\d+) tons/i), gross), t4 = t(/\b4[- ]Axles? Single Unit Truck(?: is limited to)? ?:? ?(\d+) tons/i), tc = least(t(/Semi[- ]?Trailer ?[-:] ?(\d+) tons/i), t(/Truck ?\/? ?Trailer ?[-:] ?(\d+) tons/i), gross); return one == null && tc == null && t4 == null ? null : { t2: one, t3: one, t4, tc };
 }
 
 // The state files McDowell after Martin, the federal list before Macon
@@ -67,7 +88,7 @@ const SOURCES = {
     read: () => layer('https://maps.kytc.ky.gov/arcgis/rest/services/Apps/BridgeWeightLimits_Ext_Prd/MapServer/1', '1=1', KY1 + ['OBJECTID', 'BR_BRIDGEID', 'BR_FEATUREINTERSECTED', 'BR_FACILITYCARRIED', 'BR_KY_LATDD', 'BR_KY_LONDD'].join(',' + KY1) + ',' + KY2 + ['BR_KY_GROSS', 'BR_KY_REQPST1', 'BR_KY_REQPST2', 'BR_KY_REQPST3', 'BR_KY_REQPST4', 'BR_KY_POSTCOMPLIANT'].join(',' + KY2), KY1 + 'OBJECTID'),
     row: r => {      // "required" tons: only where the sign was seen to match (C)
       if (r.BR_KY_POSTCOMPLIANT !== 'C') return null; const g = tons(r.BR_KY_GROSS), t = k => tons(r['BR_KY_REQPST' + k]);
-      return { id: r.BR_BRIDGEID, lat: r.BR_KY_LATDD, lng: r.BR_KY_LONDD, over: r.BR_FACILITYCARRIED, under: r.BR_FEATUREINTERSECTED, ...(g ? all(g) : { t2: t(1), t3: least(t(2), t(3)), tc: t(4) }) }; } },
+      return { id: r.BR_BRIDGEID, lat: r.BR_KY_LATDD, lng: r.BR_KY_LONDD, over: r.BR_FACILITYCARRIED, under: r.BR_FEATUREINTERSECTED, ...(g ? all(g) : { t2: t(1), t3: least(t(2), t(3)), t4: t(3), tc: t(4) }) }; } },
   PA: { on: true, st: '42', name: 'Pennsylvania PennDOT', key: s => String(s).padStart(15, '0'),
     read: () => layer('https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0', 'POST_LIMIT_WEIGHT>0 OR POST_LIMIT_COMB>0', 'OBJECTID,BRKEY,FACILITY,FEATINT,DEC_LAT,DEC_LONG,POST_LIMIT_COMB,POST_LIMIT_WEIGHT,POST_STATUS'),
     row: r => { const w = tons(r.POST_LIMIT_WEIGHT), c = tons(r.POST_LIMIT_COMB); return r.POST_STATUS === 'P' ? { id: r.BRKEY, lat: r.DEC_LAT, lng: r.DEC_LONG, over: r.FACILITY, under: r.FEATINT, t2: w, t3: w, tc: c || w } : null; } },
@@ -76,7 +97,7 @@ const SOURCES = {
     row: r => { const v = tons(r.VEHICLE_POSTED_CAPACITY), d = String(r.RECORD_DESC).split(' over '); return r._g && { id: r.BRIDGE_NUMBER, lat: r._g.y, lng: r._g.x, over: d[0], under: d[1], t2: v, t3: v, tc: tons(r.SEMI_POSTED_CAPACITY) || v }; } },
   IL: { on: true, st: '17', name: 'Illinois IDOT', key: s => s + '00000000',
     read: () => layer('https://gis1.dot.illinois.gov/arcgis/rest/services/Permits/TruckPermitRoutes/MapServer/12', '1=1', '*'),
-    row: r => { const g = tons(r.MAXGVW), s = tons(r.SingleUnitLimit); return { id: r.SN_KEY, lat: r.Latitude, lng: r.Longitude, over: r.CARRIED, under: r.CROSSED, ...(g ? all(g) : { t2: s, t3: s, tc: tons(r.Combo3S2Limit) }) }; } },
+    row: r => { const g = tons(r.MAXGVW), s = tons(r.SingleUnitLimit), c = [tons(r.Combo3S1Limit), tons(r.Combo3S2Limit)]; return { id: r.SN_KEY, lat: r.Latitude, lng: r.Longitude, over: r.CARRIED, under: r.CROSSED, ...(g ? all(g) : { t2: s, t3: s, tc: c[1], s: [c[0], c[0], c[1]] }) }; } },
   WI: { on: true, st: '55', name: 'Wisconsin WisDOT', key: s => s + '00000000',
     read: () => layer('https://dotmaps.wi.gov/arcgis/rest/services/agohub/WEIGHT_RESTRICTED_BRIDGES/MapServer/0', "BRIDGECATEGORY='Weight Limit Posted for All Vehicles'", '*'),
     row: r => { const m = /^(\d+) TON\b/.exec(r.CURRENTLOADPOSTING || ''); return m && { id: r.STRUCTUREID, lat: r.LATITUDE, lng: r.LONGITUDE, over: r.SERVICEFEATUREON, under: r.SERVICEFEATUREUNDER, ...all(tons(m[1])) }; } },
@@ -104,31 +125,31 @@ const SOURCES = {
   NC0: { on: true, st: '37', name: 'North Carolina NCDOT table', older: 'NC', rough: 150, key: ncKey,
     read: () => pdf('https://xfer.services.ncdot.gov/imgdot/DOTPostedBridges/StatewideBridgeTable.pdf'),
     row: r => { const m = /\b(\d{6}) (.+?) (\d{1,2}) (\d{1,2}) (\d\d\.\d+) (-\d\d\.\d+)/.exec(r.line); return m && !/CLOSED/.test(r.line) && { id: m[1], lat: m[5], lng: m[6], over: m[2], under: '', t2: tons(m[3]), t3: tons(m[3]), tc: tons(m[4]) }; } },
-  // Route Map 8 as a map layer, with positions and numbers. Limits for SU4-SU7 (single trucks with 4 axles and more), emergency
-  // vehicles, permits and axles aren't used. The federal number starts with the state's.
+  // Route Map 8 as a map layer, with positions and numbers. Limits for SU5-SU7 (single trucks with 5 axles and more), emergency
+  // vehicles and permits aren't used; the axle limits are for permits, or the legal 20,000 and 34,000 lb. The federal number starts with the state's.
   OR: { on: true, st: '41', name: 'Oregon ODOT', starts: 6, read: () => layer('https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/17', '1=1', '*'),
     row: r => {
       const s = String(r.WEIGHT_RES), t = k => { const m = new RegExp('(\\d+) tons ' + k + '(?![\\w-])', 'i').exec(s); return m && tons(m[1]); }, e = t('for all vehicles');
-      return r._g && { id: r.BRIDGE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE || { '02592': 'BRIDGE OF THE GODS', '06645': 'HOOD RIVER BRIDGE' }[r.BRIDGE_ID.trim()] || r.BRIDGE_NAM).replace(/^([A-Z]+)-(?=\d)/, '$1 '), under: '', ...(e ? all(e) : { t2: null, t3: t('Type 3'), tc: least(t('Type 3S2'), t('Type 3-3')) }) }; } },
+      return r._g && { id: r.BRIDGE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE || { '02592': 'BRIDGE OF THE GODS', '06645': 'HOOD RIVER BRIDGE' }[r.BRIDGE_ID.trim()] || r.BRIDGE_NAM).replace(/^([A-Z]+)-(?=\d)/, '$1 '), under: '', ...(e ? all(e) : { t2: null, t3: t('Type 3'), t4: t('(?:for )?(?:SU[567][, &]*)*SU4'), tc: least(t('Type 3S2'), t('Type 3-3')) }) }; } },
 
-  // Updated every night; a disclaimer, nothing against passing it on. Outlines instead of points, so the middle is asked for. The limit for 4 axles isn't used.
+  // Updated every night; a disclaimer, nothing against passing it on. Outlines instead of points, so the middle is asked for. The semi's limit is for one with up to 4 axles, 3S2 for 5.
   CT: { on: true, st: '09', name: 'Connecticut CTDOT', key: s => s,
-    read: async () => (await get('https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0/query', { where: 'PostedLdSingleUnit_6000034>0 OR PostedLoadSemiTrlr_6000036>0 OR PostedLoad3S2_6000040>0 OR PostedLoadAll_6000042>0', outFields: 'BridgeStructureNumber,FacilityCarried_NBI7,FeatureCrossed_NBI6A,PostedLdSingleUnit_6000034,PostedLoadSemiTrlr_6000036,PostedLoad3S2_6000040,PostedLoadAll_6000042', returnGeometry: 'false', returnCentroid: 'true', outSR: 4326 })).features.map(f => ({ ...f.attributes, _g: f.centroid })),
-    row: r => { const all = tons(r.PostedLoadAll_6000042), one = least(tons(r.PostedLdSingleUnit_6000034), all); return r._g && { id: r.BridgeStructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried_NBI7, under: r.FeatureCrossed_NBI6A, t2: one, t3: one, tc: least(tons(r.PostedLoadSemiTrlr_6000036), tons(r.PostedLoad3S2_6000040), all) }; } },
+    read: async () => (await get('https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0/query', { where: 'PostedLdSingleUnit_6000034>0 OR PostedLoad4Axle_6000038>0 OR PostedLoadSemiTrlr_6000036>0 OR PostedLoad3S2_6000040>0 OR PostedLoadAll_6000042>0', outFields: 'BridgeStructureNumber,FacilityCarried_NBI7,FeatureCrossed_NBI6A,PostedLdSingleUnit_6000034,PostedLoad4Axle_6000038,PostedLoadSemiTrlr_6000036,PostedLoad3S2_6000040,PostedLoadAll_6000042', returnGeometry: 'false', returnCentroid: 'true', outSR: 4326 })).features.map(f => ({ ...f.attributes, _g: f.centroid })),
+    row: r => { const all = tons(r.PostedLoadAll_6000042), one = least(tons(r.PostedLdSingleUnit_6000034), all); return r._g && { id: r.BridgeStructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried_NBI7, under: r.FeatureCrossed_NBI6A, t2: one, t3: one, t4: least(tons(r.PostedLoad4Axle_6000038), all), tc: least(tons(r.PostedLoadSemiTrlr_6000036), tons(r.PostedLoad3S2_6000040), all), s: all == null ? [0, 0, 1].map(i => tons(i ? r.PostedLoad3S2_6000040 : r.PostedLoadSemiTrlr_6000036)) : null }; } },
 
   // ---- on by the owner's decision of 2026-12-23, for the reasons given for North Carolina (docs/BRIDGE_WEIGHTS.md) ----
   // Six digits: single truck, semi, truck with trailer, two each; NA = no limit for that kind. Checked against the federal file. P and E: the sign is up.
   OK: { on: true, st: '40', name: 'Oklahoma ODOT', key: s => (s + '0000000000').padStart(15, '0'),
     read: async () => { const all = []; for (const l of ['OnSystem', 'OffSystem']) all.push(...await layer('https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/' + l + '_Bridges/FeatureServer/0', "BRIDGE_OPE IN ('P','E') AND ON_UNDER='1'", 'NBI_NO,FACILITY_C,FEATURE_IN,POSTED_WEI,LATITUDE_DD,LONGITUDE_DD', 'ESRI_OID')); return all; },
     row: r => { const m = /^(\d\d?|NA)(\d\d|NA)(\d\d|NA)$/.exec(String(r.POSTED_WEI || '').trim()), t = m && m.slice(1).map(tons); return m && m[0] !== '123456' && { id: r.NBI_NO, lat: r.LATITUDE_DD, lng: r.LONGITUDE_DD, over: r.FACILITY_C, under: r.FEATURE_IN, t2: t[0], t3: t[0], tc: least(t[1], t[2]) }; } },
-  // TxDOT's load restricted bridges, in thousands of pounds. Only gross limits (codes 3 and 9): the app has no place for axle limits. The layer doesn't say
+  // TxDOT's load restricted bridges, in thousands of pounds. What its number means: texas() above. The layer doesn't say
   // when a sign is only for emergency vehicles or trucks with 4 to 7 axles; the federal file does (tools/bridge-updates.json, texas), and those are left out.
   TX: { on: true, st: '48', name: 'Texas TxDOT', key: s => s, read: () => layer('https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0', "OPRTL_STAT_CD LIKE 'P%'", 'BRKEY,STRUC_LAT,STRUC_LON,LD_RSTRCN,FEATINT,FACILITY,RSTRCN_CD'),
-    row: r => { const k = TEXAS.get(r.BRKEY.trim()); return /^[39]/.test(r.RSTRCN_CD || '') && k !== 'x' && { id: r.BRKEY, lat: r.STRUC_LAT, lng: r.STRUC_LON, over: r.FACILITY, under: r.FEATINT, doubt: k !== 'o', ...all(tons(r.LD_RSTRCN / 2)) }; } },
+    row: r => { const no = r.BRKEY.trim(), k = TEXAS.get(no), l = texas(r.RSTRCN_CD, r.LD_RSTRCN, k, MORE.get('48' + no)); return l && { id: r.BRKEY, lat: r.STRUC_LAT, lng: r.STRUC_LON, over: r.FACILITY, under: r.FEATINT, ...l }; } },
   // TxDOT's layer of all bridges, for posted bridges the one above doesn't have (the owner's decision of 2026-12-24). Older than the federal file: its word that a sign is gone counts.
   TX0: { on: true, st: '48', name: 'Texas TxDOT bridges', older: 'TX', key: s => s, read: () => layer('https://services.arcgis.com/KTcxiTD9dsQw4r7Z/arcgis/rest/services/TxDOT_Bridges/FeatureServer/0', "OPRTL_STAT_CD LIKE 'P%'", 'BRDG_ID,LAT_DD,LONG_DD,FACLTY_CARRD_BY_STRUC,FEAT_INTSECTD,LDNG_RSTRCN,LDNG_RSTRCN_THOUS_LBS,OPRTL_STAT_CD'),
-    row: r => { const k = TEXAS.get(r.BRDG_ID.trim()); return /^[39]/.test(r.LDNG_RSTRCN || '') && k !== 'x' && k !== 'n' && { id: r.BRDG_ID, lat: r.LAT_DD, lng: r.LONG_DD, over: r.FACLTY_CARRD_BY_STRUC, under: r.FEAT_INTSECTD, doubt: k !== 'o', ...all(tons(r.LDNG_RSTRCN_THOUS_LBS / 2)) }; } },
-  // Only the bridges where WSDOT's truck restrictions page gives tons for ordinary trucks; the others limit axles, permits or 105,500 lb
+    row: r => { const no = r.BRDG_ID.trim(), k = TEXAS.get(no), l = k !== 'n' && texas(r.LDNG_RSTRCN, r.LDNG_RSTRCN_THOUS_LBS, k, MORE.get('48' + no)); return l && { id: r.BRDG_ID, lat: r.LAT_DD, lng: r.LONG_DD, over: r.FACLTY_CARRD_BY_STRUC, under: r.FEAT_INTSECTD, ...l }; } },
+  // Only the bridges where WSDOT's truck restrictions page gives tons for ordinary trucks; the others limit 105,500 lb or permits: the axle limits for BL, CL-8 and SA are for overweight loads, and WSDOT doesn't sign those
   WA: { on: true, st: '53', name: 'Washington WSDOT', key: s => s.padEnd(15, '0'),
     read: async () => {
       const list = (await (await fetch('https://wsdot.com/Travel/Real-time/Service/api/CommercialVehicles', { headers: { 'User-Agent': 'Mozilla/5.0' } })).json()).filter(r => (r.bridgeNr || '').trim()).map(r => ({ no: r.bridgeNr.trim(), gvw: r.maxGvw, text: r.restrictionComment })).filter(r => washington(r)), at = [];
@@ -152,30 +173,30 @@ const SOURCES = {
   // The sign as text: 15-25 = single trucks 15, combinations 25; 05--- = 5 for all; XX = no number for combinations. Listed as open for traffic, yet with a limit: only a warning.
   LA: { on: true, st: '22', name: 'Louisiana DOTD', key: s => s, read: () => layer('https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0', "PostedLoadLimit IS NOT NULL AND PostedLoadLimit<>'-----'", 'OBJECTID,StructureNumber,FacilityCarried,FeatureIntersected,PostedLoadLimit,OpenPostedClosed'),
     row: r => { const m = /^(\d\d)-(--|XX|\d\d)-?$/.exec(String(r.PostedLoadLimit).trim()), a = m && tons(m[1]); return m && r._g && !/^[KG]$/.test(r.OpenPostedClosed || '') && { id: r.StructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried, under: r.FeatureIntersected, doubt: r.OpenPostedClosed !== 'P', t2: a, t3: a, tc: m[2] === '--' ? a : tons(m[2]) }; } },
-  // One number for all, or one for single trucks and one for semis. SHV (4 to 7 axles) and emergency vehicles aren't used. UND: the road below.
-  VA: { on: true, st: '51', name: 'Virginia VDOT', key: s => s, read: () => layer('https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0', "OPPOSTCL='P' AND STRUCTURE_LOCATION_TYPE_CD='MST' AND (POST_CAPAC_STD>0 OR POST_CAPAC_SINGLE>0 OR POST_CAPAC_SEMI>0)", 'OBJECTID,FEDERAL_STRUCTURE_ID,ROUTE_COMMON_NAME,FEATURES_INTERSECTED,POST_CAPAC_STD,POST_CAPAC_SINGLE,POST_CAPAC_SEMI'),
-    row: r => { const g = tons(r.POST_CAPAC_STD), one = least(g, tons(r.POST_CAPAC_SINGLE)); return r._g && { id: r.FEDERAL_STRUCTURE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE_COMMON_NAME || '').replace(/ \(.*$/, '').replace(/^([A-Z]+-\d+)[NSEW]\b/, '$1').replace(/^([A-Z]+)-/, '$1 '), under: r.FEATURES_INTERSECTED, t2: one, t3: one, tc: least(g, tons(r.POST_CAPAC_SEMI)) }; } },
+  // One number for all, or one for single trucks and one for semis. SHV4_SHV5: 4 or 5 axles. Emergency vehicles aren't used. UND: the road below.
+  VA: { on: true, st: '51', name: 'Virginia VDOT', key: s => s, read: () => layer('https://services.arcgis.com/p5v98VHDX9Atv3l7/arcgis/rest/services/VDOTBridgesCulverts_ec/FeatureServer/0', "OPPOSTCL='P' AND STRUCTURE_LOCATION_TYPE_CD='MST' AND (POST_CAPAC_STD>0 OR POST_CAPAC_SINGLE>0 OR POST_CAPAC_SEMI>0)", 'OBJECTID,FEDERAL_STRUCTURE_ID,ROUTE_COMMON_NAME,FEATURES_INTERSECTED,POST_CAPAC_STD,POST_CAPAC_SINGLE,POST_CAPAC_SEMI,POST_CAPAC_SHV4_SHV5'),
+    row: r => { const g = tons(r.POST_CAPAC_STD), one = least(g, tons(r.POST_CAPAC_SINGLE)); return r._g && { id: r.FEDERAL_STRUCTURE_ID, lat: r._g.y, lng: r._g.x, over: String(r.ROUTE_COMMON_NAME || '').replace(/ \(.*$/, '').replace(/^([A-Z]+-\d+)[NSEW]\b/, '$1').replace(/^([A-Z]+)-/, '$1 '), under: r.FEATURES_INTERSECTED, t2: one, t3: one, t4: least(g, tons(r.POST_CAPAC_SHV4_SHV5)), tc: least(g, tons(r.POST_CAPAC_SEMI)) }; } },
 
   // ---- states' live layers found in the search of all 50 states on 2026-12-24 (docs/BRIDGE_WEIGHTS.md): the federal file's tons fill in what they leave out.
   // both: where the two have tons for one bridge, the lower of each kind counts, unless the state's sign has a later date ----
   // "30G" is a gross limit for everyone; otherwise one sign each for single trucks, semis and trucks with trailers
   NE: { on: true, both: true, st: '31', name: 'Nebraska NDOT', key: s => s, read: () => layer('https://gis.ne.gov/dot/rest/services/PostedBridgesDOT/MapServer/0', '1=1', 'OBJECTID,StructureNumber,SignTypeSUT,LabelTypeSUT,LabelType3S2,LabelType3_3'),
     row: r => { const s = tons(r.LabelTypeSUT); return r._g && { id: r.StructureNumber, lat: r._g.y, lng: r._g.x, over: '', under: '', ...(/G$/.test(r.SignTypeSUT || '') ? all(s) : { t2: s, t3: s, tc: least(tons(r.LabelType3S2), tons(r.LabelType3_3)) }) }; } },
-  // R12-1: one gross limit; R12-5: by kind. The signs for emergency vehicles and for 4 to 7 axles aren't used
-  MT: { on: true, both: true, st: '30', name: 'Montana MDT', key: s => s, read: () => layer('https://gis.mtmdt.us/hosting/rest/services/Hosted/Bridges/FeatureServer/0', "post_stat='Posted for load'", 'objectid,nbi_id,fac_carried,feat_int,post_stat,r12_1_post,t3_post,t3s2_post,t33_post', 'objectid'),
-    row: r => { const g = tons(r.r12_1_post), s = least(g, tons(r.t3_post)); return r._g && r.post_stat === 'Posted for load' && { id: r.nbi_id, lat: r._g.y, lng: r._g.x, over: r.fac_carried, under: r.feat_int, t2: s, t3: s, tc: least(g, tons(r.t3s2_post), tons(r.t33_post)) }; } },
+  // R12-1: one gross limit; R12-5: by kind. R12-6: single trucks with so many axles ("4-7", "2-7"). The signs for emergency vehicles aren't used
+  MT: { on: true, both: true, st: '30', name: 'Montana MDT', key: s => s, read: () => layer('https://gis.mtmdt.us/hosting/rest/services/Hosted/Bridges/FeatureServer/0', "post_stat='Posted for load'", 'objectid,nbi_id,fac_carried,feat_int,post_stat,r12_1_post,t3_post,t3s2_post,t33_post,shv_no_axles,shv_post', 'objectid'),
+    row: r => { const g = tons(r.r12_1_post), from = +(/^([2-7])-7$/.exec(String(r.shv_no_axles || '').trim()) || [])[1], many = tons(r.shv_post), s = least(g, tons(r.t3_post), from === 2 ? many : null); return r._g && r.post_stat === 'Posted for load' && { id: r.nbi_id, lat: r._g.y, lng: r._g.x, over: r.fac_carried, under: r.feat_int, t2: s, t3: s, t4: from <= 4 ? least(g, many) : null, tc: least(g, tons(r.t3s2_post), tons(r.t33_post)) }; } },
   // One number a bridge; 561 of 594 are also in the federal file, as the same limit for every truck
   ND: { on: true, both: true, st: '38', name: 'North Dakota NDDOT', key: s => s.replace(/\D/g, '').padStart(15, '0'), read: () => layer('https://services1.arcgis.com/EDijJFsQQwgz8X53/arcgis/rest/services/bridge_gdb/FeatureServer/0', "OPPOSTCL='P'", 'OBJECTID,BRIDGE_ID,FACILITY,FEATURE_INTERSECTED,OPPOSTCL,POSTINGTONS'),
     row: r => r._g && r.OPPOSTCL === 'P' && { id: r.BRIDGE_ID, lat: r._g.y, lng: r._g.x, over: r.FACILITY, under: r.FEATURE_INTERSECTED, ...all(tons(r.POSTINGTONS)) } },
-  // Gr = everyone; H, T3 = single trucks with 2 and 3 axles; HS, 3S = semis. SU (4 axles and more) isn't used
+  // Gr = everyone; H, T3 = single trucks with 2 and 3 axles; SU = 4 axles and more; HS, 3S = semis
   WV: { on: true, both: true, st: '54', name: 'West Virginia WVDOH', key: s => s.padStart(15, '0'), read: () => layer('https://gis.transportation.wv.gov/arcgis/rest/services/Projects/Bridge_Restrictions/MapServer/0', "NBI_41__Structure_Open__Posted_='P'", '*'),
-    row: r => { const t = k => tons(r['Special_Ratings___Postings___' + k]), g = t('Gr'); return r._g && r.NBI_41__Structure_Open__Posted_ === 'P' && { id: r.BARSid, lat: r._g.y, lng: r._g.x, over: '', under: '', date: String(r.Special_Ratings___Postings___Da || '').replace(/^(\d+)\/(\d+)\/(\d{4})$/, (q, m, d, y) => y + m.padStart(2, '0') + d.padStart(2, '0')), t2: least(g, t('H_')), t3: least(g, t('T3')), tc: least(g, t('HS'), t('3S')) }; } },
-  // 0 = no limit for that kind. Single trucks with 4 axles aren't used
-  DE: { on: true, both: true, st: '10', name: 'Delaware DelDOT', key: s => s, read: () => layer('https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0', "BRIDGE_OPER_STATUS='P'", 'OBJECTID,BRIDGE_ID,FACILITY_CARRIED,FEATURE_INTRSCTD,BRIDGE_OPER_STATUS,WT_3AXLE_SU,WT_3AXLE_SEMI,WT_4AXLE_SEMI,WT_5AXLE_SEMI'),
-    row: r => { const p = r._g && (r._g.points || (r._g.paths || [])[0] || [])[0], s = tons(r.WT_3AXLE_SU); return r._g && r.BRIDGE_OPER_STATUS === 'P' && { id: r.BRIDGE_ID, lat: r._g.y ?? p[1], lng: r._g.x ?? p[0], over: r.FACILITY_CARRIED, under: r.FEATURE_INTRSCTD, t2: s, t3: s, tc: least(tons(r.WT_3AXLE_SEMI), tons(r.WT_4AXLE_SEMI), tons(r.WT_5AXLE_SEMI)) }; } },
+    row: r => { const t = k => tons(r['Special_Ratings___Postings___' + k]), g = t('Gr'); return r._g && r.NBI_41__Structure_Open__Posted_ === 'P' && { id: r.BARSid, lat: r._g.y, lng: r._g.x, over: '', under: '', date: String(r.Special_Ratings___Postings___Da || '').replace(/^(\d+)\/(\d+)\/(\d{4})$/, (q, m, d, y) => y + m.padStart(2, '0') + d.padStart(2, '0')), t2: least(g, t('H_')), t3: least(g, t('T3')), t4: t('SU') && least(g, t('SU')), tc: least(g, t('HS'), t('3S')) }; } },
+  // 0 = no limit for that kind
+  DE: { on: true, both: true, st: '10', name: 'Delaware DelDOT', key: s => s, read: () => layer('https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0', "BRIDGE_OPER_STATUS='P'", 'OBJECTID,BRIDGE_ID,FACILITY_CARRIED,FEATURE_INTRSCTD,BRIDGE_OPER_STATUS,WT_3AXLE_SU,WT_4AXLE_SU,WT_3AXLE_SEMI,WT_4AXLE_SEMI,WT_5AXLE_SEMI'),
+    row: r => { const p = r._g && (r._g.points || (r._g.paths || [])[0] || [])[0], s = tons(r.WT_3AXLE_SU), semi = [tons(r.WT_3AXLE_SEMI), tons(r.WT_4AXLE_SEMI), tons(r.WT_5AXLE_SEMI)]; return r._g && r.BRIDGE_OPER_STATUS === 'P' && { id: r.BRIDGE_ID, lat: r._g.y ?? p[1], lng: r._g.x ?? p[0], over: r.FACILITY_CARRIED, under: r.FEATURE_INTRSCTD, t2: s, t3: s, t4: tons(r.WT_4AXLE_SU), tc: least(...semi), s: semi }; } },
   // Counties', cities' and townships' bridges; IL above has the state's own
   ILL: { on: true, st: '17', name: 'Illinois IDOT, local bridges', key: s => s + '00000000', read: () => layer('https://gis1.dot.illinois.gov/arcgis/rest/services/GAI/ObstructionsRestrictions/MapServer/13', '1=1', '*'),
-    row: r => { const m = /SN: ?(\d{7})\b/.exec(r.DESCRIPTION || ''), s = tons(r.SingleUnitLimit); return m && r._g && { id: m[1], lat: r._g.y, lng: r._g.x, over: r.CARRIED, under: r.CROSSED, t2: s, t3: s, tc: tons(r.Combo3S2Limit) }; } },
+    row: r => { const m = /SN: ?(\d{7})\b/.exec(r.DESCRIPTION || ''), s = tons(r.SingleUnitLimit); return m && r._g && { id: m[1], lat: r._g.y, lng: r._g.x, over: r.CARRIED, under: r.CROSSED, t2: s, t3: s, tc: tons(r.Combo3S2Limit), s: [tons(r.Combo3S1Limit), tons(r.Combo3S1Limit), tons(r.Combo3S2Limit)] }; } },
   // Three official sources, joined by the bridge's number: whether a sign is up from the nightly table (2), the tons from the federal file, or where it has none from the older service, which stopped in 2026.
   // Table 6 is where the nightly service will have the tons; still empty on 2026-12-24. -T: the code was carried over from the old format. A limit goes only where the bridge is open without one (PO, TO, SO) or not open yet (N).
   // The older service has the middle of a bridge, the nightly table and the federal file one end (center: that difference isn't a doubt). A bridge that isn't in the nightly table has the federal status. PR (another restriction), PA (a sign is recommended) and no status: only a warning.
@@ -221,7 +242,7 @@ function gridOf(list) { const g = new Map(); list.forEach(b => { const k = Math.
 const sameRoad = (a, b) => named([a.over], b.over) || named([b.over], a.over);
 
 /** nbi: federal rows; lists: {KY: [records]}; newer: bridge-updates.json (docs/BRIDGE_UPDATES.md); hand: bridge-weight-signs.json. -> {rows, count}. */
-function build(nbi, lists, newer = { weights: [], open: [] }, hand = { signs: [], settled: [] }) {
+function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = { signs: [], settled: [] }) {
   const fed = nbi.filter(r => r.LATDD > 13 && r.LATDD < 72 && r.LONGDD < -60 && r.RECORD_TYPE_005A === '1').map(r => ({ st: r.STATE_CODE_001, no: String(r.STRUCTURE_NUMBER_008).trim(), lat: r.LATDD, lng: r.LONGDD, len: Math.round(Math.min(999, r.STRUCTURE_LEN_MT_049 || 0)),
     over: roadName(r.STATE_CODE_001, r.FACILITY_CARRIED_007), under: clean(r.FEATURES_DESC_006A, 24), cls: r.FUNCTIONAL_CLASS_026, posted: r.OPEN_CLOSED_POSTED_041 === 'P', rebuilt: +r.YEAR_RECONSTRUCTED_106 || 0, rating: r.OPERATING_RATING_064 }));
   const by = new Map(fed.map(b => [b.st + b.no, b])), around = gridOf(fed), gone = new Set((newer.replaced || []).map(x => x[0] + x[1])), count = {}, got = new Map(), fedTons = new Map(newer.weights.map(w => [w[0] + w[1], w]));
@@ -229,7 +250,7 @@ function build(nbi, lists, newer = { weights: [], open: [] }, hand = { signs: []
   Object.keys(lists).forEach(k => {
     const S = SOURCES[k], n = count[k] = { rows: 0, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
     lists[k].forEach(raw => {
-      n.rows++; const r = S.row(raw); if (!r || r.t2 == null && r.t3 == null && r.tc == null) return; n.limits++; r.lat = +r.lat; r.lng = -Math.abs(+r.lng); r.over = roadName(S.st, r.over); let b = null, far = 0;
+      n.rows++; const r = S.row(raw); if (!r || ['t2', 't3', 'tc', 't4', 'a', 'd'].every(f => r[f] == null)) return; n.limits++; r.lat = +r.lat; r.lng = -Math.abs(+r.lng); r.over = roadName(S.st, r.over); let b = null, far = 0;
       if (S.noPlaces) {      // by road and what it crosses; two that fit = neither
         const tail = ' ' + r.tail.toUpperCase() + ' ', fit = fed.filter(f => f.st === S.st && f.posted && f.rebuilt < 2018 && f.under.length > 3 && tail.includes(' ' + f.under.toUpperCase() + ' ') && sameRoad(f, r)); b = fit.length === 1 ? fit[0] : null; if (b) { r.lat = b.lat; r.lng = b.lng; n.byPlace++; }
       } else {
@@ -241,14 +262,14 @@ function build(nbi, lists, newer = { weights: [], open: [] }, hand = { signs: []
       }
       if (!b || S.still && !b.posted) { n.smallRoadOrUnmatched++; return; }
       const over = r.ramp ? clean((/\bRAMP\b/.test(r.over) ? '' : 'RAMP ') + r.over, 60) : b.over.includes(r.over) || sameRoad(b, r) || !r.over ? b.over : clean([b.over, r.over].filter(Boolean).join(' / '), 60);
-      const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2, t3: r.t3, tc: r.tc, warn: !!S.warn || !!r.doubt || far > 100 && !S.center && !sameRoad(b, r) }, old = got.get(b);
+      const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2 ?? null, t3: r.t3 ?? null, tc: r.tc ?? null, t4: r.t4, a: r.a, d: r.d, s: r.s, warn: !!S.warn || !!r.doubt || far > 100 && !S.center && !sameRoad(b, r) }, old = got.get(b);
       const w = S.both && fedTons.get(b.st + b.no); if (w && far > 100 && !sameRoad(b, r)) { o.lat = b.lat; o.lng = b.lng; o.warn = !!S.warn; }      // the same bridge in both: only the state's position is off
       if (w && !(r.date > String(w[2]).replace(/-/g, ''))) { o.t2 = least(o.t2, w[3]); o.t3 = least(o.t3, w[4]); o.tc = least(o.tc, w[5]); }
       // a bridge to the next state, which has it in its own list too: one bridge, the lower tons, both names
       const twice = S.border && [...got.values()].find(g => g.st !== b.st && /\bRI?VE?R\b/.test(g.under) && g.under.split(' ')[0] === o.under.split(' ')[0] && meters(g, o) < 400); if (twice) { n.border = (n.border || 0) + 1; ['t2', 't3', 'tc'].forEach(f => { twice[f] = least(twice[f], o[f]); }); twice.over = clean(twice.over + ' / ' + o.over, 60); return; }
       if (S.older && gone.has(b.st + b.no)) { n.rebuilt = (n.rebuilt || 0) + 1; return; }      // a new bridge stands there since
       if (old && old.src === S.older) { n.replaced = (n.replaced || 0) + 1; return; }      // the state's newer list has it
-      if (old) { ['t2', 't3', 'tc'].forEach(f => { if (old[f] !== o[f]) old.warn = true; old[f] = least(old[f], o[f]); }); return; }      // listed twice with other tons: the lower one, and only a warning
+      if (old) { ['t2', 't3', 'tc'].forEach(f => { if (old[f] !== o[f]) old.warn = true; old[f] = least(old[f], o[f]); }); ['t4', 'a', 'd'].forEach(f => { if ((old[f] ?? null) !== (o[f] ?? null)) old.soft = true; old[f] = least(old[f], o[f]); }); return; }      // listed twice with other tons: the lower one, and only a warning
       got.set(b, o);
     });
   });
@@ -262,17 +283,30 @@ function build(nbi, lists, newer = { weights: [], open: [] }, hand = { signs: []
   const SV = count.SIGN = { rows: hand.signs.length, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
   hand.signs.forEach(x => {
     const b = by.get(x.state + x.id); if (!b) { SV.smallRoadOrUnmatched++; return; } if (got.has(b)) { SV.replaced = (SV.replaced || 0) + 1; return; }
-    SV.limits++; SV.byNumber++; if (x.at) SV.placeCorrected++; got.set(b, { ...b, ...(x.at ? { lat: x.at[0], lng: x.at[1] } : {}), over: x.map ? clean(b.over + ' / ' + x.map, 60) : b.over, fed: b, src: 'SIGN', t2: x.t2, t3: x.t3, tc: x.tc, warn: !!x.warn });
+    SV.limits++; SV.byNumber++; if (x.at) SV.placeCorrected++; got.set(b, { ...b, ...(x.at ? { lat: x.at[0], lng: x.at[1] } : {}), over: x.map ? clean(b.over + ' / ' + x.map, 60) : b.over, fed: b, src: 'SIGN', t2: x.t2 ?? null, t3: x.t3 ?? null, tc: x.tc ?? null, t4: x.t4, a: x.a, d: x.d, warn: !!x.warn });
+  });
+  // four axles and axle limits from the federal file, where no list of the state has them. A limit for four axles goes with the one for three: if the two sources differ there, only a lower one counts, and it only warns
+  const FM = count.MORE = { rows: (newer.more || []).length, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
+  (newer.more || []).forEach(([st, no, , one, , four, a, d]) => {
+    const b = by.get(st + no); if (!b) { FM.smallRoadOrUnmatched++; return; } let o = got.get(b); if (o && (o.t4 != null || o.a != null || o.d != null)) return; if (one == null ? four > 40 : !o) four = null;      // 80,000 lb is the legal limit anyway; a bridge with a limit for three axles that the state's own list doesn't have stays out
+    if (!o) { if (four == null && a == null && d == null) return; if (up.size && !b.posted && [...Object.keys(lists)].some(k => SOURCES[k].posted && SOURCES[k].st === st)) return; o = { ...b, fed: b, src: 'US', t2: null, t3: null, tc: null, warn: false }; got.set(b, o); FM.byNumber++; }
+    if (four != null && (one != null && one === o.t3 || o.t3 == null)) o.t4 = four; else if (four != null && four < o.t3) { o.t4 = four; o.soft = true; }
+    o.a = a; o.d = d; if (o.t4 != null || a != null || d != null) FM.limits++;
   });
   // a bridge beside it on the same road with another limit, or none: which one the route takes can't be told from a line on a map
-  const mine = [...got.values()], sum = b => { const g = got.get(b); return g ? [g.t2, g.t3, g.tc].join() : ''; };
-  mine.forEach(o => { o.twin = around(o, 60 + Math.min(o.len / 2, 100)).some(f => f !== o.fed && sameRoad(f, o) && sum(f) !== sum(o.fed)); });
+  const mine = [...got.values()], sum = b => { const g = got.get(b), s = g ? [g.t2, g.t3, g.tc].join() : ''; return s === ',,' ? '' : s; }, rest = b => { const g = got.get(b); return g ? sum(b) + '|' + [g.t4 ?? g.t3, g.a, g.d].join() : ''; };
+  mine.forEach(o => { const beside = around(o, 60 + Math.min(o.len / 2, 100)).filter(f => f !== o.fed && sameRoad(f, o)); o.twin = beside.some(f => sum(f) !== sum(o.fed)); o.soft = o.soft || beside.some(f => rest(f) !== rest(o.fed)); });
   // posted, tons not in any list we may use: only main roads that aren't freeways, with a rating under 20 metric tons
   const open = new Set(newer.open.map(x => x[0] + x[1]).filter(x => !up.has(x)).concat(hand.settled.map(x => x.state + x.id))), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
   return { mine, maybe, count };
 }
 function pack(list, rest) {
   let la = 0; return list.map(b => ({ ...b, la: Math.round(b.lat * 1e5), ln: Math.round(b.lng * 1e5) })).sort((a, b) => a.la - b.la || a.ln - b.ln).map(b => { const s = [(b.la - la).toString(36), b.ln.toString(36), b.len, b.under, b.over].concat(rest(b)).join('|'); la = b.la; return s; }).join('~');
+}
+/** The rarer limits, only written where a bridge has one: [tons with 4 axles, on a single axle, on a tandem, semis by axles, x when only these are in doubt]. Empty = the same as with 3 axles, or none. */
+function extra(b) {
+  const four = b.t4 != null && b.t4 !== b.t3, s = b.s && b.s.some(x => x != null && x !== b.tc) ? b.s.map(x => x ?? '-').join() : '', any = four || b.a != null || b.d != null || s;
+  const l = !any ? [] : [four ? b.t4 : '', b.a ?? '', b.d ?? '', s, b.soft && !b.warn && !b.twin ? 'x' : '']; while (l.length && l[l.length - 1] === '') l.pop(); return l;
 }
 async function main() {
   const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=')[1], dir = process.argv.slice(2).find(a => !a.startsWith('--')), only = flag('only') ? flag('only').split(',') : null;
@@ -282,13 +316,14 @@ async function main() {
   const [fed, ...own] = await Promise.all([kept('nbi', () => inventory([...new Set(keys.map(k => SOURCES[k].st).concat(newer ? newer.weights.map(w => w[0]) : []))]))].concat(keys.map(k => kept(k, SOURCES[k].read)))); keys.forEach((k, i) => { lists[k] = own[i].data; dates[k] = own[i].read; });
   const { mine, maybe, count } = build(fed.data.rows, lists, newer, hand), v = x => x == null ? '' : x;
   if (newer) { keys.push('US'); SOURCES.US = { name: 'National Bridge Inventory 2026' }; dates.US = newer.sources.N.date; keys.push('SIGN'); SOURCES.SIGN = { name: 'Weight sign, read in Google Street View' }; dates.SIGN = hand.read; }
-  const text = pack(mine, b => [keys.indexOf(b.src), v(b.t2), b.t3 === b.t2 ? '' : b.t3 == null ? '-' : b.t3, b.tc === b.t2 ? '' : b.tc == null ? '-' : b.tc, b.warn ? 'w' : b.twin ? 't' : '']), rated = pack(maybe, b => [b.rated]);
+  const text = pack(mine, b => [keys.indexOf(b.src), v(b.t2), b.t3 === b.t2 ? '' : b.t3 == null ? '-' : b.t3, b.tc === b.t2 ? '' : b.tc == null ? '-' : b.tc, b.warn ? 'w' : b.twin ? 't' : '', ...extra(b)]), rated = pack(maybe, b => [b.rated]);
   const head = '/* Made by tools/gen-bridge-weights.js; see docs/BRIDGE_WEIGHTS.md. Bridges with a posted weight limit on main and collector roads: ' + mine.length + '.\n * Positions and names: US National Bridge Inventory (public domain), copy last edited ' + fed.data.date + '. Tons (US short tons): ' + keys.map(k => SOURCES[k].name + ', read ' + dates[k]).join('; ') + '.\n' +
-    ' * text: latitude (steps) | longitude | length m | crosses | road | source | tons with 2 axles | 3 or more | combination | w only warns, t a twin beside it.\n *   3 or more and combination: empty = the same as 2 axles, - = no limit for that kind.\n * rated: ' + maybe.length + ' posted bridges whose tons aren’t known, with the federal operating rating in short tons instead. */\n';
+    ' * text: latitude (steps) | longitude | length m | crosses | road | source | tons with 2 axles | 3 or more | combination | w only warns, t a twin beside it | rarely: tons with 4 axles | on a single axle | on a tandem axle | semis with 3, 4, 5 axles | x: only these rarer ones just warn.\n *   3 or more and combination: empty = the same as 2 axles, - = no limit for that kind.\n * rated: ' + maybe.length + ' posted bridges whose tons aren’t known, with the federal operating rating in short tons instead. */\n';
   const out = flag('out') || path.join(__dirname, '../assets/web/bridgeweights-data.js');
+  console.log('with a limit of its own for 4 axles', mine.filter(b => b.t4 != null && b.t4 !== b.t3).length, '| only for 4 axles', mine.filter(b => b.t2 == null && b.t3 == null && b.tc == null && b.a == null && b.d == null).length, '| axle limits', mine.filter(b => b.a != null || b.d != null).length, '| without a gross limit', mine.filter(b => (b.a != null || b.d != null) && b.t2 == null && b.t3 == null && b.tc == null).length, '| semis by axles', mine.filter(b => extra(b)[3]).length);
   fs.writeFileSync(out, head + '(function(r){var d=' + JSON.stringify({ date: fed.data.date, sources: keys.map(k => ({ name: SOURCES[k].name, read: dates[k] })), text, rated }) + ";if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.BRIDGE_WEIGHTS=d;})(typeof window==='undefined'?globalThis:window);\n");
   console.table(count); const c = f => mine.filter(f).length;
   console.log('bridges with tons', mine.length, '= main roads', c(b => MAIN.includes(b.cls)), '| combination under 40:', c(b => b.tc < 40 && b.tc), '| only warn', c(b => b.warn), '| twin', c(b => b.twin), '| not marked posted in the federal copy', c(b => !b.posted), '| tons unknown', maybe.length, '| bytes', fs.statSync(out).size, 'zipped', require('zlib').gzipSync(fs.readFileSync(out)).length);
 }
-module.exports = { SOURCES, build, roadName, tons, washington, iowa };
+module.exports = { SOURCES, build, roadName, tons, washington, iowa, texas, extra };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
