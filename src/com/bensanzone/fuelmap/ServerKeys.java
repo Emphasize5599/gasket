@@ -27,6 +27,7 @@ import javax.crypto.spec.GCMParameterSpec;
  */
 final class ServerKeys {
     static final String MARK = "@server:";
+    static final java.util.List<String> ROADS = java.util.Arrays.asList("txdot", "cotrip", "ohgo", "vdot", "odot-or", "ncdot", "nysdot", "idot", "iltollway", "paturnpike", "mdot", "massdot", "wydot", "mtc511", "nps", "gdot", "adot", "udot", "nvdot");
     private static final String ALIAS = "gasket-server-keys-v1";
     private static final int MAX_ANSWER = 65536;
     /** A connected socket inside Tailscale, or throws NoVpn. */

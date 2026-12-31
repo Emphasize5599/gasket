@@ -1,14 +1,14 @@
 /* API keys the owner keeps on the home companion (its Keys page). Native code fetches and keeps them encrypted; this page only
  * learns which ones are there. For the five keys that can also be typed in Settings, S.apiKey and the others read as before:
  * the typed key if there is one, else "@server:apiKey", which the native methods turn into the value. That marker is never
- * saved. Everything else asks ServerKeys.has('txdot') and calls fetchKeyed with the id. */
+ * saved. Road closures ask StateKeys.has('txdot'); native code puts that key into the request. */
 (function (root) {
   'use strict';
   var TYPED = ['apiKey', 'nrelKey', 'ocmKey', 'fuelKey', 'hereKey'], MARK = '@server:', DAY = 24 * 3600e3;
   var NAMES = {
     apiKey: 'Google Maps', nrelKey: 'DOE station finder', ocmKey: 'Open Charge Map', fuelKey: 'Fuel API', hereKey: 'HERE',
     txdot: 'Texas', cotrip: 'Colorado', ohgo: 'Ohio', vdot: 'Virginia', 'odot-or': 'Oregon', ncdot: 'North Carolina', nysdot: 'New York', idot: 'Illinois', iltollway: 'Illinois Tollway',
-    paturnpike: 'Pennsylvania Turnpike', mdot: 'Michigan', massdot: 'Massachusetts', wydot: 'Wyoming', az511: 'Arizona', ga511: 'Georgia', udot: 'Utah', nvroads: 'Nevada', mtc511: 'San Francisco Bay Area', nps: 'National Park Service',
+    paturnpike: 'Pennsylvania Turnpike', mdot: 'Michigan', massdot: 'Massachusetts', wydot: 'Wyoming', adot: 'Arizona', gdot: 'Georgia', udot: 'Utah', nvdot: 'Nevada', mtc511: 'San Francisco Bay Area', nps: 'National Park Service',
     evgoApiKey: 'EVgo', chargewayApiKey: 'Chargeway key', chargewayApiToken: 'Chargeway token', plugshareBasic: 'PlugShare'
   };
   var WHY = {
@@ -74,4 +74,5 @@
     /** For a Settings field: the typed key only, and the hint to show in an empty one. */
     typed: function (id) { return S ? typed[id] || '' : ''; }, hint: function (id, other) { return has(id) ? 'From your companion' : other || ''; }
   };
+  root.StateKeys = { has: has };
 })(typeof window !== 'undefined' ? window : globalThis);

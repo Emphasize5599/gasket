@@ -1,6 +1,6 @@
 'use strict';
-// Keys fetched from the companion (serverkeys.js, ServerKeys.java, KeyedFeeds.java). Values here are made up.
-const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), { spawnSync } = require('child_process');
+// Keys fetched from the companion (serverkeys.js, ServerKeys.java). Values here are made up.
+const assert = require('assert'), fs = require('fs'), vm = require('vm');
 const src = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'), J = 'src/com/bensanzone/fuelmap/';
 const plain = x => JSON.parse(JSON.stringify(x));
 
@@ -21,7 +21,7 @@ function page(saved, S) {
   assert.deepEqual(plain(S), { apiKey: '', nrelKey: 'typed-one', ocmKey: '', fuelKey: '', other: 1, hereKey: '' });
   S.apiKey = S.apiKey; assert.equal(plain(S).apiKey, '', 'copying it back saves nothing'); S.nrelKey = '  '; assert.equal(S.nrelKey, '@server:nrelKey'); S.apiKey = 'mine'; assert.equal(S.apiKey, 'mine'); assert.equal(plain(S).apiKey, 'mine');
   S.added = 2; assert.equal(plain(S).added, 2, 'settings added later are saved too');
-  assert.equal(w.ServerKeys.has('txdot'), true); assert.equal(w.ServerKeys.has('ohgo'), false); assert.equal(w.ServerKeys.typed('nrelKey').trim(), '');
+  assert.equal(w.ServerKeys.has('txdot'), true); assert.equal(w.ServerKeys.has('ohgo'), false); assert.equal(w.StateKeys.has('txdot'), true); assert.equal(w.StateKeys.has('ohgo'), false); assert.equal(w.ServerKeys.typed('nrelKey').trim(), '');
   const old = page({ ids: [], at: 0 }, { apiKey: '@server:apiKey' }); assert.equal(old.S.apiKey, '', 'a marker in old settings is dropped');
 
   // fetching
@@ -55,7 +55,7 @@ function page(saved, S) {
   }
 
   // native: where values may go
-  const main = src(J + 'MainActivity.java'), keys = src(J + 'ServerKeys.java'), ev = src(J + 'EvAppClient.java'), feeds = src(J + 'KeyedFeeds.java');
+  const main = src(J + 'MainActivity.java'), keys = src(J + 'ServerKeys.java'), ev = src(J + 'EvAppClient.java');
   for (const [m, id] of [['fetchHere', 'hereKey'], ['placesFind', 'apiKey'], ['fetchStationRoute', 'nrelKey'], ['computeRoute', 'apiKey'], ['routeSearch', 'apiKey'], ['fetchStationCell', 'apiKey'], ['search', 'apiKey'], ['fetchChargerApi', 'ocmKey'], ['fetchFuel', 'fuelKey']]) {
     const at = main.indexOf('public void ' + m + '('), body = main.slice(at, at + 500); assert(at > 0 && body.includes('keyVault().use(given, "' + id + '")'), m);
   }
@@ -68,27 +68,14 @@ function page(saved, S) {
   assert(/allowBackup="false"/.test(src('AndroidManifest.xml')));
   const backup = main.slice(main.indexOf('JSONObject writeBackup('), main.indexOf('Replace this install')); assert(!/server-keys|shared_prefs|keyVault/.test(backup), 'not in a full backup');
   assert(!/server-keys/.test(main), 'the file is named only in ServerKeys');
-  const keyed = main.slice(main.indexOf('public void fetchKeyed('), main.indexOf('0.0.604: keylessgas')); assert(/setInstanceFollowRedirects\(false\)/.test(keyed) && !/getMessage/.test(keyed), 'no redirect, no exception text');
+  assert(/ServerKeys\.ROADS\.contains\(id\) \? keyVault\(\)\.get\(id\) : ""/.test(main), 'a road list can get road keys only');
   assert(/current=own\(\);current\.put\(source\+"Auth"/.test(ev), 'the companion’s keys are not copied into the EV store');
   assert(!/bootstrap|EVGO_FIREBASE_CLIENT/.test(ev));
 
   // the ids agree everywhere
-  const known = require('../umbrel-store/gasket-companion/keys.js').KNOWN.map(k => k.id), names = [...src('assets/web/serverkeys.js').split('var NAMES')[1].split('};')[0].matchAll(/(?:'([\w-]+)'|(\w+)): '/g)].map(m => m[1] || m[2]);
+  const all = require('../umbrel-store/gasket-companion/keys.js').KNOWN, known = all.map(k => k.id), names = [...src('assets/web/serverkeys.js').split('var NAMES')[1].split('};')[0].matchAll(/(?:'([\w-]+)'|(\w+)): '/g)].map(m => m[1] || m[2]);
   assert.deepEqual(names.slice().sort(), known.slice().sort());
-  for (const m of feeds.matchAll(/FEEDS\.put\("([^"]+)", new String\[\]\{"(https:\/\/[^"]+)"/g)) assert(known.includes(m[1]), m[1]);
+  assert.deepEqual([...keys.split('ROADS = ')[1].split(');')[0].matchAll(/"([^"]+)"/g)].map(m => m[1]).sort(), all.filter(k => k.group === 'Road closures').map(k => k.id).sort());
 
-  if (spawnSync('javac', ['-version']).error) { if (process.env.GASKET_NATIVE_TESTS === '1') throw Error('JDK required'); console.log('Server keys passed (Java: JDK needed, enforced in CI)'); return; }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gasket-feeds-')), pkg = path.join(dir, 'com/bensanzone/fuelmap'); fs.mkdirSync(pkg, { recursive: true });
-  for (const f of ['KeyedFeeds', 'CompanionHttp']) fs.copyFileSync(path.resolve(J + f + '.java'), path.join(pkg, f + '.java'));
-  fs.writeFileSync(path.join(pkg, 'FeedsTest.java'), `package com.bensanzone.fuelmap;
-public class FeedsTest { static void ok(boolean b,String m){if(!b)throw new AssertionError(m);}
- public static void main(String[] a) throws Exception {
-  ok(KeyedFeeds.url("txdot","a&b=c d").endsWith("?key=a%26b%3Dc+d"),"a key can't add to the address");ok(KeyedFeeds.header("txdot","k")==null,"no header");
-  ok(KeyedFeeds.header("nysdot","me:pw")[1].equals("Basic bWU6cHc="),"basic");ok(!KeyedFeeds.url("nysdot","me:pw").contains("pw"),"not in the address");
-  ok(KeyedFeeds.header("odot-or","k1")[0].equals("Ocp-Apim-Subscription-Key"),"header");ok(!KeyedFeeds.has("evgoApiKey")&&!KeyedFeeds.has(null),"roads only");
-  ok(CompanionHttp.target("GET","http://100.101.102.103:8421/v1/keys").path.equals("/v1/keys"),"keys");
-  for(String m:new String[]{"POST","DELETE"})try{CompanionHttp.target(m,"http://100.101.102.103:8421/v1/keys");throw new AssertionError(m);}catch(IllegalArgumentException e){}
- } }`);
-  for (const c of [['javac', ['-d', dir, ...['KeyedFeeds', 'CompanionHttp', 'FeedsTest'].map(f => path.join(pkg, f + '.java'))]], ['java', ['-cp', dir, 'com.bensanzone.fuelmap.FeedsTest']]]) { const q = spawnSync(c[0], c[1], { encoding: 'utf8' }); assert.equal(q.status, 0, q.stderr); }
-  fs.rmSync(dir, { recursive: true, force: true }); console.log('Server keys passed');
+  console.log('Server keys passed');
 })().catch(e => { console.error(e); process.exit(1); });

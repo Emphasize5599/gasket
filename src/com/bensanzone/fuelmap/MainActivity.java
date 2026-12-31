@@ -1738,6 +1738,8 @@ public class MainActivity extends Activity {
 
     private ServerKeys keyVault;
     private synchronized ServerKeys keyVault() { if (keyVault == null) keyVault = new ServerKeys(this); return keyVault; }
+    /** A road closure list's key from the companion, or null. Only those ids: no other key can go to a road list. nysdot is "user:password". */
+    private String stateKey(String id) { String v = ServerKeys.ROADS.contains(id) ? keyVault().get(id) : ""; return v.isEmpty() ? null : v; }
     private void companionReply(final int reqId, final JSONObject o) {
         js("window.onCompanionHttp&&onCompanionHttp(" + reqId + "," + o.toString() + ")");
     }
@@ -2290,28 +2292,6 @@ public class MainActivity extends Activity {
             } });
         }
         @JavascriptInterface public void serverKeysClear(final int reqId) { keyVault().clear(); reply(reqId, new JSONObject()); }
-        /** A state's road list that needs a key. Only the id comes from the page; address and header are KeyedFeeds'. No exception text: it could hold the address. */
-        @JavascriptInterface public void fetchKeyed(final int reqId, final String id) {
-            new Thread(new Runnable() { public void run() {
-                JSONObject out = new JSONObject(); HttpURLConnection c = null;
-                try {
-                    String key = KeyedFeeds.has(id) ? keyVault().get(id) : "";
-                    if (!KeyedFeeds.has(id)) { out.put("error", "Unknown road list"); out.put("code", "nofeed"); }
-                    else if (key.isEmpty()) { out.put("error", "No key for this road list"); out.put("code", "nokey"); }
-                    else {
-                        c = (HttpURLConnection) new URL(KeyedFeeds.url(id, key)).openConnection();
-                        c.setInstanceFollowRedirects(false); c.setConnectTimeout(10000); c.setReadTimeout(20000);
-                        c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("User-Agent", userAgent());
-                        String[] h = KeyedFeeds.header(id, key); if (h != null) c.setRequestProperty(h[0], h[1]);
-                        int st = c.getResponseCode(); out.put("status", st);
-                        if (st == 200) out.put("body", readAll(ChargerInventory.bounded(c.getInputStream(), 20000000)));
-                        else { out.put("error", "HTTP " + st); out.put("code", st == 401 || st == 403 ? "refused" : "http"); }
-                    }
-                } catch (Exception e) { out = new JSONObject(); try { out.put("error", "Could not read this road list"); out.put("code", e instanceof java.net.SocketTimeoutException ? "timeout" : "network"); } catch (Exception ignored) { } }
-                finally { if (c != null) c.disconnect(); }
-                reply(reqId, out);
-            } }).start();
-        }
         /** 0.0.604: keylessgas tells the user Google's limited view leaves prices incomplete (at most daily, page side). */
         @JavascriptInterface public void priceNotice(final String title,final String text){main.post(()->{
             try{queueNotificationPermission();String t=title==null?"":title,x=text==null?"":text;TripQueueService.priceNotice(MainActivity.this,t.length()>80?t.substring(0,80):t,x.length()>400?x.substring(0,400):x);}catch(Exception e){android.util.Log.w("Gasket","price notice",e);}

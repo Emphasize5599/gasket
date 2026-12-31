@@ -127,6 +127,7 @@ public class CompanionHttpTest {
   bad("POST","http://umbrel.example.ts.net:8421/v1/read");bad("GET","http://100.101.102.103:8421/v1/read");bad("POST","http://100.101.102.103:8421/admin");
   ok(CompanionHttp.target("POST","http://100.101.102.103:8421/v1/valhalla/route").path.equals("/v1/valhalla/route"),"truck route");CompanionHttp.target("POST","http://100.101.102.103:8421/v1/valhalla/trace_attributes");CompanionHttp.target("GET","http://100.101.102.103:8421/v1/valhalla/status");
   bad("GET","http://100.101.102.103:8421/v1/valhalla/route");bad("POST","http://100.101.102.103:8421/v1/valhalla/tile");bad("POST","http://10.0.0.5:8421/v1/valhalla/route");bad("POST","http://u:p@100.101.102.103:8421/v1/read");bad("POST","http://100.101.102.103:8421/v1/read?x=1");
+  ok(CompanionHttp.target("GET","http://100.101.102.103:8421/v1/keys").path.equals("/v1/keys"),"keys");bad("POST","http://100.101.102.103:8421/v1/keys");
   String[] seen=new String[2];
   String r=serve("HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: 13\\r\\n\\r\\n{\\"stores\\":[]}",seen);
   ok(r.equals("200|{\\"stores\\":[]}"),"length body: "+r);ok(seen[0].startsWith("POST /v1/read HTTP/1.1\\nHost: 100.101.102.103:8421\\nAuthorization: Bearer ${tok}\\n"),"request: "+seen[0]);ok(seen[1].equals("{\\"key\\":\\"gasweb\\"}"),"body sent");
