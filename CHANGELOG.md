@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.698 — 2026-12-31
+
+- API keys can now live on your Umbrel. Save them on the new Keys page of Gasket Companion 0.1.23, and Gasket fetches them over Tailscale once a day or when you tap Refresh keys in Settings, Connections. They're stored encrypted on the phone and work away from home. A key you type in Gasket is still used first.
+- EVgo, Chargeway and PlugShare prices: Gasket no longer contains those companies' app keys. A phone that has already used them usually keeps them. Otherwise add them on the Keys page; until then Gasket says which source it skipped.
+- Gasket Companion 0.1.23 closes a security hole: on some Umbrel versions, others on your network could reach the token and the sign-in browser without the Umbrel login. After updating it, press New token once and enter the new token in Gasket.
+- Bridge limits and closed bridges: more bridges over water are recognized when the state and the map name the road differently.
+
 ## 0.0.697 — 2026-12-31
 
 - Fixed: low bridges and weight limits listed under names like US ROUTE 1, US HIGHWAY 101 or IR 71 are now matched to US 1, US 101 and I-71 on the map. Some were only mentioned or missed before, such as the 11 ft 9 in bridge over US 1 in Milford, CT.
