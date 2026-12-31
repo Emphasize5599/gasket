@@ -135,7 +135,7 @@
   function logSetup() {
     if (P.setCents) P.setCents(S.roundCents);
     if (!window.FLog) return;
-    FLog.configure(S.debug ? S.logLevel : 0, N.saveLog ? { save: function (t) { N.saveLog(t); }, load: function () { return N.loadLog(); } } : null, [S.apiKey, S.nrelKey, S.ocmKey, S.fuelKey, S.hereKey, S.companionToken].concat(window.RoadClosuresUI ? RoadClosuresUI.secrets(S) : []).filter(function (k) { return k && k !== 'DEMO_KEY'; }));
+    FLog.configure(S.debug ? S.logLevel : 0, N.saveLog ? { save: function (t) { N.saveLog(t); }, load: function () { return N.loadLog(); } } : null, [S.apiKey, S.nrelKey, S.ocmKey, S.fuelKey, S.hereKey, S.companionToken].filter(function (k) { return k && k !== 'DEMO_KEY'; }));
     if(window.VisualDiagnostics)VisualDiagnostics.sync();
   }
   if(window.GasketStartup)GasketStartup.stage('Restoring diagnostic history…');
@@ -1191,7 +1191,7 @@
   function exportData(kind) {
     var d = { gasketData: 1, kind: kind, app: N.appVersion ? N.appVersion() : '', exported: new Date().toISOString(), blacklist: BL.list() };
     if (kind === 'all') {
-      var st = JSON.parse(JSON.stringify(S)); delete st.apiKey; delete st.nrelKey; delete st.ocmKey; delete st.fuelKey; delete st.hereKey; delete st.companionToken; delete st.roadKeys; delete st.blacklist;   // API keys and the companion token are never exported
+      var st = JSON.parse(JSON.stringify(S)); delete st.apiKey; delete st.nrelKey; delete st.ocmKey; delete st.fuelKey; delete st.hereKey; delete st.companionToken; delete st.blacklist;   // API keys and the companion token are never exported
       d.settings = st;
       var idx = (KV.get('trips', 'index') || {}).v || [];
       d.trips = idx.map(function (x) { var o = KV.get('trips', 'trip|' + x.id); return o ? { entry: x, t: o.t, trip: o.v } : null; }).filter(Boolean);
@@ -1463,7 +1463,7 @@
     Object.keys(st.dieselRisk || {}).forEach(function (k) { if (!S.dieselRisk[k]) { S.dieselRisk[k] = true; r.settings++; } });
     // other settings: only ones you've never set
     Object.keys(st).forEach(function (k) {
-      if (k === 'apiKey' || k === 'nrelKey' || k === 'ocmKey' || k === 'fuelKey' || k === 'hereKey' || k === 'companionToken' || k === 'roadKeys' || k === 'cars' || k === 'blacklist' || k === 'dieselRisk' || k === 'carId') return;
+      if (k === 'apiKey' || k === 'nrelKey' || k === 'ocmKey' || k === 'fuelKey' || k === 'hereKey' || k === 'companionToken' || k === 'cars' || k === 'blacklist' || k === 'dieselRisk' || k === 'carId') return;
       if (S[k] === undefined) { S[k] = st[k]; r.settings++; if (window.TripPrefs && TripPrefs.TOP_KEYS.indexOf(k) >= 0 && S.tripDefaults && S.tripDefaults.top && S.tripDefaults.top[k] === undefined) S.tripDefaults.top[k] = JSON.parse(JSON.stringify(st[k])); }
     });
     // saved trips you don't have
@@ -1626,7 +1626,6 @@
       '<div class="field"><div class="lbl">Use HERE for traffic forecasts<small>Optional alternative to Google website forecasts. Uses the shared HERE allowance; toll estimates remain independent.</small></div>' + sw('hereTraffic', S.hereTraffic === true).replace('<input ', '<input id="hereTraffic" ') + '</div>' +
       '<div class="field"><div class="lbl">HERE routing lookups this month<small class="keep">' + (N.hereCallsThisMonth ? N.hereCallsThisMonth() : 0) + ' used. Stops at this many (0 = no limit); traffic forecasts and toll lookups share this cap. Check your HERE account allowance.</small></div><input type="number" id="hereMonthlyCap" min="0" max="100000" step="100" value="' + (S.hereMonthlyCap == null ? 2000 : S.hereMonthlyCap) + '"></div>' +
       '<div class="field col"><div class="lbl">Car pictures key (optional)<small>Fuel API: pick one of your trim\'s factory colors under Edit and see your car in it. Demo keys show a large FUEL watermark on every picture (kept as is). Get one: <a href="#" data-url="https://fuelapi.com/demo">fuelapi.com</a>. Never logged or exported.</small></div><input type="password" id="fuelKey" autocomplete="off" spellcheck="false" value="' + esc(S.fuelKey || '') + '"></div>'  + '</div>';
-    h += window.RoadClosuresUI ? RoadClosuresUI.get(window.__app).settingsHtml() : '';
     h += '<div class="card"><h3>Station lists</h3>' +
       '<div class="field"><div class="lbl">Hidden stations<small class="keep" id="igCount">' + countOf(IG) + '</small></div><button class="btn tonal sm" id="igOpen">Manage</button></div>' +
       '<div class="field"><div class="lbl">Bad CITGO stations<small class="keep" id="blCount">' + countOf(BL) + '</small></div><button class="btn tonal sm" id="blOpen">Manage</button></div></div>';
@@ -1806,7 +1805,6 @@
     if ($('fuelKey')) { var fk = $('fuelKey').value.trim(); if (fk !== (S.fuelKey || '')) { S.fuelKey = fk; if (window.CarPics) CarPics.keyChanged(); } }
     if ($('companionUrl')) S.companionUrl = $('companionUrl').value.trim();
     if ($('companionToken')) S.companionToken = $('companionToken').value.trim();
-    if ($('roadKeys')) RoadClosuresUI.get(window.__app).settingsSave(document);
     // 0.0.639: Trip defaults (buffer, savings, detour, …) are edited in the trip template (tripui.js openTemplate)
     pg.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
       var k = cb.dataset.k;

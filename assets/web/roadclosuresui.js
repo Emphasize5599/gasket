@@ -1,23 +1,21 @@
-/* Published road closures in the app: the one shared reader, looking again when the answer is old, the words on the pages, and the free
- * state keys in Settings. The rules are in roadclosures.js, the lists in roadfeeds.js; docs/ROAD_UPDATES.md. */
+/* Published road closures in the app: the one shared reader, looking again when the answer is old, and the words on the
+ * pages. The state keys are the home companion's (StateKeys: has(name)); the page never sees one. The rules are in roadclosures.js, the lists in roadfeeds.js; docs/ROAD_UPDATES.md. */
 (function (root) {
   'use strict';
   var OLD_MS = 30 * 60000;      // after this long the lists are read again when a trip is open
   function create(A) {
     var esc = A.esc, live = null, trying = new WeakMap(), D = root.RoadClosures, F = root.RoadFeeds;
-    function get(url, header) {
-      var native = root.Native; if (native && native.roadList) return root.__trip.call('roadList', url, header || '');
-      return header ? Promise.resolve({ error: 'This version of Gasket can’t send that key.' }) : root.__trip.call('fetchJson', url);
-    }
+    function get(url, header, key) { return A.N && A.N.roadList ? root.__trip.call('roadList', url, header, key) : Promise.resolve({ error: 'This version of the app can’t read them' }); }
+    function has(key) { var K = root.StateKeys; try { return !!(K && K.has(key)); } catch (e) { return false; } }
     /** What truckroute.js asks: {look(line, pieces, clock, rig)}; null without the state outlines, and the route then says it wasn't checked. */
     function io() {
       if (!D || !F || !(root.Limits && root.Limits.stateAt)) return null;
-      return live || (live = D.open({ stateAt: root.Limits.stateAt, reader: F.reader({ get: get, keys: function () { return A.S.roadKeys || {}; }, log: function (t, d) { if (root.FLog) FLog.warn('roads', t, d); } }) }));
+      return live || (live = D.open({ stateAt: root.Limits.stateAt, reader: F.reader({ get: get, has: has, log: function (t, d) { if (root.FLog) FLog.warn('roads', t, d); } }) }));
     }
     function old(at) { return !at || Date.now() - at > OLD_MS; }
     /** One saved line again. o: {shape points, roads (slim), clock, rig, avoided} -> the same parts a new route keeps; null when nothing could be read. */
     async function again(o) {
-      var x = io(); if (!x) return null; var T = root.TruckRoute, line = T.measure(o.pts), r = await x.look(line, D.fat(o.roads), o.clock, o.rig);
+      var x = io(); if (!x) return null; var T = root.TruckRoute, line = T.measure(o.pts), r = await x.look(line, D.fat(o.roads), o.clock, T.rig(o.rig).sizes);
       if (!r.states.read.length && r.states.failed.length) return null;
       return { checked: r.checked, at: r.at, states: r.states, on: r.on.map(function (h) { return h.bridge; }), limits: r.limits.map(function (h) { return h.bridge; }), avoided: o.avoided || [], again: true };
     }
@@ -42,16 +40,7 @@
       var x = trying.get(raw), say = D ? D.covered(v.states) : ['Road closures weren’t looked for.'];
       h += '<p class="small" data-truck-live-states>' + esc(say.join(' ')) + (v.at ? ' Last read: ' + esc(when(v.at)) + '.' : '') + (busy(raw) ? ' <span role="status">Reading them again…</span>' : x && x.failed ? ' They couldn’t be read again just now.' : '') + '</p>'; return h;
     }
-
-    // ---------- Settings ----------
-    function settingsHtml() {
-      var K = A.S.roadKeys || {}; return '<div class="card" id="roadKeys"><h3>Road closure keys</h3><p class="lead small keep">Truck and bus routes go around roads that states report as closed. ' + (F ? F.SOURCES.reduce(function (l, s) { s.st.forEach(function (x) { if (!s.extra && l.indexOf(x) < 0) l.push(x); }); return l; }, []).length : 'Some') + ' states need no key. These need a free one. All are optional. Keys aren’t logged or put in shared exports. They haven’t been tried with a real key yet: after you add one, plan a truck route there and check Hazards.</p>' +
-        (F ? F.KEYED.map(function (s) { return '<div class="field col"><div class="lbl">' + esc(s.name) + '<small>' + (s.hint ? 'Type it as ' + esc(s.hint) + '. ' : '') + '<a href="#" data-url="' + esc(s.page) + '">Get a key</a></small></div><input type="password" id="roadKey_' + s.key + '" data-road-key="' + s.key + '" aria-label="' + esc(s.name) + ' key" autocomplete="off" spellcheck="false" value="' + esc(K[s.key] || '') + '"></div>'; }).join('') : '') + '</div>';
-    }
-    function settingsSave(host) { var o = {}; host.querySelectorAll('[data-road-key]').forEach(function (i) { var v = i.value.trim(); if (v) o[i.dataset.roadKey] = v; }); if (Object.keys(o).length) A.S.roadKeys = o; else delete A.S.roadKeys; }
-    return { io: io, old: old, again: again, refresh: refresh, busy: busy, when: when, alertHtml: alertHtml, moreHtml: moreHtml, settingsHtml: settingsHtml, settingsSave: settingsSave };
+    return { io: io, old: old, again: again, refresh: refresh, busy: busy, when: when, alertHtml: alertHtml, moreHtml: moreHtml };
   }
-  /** The keys, for the debug log's redaction list. */
-  function secrets(S) { return Object.keys(S && S.roadKeys || {}).map(function (k) { return S.roadKeys[k]; }); }
-  root.RoadClosuresUI = { create: create, secrets: secrets, get: function (A) { return this.one || (this.one = create(A)); } };
+  root.RoadClosuresUI = { create: create, get: function (A) { return this.one || (this.one = create(A)); } };
 })(typeof window === 'undefined' ? globalThis : window);

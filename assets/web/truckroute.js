@@ -170,6 +170,7 @@
     if (typeof r.hazmat !== 'boolean') out.assumed.push('no hazmat');
     if (!out.ok) return out;
     out.load = { weightLb: v.weightLb }; if (r.semi === true && !r.bus) out.load.semi = true; else if (r.towing === true) out.load.towing = true; if (r.axles > 2) out.load.axles = r.axles;      // which weight limit on a sign is this rig's
+    out.sizes = Object.assign({ heightIn: h }, v);      // for limits at road works, in signs' own units
     // No size is rounded up (the owner's decision, 2026-12-23). Each is rounded as Valhalla rounds the signs, so a rig exactly
     // at a limit passes: an 8'6" sign is stored as 2.59 m, and 102 in rounded up (2.60) was refused by every one of them
     // (docs/TRUCK_ROUTES_AND_WIND.md). One inch, one foot or 100 lb over is still refused.
@@ -521,7 +522,7 @@
     if (!r.pieces) r.pieces = await S.trace(r, c.R.options);
     if (r.pieces && !r.guided && (r.straightened = await steady(S, r, r.pieces, c.R.options, tollFree, c.opt))) r.pieces = await S.trace(r, c.R.options);
     timed(c.io, r, c.opt); r.low = c.B ? low().check(c.B, r.line, r.pieces, c.needCm) : null; r.rail = c.RB ? rails(c.RB, r.line, r.pieces, c.needCm) : null; r.load = c.W ? weights().check(c.W, r.line, r.pieces, c.R.load) : null; r.shut = c.C ? closed().check(c.C, r.line, r.pieces) : null;
-    r.live = c.L ? await c.L.look(r.line, r.pieces, Object.assign({ minutes: r.minutes }, c.clock), c.R) : null;      // published road closures, on their own terms (roadclosures.js); shares offClosed
+    r.live = c.L ? await c.L.look(r.line, r.pieces, Object.assign({ minutes: r.minutes }, c.clock), c.R.sizes) : null;      // published road closures, on their own terms (roadclosures.js); shares offClosed
     var under = (r.low ? r.low.under : []).concat(r.load ? r.load.over : []).map(function (h) { return { h: h, pts: [at(r.line, h.d - 20), at(r.line, h.d + 20)] }; }).concat((r.rail ? r.rail.low : []).map(function (h) { return { h: h, pts: rail().spots(r.line, h, at) }; }));
     if (under.length) {      // off the lower road, 20 m either side of the bridge: at the bridge itself the router may take the road on top
       var fresh = 0, n = 0; under.forEach(function (u) { (u.h.bridge.weight ? c.heavyMet : u.h.bridge.kind ? c.railMet : c.met).set(u.h.bridge.id, u.h.bridge); u.pts.forEach(function (p) { if (!S.avoid.some(function (q) { return hav(p, q) < 5; })) { S.avoid.push(p); fresh++; } }); });

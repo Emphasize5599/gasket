@@ -15,7 +15,7 @@
 
   /* says: false = a list that never says "closed" (only "unknown"), so its silence means nothing; those aren't read.
    * extra: read as well, but the state doesn't count as checked for it. box: only when the route comes through [S, W, N, E].
-   * key: the name of the free key it needs; send: how the key goes along. off: why it isn't used until the owner says so. */
+   * send: the request header a key goes in. off: why it isn't used until the owner says so. */
   var SOURCES = [
     { id: 'wi', st: ['WI'], as: 'wzdx', url: 'https://511wi.gov/api/wzdx' },
     { id: 'ks', st: ['KS'], as: 'wzdx', url: 'https://kscars.kandrive.gov/carsapi_v1/api/wzdx' },
@@ -43,26 +43,36 @@
     SOURCES.push({ id: 'ca' + d[0], st: ['CA'], as: 'caltrans', box: d.slice(1), url: cal(d[0]) + 'lcs/lcsStatusD' + two(d[0]) + '.json' });
     if ([4, 5, 12].indexOf(d[0]) < 0) SOURCES.push({ id: 'cc' + d[0], st: ['CA'], as: 'chains', extra: true, box: d.slice(1), url: cal(d[0]) + 'cc/ccStatusD' + two(d[0]) + '.json' });
   });
-  /* With a free key. None of these has been read with a real one: the address and the way the key goes along are what the federal list or
-   * the server's own refusal says (docs/ROAD_UPDATES.md). Order: how much each should add for trucks. */
+  /* With a free key. The keys are on the owner's Umbrel and the phone's own copy, never here: @KEY@ is filled in by the app's Java side
+   * (@BASIC@: user name and password). key: the name it has there. None of these has been read with a real key: the address and the way the
+   * key goes along are the federal list's, the state's own pages or the server's refusal (docs/ROAD_UPDATES.md).
+   * backup: used only when that other list wasn't read, for a key that opens just the work zones. guess: nobody has seen this list's
+   * shape, only read about it, so what it says warns and never moves a route. */
   var KEYED = [
-    { id: 'tx', st: ['TX'], as: 'wzdx', key: 'TX', name: 'Texas (DriveTexas)', url: 'https://api.drivetexas.org/api/conditions.wzdx.geojson?key=@KEY@', page: 'https://api.drivetexas.org/' },
-    { id: 'wy', st: ['WY'], as: 'wzdx', key: 'WY', name: 'Wyoming (WYDOT)', url: 'https://sdx-service.trihydro.com/api/wz/cwz-feed?postalAbbreviation=wy', send: 'Authorization: Bearer @KEY@', page: 'https://sdx.trihydro.com/' },
-    { id: 'oh', st: ['OH'], as: 'wzdx', key: 'OH', name: 'Ohio (OHGO)', url: 'https://publicapi.ohgo.com/api/work-zones/wzdx/4.2?api-key=@KEY@', page: 'https://publicapi.ohgo.com/accounts/registration' },
-    { id: 'co', st: ['CO'], as: 'wzdx', key: 'CO', name: 'Colorado (COtrip)', url: 'https://data.cotrip.org/api/v1/cwz?apiKey=@KEY@', page: 'https://manage-api.cotrip.org/subscriber/subscription' },
-    { id: 'az', st: ['AZ'], as: 'castle', key: 'AZ', name: 'Arizona (AZ511)', url: 'https://az511.com/api/v2/get/event?format=json&key=@KEY@', page: 'https://az511.com/developers/doc' },
-    { id: 'ga', st: ['GA'], as: 'castle', key: 'GA', name: 'Georgia (511GA)', url: 'https://511ga.org/api/v2/get/event?format=json&key=@KEY@', page: 'https://511ga.org/developers/doc' },
-    { id: 'nc', st: ['NC'], as: 'wzdx', key: 'NC', name: 'North Carolina (DriveNC)', url: 'https://www.drivenc.gov/api/wzdx?key=@KEY@', page: 'https://www.drivenc.gov/developers/doc' },
-    { id: 'va', st: ['VA'], as: 'wzdx', key: 'VA', name: 'Virginia (SmarterRoads)', url: 'https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/workzone/workZoneJSON/current/workZone.json?token=@KEY@', page: 'https://smarterroads.vdot.virginia.gov/register' },
-    { id: 'il3', st: ['IL'], as: 'wzdx', key: 'IL', name: 'Illinois (IDOT)', extra: true, url: 'https://wzad-idot.illinois.gov/cwz/01.00?api_key=@KEY@', page: 'https://wzad-idot.illinois.gov/cwz/api-key/' },
-    { id: 'ny', st: ['NY'], as: 'wzdx', key: 'NY', name: 'New York (NYSDOT)', url: 'https://nysdot.carsprogram.org/carsapi_v1/api/wzdx', send: 'Authorization: Basic @BASIC@', hint: 'user name:password', page: 'https://docs.google.com/forms/d/e/1FAIpQLScnYcXUYMvsfsVw5pBs2l_oZCqczxaepFVlgEJAP4aP3aASjw/viewform' },
-    { id: 'ut', st: ['UT'], as: 'castle', key: 'UT', name: 'Utah (UDOT Traffic)', url: 'https://www.udottraffic.utah.gov/api/v2/get/event?format=json&key=@KEY@', page: 'https://www.udottraffic.utah.gov/developers/doc' },
-    { id: 'nv', st: ['NV'], as: 'castle', key: 'NV', name: 'Nevada (NVroads)', url: 'https://www.nvroads.com/api/v2/get/event?format=json&key=@KEY@', page: 'https://www.nvroads.com/developers/doc' },
-    { id: 'or', st: ['OR'], as: 'wzdx', key: 'OR', name: 'Oregon (ODOT)', url: 'https://api.odot.state.or.us/WZDx/v4.0/Workzones', send: 'Ocp-Apim-Subscription-Key: @KEY@', page: 'https://apiportal.odot.state.or.us/' },
-    { id: 'mi', st: ['MI'], as: 'wzdx', key: 'MI', name: 'Michigan (MDOT)', url: 'https://mdotridedata.state.mi.us/api/v1/organization/michigan_department_of_transportation/dataset/work_zone_information/query?limit=200&_format=json', send: 'api_key: @KEY@', page: 'https://www.michigan.gov/mdot/travel/safety/efforts/its/its-data' },
-    { id: 'pa', st: ['PA'], as: 'wzdx', key: 'PA', name: 'Pennsylvania Turnpike', extra: true, url: 'https://atms.paturnpike.com/api/WZDxWorkZoneFeed?api_key=@KEY@', page: 'https://datahub.transportation.gov/d/69qe-yiui' },
-    { id: 'il4', st: ['IL'], as: 'wzdx', key: 'ILT', name: 'Illinois Tollway', extra: true, url: 'https://tims2go.tollway.state.il.us/wzdx/v4.2?api_key=@KEY@', page: 'https://tims2go.tollway.state.il.us/' },
-    { id: 'ma', st: ['MA'], as: 'wzdx', key: 'MA', name: 'Massachusetts (MassDOT)', url: 'https://api.massdot-swzm.com/api/v1/cwz/work-zone-feed', send: 'Authorization: Bearer @KEY@', page: 'https://api-app.massdot-swzm.com/' }
+    { id: 'tx', st: ['TX'], as: 'texas', key: 'txdot', url: 'https://api.drivetexas.org/api/conditions.geojson?key=@KEY@' },
+    { id: 'tx2', st: ['TX'], as: 'wzdx', key: 'txdot', backup: 'tx', url: 'https://api.drivetexas.org/api/conditions.wzdx.geojson?key=@KEY@' },
+    { id: 'wy', st: ['WY'], as: 'wzdx', key: 'wydot', url: 'https://sdx-service.trihydro.com/api/wz/cwz-feed?postalAbbreviation=wy', send: 'Authorization: Bearer @KEY@' },
+    { id: 'oh', st: ['OH'], as: 'wzdx', key: 'ohgo', url: 'https://publicapi.ohgo.com/api/work-zones/wzdx/4.2?api-key=@KEY@' },
+    { id: 'oh2', st: ['OH'], as: 'ohgo', key: 'ohgo', url: 'https://publicapi.ohgo.com/api/v1/incidents?page-all=true&api-key=@KEY@' },
+    { id: 'co', st: ['CO'], as: 'wzdx', key: 'cotrip', url: 'https://data.cotrip.org/api/v1/cwz?apiKey=@KEY@' },
+    { id: 'co2', st: ['CO'], as: 'cotrip', key: 'cotrip', extra: true, guess: true, url: 'https://data.cotrip.org/api/v1/incidents?apiKey=@KEY@' },
+    { id: 'nc', st: ['NC'], as: 'castle', key: 'ncdot', url: 'https://www.drivenc.gov/api/v2/get/event?format=json&key=@KEY@' },
+    { id: 'nc2', st: ['NC'], as: 'wzdx', key: 'ncdot', backup: 'nc', url: 'https://www.drivenc.gov/api/wzdx?key=@KEY@' },
+    { id: 'va', st: ['VA'], as: 'wzdx', key: 'vdot', url: 'https://data.511-atis-ttrip-prod.iteriscloud.com/smarterRoads/workzone/workZoneJSON/current/workZone.json?token=@KEY@' },
+    { id: 'il3', st: ['IL'], as: 'wzdx', key: 'idot', extra: true, url: 'https://wzad-idot.illinois.gov/cwz/01.00?api_key=@KEY@' },
+    { id: 'ny', st: ['NY'], as: 'wzdx', key: 'nysdot', url: 'https://nysdot.carsprogram.org/carsapi_v1/api/wzdx', send: 'Authorization: Basic @BASIC@' },
+    { id: 'or', st: ['OR'], as: 'wzdx', key: 'odot-or', url: 'https://api.odot.state.or.us/WZDx/v4.0/Workzones', send: 'Ocp-Apim-Subscription-Key: @KEY@' },
+    { id: 'mi', st: ['MI'], as: 'wzdx', key: 'mdot', url: 'https://mdotridedata.state.mi.us/api/v1/organization/michigan_department_of_transportation/dataset/work_zone_information/query?limit=200&_format=json', send: 'api_key: @KEY@' },
+    { id: 'pa', st: ['PA'], as: 'wzdx', key: 'paturnpike', extra: true, url: 'https://atms.paturnpike.com/api/WZDxWorkZoneFeed?api_key=@KEY@' },
+    { id: 'il4', st: ['IL'], as: 'wzdx', key: 'iltollway', extra: true, url: 'https://tims2go.tollway.state.il.us/wzdx/v4.2?api_key=@KEY@' },
+    { id: 'ma', st: ['MA'], as: 'wzdx', key: 'massdot', url: 'https://api.massdot-swzm.com/api/v1/cwz/work-zone-feed', send: 'Authorization: Bearer @KEY@' },
+    { id: 'bay', st: ['CA'], as: 'open511', key: 'mtc511', extra: true, box: [36.8, -123.6, 38.9, -121.2], url: 'https://api.511.org/traffic/events?format=json&api_key=@KEY@' },
+    { id: 'nps', st: ['*'], as: 'wzdx', key: 'nps', extra: true, url: 'https://developer.nps.gov/api/v1/roadevents?limit=1000&api_key=@KEY@' },
+    // the same software as North Carolina's, with a free key of their own
+    { id: 'az', st: ['AZ'], as: 'castle', key: 'adot', url: 'https://az511.com/api/v2/get/event?format=json&key=@KEY@' },
+    { id: 'ga', st: ['GA'], as: 'castle', key: 'gdot', url: 'https://511ga.org/api/v2/get/event?format=json&key=@KEY@' },
+    { id: 'ut', st: ['UT'], as: 'castle', key: 'udot', url: 'https://www.udottraffic.utah.gov/api/v2/get/event?format=json&key=@KEY@' },
+    { id: 'nv', st: ['NV'], as: 'castle', key: 'nvdot', url: 'https://www.nvroads.com/api/v2/get/event?format=json&key=@KEY@' }
   ];
   /* These work without a key, but the state gives no terms for them, or terms that don't fit. Not used until the owner decides:
    * delete `off` to use one. */
@@ -179,26 +189,52 @@
         var e = String(a.EventType || ''); return event(src, { id: src.id + ':' + (a.ID || a.SourceId), type: /accident|incident/i.test(e) ? 'incident' : WEATHER.test(e + ' ' + a.Description) ? 'weather' : 'work', roads: [a.RoadwayName], dir: dir(a.DirectionOfTravel), geo: g.geo, pts: g.pts, start: ms(a.StartDate), end: ms(a.PlannedEndDate), updated: u, part: !!a.Recurrence || !!a.RecurrenceSchedules && a.RecurrenceSchedules.length > 0, text: a.Description });
       }), at: at };
     },
+    /** DriveTexas, everything on its map. The first line of a description is one of its own set phrases: "The roadway is closed". */
+    texas: function (j, src) {
+      if (!j || !Array.isArray(j.features)) throw Error('not a closure list');
+      return { at: null, events: each(j.features, function (f) {
+        var a = f.properties, d = String(a.description || ''), said = clean(d.split(/(?:<br ?\/?>\s*){2,}/)[0]).replace(/^- /, ''); if (!/roadway is closed|main ?lanes closed|all (main ?)?lanes closed|road(way)? closed|bridge (is )?closed/i.test(said) || /frontage road only/i.test(said)) return null;
+        return shape(f.geometry).map(function (g, i) { return event(src, { id: src.id + ':' + a.GLOBALID + (i ? '/' + i : ''), type: /flood|ice|snow|fire|weather/i.test(a.type || '') ? 'weather' : /accident|incident|crash|hazard/i.test(a.type || '') ? 'incident' : 'work', roads: [texan(a.RTE_NM), a.RDWAY_NM], dir: String(a.TRVL_DRCT_CD || '').length === 2 ? 'both' : dir(a.TRVL_DRCT_CD), geo: g.geo, pts: g.pts, start: ms(a.startTime), end: ms(a.endTime), startSure: /^(closure|flood|accident|damage)/i.test(a.type || ''), part: /alternat|intermittent/i.test(d), text: [said, d.slice(said.length)].join('. ') }); });
+      }) };
+    },
+    /** Ohio's incidents, by its own description of them. */
+    ohgo: function (j, src) {
+      var L = j && (j.Results || j.results); if (!Array.isArray(L)) throw Error('not a list of incidents'); if ((j.TotalPageCount || j.totalPageCount || 1) > 1) throw Error('only part of the list came');
+      return { at: ms(j.LastUpdated || j.lastUpdated), events: each(L, function (x) {
+        var a = low(x), c = low(a.roadclosuredetails || {}); if (!/^closed$/i.test(String(a.roadstatus || '').trim())) return null; var g = shape({ type: 'LineString', coordinates: c.polyline || [] })[0] || shape({ type: 'MultiPoint', coordinates: [c.closurestartlocation, c.closureendlocation].filter(Boolean) })[0] || shape({ type: 'Point', coordinates: [a.longitude, a.latitude] })[0]; if (!g) return null;
+        return event(src, { id: src.id + ':' + a.id, type: WEATHER.test(a.category + ' ' + a.description) ? 'weather' : 'incident', roads: [a.routename], dir: dir(a.direction), geo: g.geo, pts: g.pts, startSure: true, began: true, text: [a.category, a.location, a.description].filter(Boolean).join('. ') });
+      }) };
+    },
+    cotrip: function (j, src) {
+      if (!j || !Array.isArray(j.features)) throw Error('not a list of incidents');
+      return { at: null, events: each(j.features, function (f) { var a = f.properties, t = clean(a.travelerInformationMessage); if (!SHUT.test(t) || !/clos/i.test(t)) return null; return shape(f.geometry).map(function (g, i) { return event(src, { id: src.id + ':' + a.id + (i ? '/' + i : ''), type: WEATHER.test(t) ? 'weather' : 'incident', roads: [a.routeName], dir: dir(a.direction), geo: g.geo, pts: g.pts, start: ms(a.startTime), updated: ms(a.lastUpdated), text: t }); }); }) };
+    },
+    /** Open511, a public format; the Bay Area's list. */
+    open511: function (j, src) {
+      if (!j || !Array.isArray(j.events)) throw Error('not a list of events');
+      return { at: ms(j.meta && j.meta.updated), events: each(j.events, function (a) {
+        if (a.status && !/^active$/i.test(a.status)) return null; var R = (a.roads || []).filter(function (r) { return /^closed$/i.test(r.state || ''); }); if (!R.length) return null; var iv = String(((a.schedule || {}).intervals || [])[0] || '').split('/'), G = a.closure_geography || a.geography; if (Array.isArray(G)) G = G[0];
+        return shape(G).map(function (g, i) { return event(src, { id: src.id + ':' + a.id + (i ? '/' + i : ''), type: /incident/i.test(a.event_type) ? 'incident' : /weather|road_condition/i.test(a.event_type) ? 'weather' : 'work', roads: R.map(function (r) { return r.name; }), dir: R.length === 1 ? dir(R[0].direction) : '', geo: g.geo, pts: g.pts, start: ms(iv[0]), end: ms(iv[1]), updated: ms(a.updated), part: ((a.schedule || {}).intervals || []).length > 1 || !!(a.schedule || {}).recurring_schedules, text: a.headline }); });
+      }) };
+    },
     arkansas: function (j, src) {
       if (!j || !Array.isArray(j.features)) throw Error('not a closure list');
       return { at: null, events: each(j.features, function (f) { var a = f.properties; return shape(f.geometry).map(function (g, i) { return event(src, { id: src.id + ':' + a.gid + (i ? '/' + i : ''), type: /flood|weather|water|ice/i.test(a.reason_name || '') ? 'weather' : /accident|crash/i.test(a.reason_name || '') ? 'incident' : 'work', roads: [(a.route_type === 'Interstate' ? 'I-' : a.route_type === 'US' ? 'US ' : 'AR ') + a.route], dir: dir(a.travel_direction_name), geo: g.geo, pts: g.pts, start: ms(String(a.date_closed || '').replace(' at ', ' ')), text: [a.reason_name, a.description, a.travel_impact].filter(Boolean).join('. ') }); }); }) };
     }
   };
+  function low(o) { var r = {}; Object.keys(o || {}).forEach(function (k) { r[k.toLowerCase()] = o[k]; }); return r; }
+  /** TxDOT's IH0410, US0175, BI0020F (a business road of I-20): as on the signs. */
+  function texan(n) { var m = /^(IH|US|SH|FM|RM|SL|SS|BI|BU|BS|BF|PR|RE)0*(\d+)-?([A-Z]*)$/.exec(String(n || '').toUpperCase().replace(/\s/g, '')); if (!m) return n || ''; var B = { BI: 'I-', BU: 'US ', BS: 'SH ', BF: 'FM ' }[m[1]]; return B ? 'Business ' + B + m[2] : ({ IH: 'I-', SL: 'Loop ', SS: 'Spur ' }[m[1]] || m[1] + ' ') + m[2]; }
   function features(j) { if (!j || !Array.isArray(j.features)) throw Error(j && j.error && j.error.message || 'not a list'); if (j.exceededTransferLimit) throw Error('only part of the list came'); return j.features; }
   /** body: the answer as text. -> {at: when the list was made or null, events, silent}. Throws when it isn't such a list. */
-  function read(src, body) { var j = JSON.parse(body); if (typeof j === 'string') j = JSON.parse(j); return READ[src.as](j, src); }      // New Jersey's is text inside text
+  function read(src, body) { var j = JSON.parse(String(body).replace(/^\ufeff/, '')); if (typeof j === 'string') j = JSON.parse(j); if (src.as === 'wzdx' && Array.isArray(j)) j = j[0]; var r = READ[src.as](j, src); if (src.guess) r.events.forEach(function (e) { e.doubt = true; }); return r; }      // New Jersey's is text inside text, Michigan's a list of one
 
   // ---------- reading what a route needs ----------
   function inBox(b, pts) { return pts.some(function (p) { return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]; }); }
-  /** The lists for a route. pts: spots along it; states: the states they are in; keys: {TX: '…'} */
-  function pick(states, pts, keys) { return SOURCES.concat(KEYED, WAITING).filter(function (s) { return !s.off && (!s.key || keys && keys[s.key]) && s.st.some(function (x) { return states.indexOf(x) >= 0; }) && (!s.box || inBox(s.box, pts)); }); }
-  function b64(s) { return typeof btoa === 'function' ? btoa(unescape(encodeURIComponent(s))) : Buffer.from(s, 'utf8').toString('base64'); }
-  function ask(src, keys) {
-    var k = src.key ? String(keys[src.key] || '').trim() : '', url = src.url.replace('@KEY@', encodeURIComponent(k));
-    return { url: url, header: src.send ? src.send.replace('@KEY@', k).replace('@BASIC@', function () { return b64(k); }).replace(/[\r\n]/g, '') : '' };
-  }
+  /** The lists for a route. pts: spots along it; states: the states they are in; has(name): is there such a key? */
+  function pick(states, pts, has) { return SOURCES.concat(KEYED, WAITING).filter(function (s) { return !s.off && (!s.key || has && has(s.key)) && s.st.some(function (x) { return x === '*' || states.indexOf(x) >= 0; }) && (!s.box || inBox(s.box, pts)); }); }
   /**
-   * io: {get(url, header) -> {body} or {error, status}, keys(), now(), log(text, data)}. One reader is shared by all of the app, so
+   * io: {get(url, header, key) -> {body} or {error, status}, has(key), now(), log(text, data)}. One reader is shared by all of the app, so
    * the legs of a trip don't ask twice. An answer is used for ten minutes and never after: a list that can't be read again
    * counts as not read, whatever was known before.
    */
@@ -206,19 +242,20 @@
     var kept = {}, line = [], busy = 0; function now() { return io.now ? io.now() : Date.now(); }
     function turn() { while (busy < ATONCE && line.length) { busy++; line.shift()(); } }
     function load(src) {
-      var keys = io.keys ? io.keys() : {}, q = ask(src, keys), old = kept[src.id]; if (old && old.url === q.url && old.header === q.header && (!old.done || now() - old.done < (old.ok ? FRESH_MS : FAILED_MS))) return old.job;
-      var x = kept[src.id] = { url: q.url, header: q.header, done: 0, ok: false };
-      x.job = new Promise(function (ok) { line.push(ok); turn(); }).then(function () { return io.get(q.url, q.header); }).then(function (r) {
+      var old = kept[src.id]; if (old && (!old.done || now() - old.done < (old.ok ? FRESH_MS : FAILED_MS))) return old.job;
+      var x = kept[src.id] = { done: 0, ok: false };
+      x.job = new Promise(function (ok) { line.push(ok); turn(); }).then(function () { return io.get(src.url, src.send || '', src.key || ''); }).then(function (r) {
         if (!r || r.error || !r.body) throw Object.assign(Error(r && r.error || 'no answer'), { status: r && r.status });
         var got = read(src, r.body); x.ok = true; return { src: src, ok: true, read: now(), at: got.at, events: got.events, silent: !!got.silent };
-      }).catch(function (e) { if (io.log) io.log('Road closure list not read', { list: src.id, status: e && e.status || null, reason: String(e && e.message || e).slice(0, 120).split(q.url).join('') }); return { src: src, ok: false, status: e && e.status || null, events: [] }; })
+      }).catch(function (e) { if (io.log) io.log('Road closure list not read', { list: src.id, status: e && e.status || null, reason: String(e && e.message || e).slice(0, 120) }); return { src: src, ok: false, status: e && e.status || null, events: [] }; })
         .then(function (r) { x.done = now(); busy--; turn(); return r; });
       return x.job;
     }
     /** Every list for these states, each given WAIT_MS at most; a slow one goes on loading for the next question. */
     async function look(states, pts, wait) {
-      var list = pick(states, pts, io.keys ? io.keys() : {}), timer, stop = new Promise(function (ok) { timer = setTimeout(function () { ok(null); }, wait || WAIT_MS); });
+      var list = pick(states, pts, io.has), timer, stop = new Promise(function (ok) { timer = setTimeout(function () { ok(null); }, wait || WAIT_MS); });
       var got = await Promise.all(list.map(function (s) { return Promise.race([load(s), stop]).then(function (r) { return r || { src: s, ok: false, slow: true, events: [] }; }); })); clearTimeout(timer);
+      got = got.filter(function (l) { return !l.src.backup || !got.some(function (x) { return x.src.id === l.src.backup && x.ok; }); });
       return { lists: got, states: cover(states, got, now()) };
     }
     return { look: look, forget: function () { kept = {}; } };
@@ -228,11 +265,11 @@
   function stale(l, t) { return !!(l.ok && l.at && t - l.at > OLD_MS); }
   function cover(states, lists, t) {
     var out = { read: [], failed: [], none: [] }; states.forEach(function (st) {
-      var mine = lists.filter(function (l) { return !l.src.extra && l.src.st.indexOf(st) >= 0; });
+      var mine = lists.filter(function (l) { return !l.src.extra && l.src.st.indexOf(st) >= 0 && (l.ok || !lists.some(function (x) { return x.src.backup === l.src.id && x.ok; })); });
       (!mine.length ? out.none : mine.every(function (l) { return l.ok && !l.silent && !stale(l, t); }) ? out.read : mine.every(function (l) { return l.silent; }) ? out.none : out.failed).push(st);
     }); return out;
   }
 
-  var api = { SOURCES: SOURCES, KEYED: KEYED, WAITING: WAITING, read: read, pick: pick, ask: ask, reader: reader, cover: cover, stale: stale, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, dir: dir, limit: limit };
+  var api = { SOURCES: SOURCES, KEYED: KEYED, WAITING: WAITING, read: read, pick: pick, texan: texan, reader: reader, cover: cover, stale: stale, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, dir: dir, limit: limit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RoadFeeds = api;
 })(typeof window === 'undefined' ? globalThis : window);

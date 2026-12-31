@@ -1643,12 +1643,30 @@ public class MainActivity extends Activity {
             "cwwp2.dot.ca.gov", "api.drivetexas.org", "sdx-service.trihydro.com", "publicapi.ohgo.com", "data.cotrip.org", "az511.com", "511ga.org",
             "www.drivenc.gov", "data.511-atis-ttrip-prod.iteriscloud.com", "wzad-idot.illinois.gov", "nysdot.carsprogram.org",
             "www.udottraffic.utah.gov", "www.nvroads.com", "api.odot.state.or.us", "mdotridedata.state.mi.us", "atms.paturnpike.com",
-            "tims2go.tollway.state.il.us", "api.massdot-swzm.com", "layers.idrivearkansas.com", "services1.arcgis.com"};
+            "tims2go.tollway.state.il.us", "api.massdot-swzm.com", "api.511.org", "developer.nps.gov",
+            "layers.idrivearkansas.com", "services1.arcgis.com"};
+    /** Which server each state key may go to, and no other. */
+    private static final String[] ROAD_KEYS = {"txdot api.drivetexas.org", "wydot sdx-service.trihydro.com", "ohgo publicapi.ohgo.com", "cotrip data.cotrip.org", "ncdot www.drivenc.gov",
+            "vdot data.511-atis-ttrip-prod.iteriscloud.com", "idot wzad-idot.illinois.gov", "nysdot nysdot.carsprogram.org",
+            "odot-or api.odot.state.or.us", "mdot mdotridedata.state.mi.us", "paturnpike atms.paturnpike.com", "iltollway tims2go.tollway.state.il.us",
+            "massdot api.massdot-swzm.com", "mtc511 api.511.org", "nps developer.nps.gov", "adot az511.com", "gdot 511ga.org",
+            "udot www.udottraffic.utah.gov", "nvdot www.nvroads.com"};
     private static final int ROAD_MAX = 12000000;   // Los Angeles' list is 8.4 MB before compression
 
-    /** One state's list. header: "Name: value" for a key that doesn't go in the address, or "". A redirect is refused, so a key
-     *  never goes to another server. */
-    private String getRoadList(String url, String header) throws Exception {
+    /** A state key by its name, or null (for New York "user:password"). Stand-in: the home companion's copy on the phone answers this. */
+    private String stateKey(String id) { return null; }
+
+    /** One state's list. header: "Name: value" for a key that doesn't go in the address, or "". keyId: the state key that
+     *  replaces @KEY@ (or @BASIC@) here, so the page never sees it. A redirect is refused, so a key never goes to another server. */
+    private String getRoadList(String url, String header, String keyId) throws Exception {
+        if (keyId != null && !keyId.isEmpty()) {
+            if (!java.util.Arrays.asList(ROAD_KEYS).contains(keyId + " " + Uri.parse(url).getHost())) throw new Exception("Key not allowed here");
+            String key = stateKey(keyId);
+            if (key == null || key.trim().isEmpty()) throw new Exception("No key");
+            key = key.trim().replaceAll("[\\r\\n]", "");
+            url = url.replace("@KEY@", java.net.URLEncoder.encode(key, "UTF-8"));
+            if (header != null) header = header.replace("@KEY@", key).replace("@BASIC@", android.util.Base64.encodeToString(key.getBytes("UTF-8"), android.util.Base64.NO_WRAP));
+        }
         if (!hostAllowed(url, ROAD_HOSTS)) throw new Exception("Host not allowed");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
@@ -2865,13 +2883,13 @@ public class MainActivity extends Activity {
             }).start();
         }
 
-        /** A state's road closure list; the key, if it needs one, is in the address or in header. */
+        /** A state's road closure list; key: the name of the state key it needs, or "". No address or key goes in the answer. */
         @JavascriptInterface
-        public void roadList(final int reqId, final String url, final String header) {
+        public void roadList(final int reqId, final String url, final String header, final String key) {
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject o = new JSONObject();
-                    try { o.put("body", getRoadList(url, header)); } catch (Exception e) { try { o.put("error", e instanceof JsonHttpException ? e.getMessage() : e.getClass().getSimpleName()); if (e instanceof JsonHttpException) o.put("status", ((JsonHttpException) e).status); } catch (Exception ignored) { } }
+                    try { o.put("body", getRoadList(url, header, key)); } catch (Exception e) { try { o.put("error", e instanceof JsonHttpException ? e.getMessage() : e.getClass().getSimpleName()); if (e instanceof JsonHttpException) o.put("status", ((JsonHttpException) e).status); } catch (Exception ignored) { } }
                     reply(reqId, o);
                 }
             }).start();
