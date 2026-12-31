@@ -1636,6 +1636,43 @@ public class MainActivity extends Activity {
         return body;
     }
 
+    // --- road closures: the states' own lists (assets/web/roadfeeds.js, docs/ROAD_UPDATES.md) ---
+    private static final String[] ROAD_HOSTS = {"511wi.gov", "kscars.kandrive.gov", "api.mdottraffic.com", "mn.carsprogram.org", "traveler.modot.org", "sd.cdn.iteris-atis.com",
+            "511.idaho.gov", "api.dx.ne-compass.com", "oktraffic.org", "api.depot.fdot.gov", "in.carsprogram.org", "travelfiles.dot.nd.gov",
+            "filter.ritis.org", "smartworkzones.njit.edu", "iowa-atms.cloud-q-free.com", "services.arcgis.com", "services2.arcgis.com",
+            "cwwp2.dot.ca.gov", "api.drivetexas.org", "sdx-service.trihydro.com", "publicapi.ohgo.com", "data.cotrip.org", "az511.com", "511ga.org",
+            "www.drivenc.gov", "data.511-atis-ttrip-prod.iteriscloud.com", "wzad-idot.illinois.gov", "nysdot.carsprogram.org",
+            "www.udottraffic.utah.gov", "www.nvroads.com", "api.odot.state.or.us", "mdotridedata.state.mi.us", "atms.paturnpike.com",
+            "tims2go.tollway.state.il.us", "api.massdot-swzm.com", "layers.idrivearkansas.com", "services1.arcgis.com"};
+    private static final int ROAD_MAX = 12000000;   // Los Angeles' list is 8.4 MB before compression
+
+    /** One state's list. header: "Name: value" for a key that doesn't go in the address, or "". A redirect is refused, so a key
+     *  never goes to another server. */
+    private String getRoadList(String url, String header) throws Exception {
+        if (!hostAllowed(url, ROAD_HOSTS)) throw new Exception("Host not allowed");
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000); c.setReadTimeout(12000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "Gasket (Android)");
+            int colon = header == null ? -1 : header.indexOf(": ");
+            if (colon > 0) {
+                String name = header.substring(0, colon);
+                if (!name.equals("Authorization") && !name.equals("api_key") && !name.equals("Ocp-Apim-Subscription-Key")) throw new Exception("Header not allowed");
+                c.setRequestProperty(name, header.substring(colon + 2));
+            }
+            int st = c.getResponseCode();
+            if (st != 200) throw new JsonHttpException(st, c.getHeaderField("Retry-After"), "");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[32768]; int n;
+                while ((n = in.read(buf)) != -1) { if (bytes.size() + n > ROAD_MAX) throw new Exception("List too large"); bytes.write(buf, 0, n); }
+            }
+            return bytes.toString("UTF-8");
+        } finally { c.disconnect(); }
+    }
+
     // --- 0.0.612: the EPA's full vehicle list (vehicles.csv) from the Internet Archive, kept in files/epa ---
     private static final String EPA_ZIP = "https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip";
     private static final String EPA_KNOWN_SNAPSHOT = "20261129155802";   // checked 2026-12-16: 2.2 MB, 50,744 vehicles
@@ -2825,6 +2862,18 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception e) { try { out.put("error", e.getMessage()); } catch (Exception ignored) { } }
                 reply(reqId, out);
+            }).start();
+        }
+
+        /** A state's road closure list; the key, if it needs one, is in the address or in header. */
+        @JavascriptInterface
+        public void roadList(final int reqId, final String url, final String header) {
+            new Thread(new Runnable() {
+                public void run() {
+                    JSONObject o = new JSONObject();
+                    try { o.put("body", getRoadList(url, header)); } catch (Exception e) { try { o.put("error", e instanceof JsonHttpException ? e.getMessage() : e.getClass().getSimpleName()); if (e instanceof JsonHttpException) o.put("status", ((JsonHttpException) e).status); } catch (Exception ignored) { } }
+                    reply(reqId, o);
+                }
             }).start();
         }
 
