@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.697 — 2026-12-31
+
+- Fixed: low bridges and weight limits listed under names like US ROUTE 1, US HIGHWAY 101 or IR 71 are now matched to US 1, US 101 and I-71 on the map. Some were only mentioned or missed before, such as the 11 ft 9 in bridge over US 1 in Milford, CT.
+- 0.0.696 has no app file, because its build stopped at a test. Its changes are in this version.
+
 ## 0.0.696 — 2026-12-31
 
 - Bridge limits now count axles. Limits for trucks with four or more axles are used, and so are limits on a single axle or a tandem axle, most of them in Texas. A route goes around when your rig can't be under the limit however it's loaded. When it would be over with a usual load, you get a warning.

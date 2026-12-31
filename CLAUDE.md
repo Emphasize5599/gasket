@@ -12,6 +12,10 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.697 - Road numbers however a state writes them
+
+`numbers()` in lowbridges.js reads US ROUTE/HIGHWAY/RT/RTE, USR, USH, FAI, INTERSTATE ROUTE and IR (as an interstate and as a state-like number: Indian routes in Arizona). Found by driving the whole low list on the owner's server. 0.0.696 was never built: tests/bridge-axles.test.js compared false with null in a loose deepEqual, which Node 24 accepts and the CI's Node does not. Compare such values exactly.
+
 ## 0.0.696 - Axle limits; bridges under another road name
 
 Merged bridges/axle-limits (docs/BRIDGE_WEIGHTS.md): `t4`, `a`, `d`, `semis` in the weight list, `trailerAxles` and `axlesSure` in `Rig.of`. Certain only when no legal loading could pass; a usual loading over the limit warns. The whole weight list was driven on the owner's Truck Routes server: about 1,000 of 4,106 bridges were crossed without a word, because `crossing()` needs the road's name when the map marks no fitting bridge. It now returns `spot` (within 8 m, water or a railroad beneath) and weights and closed bridges warn on it, never detour. Heights don't use it. The flicker tip and its `Tasks.notice` are removed. The test runner refuses tests that aren't in its list.
