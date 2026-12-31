@@ -11,6 +11,8 @@ const NAME = Object.fromEntries(Object.entries(ST).map(([k, v]) => [v, k]));
 
 /** Weight limits from the federal file: not for states with a list of their own (it is newer; Louisiana's and Virginia's signs show other tons than the file). */
 const OWN_LIST = ['KY', 'PA', 'MN', 'IL', 'WI', 'KS', 'GA', 'AR', 'NY', 'NC', 'OR', 'CT', 'OK', 'MO', 'LA', 'VA', 'IA'];
+/** Limits for four axles and for axles: Louisiana's and Virginia's own lists count (Louisiana's federal tons don't fit its signs), Mississippi's codes are mixed up (gross, single and tandem by turns for one sign). */
+const NO_MORE = ['LA', 'VA', 'MS'];
 
 const SOURCES = {
   N: { name: 'National Bridge Inventory 2026 (FHWA)', date: '2026-10-05', link: 'https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm' },
@@ -134,6 +136,16 @@ function signs(ep) {
 }
 
 /**
+ * What the federal file says beyond that, for the ordinary trucks and the single truck with four axles (SU4): {g: [3, 3S2 or 3-3, SU4] gross tons, a, d: tons on a single and on a tandem axle} or null.
+ * Limits no lower than the legal 10 (single) and 17 (tandem) tons restrict nobody and are left out. A single axle allowed more than a tandem: the row is mixed up, no axle limit is read from it.
+ */
+function beyond(ep) {
+  const E = apart(ep).filter(e => +e[2] >= 1 && +e[2] <= 80), least = (c, k) => { const l = E.filter(e => c.includes(e[0]) && k.includes(e[1])).map(e => +e[2]); return l.length ? Math.min(...l) : null; }, ORD = ['3', '3S2', '3-3'];
+  let a = least(ORD, ['A']), d = least(ORD, ['D']); if (a != null && d != null && a > d) a = d = null; if (d >= 17) d = null; if (a >= 10) a = null;
+  const g = [least(['3'], ['G', 'T']), least(['3S2', '3-3'], ['G', 'T']), least(['SU4'], ['G', 'T'])]; return a == null && d == null && (g[2] == null || g[2] === g[0] && (g[1] == null || g[1] === g[0])) ? null : { g, a, d };      // the same as for three axles: nothing new
+}
+
+/**
  * Iowa names its own legal trucks: S4 a straight truck, 3S3A, 3S3B and S4S3 semis, S5-2 and 3-3 trucks with a full trailer. Read by the usual names alone, only the 3-3 limit
  * was found, and a semi's is often lower. No kind of sign (blank) is common in rows carried over from the old format.
  * -> [single trucks, combinations] or null. A number for single trucks and none for the others is a limit for everyone (of these signs with a known kind, nearly all are gross limits), unless the sign shows truck shapes (T).
@@ -144,7 +156,7 @@ function iowaSigns(ep) {
 }
 
 function build(old, fresh, states, railAt) {
-  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], replaced: [], kept: [], texas: {}, iowa: {} };
+  const F = Object.fromEntries(old.f.map((k, i) => [k, i])), v = (r, k) => r[F[k]], shared = new Map(), at = new Map(), T = {}, out = { heights: [], rail: [], weights: [], open: [], replaced: [], kept: [], texas: {}, iowa: {}, more: [] };
   fresh.forEach(r => { if (r.ln > 0 && r.ln < 130) r.ln = -r.ln; });      // a forgotten minus: Idaho 000000000022156 is on I-15, not in China
   fresh.forEach(r => { const twice = r.s + '|' + num(r.id); shared.set(twice, (shared.get(twice) || 0) + 1); at.set(r.s + '|' + num(r.id), r); }); fresh.forEach(r => { const k = r.s + '|' + num(r.pv); if (num(r.pv) && !at.has(k)) at.set(k, r); });
   const tally = s => T[s] = T[s] || { low: 0, lower: 0, higher: 0, kept: 0, same: 0, noHeight: 0, notFound: 0, elsewhere: 0, added: 0, closed: 0, rebuilt: 0, stateChanged: 0, stateAdded: 0, rail: 0, tons: 0, opened: 0, newest: '' };
@@ -175,6 +187,7 @@ function build(old, fresh, states, railAt) {
     // weight limits: the same bridge, with a sign that is up
     if (!r || !near || !alone(r) || !r.ps) continue; const st = NAME[s], posted = v(o, 'OPEN_CLOSED_POSTED_041') === 'P';
     if (posted && r.ps[1] === 'PO' && ['02', '06', '14', '16'].includes(v(o, 'FUNCTIONAL_CLASS_026'))) { out.open.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins)]); tally(s).opened++; }
+    const m = /^PP/.test(r.ps[1] || '') && !NO_MORE.includes(st) && ['01', '02', '06', '07', '11', '12', '14', '16', '17'].includes(v(o, 'FUNCTIONAL_CLASS_026')) && beyond(r.ep); if (m) out.more.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins), ...m.g, m.a, m.d]);
     const c = +((r.f.find(x => x[1] === 'C' && x[0] && x[0][0] === 'H') || [])[3]); if (!/^PP/.test(r.ps[1] || '') || OWN_LIST.includes(st) || !(c >= 1 && c <= 5)) continue;
     const w = signs(r.ep); if (w) { out.weights.push([String(s).padStart(2, '0'), no, String(r.ps[0] || r.ins), ...w, +(+v(o, 'LATDD')).toFixed(5), +(+v(o, 'LONGDD')).toFixed(5), Math.round(v(o, 'STRUCTURE_LEN_MT_049') || 0), clean(v(o, 'FEATURES_DESC_006A'), 24), clean(v(o, 'FACILITY_CARRIED_007'), 40)]); tally(s).tons++; }
   }
@@ -227,9 +240,9 @@ async function main() {
   const rail = require('../assets/web/railbridges.js').open(require('../assets/web/railbridges-data.js')), g = new Map(); rail.list.filter(b => !b.approx).forEach(b => { const k = Math.floor(b.lat * 200) + ',' + Math.floor(b.lng * 200); (g.get(k) || g.set(k, []).get(k)).push(b); });
   const railAt = (la, ln) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if ((g.get((Math.floor(la * 200) + i) + ',' + (Math.floor(ln * 200) + j)) || []).some(b => dist(la, ln, b.lat, b.lng) < 120)) return true; return false; };
   const { out, table } = build(load('nbi25.json'), fresh, states, railAt), lines = l => '[\n' + l.map(x => JSON.stringify(x)).join(',\n') + '\n]';
-  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + ',\n"replaced":' + lines(out.replaced) + ',\n"texas":' + JSON.stringify(out.texas) + ',\n"iowa":' + JSON.stringify(out.iowa).replace(/\],/g, '],\n') + '}\n');
+  fs.writeFileSync(path.join(__dirname, 'bridge-updates.json'), '{"about":"Made by tools/gen-bridge-updates.js; docs/BRIDGE_UPDATES.md. Delete a line and rerun the generators to undo it.",\n"sources":' + JSON.stringify(SOURCES) + ',\n"heights":' + lines(out.heights) + ',\n"rail":' + lines(out.rail) + ',\n"weights":' + lines(out.weights) + ',\n"open":' + lines(out.open) + ',\n"replaced":' + lines(out.replaced) + ',\n"more":' + lines(out.more) + ',\n"texas":' + JSON.stringify(out.texas) + ',\n"iowa":' + JSON.stringify(out.iowa).replace(/\],/g, '],\n') + '}\n');
   fs.writeFileSync(file('kept.json'), lines(out.kept)); fs.writeFileSync(file('table.json'), JSON.stringify(table));
-  console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open', 'replaced'].map(k => [k, out[k].length])));
+  console.table(Object.fromEntries(Object.entries(table).sort((a, b) => NAME[a[0]] < NAME[b[0]] ? -1 : 1).map(([s, t]) => [NAME[s] || s, t]))); const c = {}; out.kept.forEach(k => { c[k[0] + ' ' + k[6]] = (c[k[0] + ' ' + k[6]] || 0) + 1; }); console.log('kept as they were, or not added', c, 'entries', Object.fromEntries(['heights', 'rail', 'weights', 'open', 'replaced', 'more'].map(k => [k, out[k].length])));
 }
-module.exports = { decide, signs, iowaSigns, build, SOURCES, STATE };
+module.exports = { decide, signs, beyond, iowaSigns, build, SOURCES, STATE };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

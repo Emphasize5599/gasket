@@ -11,7 +11,7 @@
   /** Everything that changes which roads the rig gets. rig: Rig.of(); tolls: the app's toll settings. */
   function sig(rig, tolls) {
     var t = tolls || {}, p = t.policy || {}, paid = R().tollsAllowed(t);
-    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [], rig.axles ? ['axles', rig.axles] : [])), h = 5381, g = 7;
+    var s = JSON.stringify([VERSION, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat || null, paid, paid && t.priority === 'time' && p.limited ? [p.scope || 'leg', String(p.max)] : 0].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [], rig.axles ? ['axles', rig.axles] : [], ['axle limits', rig.trailerAxles || 0, rig.axlesSure ? 1 : 0])), h = 5381, g = 7;
     for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; }
     return h.toString(36) + g.toString(36);
   }
@@ -111,7 +111,7 @@
     // a route saved before railroad bridges were looked at counts as not checked
     var q = t.rail || { checked: false, unknown: [], near: [], avoided: [], interstate: 0 }, rail = { checked: q.checked, date: q.date || null, unknown: q.unknown.map(line), near: q.near.map(line), avoided: q.avoided.map(line), interstate: q.interstate, partial: !!q.partial, crowded: !!q.crowded };
     // and one saved before weight limits were looked at (2026-12-23) too
-    var w = t.weights || { checked: false, likely: [], maybe: [], avoided: [] }, names = root.BridgeWeights || typeof require === 'function' && require('./bridgeweights.js'), weights = { checked: !!w.checked, likely: w.likely.map(line), maybe: w.maybe.map(function (b) { return names.name(b); }), avoided: w.avoided.map(line) };
+    var w = t.weights || { checked: false, likely: [], maybe: [], avoided: [] }, names = root.BridgeWeights || typeof require === 'function' && require('./bridgeweights.js'), weights = { checked: !!w.checked, axle: w.likely.some(function (b) { return b.kindOf === 'axle'; }), likely: w.likely.map(line), maybe: w.maybe.map(function (b) { return names.name(b); }), avoided: w.avoided.map(line) };
     // or before bridges listed as closed were (2026-12-29)
     var s = t.closed || { checked: false, on: [], avoided: [] }, closed = { checked: !!s.checked, on: s.on.map(line), avoided: s.avoided.map(line) };
     // across: were bridges it drives over looked at too? Not on routes saved before 2026-12-23. says: 'goes under a low bridge'

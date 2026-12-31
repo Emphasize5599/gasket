@@ -170,6 +170,7 @@
     if (typeof r.hazmat !== 'boolean') out.assumed.push('no hazmat');
     if (!out.ok) return out;
     out.load = { weightLb: v.weightLb }; if (r.semi === true && !r.bus) out.load.semi = true; else if (r.towing === true) out.load.towing = true; if (r.axles > 2) out.load.axles = r.axles;      // which weight limit on a sign is this rig's
+    if (Array.isArray(r.trailerAxles) && r.trailerAxles.length && !r.bus) out.load.trailerAxles = r.trailerAxles.slice(); if (r.axlesSure === true && out.assumed.indexOf('weight') < 0) out.load.axlesSure = true;      // for limits on an axle
     // No size is rounded up (the owner's decision, 2026-12-23). Each is rounded as Valhalla rounds the signs, so a rig exactly
     // at a limit passes: an 8'6" sign is stored as 2.59 m, and 102 in rounded up (2.60) was refused by every one of them
     // (docs/TRUCK_ROUTES_AND_WIND.md). One inch, one foot or 100 lb over is still refused.
@@ -1068,8 +1069,8 @@
       var WL = r.weights; if (WL && WL.checked) {
         var sure = R.assumed && R.assumed.indexOf('weight') >= 0 ? 'the assumed ' + weights().pounds(R.load.weightLb) : weights().pounds(R.load.weightLb);
         checked.push('Compared the bridges this route drives across with posted weight limits, for ' + sure + ': ' + (WL.likely.length ? 'apart from the weight limit warning, ' : '') + 'none is known to be posted for less.');
-        if (WL.avoided.length) checked.push('Kept off ' + WL.avoided.length + ' bridge' + (WL.avoided.length === 1 ? '' : 's') + ' with a weight limit below your rig’s weight: ' + some(WL.avoided) + '.');
-        if (WL.likely.length) cautions.push('This route probably drives across a bridge your rig is too heavy for: ' + some(WL.likely) + '. Check the sign before you cross.');
+        if (WL.avoided.length) checked.push('Kept off ' + WL.avoided.length + ' bridge' + (WL.avoided.length === 1 ? '' : 's') + ' with a weight limit your rig is over: ' + some(WL.avoided) + '.');
+        if (WL.likely.length) cautions.push('This route probably drives across a bridge your rig is too heavy for: ' + some(WL.likely) + '. Check the sign before you cross.' + (WL.likely.some(function (b) { return b.kindOf === 'axle'; }) ? ' ' + weights().ESTIMATE : ''));
         if (WL.maybe.length) cautions.push('' + (WL.maybe.length === 1 ? 'A bridge on this route may have a posted weight limit; the tons aren’t known' : WL.maybe.length + ' bridges on this route may have posted weight limits; the tons aren’t known') + ': ' + WL.maybe.slice(0, 4).map(weights().name).join('; ') + (WL.maybe.length > 4 ? '; and ' + (WL.maybe.length - 4) + ' more' : '') + '. Watch for the sign.');
         missing.push('Bridge weight limits are known for only some states, from lists that can be out of date.');
       } else missing.push('Posted bridge weight limits weren’t checked' + (WL ? ' on all of this leg.' : '.'));

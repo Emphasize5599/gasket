@@ -17,7 +17,7 @@
     // rig.js comes from Garage; without it no height is known, and nothing is guessed
     function rigOf(car) { var R = root.Rig; if (R && isBus(car)) return Object.assign({}, R.of(car), { bus: true }); return R ? R.of(car) : { heightIn: null, widthIn: null, lengthFt: null, weightLb: null, hazmat: null, propane: null, missing: ['height'], estimated: [] }; }
     function top() { var v = +A.S.truckTopMph; return v >= 45 && v <= 80 ? v : 65; }
-    function sig(t, rig) { var s = JSON.stringify(['rail', 'across', 'weights', 'closed', t.guide && t.guide.bans ? t.guide.bans.state : '', t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [], rig.axles ? ['axles', rig.axles] : [])), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
+    function sig(t, rig) { var s = JSON.stringify(['rail', 'across', 'weights', 'closed', t.guide && t.guide.bans ? t.guide.bans.state : '', t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [], rig.axles ? ['axles', rig.axles] : [], ['axle limits', rig.trailerAxles || 0, rig.axlesSure ? 1 : 0])), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
     function load(k) { if (made.has(k)) return made.get(k); var v = A.KV.get(NS, k, KEEP), r = v && v.v; if (r && r.legs) { try { r.legs.forEach(function (l) { (l.links || []).forEach(function (x) { if (typeof x.pts === 'string') x.pts = T().decode(x.pts, 5); }); }); made.set(k, r); return r; } catch (e) { } } return null; }
     function store(k, r) {
       made.set(k, r); if (!r.ok) return;
@@ -112,7 +112,7 @@
     function heavies(l, k) { return l && l.ok ? (k == null ? l.weights && l.weights.likely : l.links[k].heavy) || [] : []; }
     function heavyLine(b, l) {
       var W = root.BridgeWeights, guess = (l.rig.assumed || []).indexOf('weight') >= 0;
-      return '<b>' + esc(W.name(b)) + '</b>, which you drive across: limit <b>' + esc(W.sign(b)) + '</b>' + (b.source ? ' (' + esc(b.source) + ')' : '') + '. ' + (guess ? 'You didn’t enter your rig’s weight, so Gasket assumes <b>' : 'Your rig is <b>') + W.pounds(l.rig.load.weightLb) + '</b>.';
+      return '<b>' + esc(W.name(b)) + '</b>, which you drive across: limit <b>' + esc(W.sign(b)) + '</b>' + (b.source ? ' (' + esc(b.source) + ')' : '') + '. ' + (guess ? 'You didn’t enter your rig’s weight, so Gasket assumes <b>' : 'Your rig is <b>') + W.pounds(l.rig.load.weightLb) + '</b>.' + (b.kindOf === 'axle' ? ' ' + esc(W.ESTIMATE) : '');
     }
     /** Bridges on a leg that are listed as closed; with a link number, that link's. */
     function shuts(l, k) { return l && l.ok ? (k == null ? l.closed && l.closed.on : l.links[k].closed) || [] : []; }
