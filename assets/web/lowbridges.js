@@ -31,8 +31,9 @@
 
   /** Route numbers in a name, as 'I30', 'US67', 'S161' (state) or 'C12' (county). */
   function numbers(s) {
-    var out = [], re = /\b(INTERSTATE|IH|I|U ?S ?HWY|U ?S|COUNTY ROAD|COUNTY RD|COUNTY HIGHWAY|COUNTY HWY|COUNTY ROUTE|COUNTY RTE|COUNTY TRUNK HIGHWAY|CO RD|CO ROAD|CO HWY|CSAH|CTH|CH|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
-    while ((m = re.exec(s))) { var t = m[1].replace(/ /g, ''); out.push((/^I/.test(t) && /^(INTERSTATE|IH|I)$/.test(t) ? 'I' : /^US/.test(t) ? 'US' : /^(CO|CR$|CH$|CSAH$|CTH$|FM$|RM$)/.test(t) && !/^CO$/.test(t) ? 'C' : 'S') + +m[2]); }
+    var out = [], re = /\b(INTERSTATE(?: (?:ROUTE|RTE|RT|HIGHWAY|HWY))?|FAI|IH|IR|I|U ?S ?(?:HIGHWAY|HGWY|HWY|ROUTE|RTE|RT|R|H)|U ?S|COUNTY ROAD|COUNTY RD|COUNTY HIGHWAY|COUNTY HWY|COUNTY ROUTE|COUNTY RTE|COUNTY TRUNK HIGHWAY|CO RD|CO ROAD|CO HWY|CSAH|CTH|CH|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
+    while ((m = re.exec(s))) { var t = m[1].replace(/ /g, ''); if (t === 'IR') out.push('S' + +m[2]);      // an interstate in Ohio, an Indian route in Arizona
+      out.push((/^(INTERSTATE.*|FAI|IH|IR|I)$/.test(t) ? 'I' : /^US/.test(t) ? 'US' : /^(CO|CR$|CH$|CSAH$|CTH$|FM$|RM$)/.test(t) && !/^CO$/.test(t) ? 'C' : 'S') + +m[2]); }
     return out;
   }
   var KIND = /\b(STREET|ST|ROAD|RD|AVENUE|AVE|AV|BOULEVARD|BLVD|DRIVE|DR|LANE|LN|PARKWAY|PKWY|HIGHWAY|HWY|COURT|CT|PLACE|PL|FREEWAY|FWY|EXPRESSWAY|EXPY|TURNPIKE|TPKE|PIKE|WAY|CIRCLE|CIR|TRAIL|TERRACE|NORTH|SOUTH|EAST|WEST|NORTHEAST|NORTHWEST|SOUTHEAST|SOUTHWEST|N|S|E|W|NE|NW|SE|SW|NB|SB|EB|WB)\b/g;
