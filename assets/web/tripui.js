@@ -5898,7 +5898,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     var b=TruckRoads.bridges(raw),q=b.rail,li=truckLis,h='',near=b.near.concat(q.near);
     if(b.likely.length)h+='<div class="truck-low" role="alert" data-truck-likely><b>Probably '+b.says+'</b>'+li(b.likely)+'<p>Check the height before you drive.</p></div>';
     if(truckUI.closures)h+=truckUI.closures.alertHtml(b.live,raw);
-    if(b.weights.likely.length)h+='<div class="truck-low" role="alert" data-truck-heavy><b>Your rig is probably too heavy for '+(b.weights.likely.length===1?'a bridge':b.weights.likely.length+' bridges')+' on this route</b>'+li(b.weights.likely)+'<p>Check the sign before you cross.</p></div>';
+    if(b.weights.likely.length)h+='<div class="truck-low" role="alert" data-truck-heavy><b>Your rig is probably too heavy for '+(b.weights.likely.length===1?'a bridge':b.weights.likely.length+' bridges')+' on this route</b>'+li(b.weights.likely)+'<p>Check the sign before you cross.'+(b.weights.axle?' '+esc(BridgeWeights.ESTIMATE):'')+'</p></div>';
     if(b.closed.on.length)h+='<div class="truck-low" role="alert" data-truck-closed><b>This route crosses '+(b.closed.on.length===1?'a bridge':b.closed.on.length+' bridges')+' listed as closed</b>'+li(b.closed.on)+'<p>'+(b.closed.on.length===1?'It':'They')+' may have reopened. Check before you drive.</p></div>';
     h+=truckRailHtml(b);var bans=TruckRoads.bans([raw]);if(!bans.ok)h+=truckBansHtml([raw]);
     h+='<div class="card truck-haz" data-truck-haz><h3>For your rig</h3>';

@@ -1,6 +1,6 @@
 /* The size of the whole rig (towing vehicle and the trailers hooked to it), for truck routes. Pure; also runs in Node.
  *
- *   Rig.of(car, hookedTrailers) -> {heightIn, widthIn, lengthFt, weightLb, hazmat, propane, missing: [...], estimated: [...], semi, towing, axles}
+ *   Rig.of(car, hookedTrailers) -> {heightIn, widthIn, lengthFt, weightLb, hazmat, propane, missing: [...], estimated: [...], semi, towing, axles, trailerAxles: [...], axlesSure}
  *
  * hookedTrailers left out = the ones hooked up in tow mode. null always means unknown: nothing is guessed, and the 12 x 6 ft a
  * new trailer is drawn at is never reported. missing: 'height' (a trailer's isn't entered), 'vehicleHeight' (whether the
@@ -83,6 +83,9 @@
     if (trailers.length && large(car) === 'semi') out.semi = true;      // a tractor with its trailer: bridges often allow it more weight
     else if (trailers.length) out.towing = true;
     var more = t.corners && t.corners.axles; if (Array.isArray(more) && more.length) out.axles = 2 + Math.min(2, more.length);      // the vehicle's own, when it was said that it has more than two
+    if (trailers.length) out.trailerAxles = trailers.map(function (x) { return Math.max(1, Math.min(3, Math.round(+x.axles) || 1)); });
+    // are these numbers known? A pickup or car has two axles. A truck, motorhome or tractor drawn with two may just not have been answered, and so may a trailer that still has the one axle it starts with.
+    if ((out.axles || !large(car)) && trailers.every(function (x) { return +x.axles > 1 || +x.per > 2 || !!x.size; })) out.axlesSure = true;
     ['hazmat', 'propane'].forEach(function (k) { if (typeof c[k] === 'boolean') out[k] = c[k]; else out.missing.push(k); });
     return out;
   }
