@@ -1604,6 +1604,7 @@ public class MainActivity extends Activity {
     }
     private String getJson(String url) throws Exception {
         if (!hostAllowed(url, JSON_HOSTS)) throw new Exception("Host not allowed");
+        url = keyVault().inUrl(url);
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         // Overpass answers only once its query finishes (the query itself allows 60 s)
@@ -1735,6 +1736,8 @@ public class MainActivity extends Activity {
         js("window.GSnap&&GSnap.done(" + id + "," + o + ")");
     }
 
+    private ServerKeys keyVault;
+    private synchronized ServerKeys keyVault() { if (keyVault == null) keyVault = new ServerKeys(this); return keyVault; }
     private void companionReply(final int reqId, final JSONObject o) {
         js("window.onCompanionHttp&&onCompanionHttp(" + reqId + "," + o.toString() + ")");
     }
@@ -2223,16 +2226,10 @@ public class MainActivity extends Activity {
                 JSONObject out = new JSONObject(); java.net.Socket s = null;
                 try {
                     final CompanionHttp.Target t;
-                    try { t = CompanionHttp.target(method, url); }
+                    try { t = CompanionHttp.target(method, url); if (t.path.endsWith("/v1/keys")) throw new IllegalArgumentException("Not a companion request"); }
                     catch (IllegalArgumentException e) { out.put("error", e.getMessage()); out.put("code", "invalid"); companionReply(reqId, out); return; }
-                    android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
-                    android.net.Network net = cm == null ? null : cm.getActiveNetwork();
-                    android.net.NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
-                    android.net.LinkProperties lp = net == null ? null : cm.getLinkProperties(net);
-                    boolean tailscale = false;
-                    if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) && lp != null)
-                        for (android.net.LinkAddress la : lp.getLinkAddresses()) if (CompanionHttp.tailnetAddress(la.getAddress())) { tailscale = true; break; }
-                    if (!tailscale) {
+                    final android.net.Network net = tailscaleNetwork();
+                    if (net == null) {
                         out.put("error", "Turn on Tailscale to reach the companion at a 100.x address"); out.put("code", "novpn");
                         companionReply(reqId, out); return;
                     }
@@ -2258,9 +2255,62 @@ public class MainActivity extends Activity {
                 companionReply(reqId, out);
             } });
         }
+        /** The phone's network when it is a VPN carrying a Tailscale address, else null. */
+        private android.net.Network tailscaleNetwork() {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            android.net.Network net = cm == null ? null : cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
+            android.net.LinkProperties lp = net == null ? null : cm.getLinkProperties(net);
+            if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) && lp != null)
+                for (android.net.LinkAddress la : lp.getLinkAddresses()) if (CompanionHttp.tailnetAddress(la.getAddress())) return net;
+            return null;
+        }
         @JavascriptInterface public void companionHttpCancel(final int reqId) {
             java.net.Socket s = companionSockets.remove(reqId);
             if (s != null) try { s.close(); } catch (Exception ignored) { }
+        }
+        /** Keys kept on the companion (ServerKeys): the page sees which ids are here, never a value. */
+        @JavascriptInterface public String serverKeys() {
+            try { return keyVault().status().toString(); } catch (Exception e) { return "{\"ids\":[],\"at\":0}"; }
+        }
+        @JavascriptInterface public void serverKeysFetch(final int reqId, final String url, final String token) {
+            companionRequests.execute(new Runnable() { public void run() {
+                JSONObject out;
+                try {
+                    out = keyVault().fetch(url, token, new ServerKeys.Tunnel() { public java.net.Socket connect(CompanionHttp.Target t, long deadline) throws Exception {
+                        android.net.Network net = tailscaleNetwork();
+                        if (net == null) throw new ServerKeys.NoVpn();
+                        java.net.Socket s = new java.net.Socket();
+                        try { net.bindSocket(s); s.connect(new java.net.InetSocketAddress(t.address, t.port), (int) Math.max(1, Math.min(10000, deadline - System.currentTimeMillis()))); }
+                        catch (Exception e) { try { s.close(); } catch (Exception ignored) { } throw e; }
+                        return s;
+                    } });
+                } catch (Exception e) { out = new JSONObject(); try { out.put("error", "network"); out.put("code", "network"); } catch (Exception ignored) { } }
+                reply(reqId, out);
+            } });
+        }
+        @JavascriptInterface public void serverKeysClear(final int reqId) { keyVault().clear(); reply(reqId, new JSONObject()); }
+        /** A state's road list that needs a key. Only the id comes from the page; address and header are KeyedFeeds'. No exception text: it could hold the address. */
+        @JavascriptInterface public void fetchKeyed(final int reqId, final String id) {
+            new Thread(new Runnable() { public void run() {
+                JSONObject out = new JSONObject(); HttpURLConnection c = null;
+                try {
+                    String key = KeyedFeeds.has(id) ? keyVault().get(id) : "";
+                    if (!KeyedFeeds.has(id)) { out.put("error", "Unknown road list"); out.put("code", "nofeed"); }
+                    else if (key.isEmpty()) { out.put("error", "No key for this road list"); out.put("code", "nokey"); }
+                    else {
+                        c = (HttpURLConnection) new URL(KeyedFeeds.url(id, key)).openConnection();
+                        c.setInstanceFollowRedirects(false); c.setConnectTimeout(10000); c.setReadTimeout(20000);
+                        c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("User-Agent", userAgent());
+                        String[] h = KeyedFeeds.header(id, key); if (h != null) c.setRequestProperty(h[0], h[1]);
+                        int st = c.getResponseCode(); out.put("status", st);
+                        if (st == 200) out.put("body", readAll(ChargerInventory.bounded(c.getInputStream(), 20000000)));
+                        else { out.put("error", "HTTP " + st); out.put("code", st == 401 || st == 403 ? "refused" : "http"); }
+                    }
+                } catch (Exception e) { out = new JSONObject(); try { out.put("error", "Could not read this road list"); out.put("code", e instanceof java.net.SocketTimeoutException ? "timeout" : "network"); } catch (Exception ignored) { } }
+                finally { if (c != null) c.disconnect(); }
+                reply(reqId, out);
+            } }).start();
         }
         /** 0.0.604: keylessgas tells the user Google's limited view leaves prices incomplete (at most daily, page side). */
         @JavascriptInterface public void priceNotice(final String title,final String text){main.post(()->{
@@ -2562,7 +2612,8 @@ public class MainActivity extends Activity {
          * transaction) and refused at the monthly cap, atomically, like the Routes cap.
          */
         @JavascriptInterface
-        public void fetchHere(final int reqId, final String key, final String query, final int monthlyCap) {
+        public void fetchHere(final int reqId, final String given, final String query, final int monthlyCap) {
+            final String key = keyVault().use(given, "hereKey");
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject o = new JSONObject();
@@ -2595,7 +2646,8 @@ public class MainActivity extends Activity {
          * (lat, lng) when given. Basic fields only (Text Search Essentials), counted separately from price lookups.
          */
         @JavascriptInterface
-        public void placesFind(final int reqId, final String apiKey, final String query, final double lat, final double lng, final boolean bias, final double radiusM) {
+        public void placesFind(final int reqId, final String given, final String query, final double lat, final double lng, final boolean bias, final double radiusM) {
+            final String apiKey = keyVault().use(given, "apiKey");
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject o = new JSONObject();
@@ -2627,7 +2679,8 @@ public class MainActivity extends Activity {
 
         /** fueleconomy.gov (EPA) vehicle menus and records. */
         @JavascriptInterface
-        public void fetchStationRoute(final int reqId, final String key, final String params) {
+        public void fetchStationRoute(final int reqId, final String given, final String params) {
+            final String key = keyVault().use(given, "nrelKey");
             new Thread(() -> {
                 JSONObject out=new JSONObject();HttpURLConnection c=null;
                 try {
@@ -2661,7 +2714,7 @@ public class MainActivity extends Activity {
                 JSONObject out;
                 try {
                     ChargerInventory inv=selected;
-                    if("download".equals(action))out=inv.download(value,userAgent(), count -> js("window.onNativeProgress&&onNativeProgress("+reqId+","+count+",0)"),ticket);
+                    if("download".equals(action))out=inv.download(keyVault().use(value,"nrelKey"),userAgent(), count -> js("window.onNativeProgress&&onNativeProgress("+reqId+","+count+",0)"),ticket);
                     else if("query".equals(action))out=inv.query(value);
                     else if("cancel".equals(action))out=inv.status();
                     else if("clear".equals(action)){inv.clear();out=inv.status();}
@@ -2689,7 +2742,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void fetchChargerApi(final int reqId, final String provider, final String key, final String params) {
+        public void fetchChargerApi(final int reqId, final String provider, final String given, final String params) {
+            final String key = keyVault().use(given, "ocmKey");
             new Thread(() -> {
                 JSONObject out=new JSONObject();HttpURLConnection c=null;
                 try{
@@ -2709,7 +2763,7 @@ public class MainActivity extends Activity {
 
         private EvAppClient evGuestClient;
         private synchronized EvAppClient evGuestClient() {
-            if (evGuestClient == null) evGuestClient = new EvAppClient(MainActivity.this);
+            if (evGuestClient == null) evGuestClient = new EvAppClient(MainActivity.this, keyVault());
             return evGuestClient;
         }
         @JavascriptInterface
@@ -2920,7 +2974,8 @@ public class MainActivity extends Activity {
 
         /** Fuel API (car pictures by trim and paint): path under /v1/json/, the owner's key sent as the Basic-auth user (never in the URL, never logged). */
         @JavascriptInterface
-        public void fetchFuel(final int reqId, final String path, final String key) {
+        public void fetchFuel(final int reqId, final String path, final String given) {
+            final String key = keyVault().use(given, "fuelKey");
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject o = new JSONObject();
@@ -3062,7 +3117,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void computeRoute(final int reqId, final String apiKey, final String bodyJson, final int monthlyCap) {
+        public void computeRoute(final int reqId, final String given, final String bodyJson, final int monthlyCap) {
+            final String apiKey = keyVault().use(given, "apiKey");
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject o = new JSONObject();
@@ -3090,7 +3146,8 @@ public class MainActivity extends Activity {
          * route starts, for detour summaries). Each request counts toward the monthly Places cap.
          */
         @JavascriptInterface
-        public void routeSearch(final int reqId, final String apiKey, final String jobsJson, final int monthlyCap) {
+        public void routeSearch(final int reqId, final String given, final String jobsJson, final int monthlyCap) {
+            final String apiKey = keyVault().use(given, "apiKey");
             new Thread(new Runnable() {
                 public void run() {
                     final JSONObject out = new JSONObject();
@@ -3631,7 +3688,8 @@ public class MainActivity extends Activity {
          * Calls window.onSearchResult(reqId, {places:[...], errors:[...], calls:n}).
          */
         @JavascriptInterface
-        public void fetchStationCell(final int reqId, final String apiKey, final String boundsJson, final int monthlyCap) {
+        public void fetchStationCell(final int reqId, final String given, final String boundsJson, final int monthlyCap) {
+            final String apiKey = keyVault().use(given, "apiKey");
             new Thread(() -> {
                 JSONObject out=new JSONObject();JSONArray places=new JSONArray();
                 try {
@@ -3649,9 +3707,10 @@ public class MainActivity extends Activity {
             }).start();
         }
         @JavascriptInterface
-        public void search(final int reqId, final String apiKey, final String queriesJson,
+        public void search(final int reqId, final String given, final String queriesJson,
                            final double minLat, final double minLng, final double maxLat, final double maxLng,
                            final int monthlyCap) {
+            final String apiKey = keyVault().use(given, "apiKey");
             new Thread(new Runnable() {
                 public void run() {
                     JSONObject out = new JSONObject();

@@ -62,6 +62,9 @@
     return u.href;
   }
 
+  /** Where the native code fetches the owner's keys (ServerKeys.java). */
+  function keysUrl(S) { return endpoint(S).replace(/\/v1\/read$/, '/v1/keys'); }
+
   var lastDiag = 0;
   /** Log why reads fail, at most once a minute (the read error itself can't say). */
   function diagnose(settings) {
@@ -210,7 +213,7 @@
     return u.href;
   }
 
-  var api = { pageUrl: pageUrl, tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe, valhalla: valhalla };
+  var api = { keysUrl: keysUrl, pageUrl: pageUrl, tailnetName: tailnetName, tailnetIp: tailnetIp, configured: configured, gasKey: gasKey, allowedGasUrl: allowedGasUrl, read: read, probe: probe, valhalla: valhalla };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Companion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

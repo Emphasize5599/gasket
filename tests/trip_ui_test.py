@@ -71,7 +71,7 @@ with sync_playwright() as p:
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.on('console', lambda m: m.type == 'error' and 'tile' not in m.text and 'ERR_' not in m.text and errors.append(m.text))
         pg.goto(URL); pg.evaluate('setInsets(44, 24, 0, 0)'); pg.wait_for_timeout(400)
-        pg.fill('#apiKey', 'AIzaSyTESTKEY0123456789abcdefghijklmnop'); setchk(pg, 'input[data-k=debug]', True); pg.select_option('#logLevel', '4'); pg.click('#sDone'); pg.wait_for_timeout(600)
+        pg.fill('#apiKey', 'made-up-google-key'); setchk(pg, 'input[data-k=debug]', True); pg.select_option('#logLevel', '4'); pg.click('#sDone'); pg.wait_for_timeout(600)
         pg.evaluate("window.__app.S.citgoUsed = { tuesday: window.__app.P.monthKey(), friday: window.__app.P.monthKey() }")  # CITGO day bonuses off: results don't depend on the weekday
         pg.evaluate(MOCKS)
         pg.click('#btnTrip'); pg.wait_for_timeout(300)
@@ -504,7 +504,7 @@ with sync_playwright() as p:
         rep = pg.evaluate('window.__shared'); assert rep and rep.get('file', '').endswith('.json'), 'shared as a file'
         rtxt = pg.evaluate('window.__saved.text')
         rj = json.loads(rtxt)
-        assert rj['gasketReport'] == 1 and rj['plan']['stops'] and 'apiKey' not in rj['settings'] and 'AIza' not in rtxt, list(rj.keys())
+        assert rj['gasketReport'] == 1 and rj['plan']['stops'] and 'apiKey' not in rj['settings'] and 'made-up-google-key' not in rtxt, list(rj.keys())
         assert pg.evaluate('window.__saved'), 'saved to downloads'
         print('  report keys:', list(rj.keys()), 'candidates', len(rj['candidates']))
         SHARED_TRIP = shtxt
@@ -991,7 +991,7 @@ with sync_playwright() as p:
         lg = pg.evaluate('FLog.text()')
         print('  log lines:', lg.count('\n'), '| areas:', sorted(set(e['a'] for e in pg.evaluate('FLog.entries()'))))
         assert '[route] Route ready' in lg and '[plan] Planned' in lg and '[route] Google Maps route options' in lg, lg[-1500:]
-        assert 'AIzaSyTESTKEY' not in lg and 'AIzaSyTESTKEY' not in rtxt, 'key leaked'
+        assert 'made-up-google-key' not in lg and 'made-up-google-key' not in rtxt, 'key leaked'
         # share intent path with a short link that resolves
         pg.evaluate("window.__mocks.link = {url: %s}; onSharedText('Directions to Dallas\\nhttps://maps.app.goo.gl/AbCdEf')" % json.dumps(LINK))
         pg.wait_for_timeout(800)

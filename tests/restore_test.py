@@ -7,7 +7,7 @@ import fastwait  # noqa: F401  (waits end once the page settles; SLOW_WAITS=1 fo
 OUT = sys.argv[1] if len(sys.argv) > 1 else '.'
 URL = 'file://' + os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'web', 'index.html'))
 errors = []
-KEY = 'AIzaSyTESTKEY0123456789abcdefghijklmnop'   # a fake key, as in the other tests
+KEY = 'made-up-google-key'   # a fake key, as in the other tests
 month = time.strftime('%Y-%m')
 now = int(time.time() * 1000)
 

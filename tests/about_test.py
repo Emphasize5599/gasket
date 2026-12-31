@@ -6,7 +6,7 @@ import fastwait  # noqa: F401  (waits end once the page settles; SLOW_WAITS=1 fo
 OUT = sys.argv[1] if len(sys.argv) > 1 else '.'
 URL = 'file://' + os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'web', 'index.html'))
 errors = []
-KEY = 'AIzaSyTESTKEY0123456789abcdefghijklmnop'   # fake
+KEY = 'made-up-google-key'   # fake
 # Google-shaped answers: the demo generator's stations under Places-style ids (demo ids get no credit, these do)
 GOOGLE = '''() => { window.__mocks = window.__mocks || {}; window.__mocks.search = (q, box) => {
   const ps = window.demoPlaces((box[0] + box[2]) / 2, (box[1] + box[3]) / 2).map((p, i) => Object.assign({}, p, { id: 'ChIJtest' + i }));

@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 412, 'height': 915}, device_scale_factor=2.6, is_mobile=True, has_touch=True)
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(URL); pg.evaluate('setInsets(44, 24, 0, 0)'); pg.wait_for_timeout(400)
-    pg.fill('#apiKey', 'AIzaSyTESTKEY0123456789abcdefghijklmnop'); pg.click('#sDone'); pg.wait_for_timeout(500)
+    pg.fill('#apiKey', 'made-up-google-key'); pg.click('#sDone'); pg.wait_for_timeout(500)
     pg.evaluate(MOCKS)
     # every Google station without a price except the ones past mile 150; no Walmart / Murphy
     pg.evaluate('''(() => { const al = window.__mocks.along; window.__mocks.along = (jobs) => { const r = al(jobs); r.results.forEach(x => x.places.forEach(pl => { if (+pl.id.replace(/\\D/g, '') < 150) pl.fuelOptions = { fuelPrices: [] }; })); return r; };

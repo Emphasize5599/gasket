@@ -60,6 +60,10 @@
       saveCarImage: function (req, url, name) { window.__savedCarImage = { url: url, name: name }; setTimeout(function () { window.onNativeResult(req, window.__mocks && window.__mocks.saveCarImage || { path: 'Downloads/Gasket/' + name }); }, 30); },
       fetchIcon: function (req, url) { setTimeout(function () { var m = window.__mocks && window.__mocks.icon; window.onNativeResult(req, m ? m(url) : { error: 'offline' }); }, 20); },
       epaArchive: function (req, path) { setTimeout(function () { var m = window.__mocks && window.__mocks.epaArchive; window.onNativeResult(req, m ? m(path) : { error: 'offline' }); }, 30); },
+      serverKeys: function () { var m = window.__mocks && window.__mocks.serverKeys; return JSON.stringify({ ids: m || [], at: m ? Date.now() : 0 }); },
+      serverKeysFetch: function (req, url, token) { setTimeout(function () { var m = window.__mocks && window.__mocks.serverKeysFetch; window.onNativeResult(req, m ? m(url, token) : { error: 'network', code: 'network' }); }, 20); },
+      serverKeysClear: function (req) { if (window.__mocks) window.__mocks.serverKeys = null; setTimeout(function () { window.onNativeResult(req, {}); }, 5); },
+      fetchKeyed: function (req, id) { setTimeout(function () { var m = window.__mocks && window.__mocks.keyed; window.onNativeResult(req, m ? m(id) : { error: 'No key for this road list', code: 'nokey' }); }, 20); },
       fetchJson: function (req, url) { setTimeout(function () { var m = window.__mocks && (/air-quality-api\.open-meteo/.test(url) ? window.__mocks.aq : /api\.open-meteo/.test(url) ? window.__mocks.wx : /api\.weather\.gov/.test(url) ? window.__mocks.nws : /nominatim/.test(url) ? window.__mocks.osm : /geo\.dot\.gov/.test(url) ? window.__mocks.hpms : /exxon\.com/.test(url) ? window.__mocks.xom : /nlr\.gov/.test(url) ? window.__mocks.afdc : /vpic\.nhtsa/.test(url) ? window.__mocks.vpic : /api\.nhtsa\.gov\/vehicles\/byYmmt/.test(url) ? window.__mocks.nhtsaPic : /api\.nhtsa\.gov\/products\/vehicle\/models/.test(url) ? window.__mocks.nhtsaModels : /commons\.wikimedia/.test(url) ? window.__mocks.commons : /en\.wikipedia/.test(url) ? window.__mocks.wikipedia : /api\.nhtsa/.test(url) ? window.__mocks.recalls : /ionna\.com|blinknetwork\.com/.test(url) ? window.__mocks.evnet : /rvparky\.com/.test(url) ? window.__mocks.rvparky : window.__mocks.epa); var v = m && m(url); window.onNativeResult(req, v && v.__error ? { error: v.__error } : m ? { body: typeof v === 'string' && /ionna\.com|blinknetwork\.com/.test(url) ? v : JSON.stringify(v) } : { error: 'offline' }); }, 50); },
       restImagery: function(req,kind,lat,lng){setTimeout(function(){var m=window.__mocks&&window.__mocks.restImagery;window.onNativeResult(req,m?m(kind,lat,lng):{error:'Imagery unavailable offline'});},20);},
       computeRoute: function (req, key, body, cap) { setTimeout(function () { var m = window.__mocks && window.__mocks.route; window.onNativeResult(req, m ? { body: JSON.stringify(m(JSON.parse(body))) } : { error: 'No route mock' }); }, 80); },
@@ -80,6 +84,9 @@
   // ---------- state ----------
   var S = Object.assign({}, P.DEFAULTS);
   try { var saved = JSON.parse(N.loadSettings() || '{}'); S = Object.assign(S, saved); S.brands = Object.assign({}, P.DEFAULTS.brands, saved.brands || {});if(saved.trafficProviderVersion!==1){S.hereTraffic=false;S.googleTraffic=true;S.trafficProviderVersion=1;} } catch (e) {}
+  if (window.ServerKeys) ServerKeys.attach(S, N);
+  function typedKey(id) { return window.ServerKeys ? ServerKeys.typed(id) : S[id] || ''; }
+  function keyHint(id, other) { return window.ServerKeys ? ServerKeys.hint(id, other) : other || ''; }
   S.blacklist = (S.blacklist || []).slice(); S.dieselRisk = Object.assign({}, S.dieselRisk || {});
   // Lookups that can simply be fetched again (recalls, the NHTSA VIN check, versions, Tire Rack's lists, Brave's answers,
   // recall ratings) live in the app's cache, not its settings: Android's "Clear cache" empties them and they load again.
@@ -135,7 +142,7 @@
   function logSetup() {
     if (P.setCents) P.setCents(S.roundCents);
     if (!window.FLog) return;
-    FLog.configure(S.debug ? S.logLevel : 0, N.saveLog ? { save: function (t) { N.saveLog(t); }, load: function () { return N.loadLog(); } } : null, [S.apiKey, S.nrelKey, S.ocmKey, S.fuelKey, S.hereKey, S.companionToken].filter(function (k) { return k && k !== 'DEMO_KEY'; }));
+    FLog.configure(S.debug ? S.logLevel : 0, N.saveLog ? { save: function (t) { N.saveLog(t); }, load: function () { return N.loadLog(); } } : null, ['apiKey', 'nrelKey', 'ocmKey', 'fuelKey', 'hereKey'].map(typedKey).concat(S.companionToken).filter(function (k) { return k && k !== 'DEMO_KEY'; }));
     if(window.VisualDiagnostics)VisualDiagnostics.sync();
   }
   if(window.GasketStartup)GasketStartup.stage('Restoring diagnostic history…');
@@ -1175,6 +1182,7 @@
   async function eraseAll() {
     window.__erasing=true;
     if(N.evGuestConfig&&window.__trip){var cleared=await window.__trip.call('evGuestConfig','{"clear":true}');if(cleared.error){window.__erasing=false;toast('Could not erase private EV credentials. Please try again.');return;}}
+    if(window.ServerKeys)await ServerKeys.clear();
     if(N.chargerInventory&&window.__trip){var erased=await window.__trip.call('chargerInventory','clear','');if(erased.error){window.__erasing=false;toast('Could not erase the charger inventory. Please try again.');return;}}
     CACHE_NS.concat(['trims', 'trips', 'logos', 'lookups', 'carpics', 'gasmeta', 'pricehistory','stationstore','restplaces']).forEach(function (ns) { KV.clear(ns); });
     if(window.StationStore)StationStore.reset();
@@ -1560,7 +1568,7 @@
     h += '<div class="card"><h3>Station discovery</h3><div class="field"><div class="lbl">Prefer website discovery<small>Works without an API key for nearby and route searches. Scans overlapping areas and scrolls each result list. Slower and less consistent: websites can omit stations or prices, stall, or restrict access. No automatic paid fallback. Without a key this method is selected automatically; with a key you can choose either method.</small></div>' + sw('keylessRegular',!!S.keylessRegular) + '</div></div>';
     h+=WorkerSettings.html(window.__app,S.keylessWorkers);
     h += '<div class="card"><h3>Google API key · recommended</h3><p class="lead small">Optional. Faster station discovery and more reliable trip planning.</p>' +
-      '<div class="field col"><input type="password" id="apiKey" placeholder="AIza…" autocomplete="off" spellcheck="false" value="' + esc(S.apiKey) + '"></div>' +
+      '<div class="field col"><input type="password" id="apiKey" placeholder="' + keyHint('apiKey', 'AIza…') + '" autocomplete="off" spellcheck="false" value="' + esc(typedKey('apiKey')) + '"></div>' +
       '<details class="alt-entry"><summary>How to get a key</summary><ol class="steps"><li>Open <a href="#" data-url="https://console.cloud.google.com/apis/library/places.googleapis.com">Places API (New)</a> in Google Cloud and enable it (needs a billing account; 1,000 price lookups/month are free).</li>' +
       '<li>Enable <a href="#" data-url="https://console.cloud.google.com/apis/library/routes.googleapis.com">Routes API</a> for API trip planning. <a href="#" data-url="https://console.cloud.google.com/apis/credentials">Create an API key</a>, restrict it to <b>Places API (New)</b>, <b>Routes API</b> and Android apps:</li></ol>' +
       '<div class="mono">package: ' + esc(N.packageName()) + '<br>SHA-1: ' + esc(fmtSha(N.certFingerprint())) + '</div></details>' +
@@ -1572,7 +1580,8 @@
       '<div class="field col"><div class="lbl">Companion address<small>An https address with nothing after the host, or over Tailscale http://&lt;tailscale-ip&gt;:8421 (100.x) or http://&lt;umbrel-name&gt;.&lt;tailnet&gt;.ts.net:8421. Tailscale encrypts it; the app sends plain http only while Tailscale is on. The phone adds /v1/read.</small></div><input type="url" id="companionUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" value="' + esc(S.companionUrl || '') + '"></div>' +
       '<div class="field col"><div class="lbl">Companion token<small>From the companion\'s page. A full backup keeps it. Shared exports and the debug log leave it out.</small></div><input type="password" id="companionToken" autocomplete="off" spellcheck="false" value="' + esc(S.companionToken || '') + '"></div>' +
       '<div class="field"><div class="lbl">Use it for regular prices too<small>Signed out, Google Maps sometimes gives this phone a limited view with missing stations or prices. With this on, regular prices are read by the companion too.</small></div>' + sw('companionRegular', S.companionRegular === true) + '</div>' +
-      '<div class="field col cmp-act"><div class="btns cmp-btns"><button class="btn tonal sm" id="companionTest" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.74 18.33C21.15 16.6 22 14.4 22 12c0-5.52-4.48-10-10-10S2 6.48 2 12s4.48 10 10 10c2.4 0 4.6-.85 6.33-2.26.27-.22.54-.47.79-.73.17-.15.32-.31.46-.48l.16-.2zM12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8c0 1.85-.63 3.54-1.69 4.9l-1.43-1.43c.69-.98 1.12-2.17 1.12-3.47 0-3.31-2.69-6-6-6s-6 2.69-6 6 2.69 6 6 6c1.3 0 2.51-.42 3.49-1.13l1.42 1.42C15.55 19.37 13.85 20 12 20zm1.92-7.49c.17-.66.02-1.38-.49-1.9l-.02-.02c-.77-.77-2-.78-2.78-.04-.01.01-.03.02-.05.04-.78.78-.78 2.05 0 2.83l.02.02c.52.51 1.25.67 1.91.49l1.51 1.51c-.6.36-1.29.58-2.04.58-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4c0 .75-.22 1.45-.59 2.04l-1.49-1.5z"/></svg><span>Test connection</span></button><button class="btn tonal sm" id="companionOpen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3zM19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2z"/></svg><span>Open in browser</span></button></div><small class="keep" id="companionTestOut" role="status"></small></div></div>';
+      '<div class="field col cmp-act"><div class="btns cmp-btns"><button class="btn tonal sm" id="companionTest" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.74 18.33C21.15 16.6 22 14.4 22 12c0-5.52-4.48-10-10-10S2 6.48 2 12s4.48 10 10 10c2.4 0 4.6-.85 6.33-2.26.27-.22.54-.47.79-.73.17-.15.32-.31.46-.48l.16-.2zM12 20c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8c0 1.85-.63 3.54-1.69 4.9l-1.43-1.43c.69-.98 1.12-2.17 1.12-3.47 0-3.31-2.69-6-6-6s-6 2.69-6 6 2.69 6 6 6c1.3 0 2.51-.42 3.49-1.13l1.42 1.42C15.55 19.37 13.85 20 12 20zm1.92-7.49c.17-.66.02-1.38-.49-1.9l-.02-.02c-.77-.77-2-.78-2.78-.04-.01.01-.03.02-.05.04-.78.78-.78 2.05 0 2.83l.02.02c.52.51 1.25.67 1.91.49l1.51 1.51c-.6.36-1.29.58-2.04.58-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4c0 .75-.22 1.45-.59 2.04l-1.49-1.5z"/></svg><span>Test connection</span></button><button class="btn tonal sm" id="companionOpen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3zM19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2z"/></svg><span>Open in browser</span></button></div><small class="keep" id="companionTestOut" role="status"></small></div>' +
+      (window.ServerKeys ? '<div class="field col"><div class="lbl">Keys from the companion<small>API keys saved on the companion\'s Keys page. Fetched once a day and kept encrypted on this phone, so they work away from home. A key you type in Gasket is used first. Never in backups, exports or the log.</small></div><small class="keep" id="keysState" role="status">' + esc(ServerKeys.describe()) + '</small><button class="btn tonal sm" id="keysRefresh" type="button">Refresh keys</button></div>' : '') + '</div>';
 
     h += '<div class="card"><h3>General</h3>' +
       '<div class="field"><div class="lbl">Ask before deleting<small>A confirmation before anything is deleted or removed — cars, mileage entries, saved trips, lists, the cache.</small></div>' + sw('confirmDeletes', S.confirmDeletes !== false) + '</div></div>';
@@ -1621,11 +1630,11 @@
       '<div class="field"><div class="lbl">Trip history<small class="keep" id="histCount">' + histCount() + '</small></div><button class="btn tonal sm" id="histClear">Clear</button></div>' + (window.RidbUI ? RidbUI.html() : '') + (window.EpaList ? EpaList.html() : '') + '</div>';
     h += '<div class="card"><h3>EV & hydrogen</h3>' +
       (window.ChargerData?ChargerData.settingsHtml():'') +
-      '<div class="field col"><div class="lbl">HERE routing key (optional)<small>HERE: optional traffic forecasts, departure comparisons and toll estimates share this key and monthly limiter. A departure comparison uses one uncached request per tested time per leg; final planning can refine forecasts for stop delays. Check your HERE plan and billing limits. Toll answers are kept 30 days; near-term traffic 10 minutes, future traffic 6 hours. Get one: <a href="#" data-url="https://platform.here.com/">platform.here.com</a> → Access Manager → Apps → Register new app → Credentials → API Keys. Never logged or exported.</small></div><input type="password" id="hereKey" autocomplete="off" spellcheck="false" value="' + esc(S.hereKey || '') + '"></div>' +
+      '<div class="field col"><div class="lbl">HERE routing key (optional)<small>HERE: optional traffic forecasts, departure comparisons and toll estimates share this key and monthly limiter. A departure comparison uses one uncached request per tested time per leg; final planning can refine forecasts for stop delays. Check your HERE plan and billing limits. Toll answers are kept 30 days; near-term traffic 10 minutes, future traffic 6 hours. Get one: <a href="#" data-url="https://platform.here.com/">platform.here.com</a> → Access Manager → Apps → Register new app → Credentials → API Keys. Never logged or exported.</small></div><input type="password" id="hereKey" placeholder="' + keyHint('hereKey') + '" autocomplete="off" spellcheck="false" value="' + esc(typedKey('hereKey')) + '"></div>' +
       '<div class="field"><div class="lbl">Google website traffic forecasts<small>Keyless, estimated traffic at your projected arrival. Sends route sections and departure times to Google; origin timezone lookup uses Open-Meteo. Verification may be required. © Google.</small></div>' + sw('googleTraffic', S.googleTraffic !== false).replace('<input ', '<input id="googleTraffic" ') + '</div>' +
       '<div class="field"><div class="lbl">Use HERE for traffic forecasts<small>Optional alternative to Google website forecasts. Uses the shared HERE allowance; toll estimates remain independent.</small></div>' + sw('hereTraffic', S.hereTraffic === true).replace('<input ', '<input id="hereTraffic" ') + '</div>' +
       '<div class="field"><div class="lbl">HERE routing lookups this month<small class="keep">' + (N.hereCallsThisMonth ? N.hereCallsThisMonth() : 0) + ' used. Stops at this many (0 = no limit); traffic forecasts and toll lookups share this cap. Check your HERE account allowance.</small></div><input type="number" id="hereMonthlyCap" min="0" max="100000" step="100" value="' + (S.hereMonthlyCap == null ? 2000 : S.hereMonthlyCap) + '"></div>' +
-      '<div class="field col"><div class="lbl">Car pictures key (optional)<small>Fuel API: pick one of your trim\'s factory colors under Edit and see your car in it. Demo keys show a large FUEL watermark on every picture (kept as is). Get one: <a href="#" data-url="https://fuelapi.com/demo">fuelapi.com</a>. Never logged or exported.</small></div><input type="password" id="fuelKey" autocomplete="off" spellcheck="false" value="' + esc(S.fuelKey || '') + '"></div>'  + '</div>';
+      '<div class="field col"><div class="lbl">Car pictures key (optional)<small>Fuel API: pick one of your trim\'s factory colors under Edit and see your car in it. Demo keys show a large FUEL watermark on every picture (kept as is). Get one: <a href="#" data-url="https://fuelapi.com/demo">fuelapi.com</a>. Never logged or exported.</small></div><input type="password" id="fuelKey" placeholder="' + keyHint('fuelKey') + '" autocomplete="off" spellcheck="false" value="' + esc(typedKey('fuelKey')) + '"></div>'  + '</div>';
     h += '<div class="card"><h3>Station lists</h3>' +
       '<div class="field"><div class="lbl">Hidden stations<small class="keep" id="igCount">' + countOf(IG) + '</small></div><button class="btn tonal sm" id="igOpen">Manage</button></div>' +
       '<div class="field"><div class="lbl">Bad CITGO stations<small class="keep" id="blCount">' + countOf(BL) + '</small></div><button class="btn tonal sm" id="blOpen">Manage</button></div></div>';
@@ -1676,6 +1685,11 @@
         out.textContent = p.message;
         if (window.FLog) FLog.info('companion', 'Home companion test', { step: p.step, host: p.host || null, httpStatus: p.httpStatus || null });
       }).catch(function (e) { out.textContent = 'Check failed: ' + (e && e.message || e); }).then(function () { b.disabled = false; });
+    };
+    if ($('keysRefresh')) $('keysRefresh').onclick = function () {
+      var b = this, out = $('keysState');
+      b.disabled = true; out.textContent = 'Fetching…';
+      ServerKeys.refresh({ companionUrl: $('companionUrl').value.trim(), companionToken: $('companionToken').value.trim() }).then(function (r) { out.textContent = r.ok ? ServerKeys.describe() : r.message; b.disabled = false; });
     };
     $('blOpen').onclick = $('blOpenSav').onclick = function () { openBlPage('blBad'); };
     $('igOpen').onclick = function () { openBlPage(); };
@@ -1802,9 +1816,11 @@
     if ($('evAllowUnknownPrices')) S.evAllowUnknownPrices = $('evAllowUnknownPrices').checked;
     if ($('hereKey')) { S.hereKey = $('hereKey').value.trim(); apiCount(); }
     if ($('hereMonthlyCap')) S.hereMonthlyCap = Math.max(0, parseInt($('hereMonthlyCap').value, 10) || 0);
-    if ($('fuelKey')) { var fk = $('fuelKey').value.trim(); if (fk !== (S.fuelKey || '')) { S.fuelKey = fk; if (window.CarPics) CarPics.keyChanged(); } }
+    if ($('fuelKey')) { var fk = $('fuelKey').value.trim(); if (fk !== typedKey('fuelKey')) { S.fuelKey = fk; if (window.CarPics) CarPics.keyChanged(); } }
+    var hadCompanion = !!S.companionUrl, wasCompanion = S.companionUrl + ' ' + S.companionToken;
     if ($('companionUrl')) S.companionUrl = $('companionUrl').value.trim();
     if ($('companionToken')) S.companionToken = $('companionToken').value.trim();
+    if (window.ServerKeys) { if (hadCompanion && !S.companionUrl) ServerKeys.clear(); else if (wasCompanion !== S.companionUrl + ' ' + S.companionToken) ServerKeys.refresh(); }
     // 0.0.639: Trip defaults (buffer, savings, detour, …) are edited in the trip template (tripui.js openTemplate)
     pg.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
       var k = cb.dataset.k;
@@ -2217,5 +2233,15 @@
   var requiredFrame=0;new MutationObserver(function(){if(!requiredFrame)requiredFrame=requestAnimationFrame(function(){requiredFrame=0;markRequired();});}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','required']});markRequired();
   // after the loading screen, never while the page is still starting
   window.addEventListener('stationhistory',function(){render();});
+  // keys kept on the home companion (serverkeys.js): fetched after the start, then at most daily
+  if (window.ServerKeys) {
+    var hadFuelKey = ServerKeys.has('fuelKey');
+    window.addEventListener('serverkeys', function () {
+      apiCount();
+      if (hadFuelKey !== ServerKeys.has('fuelKey')) { hadFuelKey = !hadFuelKey; if (window.CarPics && !typedKey('fuelKey')) CarPics.keyChanged(); }
+    });
+    window.addEventListener('gasketready', function () { setTimeout(ServerKeys.daily, 3000); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && window.__trip) ServerKeys.daily(); });
+  }
   if(window.PriceHistory)window.addEventListener('gasketready',function(){setTimeout(function(){PriceHistory.seed().catch(function(e){if(window.FLog)FLog.warn('history','Price history seed failed',e.message);});},1000);},{once:true});
 })();
