@@ -59,12 +59,18 @@
      if(cw&&cw.time_zone)psOffers.forEach(function(o){if(!o.zone)o.zone=cw.time_zone;});
      if(psOffers.length)offers=psOffers;}}
   }
+  if(!capabilities.chargeway&&!(capabilities.plugshare&&providers[group]))failed=true; // nobody was asked: not "no published tariff"
   return Object.assign(record(offers,ps?'plugshare':cw?'chargeway':group),{failed:failed});
  }
+ // Without its key a source is skipped, the others go on. Said once per pass, only for sources these stations would use.
+ function missingKeys(groups){var third=groups.some(function(g){return g!=='ea'&&g!=='chargepoint';}),off=[];
+  if(!capabilities.evgo&&groups.indexOf('evgo')>=0)off.push('EVgo');if(third&&!capabilities.chargeway)off.push('Chargeway');if(!capabilities.plugshare&&groups.some(function(g){return providers[g]&&g!=='ea';}))off.push('PlugShare');
+  return off.map(function(n){return n+' prices skipped: its key is missing on this phone. Save it on your companion\u2019s Keys page, then tap Refresh keys in Settings \u2192 Connections.';});}
  async function annotate0(items,car,progress){stopped=false;session++;paused.clear();sourceErrors.clear();pending=new Map();requestCache=new Map();cpData=new Map();var notes=[],resolved=[],count=0,done=0;if(!S.evGuestApps||!A.N.fetchEvGuest||!T)return {priced:0,notes:notes};
   var run=session;capabilities=await configure({});if(!capabilities.enabled)return {priced:0,notes:['Enable guest sources in Settings → Connections on this device.']};var todo=items.filter(function(x){var g=root.AltFuel.netGroup(x.st);return root.AltFuel.netEnabled(g)&&(['ea','chargepoint','evgo','walmart','mercedes','bp','shell','rivian'].indexOf(g)>=0);});
   var uncached=new Set(todo.filter(function(x){return !readCached('v1|'+root.AltFuel.netGroup(x.st)+'|'+x.st.id);})),eta=root.__tripETA,etaDone=0,etaStage=eta&&eta.begin('guest-charger-prices','guest-charger-prices',uncached.size,4000,'Reading guest charger tariffs (stored rates excluded)');
   var blocked=new Set(),groups=new Map();todo.forEach(function(x){var g=root.AltFuel.netGroup(x.st);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(x);});
+  notes=missingKeys(Array.from(groups.keys()));var skipped=notes.length;
   async function item(x,g){if(stopped||run!==session||blocked.has(g))return;
    try{var data=await cached('v1|'+g+'|'+x.st.id,async function(){if(g==='evgo'){var directFailed=paused.has('evgo');
      if(!paused.has('evgo')){try{var own=await direct(x,g,run);if(own&&own.offers.length)return own;}catch(e){directFailed=true;if(run===session&&!stopped)sourceErrors.add(e.message);}}
@@ -86,7 +92,7 @@
    for(var x of rows){if(stopped||run!==session)break;await item(x,g);done++;if(uncached.has(x)&&etaStage)etaStage.progress(++etaDone);if(progress)progress(done/todo.length,'Reading guest charger tariffs');}
   }}
   await Promise.all(Array.from({length:Math.min(4,queue.length)},lane));
-  if(etaStage)etaStage.finish(!stopped&&run===session&&!notes.length&&!sourceErrors.size);
+  if(etaStage)etaStage.finish(!stopped&&run===session&&notes.length===skipped&&!sourceErrors.size);
   if(root.FLog)root.FLog.info('stations','Guest tariff pass',{sites:todo.length,processed:done,priced:count,requests:requestCache.size,cancelled:stopped||run!==session});
   return {priced:count,resolved:resolved,notes:Array.from(new Set(notes.concat(Array.from(sourceErrors))))};
  }

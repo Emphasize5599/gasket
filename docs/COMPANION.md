@@ -16,7 +16,7 @@ Walmart, Murphy, and the other site readers still run on the phone. This version
    Over Tailscale, plain http on the companion's port also works: `http://<tailscale-ip>:8421` (the Umbrel's 100.x address, from the Tailscale app → Machines) or `http://<umbrel-name>.<your-tailnet>.ts.net:8421`. Tailscale encrypts the connection. Gasket sends plain http only to those: to a 100.x address only while Tailscale is on (the phone's network is Tailscale's VPN); otherwise it says "Turn on Tailscale to reach the companion at a 100.x address" and sends nothing, since 100.x addresses are also used by mobile carriers.
 5. In Gasket, open Settings → Connections → Home companion. Paste the address with nothing after the host, and paste the token.
 
-The phone calls `https://that-address/v1/read`. Umbrel only lets the phone through on that path and on `/v1/status`. The sign-in page and the browser stay behind your Umbrel login.
+The phone calls `https://that-address/v1/read`. Umbrel only lets the phone through on the `/v1` paths listed in `docker-compose.yml` (prices, status, keys, truck routes). The sign-in page and the browser stay behind your Umbrel login.
 
 ## Sign in
 
@@ -29,6 +29,25 @@ Sign out in the companion deletes that browser profile and starts a fresh window
 The companion reads as fast as the phone would. It keeps one warm Maps tab for each of the phone's readers (Settings → Website workers), so a search reuses a page that is already open instead of loading a new one. Regular prices are read many areas per page, at the same searches-per-second cap as on the phone. Each tab uses about 400 MB. The companion opens at most as many tabs as fit in three quarters of the memory free when it starts, from 2 to 50; set `GASKET_MAX_TABS` in the app's environment to choose the number yourself. When a search is finished (no reads for a minute), every tab is cleared to a blank page and stays open, and the next search reuses those tabs, opening new ones only if it needs more than are open.
 
 The companion also watches its own download speed. It never runs fewer searches because of it, but the status page counts slow and timed-out result pages and says whether each was **bandwidth** (downloads were near the fastest this companion has reached, so the internet connection was full) or **slow answers** (the connection had room, so Google or this machine was slow). A result page only times out after 10 seconds in which no data arrived for any tab, so pages waiting their turn behind other searches aren't given up on.
+
+## Keys
+
+The companion's Keys page holds API keys, so none are in the app or in this repository, and you don't type them on the phone. Paste one per row, or several lines of `name=key`. Gasket fetches them once a day and when you tap Refresh keys in Settings → Connections → Home companion, and keeps them encrypted on the phone, so they work away from home. A key typed in Gasket itself is used instead of the one from here. A key removed here is gone from the phone at its next fetch.
+
+The file is `/data/keys.json`, readable only by the companion's own user. It is not encrypted: anyone who can read the Umbrel's disk or an unencrypted Umbrel backup can read it, like the token and the Google session beside it.
+
+Who can read the keys:
+
+| Who | What they get |
+| --- | --- |
+| The phone, with the token | All values, from `GET /v1/keys` |
+| Someone with only the token | The same. Before the Keys page a leaked token gave prices only, so make a new token if it may have got out, and replace the keys |
+| Someone with only the Umbrel login | The page shows names, dates and the last 4 characters. It also shows the token, and the token gives the values. The Umbrel login is therefore as good as the keys |
+| A web page open in your browser | Nothing. `/v1/keys` refuses every request that comes from a web page, and the page's own requests refuse other sites and other Umbrel apps |
+| The companion's sign-in browser | Nothing. The companion refuses callers inside its own container |
+| Another app on the same Umbrel | It can reach the companion on the Umbrel's internal network without the login, so it could read the token and then the keys. This was already so for the token. Install only apps you trust |
+
+Up to companion 0.1.22, some Umbrel versions (checked in the source of 1.4.2) also let anyone on your network past the login on paths below the phone's own, such as `/v1/read/local/status` (the token) and `/v1/read/browser/` (the signed-in Google browser). The companion now refuses those itself. After updating from 0.1.22 or older, press New token once.
 
 ## What is not stored in git
 

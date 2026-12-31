@@ -2876,7 +2876,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   }
   function report() {
     var safeSettings = JSON.parse(JSON.stringify(S));
-    delete safeSettings.apiKey; safeSettings.hasApiKey = !!S.apiKey;
+    ['apiKey', 'nrelKey', 'ocmKey', 'fuelKey', 'hereKey', 'companionToken'].forEach(function (k) { delete safeSettings[k]; }); safeSettings.hasApiKey = !!S.apiKey;
     var r = result;
     var rep = {
       gasketReport: 1, app: N.appVersion ? N.appVersion() : '', time: new Date().toString(), userAgent: navigator.userAgent,

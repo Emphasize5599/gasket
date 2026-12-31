@@ -71,7 +71,7 @@ with sync_playwright() as p:
         pg = b.new_page(viewport={'width': w, 'height': h}, device_scale_factor=2.6, color_scheme=scheme, is_mobile=True, has_touch=True)
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.goto(URL); pg.evaluate('setInsets(44, 24, 0, 0)'); pg.wait_for_timeout(400)
-        pg.fill('#apiKey', 'AIzaSyTESTKEY0123456789abcdefghijklmnop'); pg.click('#sDone'); pg.wait_for_timeout(400)
+        pg.fill('#apiKey', 'made-up-google-key'); pg.click('#sDone'); pg.wait_for_timeout(400)
         pg.evaluate(MOCKS); pg.evaluate(TR)
         pg.click('#btnTrip'); pg.wait_for_timeout(400)
         if pg.locator('#tpNew').count(): pg.click('#tpNew'); pg.wait_for_timeout(300)

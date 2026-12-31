@@ -82,7 +82,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 412, 'height': 915}, device_scale_factor=2.6, is_mobile=True, has_touch=True)
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(URL); pg.evaluate('setInsets(44, 24, 0, 0)'); pg.wait_for_timeout(400)
-    pg.fill('#apiKey', 'AIzaSyTESTKEY0123456789abcdefghijklmnop'); pg.click('#sDone'); pg.wait_for_timeout(500)
+    pg.fill('#apiKey', 'made-up-google-key'); pg.click('#sDone'); pg.wait_for_timeout(500)
     pg.evaluate(MOCKS); pg.evaluate(BIG); pg.evaluate(LT)
     cdp = pg.context.new_cdp_session(pg); PROF['cdp'] = cdp; cdp.send('Profiler.enable'); cdp.send('Emulation.setCPUThrottlingRate', {'rate': float(os.environ.get('CPU', '4'))})
     pg.click('#btnTrip'); pg.wait_for_timeout(500)

@@ -8,12 +8,15 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const valhalla = require('./valhalla');
+const keyStore = require('./keys');
 
 const DATA = process.env.GASKET_DATA || '/data';
 const PROFILE = path.join(DATA, 'profile');
 const TOKEN_FILE = path.join(DATA, 'token');
+const KEYS_FILE = path.join(DATA, 'keys.json');
 const READERS = path.join(__dirname, 'readers');
 const UI = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
+const KEYS_UI = fs.readFileSync(path.join(__dirname, 'public', 'keys.html'));
 const PORT = Number(process.env.PORT || 3000);
 const GRADES = new Set(['regular', 'midgrade', 'premium', 'diesel']);
 const METHODS = new Set(['commands100', 'commands20', 'scroll']);
@@ -118,16 +121,26 @@ function gasKey(key) {
 
 function matchRoute(pathname, method) {
   const pathOnly = String(pathname || '/').split('?')[0].replace(/\/+$/, '') || '/';
+  // Umbrel 1.x lets the phone's paths past its login with everything below them (/v1/read/local/status, /v1/read/browser/…),
+  // so nothing with /v1 in it may ever lead to the page, its own requests or the sign-in browser (0.1.23).
+  const v1 = /\/v1(?:\/(.*))?$/i.exec(pathOnly);
+  if (v1) {
+    // truck routes (0.1.21): exact paths, never the page or anything else of Valhalla's
+    if (/^\/v1\/valhalla(\/|$)/.test(pathOnly)) return method === 'OPTIONS' ? 'preflight' : valhalla.action(pathname, method) ? 'valhalla' : null;
+    const what = v1[1];
+    if (method === 'OPTIONS' && (what === 'read' || what === 'status')) return 'preflight';
+    if (method === 'POST' && what === 'read') return 'read';
+    if (method === 'GET' && what === 'status') return 'v1-status';
+    if (method === 'GET' && what === 'keys') return 'v1-keys'; // no preflight: no web page may ask for keys
+    return null;
+  }
   if (pathOnly.includes('/browser/')) return 'browser';
-  // truck routes (0.1.21): exact paths, never the page or anything else of Valhalla's
-  if (/^\/v1\/valhalla(\/|$)/.test(pathOnly)) return method === 'OPTIONS' ? 'preflight' : valhalla.action(pathname, method) ? 'valhalla' : null;
-  if (method === 'OPTIONS' && (pathOnly.endsWith('/v1/read') || pathOnly.endsWith('/v1/status'))) return 'preflight';
-  if (method === 'POST' && pathOnly.endsWith('/v1/read')) return 'read';
-  if (method === 'GET' && pathOnly.endsWith('/v1/status')) return 'v1-status';
   if (method === 'GET' && pathOnly.endsWith('/local/status')) return 'local-status';
   if (method === 'POST' && pathOnly.endsWith('/local/sign-out')) return 'sign-out';
   if (method === 'POST' && pathOnly.endsWith('/local/rotate-token')) return 'rotate';
+  if (pathOnly.endsWith('/local/keys')) return method === 'GET' ? 'local-keys' : method === 'POST' ? 'save-keys' : null;
   if (method === 'GET' && pathOnly.endsWith('/favicon.ico')) return 'icon';
+  if (method === 'GET' && pathOnly.endsWith('/keys')) return 'keys-ui';
   if (method === 'GET') return 'ui';
   return null;
 }
@@ -217,7 +230,7 @@ function proxyHttp(req, res) {
 function proxyUpgrade(req, socket, head) {
   let pathname = '/';
   try { pathname = new URL(req.url, 'http://companion.local').pathname; } catch (e) { socket.destroy(); return; }
-  if (!pathname.includes('/browser/')) { socket.destroy(); return; }
+  if (matchRoute(req.url, 'GET') !== 'browser') { socket.destroy(); return; }
   const u = new URL(req.url, 'http://companion.local');
   const upstream = net.connect(6080, '127.0.0.1', () => {
     const lines = [`${req.method} ${browserRest(u.pathname)}${u.search} HTTP/1.1`];
@@ -880,10 +893,28 @@ function publicStatus() {
   };
 }
 
-function createServer(token) {
+/** The page's own requests. Each app on the Umbrel is the same "site" to a browser, so only this page's own origin counts, and
+ * a change needs a header another page can't send without being asked for permission first (which is never given). */
+function fromPage(req, change) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && !(site === 'none' && !change)) return false;
+  return !change || req.headers['x-gasket'] === '1';
+}
+
+const LOCAL = new Set(['ui', 'keys-ui', 'local-status', 'local-keys', 'save-keys', 'rotate', 'sign-out', 'browser']);
+const CHANGES = new Set(['save-keys', 'rotate', 'sign-out']);
+const PAGE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+
+/** options.refuseSelf: nothing for a caller inside this container (the sign-in browser shows web pages; it has no business here). */
+function createServer(token, options) {
+  const refuseSelf = !!(options && options.refuseSelf), keys = keyStore.createKeys(options && options.keysFile || KEYS_FILE);
   const server = http.createServer(async (req, res) => {
     const route = matchRoute(req.url, req.method);
     try {
+      if (refuseSelf && req.socket.remoteAddress === req.socket.localAddress) { sendJson(res, 403, { error: 'Not from here' }); return; }
+      if (LOCAL.has(route) && route !== 'browser' && !fromPage(req, CHANGES.has(route)) && !(/^(ui|keys-ui)$/.test(route) && req.headers['sec-fetch-mode'] === 'navigate')) {
+        sendJson(res, 403, { error: 'Only the companion\u2019s own page can do that. Reload it and try again.' }); return;
+      }
       if (route === 'preflight') {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': '*',
@@ -898,8 +929,31 @@ function createServer(token) {
       if (route === 'browser') { proxyHttp(req, res); return; }
       if (route === 'icon') { res.writeHead(204); res.end(); return; }
       if (route === 'ui') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.writeHead(200, PAGE_HEADERS);
         res.end(UI);
+        return;
+      }
+      if (route === 'keys-ui') { res.writeHead(200, PAGE_HEADERS); res.end(KEYS_UI); return; }
+      if (route === 'local-keys') { sendJson(res, 200, { keys: keys.list() }); return; }
+      if (route === 'save-keys') {
+        let b = null;
+        try { b = JSON.parse(await readBody(req, keyStore.MAX_REQUEST)); } catch (e) { if (e.status) throw e; }
+        if (!b || typeof b !== 'object') { sendJson(res, 400, { error: 'Unreadable request' }); return; }
+        let bad = [], set = null, error = null;
+        if (typeof b.remove === 'string') error = keys.remove(b.remove);
+        else if (typeof b.lines === 'string') { const p = keyStore.parseLines(b.lines); bad = p.bad; set = p.set; }
+        else if (typeof b.id === 'string' && typeof b.value === 'string') set = { [b.id]: b.value.trim() };
+        else error = 'Unreadable request';
+        if (set && Object.keys(set).length) error = keys.set(set);
+        if (error) { sendJson(res, 400, { error }); return; }
+        sendJson(res, 200, { ok: true, count: set ? Object.keys(set).length : 0, bad, keys: keys.list() });
+        return;
+      }
+      if (route === 'v1-keys') {
+        // the app asks natively, so a request that comes from any web page is refused, token or not
+        if (req.headers.origin || (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'none')) { sendJson(res, 403, { error: 'Not for web pages', code: 'origin' }); return; }
+        if (!bearer(req, token)) { sendJson(res, 401, { error: 'Home companion refused the token', code: 'auth' }); return; }
+        sendJson(res, 200, keys.values());
         return;
       }
       if (route === 'local-status') { sendJson(res, 200, Object.assign({ token }, publicStatus())); return; }
@@ -977,7 +1031,8 @@ function createServer(token) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
     } catch (e) {
-      if (!res.headersSent) sendJson(res, e.status || 500, { error: 'Companion failed', code: 'reader' }, route === 'read' || route === 'v1-status' || route === 'valhalla');
+      if (!res.headersSent && /^(local-keys|save-keys|v1-keys)$/.test(route)) sendJson(res, e.status || 500, { error: e.status === 413 ? 'That is too much text' : 'The saved keys could not be read or written', code: 'keys' });
+      else if (!res.headersSent) sendJson(res, e.status || 500, { error: 'Companion failed', code: 'reader' }, route === 'read' || route === 'v1-status' || route === 'valhalla');
     }
   });
   server.on('upgrade', proxyUpgrade);
@@ -990,7 +1045,7 @@ async function main() {
   startChrome();
   setInterval(() => { refreshAccount().catch(() => {}); }, 15000);
   setTimeout(() => { refreshAccount().catch(() => {}); }, 4000);
-  const server = createServer(token);
+  const server = createServer(token, { refuseSelf: true });
   server.listen(PORT, '0.0.0.0');
 }
 

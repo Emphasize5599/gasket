@@ -16,7 +16,7 @@ const onboarding = require('./onboarding-ui');
   await p.goto(pathToFileURL(path.resolve('assets/web/index.html')).href);
   await onboarding(p);
   await p.evaluate(fs.readFileSync('tests/trip_mocks.js','utf8'));
-  await p.evaluate(() => { Tires.airDue=()=>false;Climate.ackDue=()=>false;__app.S.apiKey='AIzaSyTESTKEY0123456789abcdefghijklmnop';const find=__mocks.find;__mocks.find=(q,...rest)=>q==='North Little Rock, AR'?{places:[{id:'nlr-fixture',displayName:{text:q},formattedAddress:q,location:{latitude:34.7695,longitude:-92.2671}}]}:find(q,...rest); });
+  await p.evaluate(() => { Tires.airDue=()=>false;Climate.ackDue=()=>false;__app.S.apiKey='made-up-google-key';const find=__mocks.find;__mocks.find=(q,...rest)=>q==='North Little Rock, AR'?{places:[{id:'nlr-fixture',displayName:{text:q},formattedAddress:q,location:{latitude:34.7695,longitude:-92.2671}}]}:find(q,...rest); });
   await p.click('#btnTrip');
   assert(await p.isVisible('#tripModeAdvanced'));
   await p.click('#tripModeBasic');

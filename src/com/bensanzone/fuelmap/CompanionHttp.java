@@ -58,7 +58,7 @@ final class CompanionHttp {
         }
     }
 
-    /** Only the companion's own calls: gas reads, its status, and truck routes. Throws with a short reason otherwise. */
+    /** Only the companion's own calls: gas reads, its status, the owner's keys (ServerKeys only) and truck routes. Throws with a short reason otherwise. */
     static Target target(String method, String url) {
         if (url == null || url.length() > 300) throw new IllegalArgumentException("Bad companion address");
         URI u;
@@ -83,7 +83,7 @@ final class CompanionHttp {
         if (path == null || path.length() > 200 || !path.matches("[A-Za-z0-9/._~%-]*")) throw new IllegalArgumentException("Bad companion path");
         String m = method == null ? "" : method.toUpperCase(Locale.US);
         if (!(("POST".equals(m) && (path.endsWith("/v1/read") || path.endsWith("/v1/valhalla/route") || path.endsWith("/v1/valhalla/trace_attributes")))
-                || ("GET".equals(m) && (path.endsWith("/v1/status") || path.endsWith("/v1/valhalla/status")))))
+                || ("GET".equals(m) && (path.endsWith("/v1/status") || path.endsWith("/v1/keys") || path.endsWith("/v1/valhalla/status")))))
             throw new IllegalArgumentException("Not a companion request");
         String hostHeader = (host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host) + (u.getPort() < 0 ? "" : ":" + port);
         return new Target(addr, port, hostHeader, path, m);
