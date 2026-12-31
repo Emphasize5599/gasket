@@ -9,7 +9,7 @@
   'use strict';
   var KEEP = 60 * 86400000, NS = 'truckroute';
   function create(A, C) {
-    var esc = A.esc, job = null, made = new Map(), shown = null, service = null, bridges = null, limits = null, shutList = null, fresh = null;
+    var esc = A.esc, job = null, made = new Map(), lists = root.RoadClosuresUI ? RoadClosuresUI.get(A) : null, shown = null, service = null, bridges = null, limits = null, shutList = null, fresh = null;
     function T() { return root.TruckRoute; }
     /** A bus on its own is routed as one. Towing, or carrying hazmat, it gets truck routes as before (docs/BUS_ROUTES.md). */
     function isBus(car) { var R = root.Rig; return !!(R && car && car.useKind === 'bus' && R.large && R.large(car) === 'straight' && !R.hooked(car).length && R.of(car).hazmat !== true); }
@@ -17,7 +17,7 @@
     // rig.js comes from Garage; without it no height is known, and nothing is guessed
     function rigOf(car) { var R = root.Rig; if (R && isBus(car)) return Object.assign({}, R.of(car), { bus: true }); return R ? R.of(car) : { heightIn: null, widthIn: null, lengthFt: null, weightLb: null, hazmat: null, propane: null, missing: ['height'], estimated: [] }; }
     function top() { var v = +A.S.truckTopMph; return v >= 45 && v <= 80 ? v : 65; }
-    function sig(t, rig) { var s = JSON.stringify(['rail', 'across', 'weights', 'closed', t.guide && t.guide.bans ? t.guide.bans.state : '', t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [], rig.axles ? ['axles', rig.axles] : [], ['axle limits', rig.trailerAxles || 0, rig.axlesSure ? 1 : 0])), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
+    function sig(t, rig) { var s = JSON.stringify(['rail', 'across', 'weights', 'closed', 'live', t.guide && t.guide.bans ? t.guide.bans.state : '', t.key, rig.heightIn, rig.widthIn, rig.lengthFt, rig.weightLb, rig.hazmat, top(), C.tolls()].concat(rig.bus ? ['bus'] : rig.semi ? ['semi'] : [], rig.axles ? ['axles', rig.axles] : [], ['axle limits', rig.trailerAxles || 0, rig.axlesSure ? 1 : 0])), h = 5381, g = 7; for (var i = 0; i < s.length; i++) { h = (h * 33 ^ s.charCodeAt(i)) >>> 0; g = (g * 31 + s.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
     function load(k) { if (made.has(k)) return made.get(k); var v = A.KV.get(NS, k, KEEP), r = v && v.v; if (r && r.legs) { try { r.legs.forEach(function (l) { (l.links || []).forEach(function (x) { if (typeof x.pts === 'string') x.pts = T().decode(x.pts, 5); }); }); made.set(k, r); return r; } catch (e) { } } return null; }
     function store(k, r) {
       made.set(k, r); if (!r.ok) return;
@@ -121,6 +121,25 @@
       var rows = []; r.legs.forEach(function (l, i) { shuts(l).forEach(function (b) { rows.push('<li>Leg ' + (i + 1) + ': ' + shutLine(b) + '</li>'); }); });
       return rows.length ? '<div class="truck-low" role="alert" data-truck-closed><h3>This route crosses ' + (rows.length === 1 ? 'a bridge' : rows.length + ' bridges') + ' listed as closed</h3><ul class="truck-list">' + rows.join('') + '</ul><p>' + (rows.length === 1 ? 'It' : 'They') + ' may have reopened. Check before you drive.</p></div>' : '';
     }
+    /** Roads on a leg that are reported closed, now or when the lists were last read (roadclosures.js); with a link number, that link's. */
+    function lives(l, k) { return l && l.ok ? (k == null ? l.live && l.live.on : l.links[k].live) || [] : []; }
+    function liveLine(b) { return '<b>' + esc(root.RoadClosures.name(b)) + '</b>' + esc(root.RoadClosures.label(b).slice(root.RoadClosures.name(b).length)) + '.'; }
+    function liveHtml(r) {
+      var rows = [], sure = false; r.legs.forEach(function (l, i) { lives(l).forEach(function (b) { sure = sure || !b.why.length; rows.push('<li>Leg ' + (i + 1) + ': ' + liveLine(b) + '</li>'); }); });
+      return rows.length ? '<div class="truck-low" role="alert" data-truck-live="' + (sure ? 'closed' : 'maybe') + '"><h3>' + (sure ? 'Part of this route is reported closed' : rows.length === 1 ? 'A road on this route may be closed' : 'Roads on this route may be closed') + '</h3><ul class="truck-list">' + rows.join('') + '</ul><p>' + (sure && r.liveAt ? 'Tap Find it again to look for a way around.' : 'Check before you drive.') + '</p></div>' : '';
+    }
+    /** The lists are read again when the links are opened long after they were made. One look at a time. */
+    var looking = null;
+    function liveOld(r) { return !!lists && !!r && r.ok && r.legs.some(function (l) { return l.links.some(function (x) { return x.roads; }); }) && lists.old(Math.min.apply(null, r.legs.map(function (l) { return l.live && l.live.at || 0; }))); }
+    function liveAgain(r) {
+      if (looking && looking.r === r) return looking.job; var rig = rigOf(C.trip().car), me = looking = { r: r };
+      return me.job = Promise.all(r.legs.map(async function (l) {
+        var at = l.depart > Date.now() ? l.depart : null, got = await Promise.all(l.links.map(async function (x) { var y = await lists.again({ pts: x.pts, roads: x.roads, clock: { at: at || Date.now(), minutes: x.minutes, rests: false, slackMin: at ? l.minutes - x.minutes : l.minutes }, rig: rig }); if (y) x.live = y.on; return y; }));
+        if (got.every(Boolean)) l.live = { checked: got.every(function (y) { return y.checked; }), at: Math.min.apply(null, got.map(function (y) { return y.at; })), states: root.RoadClosures.join(got.map(function (y) { return y.states; })), on: uniqBy([].concat.apply([], got.map(function (y) { return y.on; }))), limits: uniqBy([].concat.apply([], got.map(function (y) { return y.limits; }))), avoided: l.live && l.live.avoided || [] };
+        return got.every(Boolean);
+      })).catch(function (e) { if (root.FLog) FLog.warn('roads', 'Road closures could not be looked at again', String(e)); return [false]; }).then(function (all) { r.liveAt = Date.now(); r.liveFailed = !all.every(Boolean); setTimeout(function () { if (looking === me) looking = null; }, 5 * 60000); return !r.liveFailed; });
+    }
+    function uniqBy(a) { var seen = {}; return a.filter(function (b) { return !seen[b.id] && (seen[b.id] = 1); }); }
     function heavyHtml(r) {
       var rows = []; r.legs.forEach(function (l, i) { heavies(l).forEach(function (b) { rows.push('<li>Leg ' + (i + 1) + ': ' + heavyLine(b, l) + '</li>'); }); });
       return rows.length ? '<div class="truck-low" role="alert" data-truck-heavy><h3>Your rig is probably too heavy for ' + (rows.length === 1 ? 'a bridge' : rows.length + ' bridges') + ' on this route</h3><ul class="truck-list">' + rows.join('') + '</ul><p>Check the sign before you cross.</p></div>' : '';
@@ -130,7 +149,7 @@
       var rail = [], blind = []; r.legs.forEach(function (l, i) { tracksOn(l).forEach(function (b) { rail.push('<li>Leg ' + (i + 1) + ': ' + lowLine(b, l) + '</li>'); }); if (!railOk(l)) blind.push(i + 1); });
       var more = rail.length ? '<div class="truck-low" role="alert" data-truck-rail><h3>This route goes under ' + (rail.length === 1 ? 'a railroad bridge' : rail.length + ' railroad bridges') + ' with no known height</h3><ul class="truck-list">' + rail.join('') + '</ul><p>No way around was found. Check ' + (rail.length === 1 ? 'its height' : 'their heights') + ' before you drive.</p></div>' : '';
       if (blind.length) more += '<div class="truck-low" role="alert" data-truck-rail-unchecked><h3>Railroad bridges weren’t checked on ' + (blind.length === r.legs.length ? 'this route' : 'leg ' + blind.join(', ')) + '</h3><p>Gasket couldn’t read the roads or its bridge list. Tap Find it again to check.</p></div>';
-      return more + heavyHtml(r) + shutHtml(r) + (rows.length ? '<div class="truck-low" role="alert" data-truck-low><h3>This route probably ' + root.LowBridges.meets(met) + '</h3><ul class="truck-list">' + rows.join('') + '</ul><p>Check ' + (rows.length === 1 ? 'its height' : 'their heights') + ' before you drive.</p></div>' : '');
+      return liveHtml(r) + more + heavyHtml(r) + shutHtml(r) + (rows.length ? '<div class="truck-low" role="alert" data-truck-low><h3>This route probably ' + root.LowBridges.meets(met) + '</h3><ul class="truck-list">' + rows.join('') + '</ul><p>Check ' + (rows.length === 1 ? 'its height' : 'their heights') + ' before you drive.</p></div>' : '');
     }
     /** Were roads closed to trucks checked on every leg? {state, plan: the plan's own roads weren't, so new links alone don't help} */
     function banned(r) { return r.legs.filter(function (l) { return l.ok; }).reduce(function (w, l) { var b = l.bans || { state: 'old' }, x = T().worse(w, b); return Object.assign({}, x, { plan: !!(w && w.plan || b.plan) }); }, null); }
@@ -140,6 +159,7 @@
     }
     /** Ask before opening a link that probably goes under one. -> true to open it. Back or a tap outside is "Go back". */
     async function lowOk(l, k) {
+      var shut = lives(l, k); if (shut.length && !await A.confirmDel({ always: true, three: true, title: shut.some(function (b) { return !b.why.length; }) ? 'Road reported closed' : 'Road may be closed', body: shut.slice(0, 4).map(function (b) { return '<p>' + liveLine(b) + '</p>'; }).join('') + '<p>Google Maps may know more. Check before you drive.</p>', no: 'Open anyway', action: 'Go back', goClass: 'primary' }).then(function (v) { return v === false; })) return false;
       var B = lows(l, k).concat(tracksOn(l, k)), H = heavies(l, k); if (H.length) return await A.confirmDel({ always: true, three: true, title: B.length ? 'Check these bridges' : H.length === 1 ? 'Possible weight limit' : 'Possible weight limits', body: H.map(function (b) { return '<p>' + heavyLine(b, l) + '</p>'; }).concat(B.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; })).join('') + '<p>Google Maps won’t warn you about ' + (B.length + H.length === 1 ? 'it' : 'them') + '.</p>', no: 'Open anyway', action: 'Go back', goClass: 'primary' }) === false;
       if (!B.length) return true;
       return await A.confirmDel({ always: true, three: true, title: B.length === 1 ? 'Possible low bridge' : 'Possible low bridges', body: B.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; }).join('') + '<p>Google Maps won’t warn you about ' + (B.length === 1 ? 'it' : 'them') + '.</p>', no: 'Open anyway', action: 'Go back', goClass: 'primary' }) === false;
@@ -160,6 +180,7 @@
     function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
     function resultHtml(r, t) {
       var said = r.legs.map(function (l) { return T().describe(l); }), bad = r.ok ? null : r.legs[r.legs.length - 1], h = lowHtml(r), n = 0, stale = old(r, t);
+      if (r.liveFailed) h += '<div class="msg err" role="status" data-truck-live-old>Road closures couldn’t be read again. What’s here is from ' + esc(lists.when(Math.min.apply(null, r.legs.map(function (l) { return l.live && l.live.at || r.at; })))) + '.</div>';
       if (stale) h += '<div class="msg err" role="status" data-truck-old>' + esc(stale) + ' Tap Find it again for the right drive time' + (isBus(t.car) ? '' : ' and truck bans') + '.</div>';
       if (!r.ok) {
         var d = said[said.length - 1], k = r.legs.length;
@@ -174,7 +195,7 @@
       if (t.guide && t.planTop && t.planTop !== top()) h += '<p class="small" data-truck-plan-top>Your plan’s arrival times use a top speed of ' + t.planTop + ' mph. To change them, refresh the routes on the Route step.</p>';
       h += bansHtml(r);
       if (good.length) h += '<div class="truck-map" id="truckMap" role="img" aria-label="Map of the truck route"></div>';
-      var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs|^This route (probably )?(goes under|drives across|crosses)/.test(c); }); })));      // probable low bridges have their own alert
+      var watch = uniq([].concat.apply([], said.filter(function (d, i) { return r.legs[i].ok; }).map(function (d) { return d.cautions.filter(function (c) { return !/^This leg needs|^This route (probably )?(goes under|drives across|crosses|may use)/.test(c); }); })));      // probable low bridges have their own alert
       var near = function (c) { return /^A (listed low|railroad) bridge|may have (a )?posted weight limit/.test(c); }; watch = watch.filter(near).concat(watch.filter(function (c) { return !near(c); }));
       if (good.length) { if (t.fuelLine) watch.push(t.fuelLine); if (r.propane !== false) watch.push('Some tunnels and ferries don’t allow propane. That isn’t checked.'); h += '<div class="card truck-watch"><h3>Watch for</h3>' + list(watch) + '</div>'; }
       if (good.length) h += '<h3 class="truck-h">Open these in order</h3><ol class="truck-legs">';
@@ -182,6 +203,7 @@
         if (!l.ok) return; var d = said[i];
         h += '<li class="card" data-truck-leg="' + i + '"><h4>' + (i + 1) + '. To ' + esc(l.fuel.label || 'the next stop') + '</h4><p>' + mi(l.miles) + ' · ' + dur(l.minutes) + (l.traffic && l.traffic.delayMin >= 1 ? ' (' + dur(l.traffic.delayMin) + ' of it traffic)' : '') + (l.last ? '' : ' · fuel stop') + '</p>' + (l.how === 'other-fuel-stop' ? '<p class="small"><b>This isn’t the fuel stop in your plan.</b> The truck route to ' + esc(l.planned || 'that one') + ' couldn’t be followed in Google Maps.</p>' : '') + (l.links.length > 1 ? '<p class="small">This leg has ' + l.links.length + ' links. Open the second when you reach ' + esc(l.links[0].to.label || 'the place where they meet') + '.</p>' : '');
         l.links.forEach(function (x, k) { n++; var s = x.stops.filter(function (q) { return q.added; }).length, own = x.stops.length - s;
+          var Y = lives(l, k); if (Y.length) h += '<div class="truck-low" data-truck-live-leg="' + i + ':' + k + '"><b>' + (Y.some(function (b) { return !b.why.length; }) ? 'Reported closed' : 'May be closed') + '</b>' + Y.map(function (b) { return '<p>' + liveLine(b) + '</p>'; }).join('') + '</div>';
           var B = lows(l, k); if (B.length) h += '<div class="truck-low" data-truck-low-leg="' + i + ':' + k + '"><b>Probably ' + root.LowBridges.meets(B) + '</b>' + B.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; }).join('') + '</div>';
           var K = tracksOn(l, k); if (K.length) h += '<div class="truck-low" data-truck-rail-leg="' + i + ':' + k + '"><b>Goes under ' + (K.length === 1 ? 'a railroad bridge' : K.length + ' railroad bridges') + ' with no known height</b>' + K.map(function (b) { return '<p>' + lowLine(b, l) + '</p>'; }).join('') + '</div>';
           var V = heavies(l, k); if (V.length) h += '<div class="truck-low" data-truck-heavy-leg="' + i + ':' + k + '"><b>Probably too heavy for ' + (V.length === 1 ? 'a bridge' : V.length + ' bridges') + '</b>' + V.map(function (b) { return '<p>' + heavyLine(b, l) + '</p>'; }).join('') + '</div>';
@@ -195,24 +217,27 @@
 
     // ---------- finding it ----------
     var BUS_SLOW = ['OR', 'IN', 'AR'];      // states whose lower truck limit is kept for a bus (docs/BUS_ROUTES.md)
-    var tracks = null, railDb = null;
+    var tracks = null, railDb = null, news = root.RoadData ? RoadData.get(A) : null;
+    /** A downloaded list first (roaddata.js), then the one built in. */
+    function newest(k) { return news ? news.ready(k) : Promise.resolve(); }
+    if (news) news.onChange(function () { tracks = railDb = bridges = limits = shutList = null; });
     /** The railroad bridge list, opened once; null when it couldn't be read, and the route then counts as not checked. */
     function railList() {
-      return tracks || (tracks = new Promise(function (ok) { if (root.RAIL_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'railbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); })
+      return tracks || (tracks = newest('rail').then(function () { return new Promise(function (ok) { if (root.RAIL_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'railbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }); })
         .then(function () { railDb = railDb || (root.RailBridges ? RailBridges.open(root.RAIL_BRIDGES) : null); if (!railDb) { tracks = null; if (root.FLog) FLog.warn('truck', 'Railroad bridge list could not be read'); } return railDb; }));
     }
-    function data() { return bridges || (bridges = new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); })); }
+    function data() { return bridges || (bridges = newest('low').then(function () { return new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); }); })); }
     /** Posted weight limits; null when the list couldn't be read, and the route then counts as not checked. */
-    function limitList() { return limits || (limits = new Promise(function (ok) { if (root.BRIDGE_WEIGHTS) return ok(); var s = document.createElement('script'); s.src = 'bridgeweights-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }).then(function () { if (!root.BRIDGE_WEIGHTS) { limits = null; if (root.FLog) FLog.warn('truck', 'Bridge weight limits could not be read'); } return root.BRIDGE_WEIGHTS; })); }
+    function limitList() { return limits || (limits = newest('weights').then(function () { return new Promise(function (ok) { if (root.BRIDGE_WEIGHTS) return ok(); var s = document.createElement('script'); s.src = 'bridgeweights-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }); }).then(function () { if (!root.BRIDGE_WEIGHTS) { limits = null; if (root.FLog) FLog.warn('truck', 'Bridge weight limits could not be read'); } return root.BRIDGE_WEIGHTS; })); }
     /** Bridges listed as closed; null when the list couldn't be read, and the route then counts as not checked. */
-    function closedList() { return shutList || (shutList = new Promise(function (ok) { if (root.CLOSED_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'closedbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }).then(function () { if (!root.CLOSED_BRIDGES) { shutList = null; if (root.FLog) FLog.warn('truck', 'Closed bridge list could not be read'); } return root.CLOSED_BRIDGES; })); }
+    function closedList() { return shutList || (shutList = newest('closed').then(function () { return new Promise(function (ok) { if (root.CLOSED_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'closedbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }); }).then(function () { if (!root.CLOSED_BRIDGES) { shutList = null; if (root.FLog) FLog.warn('truck', 'Closed bridge list could not be read'); } return root.CLOSED_BRIDGES; })); }
     /** What truckroute.js asks questions with. o: {signal(), valid, say(text), google, forecasts} */
     async function makeIo(rig, o) {
       var rails = await railList(), list = await data(), loads = await limitList(), shut = await closedList(), db = list && root.LowBridges ? LowBridges.open(list) : null, heavy = !(rig.weightLb <= 26000), say = o.say || function () { }, bus = !!rig.bus;
       var truck = T().companionIo(function (kind, body) { return root.Companion.valhalla(A.S, kind, body, o.signal); });
       var io = {
         route: function (b) { say('asking for a ' + (bus ? 'bus' : 'truck') + ' route'); return truck.route(b); }, trace: function (b) { say('checking the roads'); return truck.trace(b); },
-        zone: zone, bridges: db, weights: loads && root.BridgeWeights ? BridgeWeights.open(loads) : null, closed: shut && root.ClosedBridges ? ClosedBridges.open(shut) : null, rail: rails, valid: o.valid, stateAt: root.Limits && Limits.stateAt,
+        zone: zone, bridges: db, weights: loads && root.BridgeWeights ? BridgeWeights.open(loads) : null, closed: shut && root.ClosedBridges ? ClosedBridges.open(shut) : null, rail: rails, live: lists && lists.io(), valid: o.valid, stateAt: root.Limits && Limits.stateAt,
         truckLimit: root.Limits && function (st, p, mph) { if (bus ? BUS_SLOW.indexOf(st) < 0 : !heavy && st !== 'CA') return mph; var kind = (p.names || []).some(function (n) { return /^I[ -]\d/.test(n); }) ? 'interstate' : ''; return Limits.truckLimit(st, kind, p.cls === 'motorway' && !kind ? 2 : 0, mph); }
       };
       return bus ? T().busIo(io) : io;
@@ -250,7 +275,7 @@
       var rig = rigOf(o.car), no = function (code, title, text) { return { ok: false, code: code, title: say(o.car, title), text: say(o.car, text) }; };
       if (rig.heightIn == null) { var vehicle = rig.missing.indexOf('vehicleHeight') >= 0 && rig.missing.indexOf('height') < 0; return no('missing-height', vehicle ? 'Is your towing vehicle taller than the trailer?' : 'Add your rig’s height first', vehicle ? 'Answer that in Garage. The tallest part decides which bridges fit.' : 'Measure from the ground to the highest point, air conditioner and vents included. Gasket won’t guess it.'); }
       var s = await readyNow(); if (!s.ok) return no(s.state, WHY[s.state][0], WHY[s.state][1]);
-      var began = Date.now(), io = await makeIo(rig, { valid: o.valid }), found = await T().tripRoads({ stops: o.stops, rig: rig, tolls: o.tolls, options: { topMph: top(), backRoadMin: T().backMin(o.backRoadMin) }, most: root.TruckRoads.MOST, local: o.local || null }, io);
+      var began = Date.now(), io = await makeIo(rig, { valid: o.valid }), found = await T().tripRoads({ stops: o.stops, rig: rig, tolls: o.tolls, options: { topMph: top(), backRoadMin: T().backMin(o.backRoadMin) }, most: root.TruckRoads.MOST, local: o.local || null, clock: o.clock || null }, io);
       if (root.FLog) FLog.info('truck', (rig.bus ? 'Bus' : 'Truck') + ' roads ' + (found.ok ? 'found' : 'not found'), { routes: (found.routes || []).length, status: found.status || 'ok', code: found.code || null, asked: found.requests && found.requests.valhalla, bus: io.busCount || null, seconds: Math.round((Date.now() - began) / 1000) });
       if (found.ok) { var sg = rigSig(o.car, o.tolls); return { ok: true, raws: found.routes.map(function (r) { return root.TruckRoads.toRaw(r, { sig: sg, local: o.local, topMph: top(), found: found, bus: rig.bus }); }) }; }
       if (found.status === 'router-unavailable') { ready = null; var c = String(found.code || 'network').replace(/^valhalla_/, ''); if (c === 'area') return no('area', 'The truck map doesn’t cover this trip', 'Open Gasket Truck Routes on your Umbrel and choose an area that covers the whole trip.'); if (c === 'timeout') c = 'network'; return WHY[c] ? no(c, WHY[c][0], WHY[c][1]) : no('router', 'The truck router couldn’t answer', 'Try again in a minute.'); }
@@ -268,7 +293,7 @@
     function localAt(t, p) { return drive().local(t, zone(p)); }
 
     // ---------- the links against the plan ----------
-    var LEFT = { 'rail-bridge': 'a railroad bridge with no known height is on them', 'closed-now': 'trucks seem to be banned from it at that hour', 'low-bridge': 'a listed low bridge is on the way to or from the fuel stop', 'closed-bridge': 'a bridge on them is listed as closed', 'google-low-bridge': 'Google Maps would take a listed low bridge', differs: 'Google Maps wouldn’t follow it', 'over-limit': 'it needs more stops than a link can hold', 'out-of-range': 'it’s too far for the fuel you’d have', tolls: 'it goes over your toll limit', 'google-shows-tolls': 'Google Maps would take a toll road' };
+    var LEFT = { 'rail-bridge': 'a railroad bridge with no known height is on them', 'closed-now': 'trucks seem to be banned from it at that hour', 'low-bridge': 'a listed low bridge is on the way to or from the fuel stop', 'closed-bridge': 'a bridge on them is listed as closed', 'closed-road': 'a road on them is reported closed', 'google-low-bridge': 'Google Maps would take a listed low bridge', differs: 'Google Maps wouldn’t follow it', 'over-limit': 'it needs more stops than a link can hold', 'out-of-range': 'it’s too far for the fuel you’d have', tolls: 'it goes over your toll limit', 'google-shows-tolls': 'Google Maps would take a toll road' };
     function planRows(r) { return r.guided ? r.legs.filter(function (l) { return l.ok && l.planMi > 0; }) : []; }
     function apart(r) { return planRows(r).some(function (l) { return root.TruckRoads.against(l, { mi: l.planMi }).matters; }); }
     function planHtml(r) {
@@ -296,7 +321,7 @@
       if (rig.heightIn != null) {
         if (going) h = '<div class="card" role="status" aria-live="polite" data-truck-busy><h3>Finding a truck route</h3><p class="lead keep" id="truckNow">' + esc(job.text) + '</p><div class="truck-bar" aria-hidden="true"><i></i></div><p class="small">You can leave this page. It keeps working while Gasket is open.</p><button type="button" class="btn tonal" data-truck-cancel>Cancel</button></div>' + h;
         else if (job && job.failed === key) h += '<div class="msg err" role="alert" data-truck-fail="error">Something went wrong while planning. Try again.</div>' + goHtml(false);
-        else if (r) h = resultHtml(r, t) + h + goHtml(true);
+        else if (r) { if (liveOld(r) && !looking) liveAgain(r).then(function () { if (made.get(key) === r) paint(); }); h = resultHtml(r, t) + h + goHtml(true); }
         else if (service == null) { service = 'asking'; check().then(function (s) { service = s; paint(); }); h += '<p class="lead" role="status">Checking your home companion…</p>'; }
         else if (service === 'asking') h += '<p class="lead" role="status">Checking your home companion…</p>';
         else h += service.ok ? (service.warning ? '<div class="msg err" role="status" data-truck-old-map>' + esc(service.warning) + '</div>' : '') + goHtml(false) + (service.area ? '<p class="small">Truck map: ' + esc(service.area) + (service.mapDate ? ', from ' + esc(new Date(service.mapDate).toLocaleDateString()) : '') + '.</p>' : '') : whyHtml(service);
@@ -308,11 +333,11 @@
       on('[data-truck-routes]', function () { root.__subClose && root.__subClose(true); C.refreshRoutes(); });
       on('[data-truck-again]', lookAgain); on('[data-truck-cancel]', cancel);
       on('[data-truck-go]', async function (b) { b.disabled = true; var s = await check(); if (!shown) return; if (!s.ok) { service = s; made.delete(key); job = null; paint(); return; } job = null; var now = sig(t, rig); made.delete(now); run(t, rig, now); });
-      on('[data-truck-link]', async function (b) { var p = b.dataset.truckLink.split(':'), l = r.legs[p[0]], x = l.links[p[1]]; r.opened = r.opened || {}; if (!r.opened[b.dataset.truckLink] && !await lowOk(l, +p[1])) return; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
+      on('[data-truck-link]', async function (b) { var p = b.dataset.truckLink.split(':'), l = r.legs[p[0]], x = l.links[p[1]]; r.opened = r.opened || {}; if (liveOld(r)) { b.disabled = true; await liveAgain(r); b.disabled = false; if (lives(l, +p[1]).some(function (q) { return !q.why.length; })) delete r.opened[b.dataset.truckLink]; } if (!r.opened[b.dataset.truckLink] && !await lowOk(l, +p[1])) return; r.opened[b.dataset.truckLink] = 1; b.classList.add('done'); A.N.openUrl(x.url); });
       var s = el.querySelector('#truckTop'); if (s) s.onchange = function () { var v = Math.round(+s.value); if (v >= 45 && v <= 80) { A.S.truckTopMph = v; A.save(); paint(); } else { s.value = top(); A.toast('Enter a top speed from 45 to 80 mph.'); } };
       var m = el.querySelector('#truckMap'); if (m) { var links = []; r.legs.forEach(function (l) { if (l.ok) links = links.concat(l.links); }); shown.map = C.map(m, links) || null; }
     }
-    return { isBus: isBus, say: say, roads: roads, hours: hours, localAt: localAt, rigSig: rigSig, car: car, mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
+    return { closures: lists, rigOf: rigOf, isBus: isBus, say: say, roads: roads, hours: hours, localAt: localAt, rigSig: rigSig, car: car, mount: mount, open: open, tile: tile, cancel: cancel, busy: function () { return !!(job && job.key); } };
   }
   var api = { create: create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TruckRouteUI = api;

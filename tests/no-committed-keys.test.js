@@ -20,6 +20,8 @@ const KINDS = {
 };
 // Known and decided, by the SHA-256 of the matched text: anything else in the same file still fails. Say why.
 const KNOWN = {
+  // Oklahoma's public token: part of the address in the federal work zone registry (data.transportation.gov 69qe-yiui, "needapikey" false). Nobody's private key.
+  'assets/web/roadfeeds.js': ['2c37b2d2b1d234231a54568054a490a044ee5a2b6392831227de5d938c46665b']
 };
 const hash = t => crypto.createHash('sha256').update(t).digest('hex');
 function find(text) { const out = []; text.split('\n').forEach((l, i) => { for (const k in KINDS) { const m = KINDS[k].exec(l); if (m) out.push({ line: i + 1, kind: k, hash: hash(m[0]) }); } }); return out; }

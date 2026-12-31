@@ -9,9 +9,10 @@ const fs = require('fs'), path = require('path'), dir = process.argv[2] || '';
 globalThis.window = globalThis.window || {}; require('../assets/web/states.js'); const LIM = require('../assets/web/limits.js');
 // the outlines are coarse: 1.5 km of slack keeps bridges on the shore and at the border (and a few just across it)
 const stateAt = (la, ln) => LIM.stateAt(la, ln) || [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => LIM.stateAt(la + a * 0.0135, ln + b * 0.0175)).find(Boolean) || null;
-const UA = { 'User-Agent': 'gasket-research/1.0' }, wait = ms => new Promise(r => setTimeout(r, ms)), file = f => path.join(dir, f), read = f => JSON.parse(fs.readFileSync(file(f), 'utf8'));
-const kept = async (f, get) => { if (!fs.existsSync(file(f))) { const x = await get(); fs.writeFileSync(file(f), typeof x === 'string' ? x : JSON.stringify(x)); console.log('saved', f); } };
-const json = async (u, q) => { const r = await fetch(u + '?' + new URLSearchParams(q), { headers: UA, signal: AbortSignal.timeout(60000) }), j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; };
+const UA = { 'User-Agent': 'gasket-research/1.0' }, wait = ms => new Promise(r => setTimeout(r, ms)), file = f => path.join(dir, f), partly = process.argv.includes('--partly'), read = f => partly && /^st-/.test(f) && !fs.existsSync(file(f)) ? [] : JSON.parse(fs.readFileSync(file(f), 'utf8'));
+// --partly (tools/road-data.js): a state that is down is left out and named; its last good heights are put back there
+const kept = async (f, get) => { if (!fs.existsSync(file(f))) { let x; try { x = await get(); } catch (e) { if (!partly || !/^st-/.test(f)) throw e; console.log('NOT READ', f, String(e.message).slice(0, 150)); return; } fs.writeFileSync(file(f), typeof x === 'string' ? x : JSON.stringify(x)); console.log('saved', f); } };
+const json = async (u, q) => { for (let i = 0; ; i++) try { const r = await fetch(u + '?' + new URLSearchParams(q), { headers: UA, signal: AbortSignal.timeout(60000) }), j = await r.json(); if (j.error) throw Error(new URL(u).host + ' ' + JSON.stringify(j.error)); return j; } catch (e) { if (i > 3) throw e; await wait(5000 * (i + 1)); } };
 async function arc(u, where, fields, geometry) { const out = []; for (let at = 0; ;) { const j = await json(u + '/query', { f: 'json', where, outFields: fields, returnGeometry: !!geometry, outSR: 4326, orderByFields: fields.split(',')[0], resultOffset: at, resultRecordCount: 1000 }); out.push(...j.features.map(f => geometry ? { ...f.attributes, _g: f.geometry } : f.attributes)); at += j.features.length; if (!j.features.length || !j.exceededTransferLimit && j.features.length < 1000) return out; } }
 
 // QLever allows about 30 s of query time a minute per address: one big query, then small ones 20 s apart
@@ -22,13 +23,18 @@ const RAIL = 'VALUES ?k { "rail" "light_rail" "subway" "narrow_gauge" "tram" "di
 const way = u => +(/way\/(\d+)/.exec(u || '') || [])[1] || 0, text = s => s.replace(/^"/, '').replace(/"(@[\w-]+|\^\^.*)?$/, ''), tsv = f => fs.readFileSync(file(f), 'utf8').split('\n').slice(1).filter(Boolean).map(l => l.split('\t'));
 const KEYS = ['ref', 'name', 'bridge', 'layer', 'tunnel', 'maxheight:signed', 'access', 'hgv'];
 
+/**
+ * All numbers of a road, interstates first, then US highways, then the rest. The server gives a road with two numbers ("I 30;US 67") as two answers in any order,
+ * so the order is made here: otherwise the name, and whether it is an interstate, would change by chance from one run to the next.
+ */
+function refs(s) { const rank = r => /^I[ -]?\d/.test(r) ? 0 : /^US\b/.test(r) ? 1 : 2; return [...new Set(String(s || '').split(';').map(r => r.trim()).filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true })); }
 async function download() {
   await kept('pairs.tsv', () => ask(`SELECT ?r ?k ?w ?hw ?g ?wg WHERE { { SELECT ?r ?k ?g WHERE { ${RAIL} ?r osmkey:railway ?k ; osmkey:bridge ?b ; geo:hasGeometry/geo:asWKT ?g . FILTER(?b != "no") ${BOX} } } SERVICE s: { _:c s:algorithm s:libspatialjoin ; s:joinType s:intersects ; s:left ?g ; s:right ?wg ; s:payload ?w, ?hw . { ${ROAD} ?w osmkey:highway ?hw ; geo:hasGeometry/geo:asWKT ?wg . } } }`));
   await kept('heights.tsv', () => ask(`SELECT ?r ?hw ?m ?g WHERE { ?r osmkey:highway ?hw ; osmkey:maxheight ?m ; geo:hasGeometry/geo:asWKT ?g . ${BOX} }`));
   const tags = fs.existsSync(file('tags.json')) ? read('tags.json') : {}, ids = [...new Set(tsv('pairs.tsv').flatMap(r => [way(r[0]), way(r[2])]).filter(i => i && !tags[i]))];
   for (let i = 0; i < ids.length; i += 6000) {
     const some = ids.slice(i, i + 6000), t = await ask('SELECT ?w ?p ?o WHERE { VALUES ?w {' + some.map(x => '<https://www.openstreetmap.org/way/' + x + '>').join(' ') + '} VALUES ?p {' + KEYS.map(k => '<https://www.openstreetmap.org/wiki/Key:' + k + '>').join(' ') + '} ?w ?p ?o }');
-    some.forEach(w => tags[w] = {}); t.split('\n').slice(1).forEach(l => { const c = l.split('\t'); if (c.length > 2) tags[way(c[0])][/Key:(.*)>/.exec(c[1])[1]] = text(c[2]); }); fs.writeFileSync(file('tags.json'), JSON.stringify(tags)); console.log('road tags', i + some.length, '/', ids.length); await wait(20000);
+    some.forEach(w => tags[w] = {}); t.split('\n').slice(1).forEach(l => { const c = l.split('\t'); if (c.length > 2) { const g = tags[way(c[0])], k = /Key:(.*)>/.exec(c[1])[1], v = text(c[2]); g[k] = k === 'ref' && g[k] ? g[k] + ';' + v : v; } }); fs.writeFileSync(file('tags.json'), JSON.stringify(tags)); console.log('road tags', i + some.length, '/', ids.length); await wait(20000);
   }
   await kept('fra.json', async () => { const out = []; for (let o = 0; ; o += 10000) { const r = await json('https://data.transportation.gov/resource/m2f8-22s6.json', { $where: "crossingposition in('RR Over','RR Under') AND latitude IS NOT NULL", $select: 'crossingid,crossingposition,crossingclosed,crossingtype,crossingpurpose,statename,cityname,street,highwayname,latitude,longitude,latlongsource,revisiondate', $order: 'crossingid', $limit: 10000, $offset: o }); out.push(...r); if (r.length < 10000) return out; } });
   await kept('st-IL.json', () => arc('https://gis1.dot.illinois.gov/arcgis/rest/services/Permits/TruckPermitRoutes/MapServer/15', '1=1', 'OBJECTID,Description,FT_Height,TF_Height', true));
@@ -92,7 +98,7 @@ function build() {
     const kind = text(c[1]), hw = text(c[3]); let raw = H.get(w) || W['maxheight:signed'];
     // Chicago's freeways are tagged 13'6" from end to end: the state's legal height, not a bridge's (Illinois DOT measures 14 to 31 ft)
     if (raw && /^motorway/.test(hw) && Math.abs(cm(raw) - 411.48) < 0.01 && stateAt(B[0][1], B[0][0]) === 'IL') { no('legal limit, not a height (road kept)'); raw = ''; }
-    crossings(A, B).forEach(p => all.push({ ...p, w, name: (W.ref || W.name || '').split(';')[0].trim(), hw, kind: /^(subway|light_rail|tram)$/.test(kind) ? 't' : kind === 'abandoned' ? 'a' : '', cm: raw ? cm(raw) : null, inter: hw === 'motorway' && /(^|;)\s*I[ -]?\d/.test(W.ref || '') }));
+    const nums = refs(W.ref); crossings(A, B).forEach(p => all.push({ ...p, w, name: nums[0] || (W.name || '').split(';')[0].trim(), refs: nums, hw, kind: /^(subway|light_rail|tram)$/.test(kind) ? 't' : kind === 'abandoned' ? 'a' : '', cm: raw ? cm(raw) : null, inter: hw === 'motorway' && nums.some(r => /^I[ -]?\d/.test(r)) }));
   }
   // the tracks of one bridge: same road name, along the same lane line (6 m), within 60 m
   const groups = [], grid = near([], 0.002);
@@ -100,10 +106,10 @@ function build() {
     const key = x.name || x.w, hit = grid.at(x.lat, x.lng, 60).find(([, q]) => q.key === key && Math.abs((x.lng - q.lng) * 111320 * Math.cos(q.lat * RAD) * Math.cos(q.brg) - (x.lat - q.lat) * 110574 * Math.sin(q.brg)) < 6);
     const g = hit ? hit[1].g : { p: [] }; if (!hit) groups.push(g); g.p.push(x); grid.add({ lat: x.lat, lng: x.lng, brg: x.brg, key, g });
   }
-  const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), us = osm.filter(b => stateAt(b.lat, b.lng));
+  const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), us = osm.filter(b => stateAt(b.lat, b.lng));
 
   const num = s => (String(s).match(/\d+/g) || []).map(Number), G = near(us, 0.02), states = [];
-  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 1000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(/[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
+  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 1000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
   read('st-IL.json').forEach(x => { const d = x.Description || '', h = Math.min(x.FT_Height, x.TF_Height); if (/\bR\.?R\.?\b|RAILROAD|BNSF|METRA|AMTRAK/i.test(d) && !/PED|CROSSING|BIKE/i.test(d) && x._g) height('IL', x._g.y, x._g.x, h * 2.54, d.split(/[:@]/)[0]); });
   read('st-WA.json').forEach(x => { const m = /^(.*?) UNDER (.*)$/.exec(x.Title || ''); if (m && /\bRR\b|RAILROAD|BNSF|\bUP\b/i.test(m[2]) && x._g) height('WA', x._g.y, x._g.x, x.Minimum_Vertical_Clearance_Inches * 2.54, m[1]); });
   const RR = /\bR\.?R\.?\b|RAILROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bUPRR\b/i;
@@ -112,7 +118,7 @@ function build() {
   read('st-IN.json').forEach(x => { if (x._g) height('IN', x._g.y, x._g.x, Math.floor(x.MIN_VERT_C * 12) * 2.54, '', 15); });
   read('st-CO.json').forEach(x => { if (/^\W*(.*\s)?(RR|RAILROAD)\b.*\bOVER\b/i.test(x.Feature_intersected || '')) height('CO', x.Latitude, x.Longitude, x.Minimum_Clearance__inches_ * 2.54, x.Highway_Type_and_Number); });
   read('st-KS.json').forEach(x => { const h = [1, 2, 3, 4, 5, 6].map(i => cm(x['VERT_CLEAR' + i] || '')).filter(Boolean); if (h.length && RR.test(x.FUNC_DESCR || '') && !RR.test(x.FTCR_DESCR || '')) height('KS', x.LATITUDE, x.LONGITUDE, Math.min(...h), String(+(/^[A-Z](\d{5})/.exec(x.ROUTE1 || '') || [])[1] || '')); });
-  FOUND.forEach(x => { const l = G.at(x.lat, x.lng, x.reach || 60).filter(([, b]) => b.name === x.road); if (!l.length) throw Error('FOUND: no such bridge ' + x.road); l.forEach(([, b]) => states.push({ src: x.unsigned ? 'UNSIGNED' : x.noSign ? 'NOSIGN' : x.sign ? 'SIGN' : 'FOUND', lat: b.lat, lng: b.lng, cm: (x.ft * 12 + x.in) * 2.54, b })); });
+  FOUND.forEach(x => { const l = G.at(x.lat, x.lng, x.reach || 60).filter(([, b]) => b.name === x.road || b.refs.includes(x.road)); if (!l.length) { const say = 'the height found by hand for ' + x.road + ' at ' + x.lat + ', ' + x.lng + ': no such bridge in OpenStreetMap any more'; if (!partly) throw Error(say); console.log('NOT USED', say); } l.forEach(([, b]) => states.push({ src: x.unsigned ? 'UNSIGNED' : x.noSign ? 'NOSIGN' : x.sign ? 'SIGN' : 'FOUND', lat: b.lat, lng: b.lng, cm: (x.ft * 12 + x.in) * 2.54, b })); });
   // newer state lists (docs/BRIDGE_UPDATES.md)
   const more = require('./bridge-updates.json').rail; more.filter(x => x[0] !== 'T').forEach(([src, la, ln, h, road]) => height({ C: 'CT', O: 'OH', M: 'MN', D: 'DC', W: 'WA2', K: 'OK' }[src], la, ln, h, road));
   read('nbi-rail.json').forEach(x => { if (x.SERVICE_UND_042B !== '2') height('NBI', x.LATDD, x.LONGDD, x.VERT_CLR_UND_054B * 100, x.FEATURES_DESC_006A); });
@@ -125,7 +131,7 @@ function build() {
 const clean = (s, n) => String(s || '').replace(/[|~\\'"\s]+/g, ' ').trim().slice(0, n), MAX = 460;
 const tenths = v => Math.floor(v / 0.254 + 1e-6).toString(36);      // tenths of an inch, so posted feet and inches stay exact
 function pack(list, row) { let la = 0; return list.map(b => ({ ...b, a: Math.round(b.lat * 1e5), o: Math.round(b.lng * 1e5) })).sort((a, b) => a.a - b.a || a.o - b.o).map(b => { const s = [(b.a - la).toString(36), b.o.toString(36), ...row(b)].join('|'); la = b.a; return s; }).join('~'); }
-module.exports = { cm, crossings, build, read };
+module.exports = { cm, crossings, build, read, refs };
 if (require.main === module) (async () => {
   if (!dir) throw Error('Give a directory for the downloads'); fs.mkdirSync(dir, { recursive: true });
   await download(); const { osm, us, states, fra, drop, crossings } = build(), date = fs.statSync(file('pairs.tsv')).mtime.toISOString().slice(0, 10), has = new Set(states.map(s => s.b));

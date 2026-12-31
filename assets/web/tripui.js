@@ -1878,6 +1878,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   /** Something on Advice still to tick (the spare's air, recirculate): no step past it shows until it is, however you got there. */
   function adviceDue() { return !!((window.Tires && Tires.airDue && Tires.airDue(Garage.car())) || (window.Climate && Climate.ackDue())); }
   function renderStep() {
+    if(step>=ST_ROUTE)setTimeout(truckLive,0);
     if(autoPriority()&&step===ST_ADJ)step=ST_STOPS;
     if(queueWorking){compareRender();return;}
     if(step>=ST_ROUTE&&KIND()==='ev'&&window.ChargerData)ChargerData.firstTrip().catch(function(e){LG.warn('chargers','First-trip inventory check failed',e.name||'Error');});
@@ -5832,17 +5833,30 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
   async function truckAlts(sub,i){
     if(sub.stops.some(function(s){return !s.current&&s.lat==null;}))await websiteRoutes({stops:sub.stops,avoid:sub.avoid});   // only to learn where an address is
     var pts=sub.stops.map(function(s){var p=s.current?A.me():s;return p&&p.lat!=null?{lat:p.lat,lng:p.lng,label:s.label||''}:null;});if(pts.some(function(p){return !p;}))throw new Error('Your location isn’t known yet. Turn on location, or type the address.');
-    var at=truckAt&&truckAt[i],got=await truckUI.roads({stops:pts,car:Garage.car(),tolls:truckTolls(),backRoadMin:S.trip.backRoadMin,local:at?truckUI.localAt(at,pts[0]):null});
+    var at=truckAt&&truckAt[i],got=await truckUI.roads({stops:pts,car:Garage.car(),tolls:truckTolls(),backRoadMin:S.trip.backRoadMin,local:at?truckUI.localAt(at,pts[0]):null,clock:truckClock(i,at)});
     if(got.ok){if(route)route.reused=false;return got.raws;}   // no longer the saved trip's roads
     var e=new Error(got.title+'. '+got.text);e.truck={code:got.code,title:got.title,text:got.text,leg:route&&route.stops.length>2?i:null};throw e;
   }
+  /** When the rig starts a stretch, for road closures. Before there are roads, the stretches before it are only a straight-line guess; in a time window it isn't known. */
+  function truckClock(i,at){
+    if(at)return {at:at};if(windows&&windows.enabled()||!(S.trip.departNow||futureDepart()))return {at:null};var t=Math.max(Date.now(),departAt().getTime()),mi=0,P=route&&route.stops||[];if(S.trip.returnTrip&&i&&i===P.length-2)return {at:null};
+    for(var j=0;j<(i||0);j++){var a=P[j]&&P[j].current?A.me():P[j],b=P[j+1];if(!a||!b||a.lat==null||b.lat==null)return {at:null};mi+=TruckRoute.hav([a.lat,a.lng],[b.lat,b.lng])/1609.344*1.2;}
+    var min=mi/55*60;return {at:t+min*60000,slackMin:min*.5+Math.floor(min/480)*720};
+  }
+  /** Closures on the roads picked, read again once they're old: on opening a trip, on every step, and when Gasket comes back to the front. */
+  function truckLive(){
+    var L=truckUI&&truckUI.closures;if(!L||!truckOn()||busy||loadingTrip||queueWorking||!rawRoute||!rawRoute.truck||!route)return;var owner=route,rig=truckUI.rigOf(Garage.car());
+    (legsMode()?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]).forEach(function(raw,i){var c={at:null};try{c=truckClock(i);}catch(e){}
+      var job=L.refresh(raw,c,rig);if(job)job.then(function(x){if(route!==owner||!document.body.classList.contains('trip-on'))return;if(x.fresh&&x.fresh.some(function(b){return !b.why.length;}))A.toast('A road on your truck route is reported closed. Open Hazards to see it.');if(step===ST_HAZ)keepScroll(renderHz);else if(step===ST_ROUTE)drawTruckRoads();});});
+  }
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&document.body.classList.contains('trip-on'))truckLive();});
   function truckRoadsHtml(){
     if(!truckOn()||srcOf()!=='link'&&!S.trip.from&&!route&&!truckFail)return truckOn()?truckPickHtml(''):'';
     var car=S.trip.truckRoads==='car',av=['highways','ferries'].filter(function(k){return S.trip.avoid&&S.trip.avoid[k];}),h='';
     if(car)h='<div class="truck-low" data-truck-car><b>Car routes aren’t checked for your rig</b><p>They can go under low bridges or onto roads that ban '+(truckUI.isBus(Garage.car())?'buses':'trucks')+'. The fuel stops, times and links will use them too.</p></div>';
     else if(truckFail)h='<div class="msg err" role="alert" data-truck-fail="'+esc(truckFail.code)+'"><b>'+(truckFail.leg!=null&&route&&route.stops[truckFail.leg+1]?esc(legName(route,truckFail.leg))+': ':'')+esc(truckFail.title)+'</b><p>'+esc(truckFail.text)+'</p></div><div class="truck-acts">'+(truckFail.code==='missing-height'?'<button type="button" class="btn primary" data-truck-garage>Open Garage</button>':'<button type="button" class="btn primary" data-truck-retry>Try again</button>')+'<button type="button" class="btn tonal" data-roads="car">Use car routes</button></div>';
     else if(rawRoute&&!roadsFit(rawRoute))h='<div class="truck-low" data-truck-oldroads><b>This trip was planned on car roads</b><p>It wasn’t checked for your rig. To plan it again, get truck routes first.</p></div><button type="button" class="btn primary" data-truck-retry>Get truck routes</button>';
-    else if(rawRoute)h='<p class="small" data-truck-ready>From your Umbrel, for your rig’s size.'+(av.length?' “Avoid '+av.join('” and “Avoid ')+'” only works on car routes.':'')+'</p>'+(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]).map(function(r,i,all){var w=r&&r.truck?truckRailHtml(TruckRoads.bridges(r)):'';return w&&all.length>1?'<div class="sub-h">'+esc(legName(route,i))+'</div>'+w:w;}).join('')+truckBansHtml(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]);
+    else if(rawRoute)h='<p class="small" data-truck-ready>From your Umbrel, for your rig’s size.'+(av.length?' “Avoid '+av.join('” and “Avoid ')+'” only works on car routes.':'')+'</p>'+(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]).map(function(r,i,all){var w=r&&r.truck?(truckUI.closures?truckUI.closures.alertHtml(TruckRoads.bridges(r).live,r):'')+truckRailHtml(TruckRoads.bridges(r)):'';return w&&all.length>1?'<div class="sub-h">'+esc(legName(route,i))+'</div>'+w:w;}).join('')+truckBansHtml(route&&route.legs&&route.legs.length>1?route.legs.map(function(l){return l&&l.alts[l.sel||0];}):[rawRoute]);
     else h='<p class="small">These come from your Umbrel, for your rig’s size.'+(av.length?' “Avoid '+av.join('” and “Avoid ')+'” only works on car routes.':'')+'</p>';
     return truckPickHtml(h);
   }
@@ -5883,6 +5897,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(!raw.truck)return '<div class="truck-low" data-truck-car><b>Car route, not checked for your rig</b><p>Low bridges and '+(truckUI.isBus(Garage.car())?'bus':'truck')+' bans on it aren’t known.</p></div>';
     var b=TruckRoads.bridges(raw),q=b.rail,li=truckLis,h='',near=b.near.concat(q.near);
     if(b.likely.length)h+='<div class="truck-low" role="alert" data-truck-likely><b>Probably '+b.says+'</b>'+li(b.likely)+'<p>Check the height before you drive.</p></div>';
+    if(truckUI.closures)h+=truckUI.closures.alertHtml(b.live,raw);
     if(b.weights.likely.length)h+='<div class="truck-low" role="alert" data-truck-heavy><b>Your rig is probably too heavy for '+(b.weights.likely.length===1?'a bridge':b.weights.likely.length+' bridges')+' on this route</b>'+li(b.weights.likely)+'<p>Check the sign before you cross.'+(b.weights.axle?' '+esc(BridgeWeights.ESTIMATE):'')+'</p></div>';
     if(b.closed.on.length)h+='<div class="truck-low" role="alert" data-truck-closed><b>This route crosses '+(b.closed.on.length===1?'a bridge':b.closed.on.length+' bridges')+' listed as closed</b>'+li(b.closed.on)+'<p>'+(b.closed.on.length===1?'It':'They')+' may have reopened. Check before you drive.</p></div>';
     h+=truckRailHtml(b);var bans=TruckRoads.bans([raw]);if(!bans.ok)h+=truckBansHtml([raw]);
@@ -5892,6 +5907,7 @@ setReserve(o,x.buffer*m.combGpm);o.maxDetourMin=x.detour;o.objective=priority===
     if(b.checked&&!b.across)h+='<p data-truck-across-unchecked><b>Bridges you drive across weren’t checked for low framing.</b> To check, refresh the routes on the Route step.</p>';
     if(!b.weights.checked)h+='<p data-truck-weights-unchecked><b>Bridge weight limits weren’t checked.</b> To check, refresh the routes on the Route step.</p>';
     if(!b.closed.checked)h+='<p data-truck-closed-unchecked><b>Bridges listed as closed weren’t looked for.</b> To check, refresh the routes on the Route step.</p>';
+    if(truckUI.closures)h+=truckUI.closures.moreHtml(b.live,raw);
     if(b.closed.avoided.length)h+='<p><b>Went around these bridges listed as closed:</b></p>'+li(b.closed.avoided);
     if(b.weights.maybe.length)h+='<p data-truck-weights-maybe><b>May have a posted weight limit, tons not known.</b> Watch for the sign:</p>'+li(b.weights.maybe);
     if(b.weights.avoided.length)h+='<p><b>Kept off these bridges your rig is too heavy for:</b></p>'+li(b.weights.avoided);

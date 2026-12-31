@@ -1637,6 +1637,103 @@ public class MainActivity extends Activity {
         return body;
     }
 
+    // --- road closures: the states' own lists (assets/web/roadfeeds.js, docs/ROAD_UPDATES.md) ---
+    private static final String[] ROAD_HOSTS = {"511wi.gov", "kscars.kandrive.gov", "api.mdottraffic.com", "mn.carsprogram.org", "traveler.modot.org", "sd.cdn.iteris-atis.com",
+            "511.idaho.gov", "api.dx.ne-compass.com", "oktraffic.org", "api.depot.fdot.gov", "in.carsprogram.org", "travelfiles.dot.nd.gov",
+            "filter.ritis.org", "smartworkzones.njit.edu", "iowa-atms.cloud-q-free.com", "services.arcgis.com", "services2.arcgis.com",
+            "cwwp2.dot.ca.gov", "api.drivetexas.org", "sdx-service.trihydro.com", "publicapi.ohgo.com", "data.cotrip.org", "az511.com", "511ga.org",
+            "www.drivenc.gov", "data.511-atis-ttrip-prod.iteriscloud.com", "wzad-idot.illinois.gov", "nysdot.carsprogram.org",
+            "www.udottraffic.utah.gov", "www.nvroads.com", "api.odot.state.or.us", "mdotridedata.state.mi.us", "atms.paturnpike.com",
+            "tims2go.tollway.state.il.us", "api.massdot-swzm.com", "api.511.org", "developer.nps.gov",
+            "layers.idrivearkansas.com", "services1.arcgis.com"};
+    /** Which server each state key may go to, and no other. */
+    private static final String[] ROAD_KEYS = {"txdot api.drivetexas.org", "wydot sdx-service.trihydro.com", "ohgo publicapi.ohgo.com", "cotrip data.cotrip.org", "ncdot www.drivenc.gov",
+            "vdot data.511-atis-ttrip-prod.iteriscloud.com", "idot wzad-idot.illinois.gov", "nysdot nysdot.carsprogram.org",
+            "odot-or api.odot.state.or.us", "mdot mdotridedata.state.mi.us", "paturnpike atms.paturnpike.com", "iltollway tims2go.tollway.state.il.us",
+            "massdot api.massdot-swzm.com", "mtc511 api.511.org", "nps developer.nps.gov", "adot az511.com", "gdot 511ga.org",
+            "udot www.udottraffic.utah.gov", "nvdot www.nvroads.com"};
+    private static final int ROAD_MAX = 12000000;   // Los Angeles' list is 8.4 MB before compression
+
+    /** One state's list. header: "Name: value" for a key that doesn't go in the address, or "". keyId: the state key that
+     *  replaces @KEY@ (or @BASIC@) here, so the page never sees it. A redirect is refused, so a key never goes to another server. */
+    private String getRoadList(String url, String header, String keyId) throws Exception {
+        if (keyId != null && !keyId.isEmpty()) {
+            if (!java.util.Arrays.asList(ROAD_KEYS).contains(keyId + " " + Uri.parse(url).getHost())) throw new Exception("Key not allowed here");
+            String key = stateKey(keyId);
+            if (key == null || key.trim().isEmpty()) throw new Exception("No key");
+            key = key.trim().replaceAll("[\\r\\n]", "");
+            url = url.replace("@KEY@", java.net.URLEncoder.encode(key, "UTF-8"));
+            if (header != null) header = header.replace("@KEY@", key).replace("@BASIC@", android.util.Base64.encodeToString(key.getBytes("UTF-8"), android.util.Base64.NO_WRAP));
+        }
+        if (!hostAllowed(url, ROAD_HOSTS)) throw new Exception("Host not allowed");
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000); c.setReadTimeout(12000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "Gasket (Android)");
+            int colon = header == null ? -1 : header.indexOf(": ");
+            if (colon > 0) {
+                String name = header.substring(0, colon);
+                if (!name.equals("Authorization") && !name.equals("api_key") && !name.equals("Ocp-Apim-Subscription-Key")) throw new Exception("Header not allowed");
+                c.setRequestProperty(name, header.substring(colon + 2));
+            }
+            int st = c.getResponseCode();
+            if (st != 200) throw new JsonHttpException(st, c.getHeaderField("Retry-After"), "");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[32768]; int n;
+                while ((n = in.read(buf)) != -1) { if (bytes.size() + n > ROAD_MAX) throw new Exception("List too large"); bytes.write(buf, 0, n); }
+            }
+            return bytes.toString("UTF-8");
+        } finally { c.disconnect(); }
+    }
+
+    // --- Newer bridge lists, kept in files/roaddata (docs/ROAD_UPDATES.md, part 2) ---
+    private static final String ROAD_DATA = "https://raw.githubusercontent.com/Emphasize5599/gasket/road-data/";
+    private static final int ROAD_DATA_MAX = 4000000;
+
+    private static String sha256(byte[] b) throws Exception {
+        StringBuilder s = new StringBuilder();
+        for (byte x : java.security.MessageDigest.getInstance("SHA-256").digest(b)) s.append(String.format(java.util.Locale.US, "%02x", x));
+        return s.toString();
+    }
+    /** manifest.json, or one list that must have this checksum and size. stored: only from the phone, never the network. */
+    private synchronized String getRoadData(String file, String sha, int size, boolean stored) throws Exception {
+        boolean manifest = file.equals("manifest.json");
+        if (!manifest && !(file.matches("[a-z]{2,12}-[0-9]{1,14}\\.json") && sha.matches("[0-9a-f]{64}") && size > 0 && size <= ROAD_DATA_MAX)) throw new Exception("Not a list");
+        File dir = new File(getFilesDir(), "roaddata"), at = new File(dir, file);
+        if (!manifest && at.length() == size) {
+            byte[] b = new byte[size];
+            try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(at))) { in.readFully(b); }
+            if (sha256(b).equals(sha)) return new String(b, "UTF-8");
+        }
+        if (stored) throw new Exception("Not on the phone, or changed");
+        HttpURLConnection c = (HttpURLConnection) new URL(ROAD_DATA + file).openConnection();
+        try {
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000); c.setReadTimeout(15000);
+            c.setRequestProperty("User-Agent", "Gasket (Android)");
+            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[65536]; int n;
+                while ((n = in.read(buf)) != -1) { if (bytes.size() + n > (manifest ? 1000000 : size)) throw new Exception("Larger than it should be"); bytes.write(buf, 0, n); }
+            }
+            byte[] b = bytes.toByteArray();
+            if (manifest) return new String(b, "UTF-8");
+            if (b.length != size || !sha256(b).equals(sha)) throw new Exception("The checksum is wrong");
+            if (!dir.isDirectory()) dir.mkdirs();
+            File part = new File(dir, file + ".part");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) { out.write(b); }
+            if (!part.renameTo(at)) throw new Exception("Could not be saved");
+            String kind = file.substring(0, file.indexOf('-') + 1);      // the version before this one isn't needed any more
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) if (f.getName().startsWith(kind) && !f.getName().equals(file)) f.delete();
+            return new String(b, "UTF-8");
+        } finally { c.disconnect(); }
+    }
+
     // --- 0.0.612: the EPA's full vehicle list (vehicles.csv) from the Internet Archive, kept in files/epa ---
     private static final String EPA_ZIP = "https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip";
     private static final String EPA_KNOWN_SNAPSHOT = "20261129155802";   // checked 2026-12-16: 2.2 MB, 50,744 vehicles
@@ -2859,6 +2956,29 @@ public class MainActivity extends Activity {
                     }
                 } catch (Exception e) { try { out.put("error", e.getMessage()); } catch (Exception ignored) { } }
                 reply(reqId, out);
+            }).start();
+        }
+
+        /** A state's road closure list; key: the name of the state key it needs, or "". No address or key goes in the answer. */
+        @JavascriptInterface
+        public void roadData(final int reqId, final String file, final String sha, final int size, final boolean stored) {
+            new Thread(new Runnable() {
+                public void run() {
+                    JSONObject o = new JSONObject();
+                    try { o.put("body", getRoadData(file, sha, size, stored)); } catch (Exception e) { try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { } }
+                    reply(reqId, o);
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void roadList(final int reqId, final String url, final String header, final String key) {
+            new Thread(new Runnable() {
+                public void run() {
+                    JSONObject o = new JSONObject();
+                    try { o.put("body", getRoadList(url, header, key)); } catch (Exception e) { try { o.put("error", e instanceof JsonHttpException ? e.getMessage() : e.getClass().getSimpleName()); if (e instanceof JsonHttpException) o.put("status", ((JsonHttpException) e).status); } catch (Exception ignored) { } }
+                    reply(reqId, o);
+                }
             }).start();
         }
 

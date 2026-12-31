@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.700 — 2026-12-31
+
+- Truck and bus routes now go around roads that states report closed. The lists are read live from 21 states without a key. 10 more can be read once you save their keys on your companion's Keys page: Texas, Wyoming, Ohio, Colorado, North Carolina, Virginia, New York, Oregon, Michigan and Massachusetts.
+- If it isn't certain that a closure affects you, or there is no other way, Hazards warns you in red and the route stays the same. Hazards also shows size limits at road works, California chain controls, which states were read, and when.
+- Closures are read again when you open a trip or a link and the last look was over 30 minutes ago.
+- Gasket can now get newer bridge lists by itself, without an app update. If a limit on a saved truck route has become stricter, Hazards and Route say so and offer to get the routes again. Until the first lists are published, it uses the ones built in.
+- Gasket Truck Routes 0.1.7 can do the same for roads closed to trucks, without installing the map again.
+
 ## 0.0.699 — 2026-12-31
 
 - API keys can now live on your Umbrel. Save them on the new Keys page of Gasket Companion 0.1.23, and Gasket fetches them over Tailscale once a day or when you tap Refresh keys in Settings, Connections. They're stored encrypted on the phone and work away from home. A key you type in Gasket is still used first.
