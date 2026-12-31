@@ -4,9 +4,6 @@
   var A=window.__app, state={enabled:false,ready:false,supported:false,phase:'idle'}, running=null, desired=[];
   var cache=new Map(), attempted=new Set(), issues=new Map(), scheduled=0, revision='', lastIssue='';
   var scanDeferred=false,releasedForScan=false,queueReleased=false;
-  var flickerBatch=false;
-  function endFlickerTip(){flickerBatch=false;if(window.Tasks&&Tasks.dismissNotice)Tasks.dismissNotice('ai-flicker');}
-  function startFlickerTip(){if(flickerBatch||state.cpuOnly)return;flickerBatch=true;if(window.Tasks&&Tasks.notice)Tasks.notice('ai-flicker','Screen flickering? Try turning on “Disable HW overlays” in your device’s Developer options.');}
   var failures=new Map(),MAX_ATTEMPTS=3;
   var LG=window.FLog||{info:function(){},warn:function(){}};
   var lastStartupDiagnostics='',lastNativeSequence=0;
@@ -35,7 +32,7 @@
     issues.set(item.key,lastIssue);if(retry)attempted.delete(item.key);
     LG.warn('ai','Local explanation attempt failed',{carId:item.car.id,attempt:count,maxAttempts:MAX_ATTEMPTS,reason:reason,retry:retry,answerCacheCleared:true});
   }
-  function cancelGeneration(){endFlickerTip();if(running){running.cancelled=true;attempted.add(running.key);}desired=[];command('cancelAdvice');}
+  function cancelGeneration(){if(running){running.cancelled=true;attempted.add(running.key);}desired=[];command('cancelAdvice');}
   function liveItem(item){return (A.S.cars||[]).some(function(c){try{return input(c).key===item.key;}catch(e){return false;}});}
   function changed(){window.dispatchEvent(new Event('gemmachange'));}
   // time left: the speed over the last 30 s of progress (a stall or a resume starts it over)
@@ -56,7 +53,6 @@
     if(window.VisualDiagnostics)VisualDiagnostics.ai(value);
     var priorPhase=state.phase,priorTask=state.task,priorIssue=state.error,priorReason=state.reason;
     state=Object.assign({},state,value);revision=state.revision||revision;
-    if((state.cpuOnly||state.backend==='CPU'||!state.enabled||state.recoveryRequired)&&window.Tasks&&Tasks.dismissNotice)Tasks.dismissNotice('ai-flicker');
     if(value.startupDiagnostics){var startupKey=JSON.stringify(value.startupDiagnostics);if(startupKey!==lastStartupDiagnostics){lastStartupDiagnostics=startupKey;LG.info('ai','Android process exit and previous AI task diagnostics',value.startupDiagnostics);}}
     if(value.nativeDiagnostics&&value.nativeDiagnostics.sequence!==lastNativeSequence){lastNativeSequence=value.nativeDiagnostics.sequence;(value.nativeDiagnostics.failure?LG.warn:LG.info)('ai','Native AI stage diagnostics',value.nativeDiagnostics);}
     if(value.renderDiagnostics)LG.info('ai','Rendering during local AI',value.renderDiagnostics);
@@ -98,11 +94,11 @@
     clearTimeout(scheduled);scheduled=setTimeout(prefetch,2000);return true;
   }
   function prefetch(){
-    if(!state.enabled||!state.ready||!state.supported||state.recoveryRequired){if(!running){Tasks.remove('gemma-advice');endFlickerTip();}return;}
+    if(!state.enabled||!state.ready||!state.supported||state.recoveryRequired){if(!running){Tasks.remove('gemma-advice');}return;}
     var c=current(),cars=(A.S.cars||[]).slice();cars.sort(function(a,b){return (b===c?1:0)-(a===c?1:0);});desired=[];
     var seen=new Set();cars.forEach(function(car){try{var next=input(car);if(seen.has(next.key))return;seen.add(next.key);if(next.pack.setup.tires.some(function(t){return t.depth!=null;})&&!remembered(next)&&!attempted.has(next.key))desired.push(next);}catch(e){if(car===c)lastIssue=e.message;}});
     if(running){if(!liveItem(running)&&!running.cancelled){running.cancelled=true;attempted.delete(running.key);command('cancelAdvice');}return;}
-    if(!desired.length){Tasks.remove('gemma-advice');endFlickerTip();if(!state.busy&&!queueReleased){queueReleased=true;command('releaseIdle');}}
+    if(!desired.length){Tasks.remove('gemma-advice');if(!state.busy&&!queueReleased){queueReleased=true;command('releaseIdle');}}
     else if(!deferForScan()&&!state.busy){queueReleased=false;run();}
     else Tasks.upsert('gemma-advice',{text:'Tire explanations queued…',state:'pending',frac:null,cancel:cancelGeneration});
   }
@@ -115,7 +111,6 @@
     var previous=failures.get(item.key),attempt=previous?previous.count+1:1;
     var prompt=item.prompt+(previous?'\n\nCORRECTION FOR THIS FRESH ATTEMPT: The previous answer was rejected: '+previous.reason+'. Rewrite from the checked findings only. Avoid the words safe, safely, guarantee and guaranteed, including phrases like safe wet stopping. Do not give instructions or add numbers. Return only the requested JSON.':'');
     Tasks.upsert('gemma-advice',{state:'running',text:attempt>1?'Retrying local tire advice ('+attempt+'/'+MAX_ATTEMPTS+')…':'Preparing local tire advice…',frac:null,cancel:cancelGeneration});changed();
-    startFlickerTip();
     try{
       var result=await call('aiGenerate',prompt);
       if(!state.enabled||item.cancelled||!liveItem(item)||window.__erasing)return;

@@ -4,16 +4,13 @@
   var MORE_HOLD_MS = 3000, MORE_SLIDE_MS = 220, moreTimer = 0, moreHold = false, moreWas = false;
   var tasks = new Map(), expanded = false, messageExpanded=false, primaryId='', frame = 0, completion = null, completionTimer = 0;
   var doc = root.document, etaTimer=null, etaRates=null;
-  var notice = null, noticeTimer = 0;
-  function dismissNotice(id){if(!notice||id&&notice.id!==id)return;notice=null;clearTimeout(noticeTimer);queue();}
-  function showNotice(id,text){if(notice&&notice.id===id)return;clearTimeout(noticeTimer);var current=notice={id:id,text:String(text)};noticeTimer=setTimeout(function(){if(notice===current)dismissNotice(id);},10000);queue();}
   function fullMenu(){return doc.body.classList.contains('trip-full')||!!doc.querySelector('#settings:not(.hidden),.sub-page:not(.hidden)');}
   function messageButton(){return '<button type="button" class="jb-expand hidden" aria-label="Show full status message" aria-controls="jobMessage" aria-expanded="false"><span class="chev" aria-hidden="true"></span></button>';}
   // Measuring the bar forces a layout of the whole page, so it's measured only when its size or visibility changes
   // (a ResizeObserver says so), not on every progress update.
   var insetSig='',insetValue=12,spaceDirty=true,sizeWatch=null,lastHidden=null,watched=new Set(),layoutFrame=0;
   function scheduleLayout(){if(!layoutFrame)layoutFrame=requestAnimationFrame(function(){layoutFrame=0;spaceDirty=true;layout();});}
-  function watchSize(hub){var hidden=hub.classList.contains('hidden')+'|'+messageExpanded;if(hidden!==lastHidden){lastHidden=hidden;spaceDirty=true;}if(!root.ResizeObserver){spaceDirty=true;return;}if(!sizeWatch)sizeWatch=new ResizeObserver(scheduleLayout);[hub.querySelector('.task-top'),doc.getElementById('taskNotice'),doc.getElementById('visualMarkerRow')].forEach(function(el){if(el&&!watched.has(el)){watched.add(el);sizeWatch.observe(el);spaceDirty=true;}});}
+  function watchSize(hub){var hidden=hub.classList.contains('hidden')+'|'+messageExpanded;if(hidden!==lastHidden){lastHidden=hidden;spaceDirty=true;}if(!root.ResizeObserver){spaceDirty=true;return;}if(!sizeWatch)sizeWatch=new ResizeObserver(scheduleLayout);[hub.querySelector('.task-top'),doc.getElementById('visualMarkerRow')].forEach(function(el){if(el&&!watched.has(el)){watched.add(el);sizeWatch.observe(el);spaceDirty=true;}});}
   // The bar coming, going or changing height moves the page. Between a press and its release that puts another element
   // under the finger and the tap does nothing (54 px; the Garage's + Add car is 40 px tall): wait for the finger to lift.
   // Its text still updates. pressed ends with the click, 400 ms after the finger lifts (a touch's click comes a little
@@ -32,7 +29,7 @@
       hub.classList.toggle('compact',full);hub.classList.toggle('full-message',full&&messageExpanded);
       if(button){button.classList.toggle('hidden',!full);button.setAttribute('aria-expanded',String(messageExpanded));button.setAttribute('aria-label',messageExpanded?'Collapse status message':'Show full status message');button.querySelector('.chev').classList.toggle('up',messageExpanded);}
       var label=bar.querySelector('.jb-t'),text=bar.dataset.fullText||'';if(label)label.textContent=full&&!messageExpanded&&root.__app&&root.__app.jobShort?root.__app.jobShort(text):text;
-      watchSize(hub);if(!spaceDirty)return;spaceDirty=false;var hint=doc.getElementById('taskNotice'),marker=doc.getElementById('visualMarkerRow');var space=hub.classList.contains('hidden')?0:Math.ceil(hub.querySelector('.task-top').getBoundingClientRect().height)+(hint&&!hint.classList.contains('hidden')?Math.ceil(hint.getBoundingClientRect().height)+4:0)+(marker&&!marker.classList.contains('hidden')?Math.ceil(marker.getBoundingClientRect().height):0)+10;
+      watchSize(hub);if(!spaceDirty)return;spaceDirty=false;var marker=doc.getElementById('visualMarkerRow');var space=hub.classList.contains('hidden')?0:Math.ceil(hub.querySelector('.task-top').getBoundingClientRect().height)+(marker&&!marker.classList.contains('hidden')?Math.ceil(marker.getBoundingClientRect().height):0)+10;
       if(doc.body.style.getPropertyValue('--task-space')===space+'px')return;
       if(pressed)moveLater=true;else doc.body.style.setProperty('--task-space',space+'px');
     }
@@ -121,8 +118,6 @@
       doc.addEventListener('keydown',function(e){if(e.key==='Escape'&&messageExpanded){messageExpanded=false;layout();var b=doc.querySelector('.jb-expand');if(b)b.focus();}else if(e.key==='Escape'&&expanded){expanded=false;draw();doc.getElementById('taskMore').focus();}});
     }
     var all=visible(), multiple=all.length>1;if(all.length&&!etaTimer)etaTimer=setInterval(queue,1000);else if(!all.length&&etaTimer){clearInterval(etaTimer);etaTimer=null;}
-    var hint=doc.getElementById('taskNotice');if(!hint){hint=doc.createElement('div');hint.id='taskNotice';hint.className='task-notice hidden';hint.setAttribute('role','status');hint.setAttribute('aria-live','polite');hint.innerHTML='<span></span><button type="button" aria-label="Dismiss screen flicker tip">✕</button>';hub.insertBefore(hint,doc.getElementById('taskList'));hint.querySelector('button').onclick=function(){dismissNotice(hint.dataset.noticeId);};}
-    hint.classList.toggle('hidden',!notice);if(notice){hint.dataset.noticeId=notice.id;var noticeText=hint.querySelector('span');if(noticeText.textContent!==notice.text)noticeText.textContent=notice.text;}
     var marker=doc.getElementById('visualMarkerRow');if(!marker){marker=doc.createElement('div');marker.id='visualMarkerRow';marker.className='hidden';marker.innerHTML='<button type="button" class="btn tonal sm" id="visualMarker">Mark visual glitch</button>';hub.insertBefore(marker,doc.getElementById('taskList'));marker.querySelector('button').onclick=function(){if(root.VisualDiagnostics)VisualDiagnostics.mark();};}marker.classList.toggle('hidden',!(root.VisualDiagnostics&&VisualDiagnostics.wantMarker()));
     var primary=all.find(function(t){return t.state!=='pending'&&!(completion&&t.quiet);})||(!completion?all[0]:null), bar=doc.getElementById('jobBar'), more=doc.getElementById('taskMore'), list=doc.getElementById('taskList');
     multiple=all.length+(!primary&&completion?1:0)>1;
@@ -161,5 +156,5 @@
     }
     layout();root.dispatchEvent(new Event('tasklayout'));
   }
-  root.Tasks={begin:begin,upsert:upsert,remove:remove,draw:draw,layout:layout,list:sorted,cancel:cancel,notice:showNotice,dismissNotice:dismissNotice,back:function(){if(messageExpanded){messageExpanded=false;layout();return true;}if(!expanded)return false;expanded=false;draw();return true;}};
+  root.Tasks={begin:begin,upsert:upsert,remove:remove,draw:draw,layout:layout,list:sorted,cancel:cancel,back:function(){if(messageExpanded){messageExpanded=false;layout();return true;}if(!expanded)return false;expanded=false;draw();return true;}};
 })(typeof window!=='undefined'?window:globalThis);
