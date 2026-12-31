@@ -44,4 +44,5 @@ Back up the original keystore and password securely. Do not generate a replaceme
 
 - Never print, log or commit `KS_PASS` or `GASKET_KEYSTORE_B64`, and don't run `env` or `printenv` without a filter.
 - The keystore never goes in the repo. `.gitignore` blocks `*.jks`, `*.keystore`, `*.p12` and `*.dpapi`.
+- App keys (0.0.699): the EVgo, Chargeway, PlugShare and Weather Underground app credentials aren't in the source code. The build reads them from the Actions secret `GASKET_APP_KEYS` or from `~/.gasket/app-keys.txt`, one `id=value` line each: `evgoApiKey`, `chargewayApiKey`, `chargewayApiToken`, `plugshareBasic`, `weatherKey`. A signed CI build stops when one is missing. They can still be read out of an APK.
 - Google API key restriction: package `com.bensanzone.fuelmap` plus this key's SHA-1, which `build.sh` prints after signing.

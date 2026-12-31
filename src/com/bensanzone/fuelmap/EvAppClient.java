@@ -28,12 +28,13 @@ final class EvAppClient {
     private static final String[] CREDENTIALS = {"evgoApiKey", "chargewayApiKey", "chargewayApiToken", "plugshareBasic"};
     private final ServerKeys server;
     EvAppClient(Context context, ServerKeys server) { prefs = context.getSharedPreferences("ev-guest-private", Context.MODE_PRIVATE); this.server = server; }
-    /** These companies' app credentials aren't in the app (older versions had them). One imported here is used first, then the
-     * companion's, then one an older version had already stored on this phone. The companion's are never copied into this store. */
+    /** These companies' app credentials aren't in the source code (AppKeys). One imported here is used first, then the companion's,
+     * then the one this build came with, then one an older version stored on this phone. Only an imported one is stored here. */
     private JSONObject secrets() throws Exception {
         JSONObject s = own(), typed = s.optJSONObject("typed");
         for (String k : CREDENTIALS) {
             String v = server.get(k);
+            if (v.isEmpty() && (typed == null || !typed.has(k))) v = AppKeys.get(k);
             if (!v.isEmpty() && (typed == null || !typed.optBoolean(k))) s.put(k, v);
         }
         return s;

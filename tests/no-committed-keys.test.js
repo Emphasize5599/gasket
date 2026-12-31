@@ -20,8 +20,6 @@ const KINDS = {
 };
 // Known and decided, by the SHA-256 of the matched text: anything else in the same file still fails. Say why.
 const KNOWN = {
-  // The Weather Underground app's key, in the app since 0.0.518. Not the owner's; whether it moves to the companion is open.
-  'src/com/bensanzone/fuelmap/RestWeatherHttp.java': ['a997e51874d1969d2e41ece7ae8186b3eed7edec31d67bec069632eb96e682e5']
 };
 const hash = t => crypto.createHash('sha256').update(t).digest('hex');
 function find(text) { const out = []; text.split('\n').forEach((l, i) => { for (const k in KINDS) { const m = KINDS[k].exec(l); if (m) out.push({ line: i + 1, kind: k, hash: hash(m[0]) }); } }); return out; }

@@ -71,6 +71,11 @@ function page(saved, S) {
   assert(/ServerKeys\.ROADS\.contains\(id\) \? keyVault\(\)\.get\(id\) : ""/.test(main), 'a road list can get road keys only');
   assert(/current=own\(\);current\.put\(source\+"Auth"/.test(ev), 'the companion’s keys are not copied into the EV store');
   assert(!/bootstrap|EVGO_FIREBASE_CLIENT/.test(ev));
+  // nobody loses a source: the build puts these in, and a signed build stops without them (0.0.699)
+  const ids = ['evgoApiKey', 'chargewayApiKey', 'chargewayApiToken', 'plugshareBasic', 'weatherKey'], gradle = src('build.gradle'), flow = src('.github/workflows/build-apk.yml');
+  for (const id of ids) { assert(gradle.includes("'" + id + "'"), id); assert(new RegExp('for id in [^;]*\\b' + id + '\\b').test(flow), id); }
+  assert.equal(flow.match(/GASKET_APP_KEYS: /g).length, 2); assert(gradle.includes("buildConfigField 'String', 'APP_KEYS'"));
+  assert(/AppKeys\.get\(k\)/.test(ev)); assert(/WU_KEY = AppKeys\.get\("weatherKey"\)/.test(src(J + 'RestWeatherHttp.java')));
 
   // the ids agree everywhere
   const all = require('../umbrel-store/gasket-companion/keys.js').KNOWN, known = all.map(k => k.id), names = [...src('assets/web/serverkeys.js').split('var NAMES')[1].split('};')[0].matchAll(/(?:'([\w-]+)'|(\w+)): '/g)].map(m => m[1] || m[2]);
