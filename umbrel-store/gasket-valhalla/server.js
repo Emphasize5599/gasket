@@ -151,6 +151,8 @@ function createApp(options) {
     borders: path.join(__dirname, 'borders.sqlite'),
     lua: path.join(__dirname, 'graph.lua'), // Valhalla's own, with truck-limits.lua added
     bans: path.join(__dirname, 'bans.json'), // what those rules add in the US and Canada, for maps built without them
+    lists: null, // where newer lists are published; null = never asked (main() sets it)
+    listMs: 24 * 3600000, listStep: 15 * 60000, quietMs: 10 * 60000,
     valhalla: { host: '127.0.0.1', port: 8012 },
     checkPort: 8013,
     checkMs: 90000,
@@ -162,8 +164,9 @@ function createApp(options) {
     system: null
   }, options);
   const MAPS = path.join(o.data, 'maps'), DOWNLOADS = path.join(o.data, 'download');
+  const NEWER = path.join(o.data, 'bans-new.json'), NEWS = path.join(o.data, 'bans-new.state.json');
   const CURRENT = path.join(o.data, 'current.json'), JOB = path.join(o.data, 'job.json');
-  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null, adding: false, broken: null };
+  const s = { current: null, rings: null, job: null, ready: false, service: null, version: null, active: 0, closing: false, startTimer: null, serviceError: null, patch: null, adding: false, broken: null, asked: 0, looking: false, listTimer: null };
 
   const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
   const writeJson = (f, v) => { fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
@@ -249,12 +252,48 @@ function createApp(options) {
     const c = s.current, b = c && c.bans;
     if (!c) return null;
     // strict: every limit is on the map, but none was raised for tractor-trailers. Nothing closed is open, so it is checked.
-    if (b && b.version) return { state: 'checked', date: (c.truckLimits ? c.mapDate || c.builtAt || '' : b.version).slice(0, 10) || null, message: b.strict ? `Roads closed to trucks are checked. But the higher limits some bridges have for tractor-trailers could not be added, so a tractor-trailer is also kept off bridges it may use (${b.strict.replace(/\.$/, '')}).` : null };
+    if (b && b.version) return { state: 'checked', date: (c.truckLimits && !b.newer ? c.mapDate || c.builtAt || '' : b.version).slice(0, 10) || null, message: b.strict ? `Roads closed to trucks are checked. But the higher limits some bridges have for tractor-trailers could not be added, so a tractor-trailer is also kept off bridges it may use (${b.strict.replace(/\.$/, '')}).` : null };
     return { state: s.adding ? 'adding' : 'not_checked', date: null, message: s.adding ? 'Roads closed to trucks are being added to your map, so they are not checked yet. Routes work meanwhile.' : 'Some roads closed to trucks are not checked: they could not be added to this map' + (b && b.error ? ` (${b.error})` : '') + '. Restart the app to try again.' };
   }
+  // ---- newer truck bans, without an app update (docs/ROAD_UPDATES.md, part 2) ----
+  const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  /** The list to use: a downloaded one when it is whole, not older than the app's own, and didn't fail on this map. */
+  function banList() {
+    const n = readJson(NEWS) || {}, own = { file: o.bans, newer: false };
+    if (!n.sha256 || !s.current || n.bad === n.v + ' ' + s.current.dir) return own;
+    try { const b = fs.readFileSync(NEWER); if (sha(b) !== n.sha256) return own; const l = JSON.parse(b), mine = readJson(o.bans); return mine && String(mine.version) > String(l.version) ? own : { file: NEWER, newer: true, v: n.v, date: String(l.version) }; } catch (e) { return own; }
+  }
+  /** Asks once a day. Only a list with the size and checksum of the manifest is kept. */
+  async function lookForBans() {
+    const n = readJson(NEWS) || {}; if (!o.lists || s.looking || s.closing || Date.now() - (n.at || 0) < o.listMs && (n.at || 0) <= Date.now()) return;
+    s.looking = true;
+    try {
+      const get = async (f, most) => { const r = await fetch(o.lists + f, { redirect: 'error', headers: { 'User-Agent': 'gasket-valhalla' }, signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const all = []; let size = 0; for await (const c of r.body) { size += c.length; if (size > most) throw new Error('larger than it should be'); all.push(c); } return Buffer.concat(all); };
+      const m = JSON.parse(await get('manifest.json', 1e6)), e = m.format === 1 && m.lists && m.lists.bans;
+      if (!e || e.format !== 1) { if (m.format === 1 && !e && n.v) { fs.rmSync(NEWER, { force: true }); writeJson(NEWS, { at: Date.now() }); } else writeJson(NEWS, Object.assign(n, { at: Date.now(), error: null })); return; }
+      if (e.v !== n.v || e.sha256 !== n.sha256) {
+        if (!/^bans-\d+\.json$/.test(e.file) || !(e.bytes > 0 && e.bytes < 2e7)) throw new Error('the manifest is wrong');
+        const b = await get(e.file, e.bytes); if (b.length !== e.bytes || sha(b) !== e.sha256) throw new Error('the checksum is wrong');
+        const l = JSON.parse(b); if (!l.version || !Array.isArray(l.tiles) || !l.ways || Object.keys(l.ways).length !== e.rows) throw new Error('the list is not whole');
+        fs.writeFileSync(NEWER + '.tmp', b); fs.renameSync(NEWER + '.tmp', NEWER); console.log(`Newer truck bans downloaded: ${l.version}, ${e.rows} roads`);
+      }
+      writeJson(NEWS, { at: Date.now(), v: e.v, sha256: e.sha256, bad: n.bad });
+    } catch (x) {
+      console.error('Newer truck bans could not be looked for:', x.message);
+      // again in an hour
+      writeJson(NEWS, Object.assign(n, { at: Date.now() - o.listMs + Math.min(3600000, o.listMs), error: x.message }));
+    } finally { s.looking = false; }
+  }
+  /** Looks for a newer list, and puts it in when nobody has asked for a route for a while: routes are off for some seconds. */
+  async function keepBans() {
+    await lookForBans();
+    const c = s.current, l = banList(); if (!c || !c.bans || s.adding || s.patch || s.broken || s.closing || running() || s.active || Date.now() - s.asked < o.quietMs) return;
+    if (nameOf(l.file) && nameOf(l.file) !== c.bans.version && (l.newer || c.bans.newer)) await addBans();
+  }
+  const nameOf = (f) => { const l = readJson(f); return l && l.version ? l.version + (l.revision ? '/' + l.revision : '') : null; };
   /** Runs bans.js. beforeSwitch is awaited just before the map file starts pointing at the changed tiles. */
-  const patcher = (map, what, beforeSwitch) => new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'bans.js'), path.join(map, 'valhalla_tiles.tar'), o.bans, path.join(map, 'bans.undo.json'), what, partsFor(s.current)], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const patcher = (map, what, list, beforeSwitch) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, 'bans.js'), path.join(map, 'valhalla_tiles.tar'), list.file, path.join(map, 'bans.undo.json'), what, list.newer && list.date > String(s.current.mapDate || '').slice(0, 10) ? 'all' : partsFor(s.current)], { stdio: ['pipe', 'pipe', 'pipe'] });
     const t = setTimeout(() => child.kill('SIGKILL'), o.patchMs);
     let out = '', err = '', asked = false;
     s.patch = child;
@@ -293,11 +332,12 @@ function createApp(options) {
     const c = s.current;
     if (!c) { serve(); return; }
     s.broken = null;
+    const list = banList();
     const map = path.join(MAPS, c.dir), save = (bans) => { s.adding = false; if (s.current !== c) return; c.bans = bans; c.mapBytes = fs.statSync(path.join(map, 'valhalla_tiles.tar')).size; writeJson(CURRENT, c); };
     const undoFile = path.join(map, 'bans.undo.json'), left = () => s.closing || s.current !== c;
     /** True when the map is as it was installed. If not, nothing is answered from it. */
     const restore = async () => {
-      try { if (fs.existsSync(undoFile)) await patcher(map, 'undo'); return true; } catch (x) {
+      try { if (fs.existsSync(undoFile)) await patcher(map, 'undo', list); return true; } catch (x) {
         if (left()) return false;
         // Never answer from a map that may be half changed. The next start tries to restore it again.
         console.error('Undo failed:', x.message);
@@ -305,7 +345,7 @@ function createApp(options) {
       }
     };
     let want = null;
-    try { const l = JSON.parse(fs.readFileSync(o.bans, 'utf8')); want = l.version && l.version + (l.revision ? '/' + l.revision : ''); } catch (e) { /* the patcher says so */ }
+    try { const l = JSON.parse(fs.readFileSync(list.file, 'utf8')); want = l.version && l.version + (l.revision ? '/' + l.revision : ''); } catch (e) { /* the patcher says so */ }
     if (want && c.bans && c.bans.version === want) { serve(); return; }
     // While this runs nothing is recorded: if it is cut short, the next start begins again from the original map.
     s.adding = true; c.bans = null; writeJson(CURRENT, c);
@@ -313,12 +353,12 @@ function createApp(options) {
     serve();
     try {
       let off = 0;
-      const r = await patcher(map, 'wait', async () => { if (left()) throw new Error('stopped'); off = Date.now(); await stopService(); });
+      const r = await patcher(map, 'wait', list, async () => { if (left()) throw new Error('stopped'); off = Date.now(); await stopService(); });
       if (left()) return;
       serve();
       await checkBans(r.samples);
       if (left()) return;
-      save(Object.assign({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes, kept: r.kept }, r.strict ? { strict: r.strict } : {}));
+      save(Object.assign({ version: want, roads: r.roads, limits: r.edges, tiles: r.tiles, bytes: r.bytes, kept: r.kept }, list.newer ? { newer: true } : {}, r.strict ? { strict: r.strict } : {}));
       if (r.strict) console.error('Higher limits for tractor-trailers left out:', r.strict);
       console.log(`Truck bans added: ${r.roads} roads, ${Math.round(r.bytes / 1e6)} MB, routes off for ${off ? ((Date.now() - off) / 1000).toFixed(1) : 0} s`);
     } catch (e) {
@@ -326,6 +366,10 @@ function createApp(options) {
       console.error('Truck bans not added:', e.message);
       await stopService();
       if (!(await restore()) || left()) return;
+      if (list.newer) { // never lose the bans the map had for a newer list that doesn't work on it
+        writeJson(NEWS, Object.assign(readJson(NEWS) || {}, { bad: list.v + ' ' + c.dir, error: 'the newest list could not be used on this map: ' + e.message }));
+        s.adding = false; await addBans(); return;
+      }
       save({ error: e.message }); serve();
     }
   }
@@ -598,8 +642,9 @@ function createApp(options) {
     return { state, message, area: c ? { id: c.area, name: c.name } : null, mapDate: c ? c.mapDate : null, elevation: !!(c && c.elevation), valhalla: s.version, progress: p, truckBans: truckBans(), warning: outdated() || (c && truckBans().state !== 'adding' ? truckBans().message : null) };
   }
   function localStatus() {
-    const n = system();
+    const n = system(), news = readJson(NEWS) || {};
     return Object.assign(publicStatus(), {
+      banNews: o.lists ? { looked: news.sha256 && !news.error ? new Date(news.at).toISOString() : null, error: news.error || null } : null,
       system: n, current: s.current && { id: s.current.area, needsReinstall: !!outdated(), name: s.current.name, mapBytes: s.current.mapBytes, builtAt: s.current.builtAt, measured: s.current.measured },
       serviceError: s.current && !s.ready ? s.serviceError : null,
       failed: s.job && s.job.state === 'failed' ? { name: s.job.name, error: s.job.error, stopped: !!s.job.stopped } : null,
@@ -643,7 +688,7 @@ function createApp(options) {
     if (action === 'route' && offMap()) return;
     if (asSingleTruck(body)) raw = JSON.stringify(body);
     if (s.active >= MAX_ACTIVE) { send(res, 429, { error: 'The truck route server is busy. Try again in a moment.', code: 'valhalla_busy' }); return; }
-    s.active += 1;
+    s.active += 1; s.asked = Date.now();
     try {
       const r = await callValhalla('POST', '/' + action, raw, o.timeoutMs);
       if (r.status !== 200 && action !== 'route' && offMap()) return;
@@ -686,9 +731,10 @@ function createApp(options) {
     if (j) s.job = Object.assign({}, j, j.state === 'running' ? { state: 'failed', stopped: false, error: 'The app restarted during the build. Start it again; anything already downloaded is kept.' } : {});
     sweep();
     addBans();
+    if (o.lists) { const again = () => { s.listTimer = setTimeout(() => keepBans().catch((e) => console.error('Newer truck bans:', e.message)).finally(() => { if (!s.closing) again(); }), o.listStep); s.listTimer.unref(); }; lookForBans().finally(() => { if (!s.closing) again(); }); }
   }
   async function close() {
-    s.closing = true;
+    s.closing = true; clearTimeout(s.listTimer);
     if (s.patch) s.patch.kill('SIGKILL'); // the next start puts the map back first
     const job = running() ? s.job : null;
     if (job) { job.cancelled = true; if (job.abort) job.abort(); }
@@ -699,7 +745,7 @@ function createApp(options) {
 }
 
 function main() {
-  const app = createApp({});
+  const app = createApp({ lists: process.env.GASKET_LISTS === 'off' ? null : 'https://raw.githubusercontent.com/Emphasize5599/gasket/road-data/' });
   app.boot();
   app.ui.listen(3000, '0.0.0.0');
   app.gateway.listen(8002, '0.0.0.0');

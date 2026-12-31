@@ -1,0 +1,73 @@
+// Newer bridge lists and truck bans without a new app (docs/ROAD_UPDATES.md, part 2): what is made and held (tools/road-data.js), what the
+// phone accepts (assets/web/roaddata.js), and the rules in MainActivity.java and the workflow that keep it to one place and one direction.
+'use strict';
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), D = require('../tools/road-data.js'), R = require('../assets/web/roaddata.js'), L = D.LISTS.low, W = D.LISTS.weights;
+const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+// ---- every list Gasket ships can be read into rows and written back without a change ----
+for (const [k, l] of Object.entries(D.LISTS)) { const d = require('../assets/web/' + l.file); for (const p of Object.keys(l.parts)) { const r = D.rows(d, l, p); assert.ok(r.length > 200, k + ' ' + p); const again = D.pack(r, d, l, p); assert.equal(D.diff(d, { ...d, [p]: again }, l).count, 0, k + ' ' + p); assert.equal(again.length, d[p].length); } assert.equal(D.diff(d, d, l).count, 0); }
+assert.equal(D.base('2099-01-01'), read('assets/web/roaddata-base.js').replace(/\r/g, ''), 'a bundled list changed: run node tools/road-data.js base');
+// ---- what changed ----
+const low = l => { const d = { date: 'x', text: '', across: '' }; d.text = D.pack(l.map(([la, ln, ...r]) => ({ la, ln, r: r.map(String) })), d, L, 'text'); d.across = '1|1|400||9||A|B'; return d; }, at = (i, cm, over = 'ROAD ' + i) => [3500000 + i * 1000, -9200000, cm, 10, 'US 1', over];
+const old = low(Array.from({ length: 200 }, (_, i) => at(i, 400))), edit = f => low(Array.from({ length: 200 }, (_, i) => at(i, 400)).flatMap(f));
+let x = D.diff(old, edit((r, i) => i === 3 ? [at(3, 420)] : i === 4 ? [at(4, 390)] : i === 5 ? [] : i === 6 ? [[r[0] + 20, ...r.slice(1)]] : i === 7 ? [r, [3600500, -9100000, 380, 9, 'I 9', 'NEW']] : [r]), L);
+assert.deepEqual([x.looser.map(e => e.name + ' ' + e.now), x.tighter.map(e => e.name + ' ' + e.was + ' → ' + e.now), x.added.map(e => e.now), x.other.length], [['US 1 / ROAD 3 420 cm', 'US 1 / ROAD 5 not in the list any more'], ['US 1 / ROAD 4 400 cm → 390 cm'], ['380 cm'], 1]);
+// a railroad bridge without a known height is the strictest; one that gets a height is looser. An avoid that becomes a warning is looser too
+assert.equal(D.LISTS.rail.parts.osm.more(['', '', '', '', ''], ['4x', '', '', '', '']), true); assert.equal(D.LISTS.rail.parts.osm.more(['4x', '', '', '', ''], ['', '', '', '', '']), false);
+const w = (t2, t3 = '', tc = '', flag = '') => ['5', 'A', 'B', 'S', t2, t3, tc, flag], more = W.parts.text.more; assert.ok(more(w('10'), w('12'))); assert.ok(!more(w('12'), w('10'))); assert.ok(more(w('10'), w('10', '-'))); assert.ok(more(w('10'), w('10', '', '', 'w'))); assert.ok(!more(w('10', '', '', 'w'), w('10'))); assert.ok(more(w('10', '9', '20'), w('8', '9', '21')), 'one kind of truck may carry more');
+assert.ok(D.LISTS.closed.parts.text.more(['1', 'a', 'b', 'c'], ['1', 'a', 'b', 'l']));
+// ---- a source that shrinks keeps its last good rows; others still change ----
+const src = (n, name, t) => Array.from({ length: n }, (_, i) => ({ la: 3500000 + i * 1000 + name.charCodeAt(0), ln: -9200000, r: ['5', 'X' + i, name, name, String(t), '', '', ''] })), wl = (...l) => { const d = { date: 'x', sources: l.map(q => ({ name: q[0].r[3], read: 'day' })), text: '', rated: '' }; d.text = D.pack([].concat(...l), d, W, 'text'); return d; };
+let g = D.guard(wl(src(50, 'Ohio', 10), src(60, 'Utah', 10)), wl(src(20, 'Ohio', 10), src(60, 'Utah', 8)), W); assert.deepEqual(g.kept, [{ part: 'text', group: 'Ohio', was: 50, now: 20 }]); const by = n => D.rows(g.d, W, 'text').filter(q => q.r[3] === n); assert.deepEqual([by('Ohio').length, by('Utah').length, by('Utah')[0].r[4]], [50, 60, '8']);
+// gone altogether, and another source filled in the same bridges meanwhile: the old rows, once
+g = D.guard(wl(src(50, 'Ohio', 10), src(60, 'Utah', 10)), wl(src(60, 'Utah', 10), src(50, 'Ohio', 12).map(q => ({ ...q, r: [...q.r.slice(0, 3), 'US', ...q.r.slice(4)] }))), W); assert.equal(D.rows(g.d, W, 'text').length, 110); assert.equal(by('Ohio').length, 50); assert.equal(by('US').length, 0);
+g = D.guard(old, edit((r, i) => i < 20 || i > 60 ? [r] : []), L); assert.equal(g.kept.length, 1, 'by state for a national list'); assert.equal(D.diff(old, g.d, L).count, 0);
+// ---- held, or let through ----
+let s = D.step('low', old, edit((r, i) => i < 6 ? [at(i, 430)] : [r])); assert.equal(s.v.publish, false); assert.match(s.report, /HELD[\s\S]*6 limits raised[\s\S]*`low:6`[\s\S]*\| US 1 \/ ROAD 0 \| 35\.00000, -92\.00000 \| 400 cm \| 430 cm \|/);
+assert.equal(D.step('low', old, edit((r, i) => i < 6 ? [at(i, 430)] : [r]), 6).v.publish, true, 'looked at'); assert.equal(D.step('low', old, edit((r, i) => i < 7 ? [at(i, 430)] : [r]), 6).v.publish, false, 'one more than looked at'); assert.equal(D.step('low', old, edit((r, i) => i < 5 ? [at(i, 430)] : [r])).v.publish, true);
+assert.equal(D.step('low', old, edit((r, i) => i < 31 ? [at(i, 380)] : [r])).v.publish, false, 'very many stricter ones look like a mistake too'); assert.equal(D.step('low', old, old).v.same, true); assert.deepEqual(D.accepts('low:6, rail:20,x'), { low: 6, rail: 20 });
+// ---- truck bans: a ban whose road is gone from OpenStreetMap stays, because the installed map still has it ----
+const ban = (ways, tiles = [1]) => ({ version: 'x', tiles, ways, semi: { ways: {}, raise: {} }, sourced: { ways: {}, heights: {} } }), rule = [[1, 4, 8, 0, '500']];
+let b = D.mergeBans(ban({ 1: rule, 2: rule, 3: rule }, [1, 2]), ban({ 1: rule, 4: rule }), new Set([3])); assert.deepEqual(Object.keys(b.d.ways), ['1', '2', '4']); assert.deepEqual([b.x.gone, b.x.added, b.kept, b.d.tiles], [['road 3'], 1, 1, [1, 2]]);
+// ---- the published files ----
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'road-data-')), out = path.join(dir, 'a'), m = D.start(out), day = '2027-01-05';
+try {
+  D.put(out, m, 'low', old, { format: 1, rows: 201, base: 2026123101, spots: [[3500000, -9200000]] }, day); assert.equal(m.lists.low.v, 2027010501); D.put(out, m, 'low', edit((r, i) => i ? [r] : [at(0, 390)]), { format: 1, rows: 201, spots: [[3500000, -9200000]] }, day); assert.equal(m.lists.low.v, 2027010502);
+  fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(m)); D.check(out); assert.deepEqual(fs.readdirSync(out).sort(), ['low-2027010502.json', 'manifest.json'], 'the older file is not published again'); const e = m.lists.low, body = fs.readFileSync(path.join(out, e.file), 'utf8');
+  fs.appendFileSync(path.join(out, e.file), ' '); assert.throws(() => D.check(out), /isn’t what/); assert.throws(() => D.start(path.join(dir, 'b'), out), /isn’t what/); fs.writeFileSync(path.join(out, e.file), body);
+  // ---- the phone ----
+  assert.deepEqual([m.changes.low.map(c => [c.v, c.from])], [[[2027010502, 2027010501], [2027010501, 2026123101]]]);
+  assert.equal(R.changedSince(m.changes.low, 2026123101, e.v).length, 2); assert.equal(R.changedSince(m.changes.low, 2027010501, e.v).length, 1); assert.deepEqual(R.changedSince(m.changes.low, e.v, e.v), []); assert.equal(R.changedSince(m.changes.low, 5, e.v), null, 'older than what is recorded'); assert.equal(R.changedSince([{ v: 2, from: 1, many: true, spots: [] }], 1, 2), null); assert.equal(R.changedSince([], 9, 2), null);
+  const line = [[35, -92.01], [35, -91.99]]; assert.equal(R.near(line, [[3500050, -9200000]]).length, 1); assert.equal(R.near(line, [[3500100, -9200000]]).length, 0, '111 m away'); assert.equal(R.near([[35, -92]], []).length, 0);
+  assert.equal(D.sha(fs.readFileSync(path.join(out, e.file))), e.sha256);
+  // a phone with a stand-in for GitHub and for the checks Java makes
+  (async () => {
+    const files = { 'manifest.json': JSON.stringify(m), [e.file]: body }, phone = {}, asked = []; let net = true, now = Date.UTC(2027, 0, 6), store = {}, said = []; const real = Date.now; Date.now = () => now;
+    Object.assign(globalThis, { localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } }, ROAD_DATA_BASE: { low: { v: 2026123101, date: '2026-12-31' } }, FLog: { warn: (a, t) => said.push(t), info() { } }, TruckRoute: { decode: q => q },
+      __trip: { call: async (fn, file, sha, size, stored) => { asked.push(file + (stored ? ' stored' : '')); if (phone[file] && D.sha(phone[file]) === sha) return { body: phone[file] }; if (stored) return { error: 'Not on the phone, or changed' }; if (!net) return { error: 'offline' }; const t = files[file]; if (t == null) return { error: 'HTTP 404' }; if (sha && (Buffer.byteLength(t) !== size || D.sha(t) !== sha)) return { error: 'The checksum is wrong' }; if (sha) phone[file] = t; return { body: t }; } } });
+    const A = { N: { roadData() { } } }, fresh = () => { delete globalThis.LOW_BRIDGES; return R.create(A); }; let p = fresh();
+    try {
+      await p.ready('low'); assert.equal(LOW_BRIDGES.text, JSON.parse(body).text); assert.equal(p.versions().low, e.v); assert.match(p.words(), /Newest change in the bridge lists: Jan 5, 2027\. Last looked for changes: Jan/);
+      asked.length = 0; p = fresh(); await p.ready('low'); assert.deepEqual(asked, [e.file + ' stored'], 'once a day'); now += 25 * 3600000; await p.check(); assert.equal(asked.filter(a => a === 'manifest.json').length, 1);
+      // a route found with the list built in: the bridge that changed since is on it, another road's isn't
+      assert.deepEqual([p.since({ truck: { shape: line, lists: { low: 2026123101 } } }).near.length, p.since({ truck: { shape: [[36, -92], [36.1, -92]], lists: { low: 2026123101 } } }).near.length, p.since({ truck: { shape: line, lists: { low: e.v } } }).near.length], [2, 0, 0]); assert.equal(p.since({ truck: { shape: line } }).unknown, true); assert.equal(p.since({}), null);
+      assert.match(p.alertHtml({ truck: { shape: line, lists: { low: 2027010501 } } }), /new or stricter[\s\S]*data-truck-refresh/); assert.equal(p.alertHtml({ truck: { shape: line, lists: { low: e.v } } }), '');
+      // refused, the one in use stays: a wrong checksum, missing rows, a newer format, a manifest for a newer app, no connection
+      const next = (f, t = body) => { const v = e.v + 1, q = { ...e, v, file: 'low-' + v + '.json', sha256: D.sha(t), bytes: Buffer.byteLength(t), ...f }; files[q.file] = t; files['manifest.json'] = JSON.stringify({ ...m, lists: { low: q } }); now += 25 * 3600000; }, still = async why => { await p.check(); assert.equal(p.versions().low, e.v, why); assert.ok(globalThis.LOW_BRIDGES, why); };
+      next({ sha256: '0'.repeat(64) }); await still('checksum'); assert.ok(said.includes('A new bridge list was refused')); const cut = JSON.stringify({ ...JSON.parse(body), text: JSON.parse(body).text.split('~').slice(0, 150).join('~') }); next({}, cut); await still('rows missing'); next({}, '{"text":1}'); await still('not a list'); next({}, 'window.x=1'); await still('not data'); next({ format: 2 }); await still('a newer format');
+      files['manifest.json'] = '{"format":2}'; now += 25 * 3600000; await still('manifest'); files['manifest.json'] = '<html>'; now += 25 * 3600000; await still('page'); net = false; now += 25 * 3600000; await still('offline'); const n = asked.length; await p.check(); assert.equal(asked.length, n, 'not again within the hour');
+      // damaged on the phone and offline: the list built in, and it says nothing wrong
+      phone[e.file] = 'x'; p = fresh(); await p.ready('low'); assert.equal(globalThis.LOW_BRIDGES, undefined); assert.equal(p.versions().low, 2026123101);
+      // taken back: the manifest names the version before, or no list
+      net = true; delete phone[e.file]; files['manifest.json'] = JSON.stringify(m); now += 25 * 3600000; await p.check(); await p.ready('low'); assert.equal(p.versions().low, e.v); let told = 0; p.onChange(() => told++); files['manifest.json'] = JSON.stringify({ format: 1, lists: {} }); now += 25 * 3600000; assert.equal(await p.check(), true); assert.equal(told, 1); assert.equal(globalThis.LOW_BRIDGES, undefined); assert.equal(p.versions().low, 2026123101);
+      // a new app with a newer list built in doesn't go back; a format it doesn't know is left alone
+      assert.deepEqual(Object.keys(R.usable({ format: 1, lists: { low: { ...e, v: 2026123101 } } })), []); assert.deepEqual(Object.keys(R.usable({ format: 1, lists: { low: { ...e, format: 2 } } })), []); assert.deepEqual(Object.keys(R.usable({ format: 1, lists: { low: { ...e, file: '../x.json' } } })), []); assert.deepEqual(Object.keys(R.usable({ format: 1, lists: { low: e } })), ['low']);
+    } finally { Date.now = real; }
+    // every list Gasket ships passes the phone's own check with the tool's count
+    for (const [k, l] of Object.entries(R.LISTS)) { const d = require('../assets/web/' + D.LISTS[k].file); assert.equal(R.count(d, l), Object.keys(D.LISTS[k].parts).reduce((q, t) => q + D.rows(d, D.LISTS[k], t).length, 0)); assert.equal(l.global, D.LISTS[k].global); assert.equal(l.format, D.LISTS[k].format); }
+    // ---- one place, no redirect, checked before it is kept; the workflow publishes only from main and when switched on ----
+    const J = read('src/com/bensanzone/fuelmap/MainActivity.java').replace(/\r/g, ''), f = J.slice(J.indexOf('private synchronized String getRoadData'), J.indexOf('0.0.612: the EPA')); assert.match(J, /ROAD_DATA = "https:\/\/raw\.githubusercontent\.com\/Emphasize5599\/gasket\/road-data\/"/); assert.match(f, /setInstanceFollowRedirects\(false\)/); assert.ok(f.indexOf('sha256(b).equals(sha)) throw') > 0 && f.indexOf('sha256(b).equals(sha)) throw') < f.indexOf('FileOutputStream(part)')); assert.match(J, /public void roadData\(final int reqId, final String file, final String sha, final int size, final boolean stored\)/);
+    const Y = read('.github/workflows/road-data.yml'), pub = Y.slice(Y.indexOf('\n  publish:')); assert.match(pub, /if: github\.ref == 'refs\/heads\/main' && vars\.ROAD_DATA == 'on'/); assert.equal(Y.split('contents: write').length, 2); assert.ok(Y.indexOf('contents: write') > Y.indexOf('\n  publish:')); assert.match(Y, /vars\.ROAD_DATA == 'on' && github\.ref == 'refs\/heads\/main'\)/); assert.ok(!/push[^\n]*\bmain\b|--force|gh release|git tag/.test(Y));
+    const H = read('assets/web/index.html'); assert.ok(H.indexOf('roaddata-base.js') < H.indexOf('"roaddata.js') && H.indexOf('"roaddata.js') < H.indexOf('truckrouteui.js'));
+    fs.rmSync(dir, { recursive: true, force: true }); console.log('road-data: ok');
+  })().catch(err => { console.error(err); process.exit(1); });
+} catch (err) { fs.rmSync(dir, { recursive: true, force: true }); throw err; }

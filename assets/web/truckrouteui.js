@@ -217,17 +217,20 @@
 
     // ---------- finding it ----------
     var BUS_SLOW = ['OR', 'IN', 'AR'];      // states whose lower truck limit is kept for a bus (docs/BUS_ROUTES.md)
-    var tracks = null, railDb = null;
+    var tracks = null, railDb = null, news = root.RoadData ? RoadData.get(A) : null;
+    /** A downloaded list first (roaddata.js), then the one built in. */
+    function newest(k) { return news ? news.ready(k) : Promise.resolve(); }
+    if (news) news.onChange(function () { tracks = railDb = bridges = limits = shutList = null; });
     /** The railroad bridge list, opened once; null when it couldn't be read, and the route then counts as not checked. */
     function railList() {
-      return tracks || (tracks = new Promise(function (ok) { if (root.RAIL_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'railbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); })
+      return tracks || (tracks = newest('rail').then(function () { return new Promise(function (ok) { if (root.RAIL_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'railbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }); })
         .then(function () { railDb = railDb || (root.RailBridges ? RailBridges.open(root.RAIL_BRIDGES) : null); if (!railDb) { tracks = null; if (root.FLog) FLog.warn('truck', 'Railroad bridge list could not be read'); } return railDb; }));
     }
-    function data() { return bridges || (bridges = new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); })); }
+    function data() { return bridges || (bridges = newest('low').then(function () { return new Promise(function (ok) { if (root.LOW_BRIDGES) return ok(root.LOW_BRIDGES); var s = document.createElement('script'); s.src = 'lowbridges-data.js'; s.onload = function () { ok(root.LOW_BRIDGES || null); }; s.onerror = function () { bridges = null; ok(null); }; document.head.appendChild(s); }); })); }
     /** Posted weight limits; null when the list couldn't be read, and the route then counts as not checked. */
-    function limitList() { return limits || (limits = new Promise(function (ok) { if (root.BRIDGE_WEIGHTS) return ok(); var s = document.createElement('script'); s.src = 'bridgeweights-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }).then(function () { if (!root.BRIDGE_WEIGHTS) { limits = null; if (root.FLog) FLog.warn('truck', 'Bridge weight limits could not be read'); } return root.BRIDGE_WEIGHTS; })); }
+    function limitList() { return limits || (limits = newest('weights').then(function () { return new Promise(function (ok) { if (root.BRIDGE_WEIGHTS) return ok(); var s = document.createElement('script'); s.src = 'bridgeweights-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }); }).then(function () { if (!root.BRIDGE_WEIGHTS) { limits = null; if (root.FLog) FLog.warn('truck', 'Bridge weight limits could not be read'); } return root.BRIDGE_WEIGHTS; })); }
     /** Bridges listed as closed; null when the list couldn't be read, and the route then counts as not checked. */
-    function closedList() { return shutList || (shutList = new Promise(function (ok) { if (root.CLOSED_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'closedbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }).then(function () { if (!root.CLOSED_BRIDGES) { shutList = null; if (root.FLog) FLog.warn('truck', 'Closed bridge list could not be read'); } return root.CLOSED_BRIDGES; })); }
+    function closedList() { return shutList || (shutList = newest('closed').then(function () { return new Promise(function (ok) { if (root.CLOSED_BRIDGES) return ok(); var s = document.createElement('script'); s.src = 'closedbridges-data.js'; s.onload = s.onerror = function () { ok(); }; document.head.appendChild(s); }); }).then(function () { if (!root.CLOSED_BRIDGES) { shutList = null; if (root.FLog) FLog.warn('truck', 'Closed bridge list could not be read'); } return root.CLOSED_BRIDGES; })); }
     /** What truckroute.js asks questions with. o: {signal(), valid, say(text), google, forecasts} */
     async function makeIo(rig, o) {
       var rails = await railList(), list = await data(), loads = await limitList(), shut = await closedList(), db = list && root.LowBridges ? LowBridges.open(list) : null, heavy = !(rig.weightLb <= 26000), say = o.say || function () { }, bus = !!rig.bus;

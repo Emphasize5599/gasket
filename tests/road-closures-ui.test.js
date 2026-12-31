@@ -38,6 +38,12 @@ const assert = require('node:assert/strict'), { chromium } = require('playwright
       await st(() => { __v.feedDown = true; }); await later(40 * 60000); await step(3, '#tRoadsKind'); await step(5, '#tHz'); await p.waitForFunction(() => /couldn’t be read again just now/.test(document.querySelector('#tHz').innerText));
       // no list could be read when planning: the route is there, and it says so
       await later(40 * 60000); await find(); await step(5, '[data-truck-haz]'); t = await p.innerText('#tHz'); assert.match(t, /list of closed roads for Mississippi couldn’t be read/); assert.ok(!/no closures|\b(is|are) (clear|open)\b/i.test(t));
+      // a bridge list that changed after the route was found (roaddata.js): the date on the card, an alert when the change is on this road, nothing when it isn't
+      assert.match(t, /Newest change in the bridge lists: \w+ \d+, 20\d\d\./); assert.equal(await p.locator('#tHz [data-truck-lists]').count(), 0);
+      const newer = async (v, mi) => { await p.evaluate(([v, mi]) => { const d = window.__low = window.__low || window.LOW_BRIDGES, body = JSON.stringify(d), from = ROAD_DATA_BASE.low.v; __app.N.roadData = (id, file) => setTimeout(() => onNativeResult(id, { body: file !== 'manifest.json' ? body : JSON.stringify({ format: 1, lists: { low: { v: from + v, format: 1, file: 'low-' + (from + v) + '.json', sha256: '0'.repeat(64), bytes: body.length, rows: RoadData.count(d, RoadData.LISTS.low), date: '2030-01-05' } }, changes: { low: [{ v: from + v, from, spots: [[3500000, Math.round((-92 + mi / 56.6) * 1e5)]] }] } }) }), 5); }, [v, mi]); assert.equal(await st(() => RoadData.one.check(true)), true); await step(3, '#tRoadsKind'); await step(5, '#tHz [data-truck-lists-date]'); };
+      await newer(1, 9000); assert.equal(await p.locator('#tHz [data-truck-lists]').count(), 0); assert.match(await p.innerText('#tHz'), /Newest change in the bridge lists: Jan 5, 2030\. Last looked for changes:/);
+      await newer(2, 100); assert.match(await p.innerText('#tHz [data-truck-lists]'), /A bridge limit on or near this route is new or stricter[\s\S]*Get routes again/); await shot('lists', '#tHz [data-truck-lists]');
+      await find(); await step(5, '#tHz [data-truck-lists-date]'); assert.equal(await p.locator('#tHz [data-truck-lists]').count(), 0, 'gone once the routes are new');
       assert.ok((await st(() => __v.reads)).every(r => r[1] === '' && r[2] === ''), 'no key was asked for'); assert.deepEqual(errors, []); await p.close();
     }));
     console.log('road-closures-ui: ok');
