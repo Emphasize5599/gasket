@@ -8,6 +8,8 @@ assert.equal(new Set(db.list.map(b => b.id)).size, db.list.length); assert.ok(fr
 assert.ok(map.filter(b => b.cm != null).length > 5000); assert.ok(map.some(b => b.source === 'Illinois DOT') && map.some(b => b.source === 'Washington State DOT'));
 const durham = map.filter(b => Math.hypot(b.lat - 35.99902, b.lng + 78.91008) < 0.002); assert.ok(durham.some(b => Math.abs(b.cm / 2.54 - 148) <= 1), 'the Durham NC "11 foot 8" bridge, 12 ft 4 in today: ' + JSON.stringify(durham));
 
+// a road with several numbers comes in any order: the same name and the same interstate every time
+for (const s of ['US 67;I 30', 'I 30;US 67', 'I 30; US 67;I 30']) assert.deepEqual(require('../tools/gen-rail-bridges.js').refs(s), ['I 30', 'US 67']); assert.deepEqual(require('../tools/gen-rail-bridges.js').refs('MT 200;US 89;US 9'), ['US 9', 'US 89', 'MT 200']); assert.deepEqual(require('../tools/gen-rail-bridges.js').refs(), []);
 // heights looked up one at a time, and the states added on 2026-12-23 (docs/RAIL_BRIDGES.md)
 const spot = (lat, lng) => map.filter(b => Math.abs(b.lat - lat) < 0.0003 && Math.abs(b.lng - lng) < 0.0004), ft = b => b.cm / 30.48;
 const dalhart = spot(36.0664, -102.52211).filter(b => b.under === 'US 87'); assert.ok(dalhart.length && dalhart.every(b => Math.abs(ft(b) - 15.25) < 0.01), 'Dalhart after the road was lowered: ' + JSON.stringify(dalhart));

@@ -52,6 +52,16 @@ jobs:
           ls -l /tmp/prev
       - name: Tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils osmium-tool >/dev/null
+      - name: Month
+        run: echo "MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+      # The federal file is large and changes once a year: read once a month.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/cache/weights/nbi.json
+            /tmp/cache/low/nbi.json
+            /tmp/cache/rail/nbi-rail.json
+          key: road-data-federal-${{ env.MONTH }}-${{ env.WHAT == 'weight limits only' && 'weights' || 'all' }}
       - name: Room for a map
         if: env.WHAT == 'truck bans from a new map'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /

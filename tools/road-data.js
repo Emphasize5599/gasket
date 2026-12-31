@@ -19,10 +19,10 @@ const LISTS = {
   low: { file: 'lowbridges-data.js', global: 'LOW_BRIDGES', format: 1, looser: 5, most: 0.02, say: 'low bridges',
     parts: { text: { more: (a, b) => up(+a[0], +b[0]), name: r => r.slice(2, 4).join(' / '), value: r => r[0] + ' cm' }, across: { more: (a, b) => up(+a[0], +b[0]) || a[3] !== '?' && b[3] === '?', name: r => r.slice(4, 6).join(' / '), value: r => r[0] + ' cm above its deck' } } },
   weights: { file: 'bridgeweights-data.js', global: 'BRIDGE_WEIGHTS', format: 1, looser: 15, most: 0.05, say: 'weight limits', source: 3,
-    parts: { text: { more: (a, b) => { const x = tons(a), y = tons(b); return x.some((v, i) => up(v, y[i])) || !/[wt]/.test(a[7] || '') && /[wt]/.test(b[7] || ''); }, name: r => r.slice(1, 3).join(' / '), value: r => tons(r).map(v => v ?? '-').join(' ') + ' t' + (r[7] ? ' (' + r[7] + ')' : '') }, rated: { more: (a, b) => up(+a[3], +b[3]), name: r => r.slice(1, 3).join(' / '), value: r => 'rated ' + r[3] + ' t' } } },
+    parts: { text: { more: (a, b) => { const x = tons(a), y = tons(b); return x.some((v, i) => up(v, y[i])) || !/[wt]/.test(a[7] || '') && /[wt]/.test(b[7] || ''); }, name: r => r.slice(1, 3).join(' / '), value: r => tons(r).map(v => v ?? '-').join(' ') + ' t' + ({ w: ', only warns', t: ', a twin beside it' }[r[7]] || '') }, rated: { more: (a, b) => up(+a[3], +b[3]), name: r => r.slice(1, 3).join(' / '), value: r => 'rated ' + r[3] + ' t' } } },
   rail: { file: 'railbridges-data.js', global: 'RAIL_BRIDGES', format: 1, looser: 60, most: 0.03, say: 'railroad bridges',
     // no known height is the strictest: such a bridge is gone around
-    parts: { osm: { more: (a, b) => b[0] !== '' && (a[0] === '' || b36(b[0]) > b36(a[0])) || !/i/.test(a[1]) && /i/.test(b[1]), name: r => r[4] || 'no name', value: r => r[0] ? (b36(r[0]) / 10 / 12).toFixed(2) + ' ft' : 'height not known' }, state: { more: (a, b) => up(b36(a[0]), b36(b[0])), name: r => 'height from ' + r[1], value: r => (b36(r[0]) / 10 / 12).toFixed(2) + ' ft' }, fra: { more: () => false, name: r => r[0], value: () => 'crossing' } } },
+    parts: { osm: { more: (a, b) => b[0] !== '' && (a[0] === '' || b36(b[0]) > b36(a[0])) || !/i/.test(a[1]) && /i/.test(b[1]), name: r => r[4] || 'no name', value: r => (r[0] ? (b36(r[0]) / 10 / 12).toFixed(2) + ' ft' : 'height not known') + (/i/.test(r[1]) ? ', interstate' : '') }, state: { more: (a, b) => up(b36(a[0]), b36(b[0])), name: r => 'height from ' + r[1], value: r => (b36(r[0]) / 10 / 12).toFixed(2) + ' ft' }, fra: { more: () => false, name: r => r[0], value: () => 'crossing' } } },
   closed: { file: 'closedbridges-data.js', global: 'CLOSED_BRIDGES', format: 1, looser: 5, most: 0.05, say: 'closed bridges',
     parts: { text: { more: (a, b) => KIND[b[3] || ''] < KIND[a[3] || ''], name: r => r.slice(1, 3).join(' / '), value: r => 'closed (' + (r[3] || 'warning') + ')' } } }
 };
@@ -126,7 +126,7 @@ function make(key, cache) {
     for (const k of down) fs.writeFileSync(path.join(dir, k + '.json'), JSON.stringify({ read: '', data: [] }));
     run(['tools/gen-bridge-weights.js', dir]);
   } else if (key === 'low') run(['tools/gen-low-bridges.js', path.join(dir, 'nbi.json')]);
-  else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir]);
+  else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir, '--partly']).split('\n').forEach(l => { if (l.startsWith('NOT READ ')) notes.push('State heights could not be read, the last ones stay: ' + l.slice(9)); if (l.startsWith('NOT USED ')) notes.push('Look at ' + l.slice(9)); });
   else throw Error('made by hand once a year (docs/ROAD_UPDATES.md)');
   return { d: require(path.join(box, 'assets/web', L.file)), notes };
 }
@@ -169,7 +169,7 @@ async function bans(f) {
   const old = pub ? JSON.parse(fs.readFileSync(path.join(out, pub.file), 'utf8')) : own, was = own.version > old.version ? own : old, now = f.new ? JSON.parse(fs.readFileSync(f.new, 'utf8')) : { ...was, sourced: own.sourced };      // without a new list: only the limits kept by hand in this repo
   if (!(Object.keys(now.ways || {}).length > Object.keys(was.ways).length * 0.9) || !now.semi || !now.sourced) { finish(out, m, ['## truck bans: HELD\n\n- The new list is much shorter than the last one, or a part is missing.\n'], true); return; }
   const g = mergeBans(was, now, await existing(Object.keys(was.ways).filter(w => !now.ways[w]).map(Number))), loose = g.x.gone.length + g.x.changed.length, most = ok ?? 400, hold = loose > most;
-  const lines = ['## truck bans: ' + (hold ? 'HELD' : 'published') + '\n', '- ' + g.x.added + ' new, ' + g.x.changed.length + ' changed, ' + g.x.gone.length + ' gone, ' + g.kept + ' kept because the road has a new number' + (hold ? '\n- Up to ' + most + ' gone or changed go through. To let it through after looking: `accept` = `bans:' + loose + '`' : ''), '\nGone: ' + (g.x.gone.slice(0, 100).join(', ') || 'none'), '\nChanged: ' + (g.x.changed.slice(0, 100).join(', ') || 'none') + '\n'];
+  const lines = ['## truck bans: ' + (hold ? 'HELD' : loose + g.x.added ? 'published' : 'nothing changed') + '\n', '- ' + g.x.added + ' new, ' + g.x.changed.length + ' changed, ' + g.x.gone.length + ' gone, ' + g.kept + ' kept because the road has a new number' + (hold ? '\n- Up to ' + most + ' gone or changed go through. To let it through after looking: `accept` = `bans:' + loose + '`' : ''), '\nGone: ' + (g.x.gone.slice(0, 100).join(', ') || 'none'), '\nChanged: ' + (g.x.changed.slice(0, 100).join(', ') || 'none') + '\n'];
   if (!hold && loose + g.x.added) { g.d.revision = version(pub ? pub.v : 0, today); put(out, m, 'bans', g.d, { format: 1, rows: Object.keys(g.d.ways).length }, today); } finish(out, m, lines, hold);
 }
 
