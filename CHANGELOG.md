@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.696 — 2026-12-31
+
+- Bridge limits now count axles. Limits for trucks with four or more axles are used, and so are limits on a single axle or a tandem axle, most of them in Texas. A route goes around when your rig can't be under the limit however it's loaded. When it would be over with a usual load, you get a warning.
+- Bridge limits: a bridge right on your route is no longer passed over in silence when the state and the map name the road differently. You get a warning. This was mostly on county roads in Oklahoma. The same goes for bridges listed as closed.
+- SC 18 in Jonesville, SC: 8 tons for every truck, from its sign. 26 Texas bridges have corrected limits.
+- The tip about a flickering screen under the status bar is gone, because the problem is fixed.
+
 ## 0.0.695 — 2026-12-29
 
 - Truck and bus routes now look for bridges listed as closed. A route goes around when a second source also says closed, or when going around is short. Otherwise it warns you, with the month of the listing, because a bridge can have reopened.

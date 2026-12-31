@@ -89,7 +89,7 @@
   function check(db, line, pieces, rig) {
     var out = { checked: !!pieces, over: [], likely: [], maybe: [] }; if (!pieces) return out;
     near(db, line, rig).forEach(function (h) { h.passes.forEach(function (p) {
-      var b = h.bridge, x = low().crossing(b, line, pieces, p, 0); if (!x || !x.sure && !x.likely) return;
+      var b = h.bridge, x = low().crossing(b, line, pieces, p, 0); if (!x || !x.sure && !x.likely && !x.spot) return;
       var l = over(b, rig), hit = { bridge: told(b, l), d: x.d, offM: x.offM };
       (b.rated ? out.maybe : x.sure && x.road && l.sure && !b.warn && !b.twin && !(l.rare && b.soft) ? out.over : out.likely).push(hit);
     }); });

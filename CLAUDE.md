@@ -12,6 +12,10 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.696 - Axle limits; bridges under another road name
+
+Merged bridges/axle-limits (docs/BRIDGE_WEIGHTS.md): `t4`, `a`, `d`, `semis` in the weight list, `trailerAxles` and `axlesSure` in `Rig.of`. Certain only when no legal loading could pass; a usual loading over the limit warns. The whole weight list was driven on the owner's Truck Routes server: about 1,000 of 4,106 bridges were crossed without a word, because `crossing()` needs the road's name when the map marks no fitting bridge. It now returns `spot` (within 8 m, water or a railroad beneath) and weights and closed bridges warn on it, never detour. Heights don't use it. The flicker tip and its `Tasks.notice` are removed. The test runner refuses tests that aren't in its list.
+
 ## 0.0.695 - Bridges listed as closed; weight signs; demos show more
 
 Merged bridges/weight-signs and garage/demo-coverage. The federal whole-US 2026 file mixes bridges of different states that share a number: only use the per-state workbooks (docs/BRIDGE_UPDATES.md). Closed bridges (docs/CLOSED_BRIDGES.md): 31 confirmed by a second source are gone around however far, 233 only when it costs up to 10 miles or 5 %, the rest warn. Softer than first planned, because 3 of the 6 with clear news had reopened. A route is never refused for one. Checking it on the real truck map found three things the tests had missed: a second route over the same bridge was put first for being quicker, confirmed ones under another road name were only warned about, and interstates being rebuilt gave false warnings (left out now). docs/DEMO_FLEET.md has a table of which demo shows which feature, and the gaps left.

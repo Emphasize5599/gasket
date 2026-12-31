@@ -20,6 +20,8 @@ Built on `maps/bridge-weights`, 2026-12-23. The app has its own list of posted b
 5. Where OpenStreetMap has the limit, the router already keeps the rig off. The route then never crosses that bridge, so nothing is said twice.
 6. Truck links saved before this version are asked again once. Trips with older saved truck roads say that weight limits weren't checked.
 
+**A bridge under another name (since 2026-12-31).** When the names don't fit, the route is within 8 m of the listed point, and water or a railroad is beneath, the app warns; it never goes around. Before, it said nothing if the map marked no bridge there or one of another length. Testing the whole list on the map of 2026-12-22 found this at about 1,000 of 4,106 bridges, mostly county roads in Oklahoma that the state numbers its own way. The same rule warns about bridges listed as closed. County road names CH, CSAH, CTH and "county highway" now count as the same.
+
 "Certain" needs all of these: the route's own bridge matches in place and direction, the road's name fits, the limit is for this kind of vehicle, the source isn't warn-only, and no bridge right beside it on the same road has another limit or none.
 
 ## Which limit applies

@@ -42,6 +42,11 @@ async function leg(rig, spots, V = river()) { const r = await T.planLeg({ from: 
   for (const [what, s, rig] of [['an old or unclear list', { t: [15, 20, 36], flag: 'w' }, SEMI], ['one beside it with another limit', { t: [15, 20, 36], flag: 't' }, SEMI], ['a single limit and a trailer', { t: [10, '', '-'] }, { ...BOX, towing: true }], ['a name that doesn’t fit', { t: [15, 20, 36], over: 'MILL RD' }, SEMI]]) {
     r = await leg(rig, [{ x: at, ...s }]); assert.ok(r.ok, what); near(r.miles, 10, .1, what); assert.equal(r.weights.avoided.length, 0, what); assert.deepEqual([r.weights.likely.length, r.links[0].heavy.length], [1, 1], what);
     const d = words(r); assert.match(JSON.stringify(d.cautions), /This route probably drives across a bridge your rig is too heavy for: .* limit \d+ tons/, what); assert.match(JSON.stringify(d.checked), /apart from the weight limit warning/); }
+  // the map marks no bridge there and the state names the road otherwise: told, when the route is right on the spot; not from 12 m away
+  { const flat = () => world({ A: [0, 0], D: [10, 0] }, [['A', 'D', 50, { name: 'Hampton-Locust Grove Road' }]]), off = 1 / 1609.344;
+    for (const [m, n] of [[0, 1], [6, 1], [12, 0]]) { r = await leg(SEMI, [{ x: 5, y: m * off, t: [15, 20, 36], over: 'HAMPTON RD' }], flat()); assert.ok(r.ok); assert.deepEqual([r.weights.likely.length, r.weights.avoided.length], [n, 0], m + ' m off'); }
+    const l = list(flat(), [{ x: 5, t: [15, 20, 36], over: 'BUS 287 (LOOP 477)' }]); l.list[0].under = 'DRAW'; l.list[0].lenM = 90;      // a long one over a draw, no bridge on the map (Texas)
+    const V = flat(), g = await T.planLeg({ from: V.at(0, 0), fuel: [V.at(10, 0)], rig: SEMI, rangeMi: 100, options: { alternates: 0 } }, io(V, { weights: l })); assert.equal(g.weights.likely.length, 1); }
   // posted, tons not known
   r = await leg(SEMI, [{ x: at, rated: 21.8 }]); near(r.miles, 10, .1); assert.deepEqual([r.weights.maybe.length, r.weights.likely.length], [1, 0]); assert.match(JSON.stringify(words(r).cautions), /A bridge on this route may have a posted weight limit; the tons aren’t known: US 9 bridge over SNAKE RIVER\. Watch for the sign/); assert.ok(!/21\.8/.test(JSON.stringify(words(r))), 'a rating isn’t a sign');
   r = await leg(BOX, [{ x: at, rated: 21.8 }]); assert.equal(r.weights.maybe.length, 0, 'lighter than the rating: silent');

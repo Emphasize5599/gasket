@@ -22,7 +22,7 @@
   function check(db, line, pieces) {
     var out = { checked: !!pieces, on: [] }; if (!pieces) return out;
     low().near(db, line, function () { return true; }).forEach(function (h) { h.passes.forEach(function (p) {
-      var b = h.bridge, x = low().crossing(b, line, pieces, p, 0), certain = !!x && !!x.sure && !!x.road; if (!x || !x.sure && !x.likely || b.kind === 'l' && !certain) return;
+      var b = h.bridge, x = low().crossing(b, line, pieces, p, 0), certain = !!x && !!x.sure && !!x.road; if (!x || !x.sure && !x.likely && !x.spot || b.kind === 'l' && !certain) return;
       // one a second source calls closed too, right on the route: its place is enough, the lists often name a road otherwise (E1100 is Southwest 44th Street)
       var c = b.kind === 'c' && (x.sure || !!x.road && x.offM <= 15); out.on.push({ bridge: told(b), d: x.d, offM: x.offM, avoid: c || certain && b.kind === 'a', sure: b.kind === 'c' });
     }); });

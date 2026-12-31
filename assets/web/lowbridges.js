@@ -31,8 +31,8 @@
 
   /** Route numbers in a name, as 'I30', 'US67', 'S161' (state) or 'C12' (county). */
   function numbers(s) {
-    var out = [], re = /\b(INTERSTATE|IH|I|U ?S ?HWY|U ?S|COUNTY ROAD|COUNTY RD|CO RD|CO ROAD|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
-    while ((m = re.exec(s))) { var t = m[1].replace(/ /g, ''); out.push((/^I/.test(t) && /^(INTERSTATE|IH|I)$/.test(t) ? 'I' : /^US/.test(t) ? 'US' : /^(CO|CR$|FM$|RM$)/.test(t) && !/^CO$/.test(t) ? 'C' : 'S') + +m[2]); }
+    var out = [], re = /\b(INTERSTATE|IH|I|U ?S ?HWY|U ?S|COUNTY ROAD|COUNTY RD|COUNTY HIGHWAY|COUNTY HWY|COUNTY ROUTE|COUNTY RTE|COUNTY TRUNK HIGHWAY|CO RD|CO ROAD|CO HWY|CSAH|CTH|CH|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
+    while ((m = re.exec(s))) { var t = m[1].replace(/ /g, ''); out.push((/^I/.test(t) && /^(INTERSTATE|IH|I)$/.test(t) ? 'I' : /^US/.test(t) ? 'US' : /^(CO|CR$|CH$|CSAH$|CTH$|FM$|RM$)/.test(t) && !/^CO$/.test(t) ? 'C' : 'S') + +m[2]); }
     return out;
   }
   var KIND = /\b(STREET|ST|ROAD|RD|AVENUE|AVE|AV|BOULEVARD|BLVD|DRIVE|DR|LANE|LN|PARKWAY|PKWY|HIGHWAY|HWY|COURT|CT|PLACE|PL|FREEWAY|FWY|EXPRESSWAY|EXPY|TURNPIKE|TPKE|PIKE|WAY|CIRCLE|CIR|TRAIL|TERRACE|NORTH|SOUTH|EAST|WEST|NORTHEAST|NORTHWEST|SOUTHEAST|SOUTHWEST|N|S|E|W|NE|NW|SE|SW|NB|SB|EB|WB)\b/g;
@@ -66,6 +66,7 @@
 
   // meters from the listed point: ON = certainly this bridge if the name fits too, NEAR = it can still be, SPOT = no other bridge fits in there
   var ON = 15, NEAR = 30, SPOT = 8, WATER = /\b(RIVER|RIV|RVR|CREEK|CRK|BROOK|BRK|BRANCH|RUN|FORK|BAYOU|LAKE|CANAL|POND|STREAM|SLOUGH|DITCH|DRAIN|KILL|WASH|BAY|INLET|SWAMP)\b/, PART = /\b(OLD|SERVICE|SVC|FRONTAGE|FRTG|(ON|OFF)? ?RAMPS?|OFFRP|ONRP|RP|CONN|CONNECTOR|CONNCTR|CNNCTR)\b/;
+  var OVER = /\b(CRK|CK|TRIB\w*|DRAINAGE|DRAW|GULCH|COULEE|LAGOON|LATERAL|RELIEF|OVERFLOW|SLU|PRONG|LICK|DAM|RR|RAILROAD|RAILWAY|RWY|BNSF|CSXT?|UPRR|NSRR|AMTRAK)\b/;      // beneath, and not a road either
   /**
    * A bridge with low framing above its own deck: does the route go over it? -> null (no), or {bridge, d, offM, sure, likely};
    * d is the middle of the deck, so leaving out a spot either side keeps the router off this bridge.
@@ -73,6 +74,8 @@
    *   likely  the same a little farther off, or on along the listed road through the spot where the map marks no bridge
    *   else    unsure: a second bridge alongside, the other half of a divided road, or a listing in doubt,
    *           or a road through the very spot of a short bridge over water, with no bridge on the map and no name that fits
+   *   spot    none of the names fits, but the route is right on the listed point and what is beneath is water or a railroad: a road there can only
+   *           be on top. States and maps often name a road differently (docs/BRIDGE_WEIGHTS.md)
    * When the best lane is high enough and only the lowest point isn't: likely at most, because signs on trusses mostly go by
    * the lowest point; unsure when what is low isn't the bridge's own framing (other).
    */
@@ -91,12 +94,14 @@
     // River Road over WALLOOMSAC RIVER isn't the road beneath
     var top = carries(here), water = WATER.test(plain(b.under)); if (!top && (!close || !water && named(here, b.under))) return null;      // too far off, or the road beneath
     hit.road = top;      // the listed road's name is on it
+    hit.spot = !top && p.off <= SPOT && p.d > 30 && p.d < line.length - 30 && (water || OVER.test(plain(b.under)));
     if (run) {
       var long = run.to - run.from, cut = run.from < 1 || run.to > line.length - 1, fits = !cut && b.lenM > 0 && Math.abs(long - b.lenM) <= Math.max(12, b.lenM * 0.35);
       hit.d = cut && long > 200 ? p.d : (run.from + run.to) / 2;
       hit.sure = p.off <= (top ? ON : fits ? SPOT : -1); hit.likely = !hit.sure && (top ? p.off <= NEAR && run.twoWay : p.off <= (fits ? 2 * SPOT : cut ? SPOT : -1));
     } else {
-      if (!close || p.d <= 30 || p.d >= line.length - 30 || !top && !(water && b.lenM <= 60 && p.off <= SPOT)) return null; hit.likely = top && p.off <= ON;
+      if (!close || p.d <= 30 || p.d >= line.length - 30 || !top && !(water && b.lenM <= 60 && p.off <= SPOT)) { if (!hit.spot) return null; hit.only = true; }      // only: nothing but the place speaks for it, which isn't enough for a height
+      hit.likely = top && p.off <= ON;
     }
     if (b.laneCm >= needCm) { hit.likely = hit.likely || hit.sure; hit.sure = false; }
     if (b.doubt || b.other && b.laneCm >= needCm) hit.sure = hit.likely = false; return hit;
@@ -108,7 +113,7 @@
     near(db, line, needCm).forEach(function (h) { h.passes.forEach(function (p) {
       var b = h.bridge, half = Math.min(b.lenM / 2, 100), close = p.off <= 40 + Math.min(half, 60), hit = { bridge: b, d: p.d, offM: Math.round(p.off) };
       if (p.off > 100 + half) return;
-      if (b.across) { var x = crossing(b, line, pieces, p, Math.round(needCm)); if (x) (x.sure ? out.under : out.unsure).push(x); return; }
+      if (b.across) { var x = crossing(b, line, pieces, p, Math.round(needCm)); if (x && !x.only) (x.sure ? out.under : out.unsure).push(x); return; }
       if (!pieces) { if (close) out.unsure.push(hit); return; }
       function on(d) { for (var i = 0; i < pieces.length; i++) if (pieces[i].to >= d) return pieces[i]; return pieces[pieces.length - 1]; }
       function names(d) { return on(d).names || []; }
