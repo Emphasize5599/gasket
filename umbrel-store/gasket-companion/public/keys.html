@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gasket Companion keys</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #1c2430; --muted: #5c6b7a; --line: #d5dde6; --card: #fff; --bg: #f4f7fb; --accent: #1d6fbf; --on: #fff; --bad: #a3261b; --good: #1c6b3c; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #e7eef6; --muted: #a8b6c4; --line: #31404e; --card: #18222c; --bg: #10171e; --accent: #8ec1f0; --on: #10171e; --bad: #ff9d92; --good: #8fd6a9; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: anywhere; }
+    main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 1.6rem; margin: .4rem 0 .25rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .3rem; }
+    h3 { font-size: 1rem; margin: 0; }
+    p { margin: .3rem 0; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin: .9rem 0; }
+    .key { border-top: 1px solid var(--line); padding: .8rem 0; }
+    .key:last-child { padding-bottom: 0; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .4rem; }
+    input, textarea, button { font: inherit; }
+    input, textarea { color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; min-height: 2.75rem; }
+    input { flex: 1 1 12rem; min-width: 0; }
+    textarea { width: 100%; min-height: 7rem; font-family: ui-monospace, monospace; font-size: .9rem; -webkit-text-security: disc; }
+    button { background: var(--accent); color: var(--on); border: 0; border-radius: 8px; padding: .5rem .9rem; min-height: 2.75rem; cursor: pointer; }
+    button.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+    code { font-size: .88rem; }
+    .saved { color: var(--good); }
+    .bad { color: var(--bad); }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="./">Back</a></p>
+  <h1>Keys</h1>
+  <p class="muted">Your phone fetches these once a day, or when you tap Refresh keys in Gasket. A key typed in Gasket itself is used instead of the one here. A saved key is never shown again.</p>
+  <p id="problem" class="bad" role="alert"></p>
+  <div id="groups"><p>Loading…</p></div>
+  <section class="card">
+    <h2>Paste several at once</h2>
+    <p class="muted">One per line, like <code>nrelKey=your key</code>. The name to use is the small one beside each key above.</p>
+    <textarea id="lines" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Several keys, one per line"></textarea>
+    <div class="row"><button type="button" id="saveLines">Save these</button></div>
+    <p id="linesNote" role="status"></p>
+  </section>
+</main>
+<script>
+(function () {
+  var groups = document.getElementById('groups'), problem = document.getElementById('problem'), rows = {};
+  var url = location.pathname.replace(/\/keys\/?$/, '') + '/local/keys';
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  function ask(body) {
+    return fetch(url, body ? { method: 'POST', cache: 'no-store', headers: { 'X-Gasket': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw Error(j.error || 'That didn’t work.'); return j; }, function () { throw Error('Sign in to Umbrel again, then reload this page.'); });
+    }, function () { throw Error('The companion did not answer.'); });
+  }
+  function row(k) {
+    var box = el('div', 'key'), head = el('h3', '', k.name + ' '), input = el('input'), save = el('button', '', 'Save'), remove = el('button', 'quiet', 'Remove'), line = el('div', 'row'), r = { state: el('p'), note: el('p', 'bad'), remove: remove };
+    head.appendChild(el('code', 'muted', k.id));
+    box.append(head, el('p', 'muted', k.what));
+    if (k.url) { var p = el('p'), a = el('a', '', 'Get this key'); a.href = k.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.appendChild(a); box.appendChild(p); }
+    r.note.setAttribute('role', 'alert');
+    input.type = 'password'; input.autocomplete = 'new-password'; input.spellcheck = false; input.placeholder = k.pair ? 'user name:password' : 'Paste the key'; input.setAttribute('aria-label', k.name);
+    save.type = remove.type = 'button'; save.setAttribute('aria-label', 'Save ' + k.name); remove.setAttribute('aria-label', 'Remove ' + k.name);
+    save.onclick = function () {
+      if (!input.value.trim()) { r.note.textContent = 'Paste the key first.'; input.focus(); return; }
+      save.disabled = true; ask({ id: k.id, value: input.value }).then(function (j) { input.value = ''; r.note.textContent = ''; paint(j.keys); }).catch(function (e) { r.note.textContent = e.message; }).then(function () { save.disabled = false; });
+    };
+    input.onkeydown = function (e) { if (e.key === 'Enter') save.click(); };
+    remove.onclick = function () {
+      if (!confirm('Remove the ' + k.name + ' key? Your phone drops it the next time it fetches keys.')) return;
+      ask({ remove: k.id }).then(function (j) { r.note.textContent = ''; paint(j.keys); }).catch(function (e) { r.note.textContent = e.message; });
+    };
+    line.append(input, save, remove); box.append(r.state, line, r.note); rows[k.id] = r; return box;
+  }
+  function paint(keys) {
+    if (!Object.keys(rows).length) {
+      var at = {}; groups.textContent = '';
+      keys.forEach(function (k) { var c = at[k.group]; if (!c) { c = at[k.group] = el('section', 'card'); c.appendChild(el('h2', '', k.group)); groups.appendChild(c); } c.appendChild(row(k)); });
+    }
+    keys.forEach(function (k) {
+      var r = rows[k.id]; r.remove.hidden = k.saved == null; r.state.className = k.saved == null ? 'muted' : 'saved';
+      r.state.textContent = k.saved == null ? 'Not saved' : 'Saved on ' + new Date(k.saved).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + (k.end ? ', ends in ' + k.end : '');
+    });
+  }
+  document.getElementById('saveLines').onclick = function () {
+    var b = this, box = document.getElementById('lines'), note = document.getElementById('linesNote');
+    note.className = 'bad'; if (!box.value.trim()) { note.textContent = 'Paste the keys first.'; return; }
+    b.disabled = true;
+    ask({ lines: box.value }).then(function (j) {
+      paint(j.keys); if (!j.bad.length) box.value = '';
+      note.className = j.bad.length ? 'bad' : 'saved';
+      note.textContent = (j.count === 1 ? '1 key saved.' : j.count + ' keys saved.') + (j.bad.length ? ' Not saved: line ' + j.bad.join(', ') + '. Check the name before the = and the key after it.' : '');
+    }).catch(function (e) { note.textContent = e.message; }).then(function () { b.disabled = false; });
+  };
+  ask().then(function (j) { paint(j.keys); }).catch(function (e) { groups.textContent = ''; problem.textContent = e.message; });
+})();
+</script>
+</body>
+</html>
