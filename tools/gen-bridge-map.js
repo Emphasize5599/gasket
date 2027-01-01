@@ -87,7 +87,9 @@ function match(b, ways) {
       if (b.across && s.covered) add(2, 'covered'); add(-s.off / 25, Math.round(s.off) + ' m'); if (s.bare) add(-1, 'nothing marked'); all.push(c);
     });
   });
-  const C = all.filter(c => !c.under && !(!c.r.fits && c.r.names.length && kind === 'h' && L.named(c.r.names, b.under))).sort((x, y) => y.score - x.score), best = C[0], answer = (v, why, c) => ({ v, why, ...(c && { lat: +c.at[0].toFixed(5), lng: +c.at[1].toFixed(5), brg: Math.round(c.at[2]) % 180, names: c.r.names, id: c.r.ways[0].id, off: Math.round(c.off), deck: !!c.deck, fits: c.r.names.length > 0 && c.r.ways.every(w => { const s = shown(w.t); return !s.length || L.named(s, b.over); }), len: c.len && Math.round(c.len), score: +c.score.toFixed(1) }) });
+  const C = all.filter(c => !c.under && !(!c.r.fits && c.r.names.length && kind === 'h' && L.named(c.r.names, b.under))).sort((x, y) => y.score - x.score), best = C[0], answer = (v, why, c) => { if (c && c.g && Math.hypot((c.at[0] - b.lat) * KY, (c.at[1] - b.lng) * kx(c.at[0])) > 150) {      // a very long deck: stay by the listed point, at least 20 m onto it, not in the middle
+      const q = nearest(c.g, b.lat, b.lng), L2 = length(c.g); let d = 0, at = null; for (let m = 20; m <= L2 - 20; m += 5) { const s = along(c.g, m), e = Math.hypot((s[0] - q[2]) * KY, (s[1] - q[3]) * kx(s[0])); if (!at || e < d) { d = e; at = s; } } if (at) c = { ...c, at };
+      if (v === 'sure' && c.off > 30 && !c.long) { v = 'doubt'; why = 'its name, on a far longer bridge farther off'; } } return ({ v, why, ...(c && { lat: +c.at[0].toFixed(5), lng: +c.at[1].toFixed(5), brg: Math.round(c.at[2]) % 180, names: c.r.names, id: c.r.ways[0].id, off: Math.round(c.off), deck: !!c.deck, fits: c.r.names.length > 0 && c.r.ways.every(w => { const s = shown(w.t); return !s.length || L.named(s, b.over); }), len: c.len && Math.round(c.len), score: +c.score.toFixed(1) }) }); };
   if (!best) return answer('none', R.length ? 'every road there runs beneath a bridge or is the one crossed' : 'no road on the map there');
   const apart = (c, d) => Math.hypot((c.at[0] - d.at[0]) * KY, (c.at[1] - d.at[1]) * kx(c.at[0]));
   const beside = c => c.r !== best.r && turn(c.at[2], best.at[2]) < 25 && c.r.names.some(n => best.r.names.includes(n)) && apart(c, best) < 60;      // the other half of a divided road
@@ -103,6 +105,10 @@ function match(b, ways) {
     if (best.bare && !same && best.off <= (only ? 100 : 15) && kind !== 'h') return sure('its name, no bridge marked'); if (best.bare && !same && best.off <= 10) return sure('its name, no bridge marked');
     return answer('doubt', same || !clear ? 'two that fit' : 'its name, far off or nothing marked', best);
   }
+  // the numbers contradict each other. An interstate is always listed as one: closing it for the bridge of another road would be the worst mistake (US 20 in Illinois, whose point is on I-294)
+  const mine = L.numbers(over), its = L.numbers(best.r.names.join(' / '));
+  if (best.r.names.some(n => /^I \d+$/.test(n)) && !/\bI(NTERSTATE|H|R|S)? ?0*\d/.test(over)) { const own = all.find(c => c.deck && c.off <= 60 && c.r.ways.some(w => fit(w.t))); return own ? answer('doubt', 'its name, on a bridge beside an interstate', own) : mine.length || /\d/.test(over) ? answer('none', 'an interstate there, which the list doesn’t name') : answer('doubt', 'an interstate there, which the list doesn’t name', best); }
+  if (its.length && mine.some(n => /^(I|US)/.test(n)) && !mine.some(n => its.includes(n))) return answer('doubt', 'the road there has another number', best);
   // no name that fits: the place has to be plain
   // the list gives a street's name, the map gives that road another one
   const clash = best.r.names.length > 0 && !/\d/.test(over) && /\b(ST|STREET|RD|ROAD|AVE?|AVENUE|DR|DRIVE|LN|LANE|BLVD|HWY|HIGHWAY|PIKE|PKWY|WAY|CT|COURT)\b/i.test(over);
