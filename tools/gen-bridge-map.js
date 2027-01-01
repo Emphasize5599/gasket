@@ -152,7 +152,7 @@ function rows(text, u, o) { let la = 0; return text ? text.split('~').map(s => {
 /** Puts the map's part into a list, last of all: it goes by row number, so nothing may be sorted or left out afterwards. key: a list of tools/road-data.js. */
 function attach(key, d, matches) {
   if (key === 'weights') d.map = overlay(rows(d.text, 3, 4).concat(rows(d.rated, 3, 4)), matches); else if (key === 'closed') d.map = overlay(rows(d.text, 3, 4), matches);
-  else if (key === 'low') { d.acrossMap = overlay(rows(d.across, 6, 7), matches); } return d;
+  else if (key === 'low') { d.acrossMap = overlay(rows(d.across, 6, 7), matches); d.underMap = require('./gen-under-map.js').overlay(d); } return d;
 }
 /** Every bridge you drive over, and every one you drive under, as the shipped lists have them. */
 function listed() {
