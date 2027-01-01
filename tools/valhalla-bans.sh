@@ -17,7 +17,7 @@ for a in "$@"; do
     f="$W/a.osm.pbf"; bash "$(dirname "$0")/geofabrik.sh" "$a" "$f"
   fi
   # the same download also gives the railroad bridges; if that fails, the bans go on
-  [ -z "${RAIL_DIR:-}" ] || node "$(dirname "$0")/rail-from-map.js" "$RAIL_DIR" "$f" "$n" || echo 'railroad bridges: this map could not be read'
+  [ -z "${RAIL_DIR:-}" ] || node "$(dirname "$0")/rail-from-map.js" "$RAIL_DIR" "$f" "$n" || { echo 'railroad bridges: this map could not be read, so there is no new list'; rm -f "$RAIL_DIR/pairs.tsv"; RAIL_DIR=; }      # never a list from half the maps
   osmium tags-filter "$f" "${KEYS[@]}" w/hgv:conditional -o "$W/t.osm.pbf" --overwrite; osmium tags-filter "$W/t.osm.pbf" w/highway -o "$W/$n.osm.pbf"; rm -f "$W/a.osm.pbf" "$W/t.osm.pbf"
 done
 osmium merge "$W"/[0-9]*.osm.pbf -o "$W/roads.osm.pbf"; osmium fileinfo -e "$W/roads.osm.pbf" | grep -E "Number of (ways|nodes)"
