@@ -57,8 +57,9 @@
   function core(s) { return whole(s).replace(KIND, ' ').replace(/\b([A-Z]{4,})S\b/g, '$1').replace(/\s+/g, ' ').trim(); }      // OFFUTT is the map's Offutts
   /** Is any of a road's names in the inventory's text? */
   function named(names, text) {
-    var t = plain(text), n = numbers(t), c = ' ' + core(t) + ' ';
-    return (names || []).some(function (x) { var p = plain(x), k = numbers(p); if (k.length) return k.some(function (q) { return n.indexOf(q) >= 0; }); var q = core(p); return q.length > 2 && (c.indexOf(' ' + q + ' ') >= 0 || q.length > 5 && c.replace(/ /g, '').indexOf(q.replace(/ /g, '')) >= 0); });
+    var t = plain(text), n = numbers(t), c = ' ' + core(t) + ' ', whole = String(text || '').split(' / ').map(plain);
+    return (names || []).some(function (x) { var p = plain(x), k = numbers(p); if (p.length > 3 && whole.indexOf(p) >= 0) return true;      // word for word: MO E, Road C and Southwest 80 Road have too little left without ROAD and the like
+      if (k.length) return k.some(function (q) { return n.indexOf(q) >= 0; }); var q = core(p); return q.length > 2 && (c.indexOf(' ' + q + ' ') >= 0 || q.length > 5 && c.replace(/ /g, '').indexOf(q.replace(/ /g, '')) >= 0); });
   }
 
   /** needCm can be a function instead, saying which bridges count (bridgeweights.js).
@@ -114,12 +115,15 @@
     // the same road as on the map: a name in common, or none on both
     function same(names) { return m.names && !m.names.length ? !names.length : named(names, (m.names || []).join(' / ')) || !m.names && carries(names); }
     if (q) {
-      var there = run && m.sure ? run.names : (pieces.find(function (x) { return x.to >= q.d; }) || pieces[pieces.length - 1]).names || [], mine = same(there) || carries(there);
+      var at = pieces.find(function (x) { return x.to >= q.d; }) || pieces[pieces.length - 1], there = run && m.sure ? run.names : at.names || [], mine = same(there) || carries(there);
       if (on && mine && q.off <= ON && !(q.d <= 1 || q.d >= line.length - 1)) {
         hit.road = true; hit.offM = Math.round(q.off); hit.d = run && m.sure && run.from >= 1 && run.to <= line.length - 1 ? (run.from + run.to) / 2 : q.d; hit.sure = m.sure; hit.likely = !m.sure; if (m.sure) return rated(); var mapHit = hit; hit = { bridge: b, d: p.d, offM: Math.round(p.off) };
       } else if (m.sure && (!mine || !on && (!there.length || q.off <= ON))) { if (!on && !(mine && there.length) || q.off > (mine ? ON : SPOT)) return null; hit.likely = true; hit.sure = false; return rated(); }      // right there by another name, or on that road where it bends: say so. Else it is known to be another road
     }
-    var usual = byList(); return mapHit && !(usual && (usual.sure || usual.likely)) ? (hit = mapHit, rated()) : usual;
+    var usual = byList();
+    // the router's map can have the road a few meters beside where it is now. One way, it could be the other half of a divided road
+    if (m && m.sure && !usual && on && mine && there.length && q.off > ON && q.off <= NEAR && !at.oneWay && q.d > 1 && q.d < line.length - 1) { hit = { bridge: b, d: q.d, offM: Math.round(q.off), road: true, sure: false, likely: true }; return rated(); }
+    return mapHit && !(usual && (usual.sure || usual.likely)) ? (hit = mapHit, rated()) : usual;
     function rated() { if (b.laneCm >= needCm) { hit.likely = hit.likely || hit.sure; hit.sure = false; } if (b.doubt || b.other && b.laneCm >= needCm) hit.sure = hit.likely = false; return hit; }
     function byList() {
     // River Road over WALLOOMSAC RIVER isn't the road beneath

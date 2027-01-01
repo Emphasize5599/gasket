@@ -87,7 +87,7 @@ function match(b, ways) {
       if (b.across && s.covered) add(2, 'covered'); add(-s.off / 25, Math.round(s.off) + ' m'); if (s.bare) add(-1, 'nothing marked'); all.push(c);
     });
   });
-  const C = all.filter(c => !c.under && !(!c.r.fits && c.r.names.length && kind === 'h' && L.named(c.r.names, b.under))).sort((x, y) => y.score - x.score), best = C[0], answer = (v, why, c) => ({ v, why, ...(c && { lat: +c.at[0].toFixed(5), lng: +c.at[1].toFixed(5), brg: Math.round(c.at[2]) % 180, names: c.r.names, id: c.r.ways[0].id, off: Math.round(c.off), deck: !!c.deck, fits: L.named(c.r.names, b.over), len: c.len && Math.round(c.len), score: +c.score.toFixed(1) }) });
+  const C = all.filter(c => !c.under && !(!c.r.fits && c.r.names.length && kind === 'h' && L.named(c.r.names, b.under))).sort((x, y) => y.score - x.score), best = C[0], answer = (v, why, c) => ({ v, why, ...(c && { lat: +c.at[0].toFixed(5), lng: +c.at[1].toFixed(5), brg: Math.round(c.at[2]) % 180, names: c.r.names, id: c.r.ways[0].id, off: Math.round(c.off), deck: !!c.deck, fits: c.r.names.length > 0 && c.r.ways.every(w => { const s = shown(w.t); return !s.length || L.named(s, b.over); }), len: c.len && Math.round(c.len), score: +c.score.toFixed(1) }) });
   if (!best) return answer('none', R.length ? 'every road there runs beneath a bridge or is the one crossed' : 'no road on the map there');
   const apart = (c, d) => Math.hypot((c.at[0] - d.at[0]) * KY, (c.at[1] - d.at[1]) * kx(c.at[0]));
   const beside = c => c.r !== best.r && turn(c.at[2], best.at[2]) < 25 && c.r.names.some(n => best.r.names.includes(n)) && apart(c, best) < 60;      // the other half of a divided road
@@ -146,7 +146,7 @@ function rows(text, u, o) { let la = 0; return text ? text.split('~').map(s => {
 /** Puts the map's part into a list, last of all: it goes by row number, so nothing may be sorted or left out afterwards. key: a list of tools/road-data.js. */
 function attach(key, d, matches) {
   if (key === 'weights') d.map = overlay(rows(d.text, 3, 4).concat(rows(d.rated, 3, 4)), matches); else if (key === 'closed') d.map = overlay(rows(d.text, 3, 4), matches);
-  else if (key === 'low') { d.map = overlay(rows(d.text, 4, 5), matches); d.acrossMap = overlay(rows(d.across, 6, 7), matches); } return d;
+  else if (key === 'low') { d.acrossMap = overlay(rows(d.across, 6, 7), matches); } return d;
 }
 /** Every bridge you drive over, and every one you drive under, as the shipped lists have them. */
 function listed() {
@@ -196,7 +196,8 @@ async function missing(name, d, file) {
 function around(dir, set, f) {
   const tags = tagsIn(dir);
   fs.readdirSync(dir).filter(n => n.startsWith('ways-' + set + '-')).forEach(n => {
-    const by = new Map(), G = new Map(); fs.readFileSync(path.join(dir, n), 'utf8').split('\n').forEach(l => { const m = way(l), p = /POINT\(([-\d.]+) ([-\d.]+)\)/.exec(l); if (!m || !p || NOROAD.test(m[3])) return; const id = +m[1], g = G.get(id) || line(l.slice(l.lastIndexOf('\t'))); if (!g) return; G.set(id, g); const k = (+p[2]).toFixed(5) + ',' + (+p[1]).toFixed(5); (by.get(k) || by.set(k, new Map()).get(k)).set(id, { id, k: m[2], h: m[3], t: tags[id] || {}, g }); });
+    const by = new Map(), G = new Map(); fs.readFileSync(path.join(dir, n), 'utf8').split('\n').forEach(l => { const m = way(l), p = /POINT\(([-\d.]+) ([-\d.]+)\)/.exec(l); if (!m || !p || NOROAD.test(m[3])) return; const id = +m[1]; if (!tags[id]) return;      // taken off the map since
+      const g = G.get(id) || line(l.slice(l.lastIndexOf('\t'))); if (!g) return; G.set(id, g); const k = (+p[2]).toFixed(5) + ',' + (+p[1]).toFixed(5); (by.get(k) || by.set(k, new Map()).get(k)).set(id, { id, k: m[2], h: m[3], t: tags[id] || {}, g }); });
     by.forEach((w, k) => f(k, [...w.values()]));
   });
 }
