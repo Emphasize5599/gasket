@@ -52,7 +52,7 @@ function diff(was, now, L) {
     for (const x of gone) {      // the same bridge now: at most 150 m away, the same names first
       let best = null; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const y of grid.get(cell(x.la + i * 300, x.ln + j * 300)) || []) { const d = near(x, y) + (P.name(x.r) === P.name(y.r) ? 0 : 60); if (!y.used && d < 150 && (!best || d < best.d)) best = { d, y }; }
       const e = { part, la: x.la, ln: x.ln, name: P.name(x.r), was: P.value(x.r) };
-      if (!best) { out.looser.push({ ...e, now: 'not in the list any more' }); continue; } const y = best.y; y.used = true; e.now = P.value(y.r); e.to = [y.la, y.ln];
+      if (!best) { const o = part === 'text' && L.parts.rated && rows(now, L, 'rated').find(y => near(x, y) < 150 && L.parts.rated.name(y.r) === e.name); out.looser.push({ ...e, now: o ? 'no tons any more, only ' + L.parts.rated.value(o.r) : 'not in the list any more' }); continue; } const y = best.y; y.used = true; e.now = P.value(y.r); e.to = [y.la, y.ln];
       out[P.more(x.r, y.r) ? 'looser' : P.more(y.r, x.r) ? 'tighter' : 'other'].push(e);
     }
     fresh.filter(x => !x.used).forEach(x => out.added.push({ part, la: x.la, ln: x.ln, name: P.name(x.r), was: 'not in the list', now: P.value(x.r) }));
@@ -116,17 +116,25 @@ function step(key, old, fresh, accept) { const L = LISTS[key], g = guard(old, fr
 
 // ---------- making a list again ----------
 /** Runs a generator on a copy of the repo's tools, so a failed run never leaves half a list in the app. */
-function make(key, cache) {
+function make(key, cache, old) {
   const L = LISTS[key], dir = path.join(cache, key), box = path.join(cache, 'box-' + key); fs.rmSync(box, { recursive: true, force: true }); fs.mkdirSync(path.join(box, 'assets'), { recursive: true }); fs.mkdirSync(dir, { recursive: true });
   fs.cpSync(__dirname, path.join(box, 'tools'), { recursive: true, filter: f => !/node_modules|ui-tour/.test(f) }); fs.mkdirSync(path.join(box, 'assets/web')); fs.readdirSync(WEB).filter(f => f.endsWith('.js')).forEach(f => fs.copyFileSync(path.join(WEB, f), path.join(box, 'assets/web', f)));
   const run = (args, ms) => { const r = spawnSync(process.execPath, ['--max-old-space-size=6000', ...args], { cwd: box, encoding: 'utf8', timeout: ms || 45 * 60000, maxBuffer: 1e8 }); if (r.status !== 0) throw Error((String(r.stderr || '') + (r.error || '')).trim().split('\n').slice(0, 3).join(' ').slice(0, 300) || 'stopped'); return r.stdout; }, notes = [];
   if (key === 'weights') {      // each state by itself first, so that one that's down doesn't cost the others
-    const S = require('./gen-bridge-weights.js').SOURCES, down = [], one = "const [k,f]=process.argv.slice(1);require('./tools/gen-bridge-weights.js').SOURCES[k].read().then(data=>{if(!data.length)throw Error('an empty list');require('fs').writeFileSync(f,JSON.stringify({read:new Date().toISOString().slice(0,10),data}))}).catch(e=>{console.error(e.message);process.exit(1)})";
-    for (const k of Object.keys(S).filter(k => S[k].on)) { if (fs.existsSync(path.join(dir, k + '.json'))) continue; try { run(['-e', one, k, path.join(dir, k + '.json')], 10 * 60000); } catch (e) { down.push(k); notes.push(S[k].name + ' could not be read: ' + e.message); } }
+    const S = require('./gen-bridge-weights.js').SOURCES, down = [], one = "const [k,f]=process.argv.slice(1);require('./tools/gen-bridge-weights.js').SOURCES[k].read().then(data=>{if(!data.length)throw Error('an empty list');require('fs').writeFileSync(f,JSON.stringify({read:new Date().toISOString().slice(0,10),data}))}).catch(e=>{console.error(e.message+(e.cause?' ('+(e.cause.code||e.cause.message)+')':''));process.exit(1)})";
+    const read = l => l.filter(k => { if (fs.existsSync(path.join(dir, k + '.json'))) return false; try { run(['-e', one, k, path.join(dir, k + '.json')], 12 * 60000); return false; } catch (e) { why[k] = e.message; return true; } }), why = {};
+    // once more at the end: a server that was down for a minute is back by then
+    read(read(Object.keys(S).filter(k => S[k].on))).forEach(k => { down.push(k); notes.push(S[k].name + ' could not be read, its last good limits stay: ' + why[k]); });
     for (const k of down) fs.writeFileSync(path.join(dir, k + '.json'), JSON.stringify({ read: '', data: [] }));
-    run(['tools/gen-bridge-weights.js', dir]);
+    const file = path.join(box, 'assets/web', L.file), last = path.join(box, 'last.json');
+    for (;;) {      // a list that came only in part counts as down too: otherwise its missing bridges come back from the federal file as ones without known tons
+      fs.writeFileSync(last, JSON.stringify({ down, list: old })); run(['tools/gen-bridge-weights.js', dir, '--last=' + last]); delete require.cache[require.resolve(file)];
+      const part = guard(old, require(file), L).kept.filter(x => x.part === 'text').map(x => [Object.keys(S).find(k => S[k].on && S[k].name === x.group && !down.includes(k)), x]).filter(([k]) => k); if (!part.length) break;
+      part.forEach(([k, x]) => { down.push(k); notes.push(x.group + ' gave only ' + x.now + ' of ' + x.was + ' limits, its last good ones stay'); });
+    }
+    for (const k of down) fs.rmSync(path.join(dir, k + '.json'), { force: true });      // read again next time
   } else if (key === 'low') run(['tools/gen-low-bridges.js', path.join(dir, 'nbi.json')]);
-  else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir, '--partly']).split('\n').forEach(l => { if (l.startsWith('NOT READ ')) notes.push('State heights could not be read, the last ones stay: ' + l.slice(9)); if (l.startsWith('NOT USED ')) notes.push('Look at ' + l.slice(9)); });
+  else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir, '--partly'], 165 * 60000).split('\n').forEach(l => { if (/^(query|waiting) /.test(l)) console.log(l); if (l.startsWith('NOT READ ')) notes.push('State heights could not be read, the last ones stay: ' + l.slice(9)); if (l.startsWith('NOT USED ')) notes.push('Look at ' + l.slice(9)); });
   else throw Error('made by hand once a year (docs/ROAD_UPDATES.md)');
   return { d: require(path.join(box, 'assets/web', L.file)), notes };
 }
@@ -137,7 +145,7 @@ function build(f) {
   const out = path.resolve(f.out), m = start(out, f.prev && path.resolve(f.prev)), today = new Date().toISOString().slice(0, 10), ok = accepts(f.accept), report = [], cache = path.resolve(f.cache || path.join(out, '../road-data-cache')), base = baseVersions(); let held = false;
   for (const key of (f.lists || 'weights,low,rail,closed').split(',')) {
     const L = LISTS[key]; if (!L) throw Error('No such list: ' + key); const pub = m.lists[key], own = base[key] || { v: 0 }, old = pub && pub.v >= own.v && pub.format === L.format ? JSON.parse(fs.readFileSync(path.join(out, pub.file), 'utf8')) : bundled(L); let fresh;
-    try { if (key === 'closed') fresh = { d: bundled(L), notes: [] }; else fresh = make(key, cache); } catch (e) { report.push('## ' + L.say + ': could not be made, the last good list stays\n\n- ' + e.message + '\n'); held = true; continue; }
+    try { if (key === 'closed') fresh = { d: bundled(L), notes: [] }; else fresh = make(key, cache, old); } catch (e) { report.push('## ' + L.say + ': could not be made, the last good list stays\n\n- ' + e.message + '\n'); held = true; continue; }
     // the app's own closed bridges are made by hand: a newer app's list goes out to older apps
     const s = step(key, old, fresh.d, key === 'closed' ? Infinity : ok[key]); report.push(s.report + fresh.notes.map(n => '- ' + n + '\n').join('')); if (fresh.notes.length) held = true;
     if (s.v.publish) { const e = put(out, m, key, s.d, { format: L.format, rows: s.rows, base: own.v, spots: s.x.tighter.map(e => e.to).concat(s.x.added.map(e => [e.la, e.ln])) }, today); report.push('Version ' + e.v + ', ' + e.rows + ' rows, ' + e.bytes + ' bytes.\n'); } else if (!s.v.same) held = true;

@@ -9,6 +9,9 @@ assert.ok(map.filter(b => b.cm != null).length > 5000); assert.ok(map.some(b => 
 const durham = map.filter(b => Math.hypot(b.lat - 35.99902, b.lng + 78.91008) < 0.002); assert.ok(durham.some(b => Math.abs(b.cm / 2.54 - 148) <= 1), 'the Durham NC "11 foot 8" bridge, 12 ft 4 in today: ' + JSON.stringify(durham));
 
 // a road with several numbers comes in any order: the same name and the same interstate every time
+{ // the query server's budget: 600 s an hour, and its own words when it is used up (GitHub, 2026-12-31)
+  const { pause, retryIn } = require('../tools/gen-rail-bridges.js'), M = 60000; assert.equal(pause([], 0), 0); assert.equal(pause([[0, 479000]], M), 0); assert.equal(pause([[0, 480000]], M), 59 * M); assert.equal(pause([[0, 200000], [10 * M, 300000]], 20 * M), 40 * M, 'until enough of it is an hour old'); assert.equal(pause([[0, 480000]], 60 * M), 0);
+  assert.equal(retryIn('{"exception": "... used up their budget of 600s of query time per 3600s (...). Please retry in 258s", "query": "x"}'), 263000); assert.equal(retryIn('', '30'), 35000); assert.equal(retryIn('busy', null), null); }
 for (const s of ['US 67;I 30', 'I 30;US 67', 'I 30; US 67;I 30']) assert.deepEqual(require('../tools/gen-rail-bridges.js').refs(s), ['I 30', 'US 67']); assert.deepEqual(require('../tools/gen-rail-bridges.js').refs('MT 200;US 89;US 9'), ['US 9', 'US 89', 'MT 200']); assert.deepEqual(require('../tools/gen-rail-bridges.js').refs(), []);
 // heights looked up one at a time, and the states added on 2026-12-23 (docs/RAIL_BRIDGES.md)
 const spot = (lat, lng) => map.filter(b => Math.abs(b.lat - lat) < 0.0003 && Math.abs(b.lng - lng) < 0.0004), ft = b => b.cm / 30.48;
