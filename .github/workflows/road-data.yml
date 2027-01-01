@@ -7,15 +7,15 @@ name: Road data
 on:
   schedule:
     - cron: '17 9 * * 1-6'      # weight limits: the states change them any day
-    - cron: '17 9 * * 0'        # Sundays: every list
-    - cron: '41 10 3 * *'       # the 3rd of the month: truck bans, from a new map
+    - cron: '17 9 * * 0'        # Sundays: low bridges too
+    - cron: '41 10 3 * *'       # the 3rd of the month: truck bans and railroad bridges, from a new map
   workflow_dispatch:
     inputs:
       what:
         description: What to make again
         type: choice
         default: every bridge list
-        options: [every bridge list, weight limits only, truck bans from a new map, truck bans kept by hand only]
+        options: [every bridge list, weight limits only, truck bans from a new map, railroad bridges from a new map, truck bans kept by hand only]
       accept:
         description: 'Held changes you looked at, as in the report: weights:21,rail:80'
         default: ''
@@ -35,7 +35,7 @@ jobs:
   make:
     if: github.event_name == 'workflow_dispatch' || (vars.ROAD_DATA == 'on' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350      # one map download took 45 minutes on 2027-01-01
     outputs:
       held: ${{ steps.make.outputs.held }}
     env:
@@ -61,9 +61,9 @@ jobs:
             /tmp/cache/weights/nbi.json
             /tmp/cache/low/nbi.json
             /tmp/cache/rail/nbi-rail.json
-          key: road-data-federal-${{ env.MONTH }}-${{ env.WHAT == 'weight limits only' && 'weights' || 'all' }}
+          key: road-data-federal-${{ env.MONTH }}-${{ env.WHAT == 'weight limits only' && 'weights' || contains(env.WHAT, 'new map') && 'rail' || 'all' }}
       - name: Room for a map
-        if: env.WHAT == 'truck bans from a new map'
+        if: contains(env.WHAT, 'new map')
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
       - name: Make the lists and compare
         id: make
@@ -71,14 +71,28 @@ jobs:
           code=0
           case "$WHAT" in
             'weight limits only') node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --lists=weights,closed --accept="$ACCEPT" || code=$? ;;
-            'every bridge list') node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --accept="$ACCEPT" || code=$? ;;
+            # without the railroad bridges: those need a whole map, so they come with the truck bans
+            'every bridge list') node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --lists=weights,low,closed --accept="$ACCEPT" || code=$? ;;
+            'railroad bridges from a new map')
+              for a in us canada; do
+                bash tools/geofabrik.sh north-america/$a /tmp/map.osm.pbf; ls -l /tmp/map.osm.pbf
+                node tools/rail-from-map.js /tmp/cache/rail /tmp/map.osm.pbf $a; rm /tmp/map.osm.pbf; df -h /
+              done
+              node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --lists=rail --accept="$ACCEPT" || code=$? ;;
             'truck bans kept by hand only') node tools/road-data.js bans --prev=/tmp/prev --out=/tmp/out --accept="$ACCEPT" || code=$? ;;
             *)
-              docker build -q -t gasket-valhalla:lists umbrel-store/gasket-valhalla
-              tools/valhalla-bans.sh gasket-valhalla:lists /tmp/bans.json north-america/us north-america/canada
-              node tools/valhalla-semi-limits.js fetch /tmp/ways.json
-              node tools/valhalla-semi-limits.js add /tmp/ways.json /tmp/bans.json
-              node tools/road-data.js bans --new=/tmp/bans.json --prev=/tmp/prev --out=/tmp/out --accept="$ACCEPT" || code=$? ;;
+              # one download for both; either can fail without the other
+              bans() {
+                docker build -q -t gasket-valhalla:lists umbrel-store/gasket-valhalla &&
+                RAIL_DIR=/tmp/cache/rail tools/valhalla-bans.sh gasket-valhalla:lists /tmp/bans.json north-america/us north-america/canada &&
+                node tools/valhalla-semi-limits.js fetch /tmp/ways.json &&
+                node tools/valhalla-semi-limits.js add /tmp/ways.json /tmp/bans.json
+              }
+              node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --lists=closed || code=$?
+              if bans; then node tools/road-data.js bans --new=/tmp/bans.json --prev=/tmp/out --out=/tmp/out --accept="$ACCEPT" || code=3; else code=3; printf '## truck bans: could not be made, the last good list stays\n\n' > /tmp/out/report.md; fi
+              mv /tmp/out/report.md /tmp/bans.md
+              node tools/road-data.js build --prev=/tmp/out --out=/tmp/out --cache=/tmp/cache --lists=rail --accept="$ACCEPT" || code=3
+              cat /tmp/bans.md >> /tmp/out/report.md ;;
           esac
           [ -f /tmp/out/report.md ] && head -c 900000 /tmp/out/report.md >> "$GITHUB_STEP_SUMMARY"
           # 3 = something is held for a person; the rest may still go out

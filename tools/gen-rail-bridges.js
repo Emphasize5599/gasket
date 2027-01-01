@@ -1,5 +1,6 @@
 // Makes assets/web/railbridges-data.js: US railroad bridges over roads. Sources, licences and limits: docs/RAIL_BRIDGES.md.
 // Run: node tools/gen-rail-bridges.js cacheDir     (every download is kept there; delete a file to fetch it again)
+// --map: OpenStreetMap's part must come from tools/rail-from-map.js, run into the same folder before. Without it, the query server is asked.
 //   osm    OpenStreetMap through QLever (ODbL): every railway bridge way that crosses a road way, and the road's maxheight
 //   state  Illinois (CC BY-SA 2.0), Washington, Missouri, Indiana, Colorado and Kansas DOT clearances, National Bridge Inventory, and FOUND
 //          below: heights only, for bridges in osm
@@ -36,7 +37,7 @@ async function ask(q) {
 const BOX = 'BIND(geof:centroid(?g) AS ?c) FILTER(geof:longitude(?c)>-141 && geof:longitude(?c)<-52 && geof:latitude(?c)>24 && geof:latitude(?c)<70)';
 const RAIL = 'VALUES ?k { "rail" "light_rail" "subway" "narrow_gauge" "tram" "disused" "abandoned" "preserved" "construction" }', ROAD = 'VALUES ?hw { "motorway" "motorway_link" "trunk" "trunk_link" "primary" "primary_link" "secondary" "secondary_link" "tertiary" "tertiary_link" "unclassified" "residential" "living_street" "service" "road" }';
 const way = u => +(/way\/(\d+)/.exec(u || '') || [])[1] || 0, text = s => s.replace(/^"/, '').replace(/"(@[\w-]+|\^\^.*)?$/, ''), tsv = f => fs.readFileSync(file(f), 'utf8').split('\n').slice(1).filter(Boolean).map(l => l.split('\t'));
-const KEYS = ['ref', 'name', 'bridge', 'layer', 'tunnel', 'maxheight:signed', 'access', 'hgv'];
+const RAILS = RAIL.match(/"[^"]+"/g).map(x => x.slice(1, -1)), ROADS = ROAD.match(/"[^"]+"/g).map(x => x.slice(1, -1)), KEYS = ['ref', 'name', 'bridge', 'layer', 'tunnel', 'maxheight:signed', 'access', 'hgv'];
 
 /**
  * All numbers of a road, interstates first, then US highways, then the rest. The server gives a road with two numbers ("I 30;US 67") as two answers in any order,
@@ -44,6 +45,7 @@ const KEYS = ['ref', 'name', 'bridge', 'layer', 'tunnel', 'maxheight:signed', 'a
  */
 function refs(s) { const rank = r => /^I[ -]?\d/.test(r) ? 0 : /^US\b/.test(r) ? 1 : 2; return [...new Set(String(s || '').split(';').map(r => r.trim()).filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en', { numeric: true })); }
 async function download() {
+  if (process.argv.includes('--map') && !['pairs.tsv', 'heights.tsv', 'tags.json'].every(f => fs.existsSync(file(f)))) throw Error('nothing from a map here: tools/rail-from-map.js comes first');      // the scheduled job never asks the query server: it refused GitHub on 2027-01-01
   await kept('pairs.tsv', () => ask(`SELECT ?r ?k ?w ?hw ?g ?wg WHERE { { SELECT ?r ?k ?g WHERE { ${RAIL} ?r osmkey:railway ?k ; osmkey:bridge ?b ; geo:hasGeometry/geo:asWKT ?g . FILTER(?b != "no") ${BOX} } } SERVICE s: { _:c s:algorithm s:libspatialjoin ; s:joinType s:intersects ; s:left ?g ; s:right ?wg ; s:payload ?w, ?hw . { ${ROAD} ?w osmkey:highway ?hw ; geo:hasGeometry/geo:asWKT ?wg . } } }`));
   await kept('heights.tsv', () => ask(`SELECT ?r ?hw ?m ?g WHERE { ?r osmkey:highway ?hw ; osmkey:maxheight ?m ; geo:hasGeometry/geo:asWKT ?g . ${BOX} }`));
   const tags = fs.existsSync(file('tags.json')) ? read('tags.json') : {}, ids = [...new Set(tsv('pairs.tsv').flatMap(r => [way(r[0]), way(r[2])]).filter(i => i && !tags[i]))];
@@ -146,7 +148,7 @@ function build() {
 const clean = (s, n) => String(s || '').replace(/[|~\\'"\s]+/g, ' ').trim().slice(0, n), MAX = 460;
 const tenths = v => Math.floor(v / 0.254 + 1e-6).toString(36);      // tenths of an inch, so posted feet and inches stay exact
 function pack(list, row) { let la = 0; return list.map(b => ({ ...b, a: Math.round(b.lat * 1e5), o: Math.round(b.lng * 1e5) })).sort((a, b) => a.a - b.a || a.o - b.o).map(b => { const s = [(b.a - la).toString(36), b.o.toString(36), ...row(b)].join('|'); la = b.a; return s; }).join('~'); }
-module.exports = { cm, crossings, build, read, refs, pause, retryIn };
+module.exports = { cm, crossings, build, read, refs, pause, retryIn, RAILS, ROADS, KEYS };
 if (require.main === module) (async () => {
   if (!dir) throw Error('Give a directory for the downloads'); fs.mkdirSync(dir, { recursive: true });
   await download(); const { osm, us, states, fra, drop, crossings } = build(), date = fs.statSync(file('pairs.tsv')).mtime.toISOString().slice(0, 10), has = new Set(states.map(s => s.b));
