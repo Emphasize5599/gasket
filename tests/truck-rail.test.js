@@ -39,6 +39,11 @@ const names = l => l.map(h => (h.bridge || h).under), sent = W => W.bodies.map(b
   // too low must be avoided even when the unknown ones have closed the rest
   t = await trip([[5, 0, 380, 'US 9'], [5, 1, 0, 'Oak1 Street'], [5, 2, 0, 'Oak2 Street']]); assert.ok(t.ok, JSON.stringify(t)); assert.equal(t.routes[0].rail.unknown.length, 1); assert.ok(t.routes[0].miles > 11);
 
+  // a street in two halves under the same bridge (Fillmore Street, Amarillo): with one half left out the router takes the other, 8 m beside it. That isn't the end of it
+  const halves = far => { const N = { A: [0, 0], B: [4, 0], p: [4.01, .005], q: [5.99, .005], C: [6, 0], D: [10, 0] }, e = [['A', 'B', 50, { name: 'US 87' }], ['B', 'C', 50, { name: 'US 87' }], ['B', 'p', 50, { name: 'US 87' }], ['p', 'q', 49, { name: 'US 87' }], ['q', 'C', 50, { name: 'US 87' }], ['C', 'D', 50, { name: 'US 87' }]]; if (far) { N.n = [4, 1]; N.m = [6, 1]; e.push(['B', 'n', 40, { name: 'Side' }], ['n', 'm', 40, { name: 'Oak Street' }], ['m', 'C', 40, { name: 'Back' }]); } return world(N, e); };
+  W = halves(true); t = await trip([[5, .0025, 380, 'US 87']]); assert.ok(t.ok, 'around both halves: ' + t.status); near(t.routes[0].miles, 12, .2);
+  W = halves(false); t = await trip([[5, .0025, 380, 'US 87']]); assert.equal(t.status, 'low-bridge', 'both halves, and no other way');
+
   // a clean route is shown without the ones that have an unknown bridge
   W = grid(3); t = await trip([[5, 0, 0, 'US 9']], null, { alternates: 2 }); assert.ok(t.routes.length >= 1 && t.routes.every(r => !r.rail.unknown.length)); assert.ok(t.routes.every(r => r.miles > 11));
 

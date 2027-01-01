@@ -14,6 +14,8 @@ Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "
 
 ## 0.0.701 - Listed bridges at their real place (Truck Routes 0.1.8)
 - Merged bridges/map-match (docs/BRIDGE_MAP.md): tools/bridge-map.json holds each bridge's match and why; to undo one, delete its line and make the lists again. Certain matches decide in lowbridges.js `crossing()`, doubtful ones only add a warning.
+- truckroute.js `without()`: a new route a few meters beside the old one counted as the same route, so a low bridge over a split street ended in a refusal. `info.halves` looks at the other half too. Only for bridges that are too low or too weak, not for unknown railroad heights.
+- Bridge status page: deploy/bridges is https://gasket.sanzone.net/bridges/ with its own web.config. Its status.json isn't in the repo; the owner's PC uploads it while work is running.
 - Not checked at release: the lists had only been replayed on saved routes, not driven on the server with this version. The server run comes next.
 
 ## 0.0.700 - Live road closures, lists without a release (Truck Routes 0.1.7)
