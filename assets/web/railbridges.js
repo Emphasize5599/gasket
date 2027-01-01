@@ -41,7 +41,7 @@
           var q = l[j]; if (q.lat < y0 || q.lat > y1 || q.lng < x0 || q.lng > x1) continue;
           var ex = (q.lng - a[1]) * kx, ey = (q.lat - a[0]) * ky, t = L2 ? Math.max(0, Math.min(1, (ex * dx + ey * dy) / L2)) : 0, off = Math.hypot(ex - dx * t, ey - dy * t); if (off > reach) continue;
           var d = line.cum[i - 1] + (line.cum[i] - line.cum[i - 1]) * t, turn = q.brg == null || !L2 ? 0 : Math.abs(((Math.atan2(dx, dy) / RAD - q.brg) % 180 + 270) % 180 - 90), h = last.get(q.id);
-          if (h && d - h.end < 400) { h.end = d; if (off < h.off) { h.off = off; h.d = d; h.along = turn; } } else { h = { bridge: q, d: d, end: d, off: off, along: turn }; last.set(q.id, h); out.push(h); }     // a route can pass the same bridge twice
+          if (h && d - h.end < 400) { h.end = d; if (Math.abs(off - h.off) < 0.05 && Math.abs(d - h.d) < 0.05) h.corner = Math.min(turn, h.along) <= 35 && Math.abs(turn - h.along) > 45; else if (off < h.off) { h.off = off; h.d = d; h.along = turn; h.corner = false; } } else { h = { bridge: q, d: d, end: d, off: off, along: turn }; last.set(q.id, h); out.push(h); }     // a route can pass the same bridge twice
         }
       }
     }
@@ -65,6 +65,8 @@
       if (b.approx) { if (v !== 'allowed' && (same || here && !names.length && h.off <= 9 && !/ramp/.test(here.use || '') && !/\b(PATH|TRAIL|PED|PEDESTRIAN|WALK)/i.test(text.replace(/PublicPath/, 'PATH')) && !low.numbers(text).some(function (n) { return !/^C/.test(n); }) && !pieces.some(function (p) { return p.to > h.d - 60 && p.from < h.d + 60 && p.names && p.names.length && low.named(p.names, text); }))) out.unsure.push(hit); return; }
       // An angle means crossing that road, not being on it. But when the route keeps to a road of that name for 20 m on both sides, the road only bends
       // there (East Clearfield Street, Philadelphia). On it on one side only, right at the spot: it turns the corner under the tracks, so it's told and not avoided.
+      // the nearest spot is a corner of the route, and only one of the two roads there runs the bridge's way: the bridge can be just behind the corner. Told, not avoided
+      if (h.corner && h.off > 5) { if (h.off <= 12 && same !== false && v !== 'allowed' && !(here && here.bridge)) out.unsure.push(hit); return; }
       if (h.along > 35) { var on = function (d) { var p = pieceAt(pieces, d); return !!p && !!p.names && low.named(p.names, text); }; if (!same || h.off > 5 || !on(h.d - 20) || !on(h.d + 20)) { if (same && h.off <= 5 && v !== 'allowed') out.unsure.push(hit); return; } }
       var deck = !!here && here.bridge;                                 // the route is itself on a bridge here: maybe over the railroad
       if (h.off <= 12 && !deck && (same !== false || h.off <= 4) || h.off <= 30 && same && !deck) out[v === 'allowed' ? 'allowed' : 'avoid'].push(hit);
