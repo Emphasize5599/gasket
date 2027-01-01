@@ -75,14 +75,22 @@ const FOUND = [
   { lat: 33.38467, lng: -86.41194, ft: 14, in: 3, road: 'US 231', sign: '2024-11' },      // Vincent AL, the same sign both ways
   { lat: 35.38943, lng: -101.83275, ft: 15, in: 10, road: 'US 87', reach: 10, sign: '2025-10' },      // US 87/287 north of Amarillo TX, northbound only
   { lat: 35.22543, lng: -80.85558, ft: 14, in: 7, road: 'US 29', sign: '2026-04' },      // Charlotte NC, sign on the southbound side; one undivided road through one opening
+  // the same, read on 2027-01-01 (docs/BRIDGE_LOOKUPS.md, the costliest detours)
+  { lat: 36.9721, lng: -82.99876, ft: 15, in: 0, road: 'US 119', sign: '2019-07' },      // Harlan County KY, westbound
+  { lat: 35.94023, lng: -100.36971, ft: 18, in: 3, road: 'US 83', sign: '2026-07' },      // Canadian TX, both ways
+  { lat: 38.83928, lng: -82.13069, ft: 14, in: 7, road: 'WV 62', sign: '2026-11' },      // Point Pleasant WV, both ways
   // The owner's rule of 2026-12-24 (docs/RAIL_BRIDGES.md): looked at by the owner in Street View, no sign seen. A sign is required
   // when a bridge has less than 1 ft over the state's truck height, so the height is that much: 14 ft 6 in, in Oregon 15 ft.
   ...[[35.24952, -81.33576, 'US 74'], [35.30456, -81.77698, 'US 74'], [35.30456, -81.77698, ''], [35.30938, -81.79083, 'US 74'], [35.3155, -81.85659, 'US 74'],      // Kings Mountain, Ellenboro (and its ramps), west of it, Forest City NC
     [33.84240, -84.3613, 'GA 400'], [33.83722, -84.35965, 'GA 400'], [33.80091, -84.3877, 'GA 13'], [33.80134, -84.38756, '', 10], [33.74894, -84.38281, '', 10],      // Atlanta, with the ramps to GA 13 and I-75/85
     [39.30272, -82.91568, 'US 35'], [39.35335, -82.96534, 'US 23', 10], [39.30113, -82.91594, 'US 50'],      // Chillicothe OH
     [44.00188, -121.32829, 'US 97'], [32.1068, -90.0523, 'US 49'], [31.39484, -85.58661, 'US 231'], [31.80638, -85.98845, 'US 231'],      // Bend OR, Florence MS, Ozark and Troy AL
+    // looked at from both sides on 2027-01-01 (docs/BRIDGE_LOOKUPS.md, the costliest detours)
+    [34.8906, -112.46738, 'AZ 89'], [36.77893, -83.0381, 'US 421'], [31.55578, -91.41594, 'US 84'], [36.60461, -83.68698, 'US 25E'], [47.31693, -114.86853, 'MT 135'],      // Paulden AZ, Pennington Gap VA, Natchez MS, Cumberland Gap KY, St. Regis MT
+    [36.79564, -82.99658, 'SR 606'], [36.63376, -82.55371, 'US 58'], [39.54378, -78.45907, 'MD 51'], [36.64114, -82.73826, 'US 58'], [43.65309, -122.21714, 'OR 58'],      // Dryden and Weber City VA, Oldtown MD, Gate City VA, Oakridge OR
+    [46.59865, -118.22377, 'SR 261'], [38.79659, -78.36017, 'US 340'],      // Lyons Ferry WA, Luray VA
     [37.2742, -78.2949, 'US 460'], [37.39781, -79.15026, 'US 501 BUS'], [32.8453, -83.5935, 'US 80'], [35.27211, -81.15897, '', 10]      // Rice and Lynchburg VA, Macon GA, ramp at Gastonia NC
-  ].map(([lat, lng, road, reach]) => ({ lat, lng, road, reach, ft: road === 'US 97' ? 15 : 14, in: road === 'US 97' ? 0 : 6, noSign: true })),
+  ].map(([lat, lng, road, reach]) => ({ lat, lng, road, reach, ft: /^(US 97|OR 58)$/.test(road) ? 15 : 14, in: /^(US 97|OR 58)$/.test(road) ? 0 : 6, noSign: true })),
 ];
 
 /** A posted height in cm, or null: 13'6", 13 ft 6 in, 4.1 (meters). "default", "none" and the like are not heights. */

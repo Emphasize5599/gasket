@@ -111,6 +111,9 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 231, Vincent AL, 33.38467, -86.41194 | 14 ft 3 in | 2024-11 | read both ways |
 | US 87/287 north of Amarillo TX, 35.38943, -101.83275 | 15 ft 10 in | 2025-10 | northbound. The southbound road goes over the tracks, so it has no bridge above it |
 | US 29 (W Morehead St), Charlotte NC, 35.22543, -80.85558 | 14 ft 7 in | 2026-04 | read southbound, on a post before the bridge. One undivided road through one opening, so it counts both ways; no sign was seen northbound |
+| US 119, Harlan County KY, 36.9721, -82.99876 | 15 ft 0 in | 2019-07 | read westbound on 2027-01-01; no sign on the bridge eastbound |
+| US 60/83, Canadian TX, 35.94023, -100.36971 | 18 ft 3 in | 2026-07 | read both ways on 2027-01-01 |
+| WV 2/62, Point Pleasant WV, 38.83928, -82.13069 | 14 ft 7 in | 2026-11 | read both ways on 2027-01-01 |
 
 **The "no sign seen" rule (the owner's decision, 2026-12-24).** A low clearance sign is required when a bridge has less than 1 ft over the state's truck height
 ([MUTCD 2009, section 2C.27](https://mutcd.fhwa.dot.gov/htm/2009r1r2/part2/part2c.htm)). So a bridge without one should have at least 14 ft 6 in where trucks may be 13 ft 6 in
@@ -124,6 +127,8 @@ The owner looked at these on 2026-12-24 and saw no sign: US 74 at Kings Mountain
 the ramp to I-75/85 in Atlanta; US 35, US 23 and US 50 at Chillicothe OH; US 97 at Bend OR; US 49 at Florence MS; US 231 at Ozark and Troy AL; US 460 at Rice and US 501 Business
 at Lynchburg VA; US 80 at Macon GA; the ramp at I-85, Gastonia NC. Trucks were seen going under at Ellenboro and Troy. Ohio's own list agrees at Chillicothe: 14 ft 10 in
 and 15 ft 2 in over the other halves of the US 35/50 and US 23 bridges. I-75/85 at Civic Center needed no change.
+
+Claude looked at these from both sides on 2027-01-01 and saw no sign: AZ 89 at Paulden AZ; US 421 at Pennington Gap, VA 606 at Dryden, US 23/58/421 at Weber City and Gate City, US 340 near Luray VA; US 84 at Natchez MS; US 25E at Cumberland Gap KY; MT 135 at St. Regis MT; MD 51 at Oldtown MD; WA 261 at Lyons Ferry WA; and OR 58 at Oakridge OR (15 ft). The pictures are linked in [BRIDGE_LOOKUPS.md](BRIDGE_LOOKUPS.md).
 
 **The Montana reasoning.** The state's 2006 trucker's handbook says height signs aren't put on structures over roads that aren't interstates when they have more than 15 ft.
 So one without a sign should have more than 15 ft. The current handbook no longer has that sentence and says signs are advisory. This is a conclusion, not a

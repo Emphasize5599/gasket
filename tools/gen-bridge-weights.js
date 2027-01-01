@@ -141,9 +141,9 @@ const SOURCES = {
     row: r => { const all = tons(r.PostedLoadAll_6000042), one = least(tons(r.PostedLdSingleUnit_6000034), all); return r._g && { id: r.BridgeStructureNumber, lat: r._g.y, lng: r._g.x, over: r.FacilityCarried_NBI7, under: r.FeatureCrossed_NBI6A, t2: one, t3: one, t4: least(tons(r.PostedLoad4Axle_6000038), all), tc: least(tons(r.PostedLoadSemiTrlr_6000036), tons(r.PostedLoad3S2_6000040), all), s: all == null ? [0, 0, 1].map(i => tons(i ? r.PostedLoad3S2_6000040 : r.PostedLoadSemiTrlr_6000036)) : null }; } },
 
   // ---- on by the owner's decision of 2026-12-23, for the reasons given for North Carolina (docs/BRIDGE_WEIGHTS.md) ----
-  // Six digits: single truck, semi, truck with trailer, two each; NA = no limit for that kind. Checked against the federal file. P and E: the sign is up.
+  // Six digits: single truck, semi, truck with trailer, two each; NA = no limit for that kind. Checked against the federal file. P and E: the sign is up. Status R: replaced, none of them is in the 2026 federal file; the layer keeps them with their old tons (docs/BRIDGE_WEIGHTS.md).
   OK: { on: true, st: '40', name: 'Oklahoma ODOT', key: s => (s + '0000000000').padStart(15, '0'),
-    read: async () => { const all = []; for (const l of ['OnSystem', 'OffSystem']) all.push(...await layer('https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/' + l + '_Bridges/FeatureServer/0', "BRIDGE_OPE IN ('P','E') AND ON_UNDER='1'", 'NBI_NO,FACILITY_C,FEATURE_IN,POSTED_WEI,LATITUDE_DD,LONGITUDE_DD', 'ESRI_OID')); return all; },
+    read: async () => { const all = []; for (const l of ['OnSystem', 'OffSystem']) all.push(...await layer('https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/' + l + '_Bridges/FeatureServer/0', "BRIDGE_OPE IN ('P','E') AND ON_UNDER='1' AND (STATUS_FLA IS NULL OR STATUS_FLA<>'R')", 'NBI_NO,FACILITY_C,FEATURE_IN,POSTED_WEI,LATITUDE_DD,LONGITUDE_DD', 'ESRI_OID')); return all; },
     row: r => { const m = /^(\d\d?|NA)(\d\d|NA)(\d\d|NA)$/.exec(String(r.POSTED_WEI || '').trim()), t = m && m.slice(1).map(tons); return m && m[0] !== '123456' && { id: r.NBI_NO, lat: r.LATITUDE_DD, lng: r.LONGITUDE_DD, over: r.FACILITY_C, under: r.FEATURE_IN, t2: t[0], t3: t[0], tc: least(t[1], t[2]) }; } },
   // TxDOT's load restricted bridges, in thousands of pounds. What its number means: texas() above. The layer doesn't say
   // when a sign is only for emergency vehicles or trucks with 4 to 7 axles; the federal file does (tools/bridge-updates.json, texas), and those are left out.
@@ -300,7 +300,7 @@ function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = {
   // signs read by hand, only where no list has tons; one put in doubt by a newer record only warns
   const SV = count.SIGN = { rows: hand.signs.length, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
   hand.signs.forEach(x => {
-    const b = by.get(x.state + x.id); if (!b) { SV.smallRoadOrUnmatched++; return; } if (got.has(b)) { SV.replaced = (SV.replaced || 0) + 1; return; }
+    const b = by.get(x.state + x.id); if (!b) { SV.smallRoadOrUnmatched++; return; } if (got.has(b) && !x.instead) { SV.replaced = (SV.replaced || 0) + 1; return; }
     SV.limits++; SV.byNumber++; if (x.at) SV.placeCorrected++; got.set(b, { ...b, ...(x.at ? { lat: x.at[0], lng: x.at[1] } : {}), over: x.map ? clean(b.over + ' / ' + x.map, 60) : b.over, fed: b, src: 'SIGN', t2: x.t2 ?? null, t3: x.t3 ?? null, tc: x.tc ?? null, t4: x.t4, a: x.a, d: x.d, warn: !!x.warn });
   });
   // four axles and axle limits from the federal file, where no list of the state has them. A limit for four axles goes with the one for three: if the two sources differ there, only a lower one counts, and it only warns

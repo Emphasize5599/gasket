@@ -39,6 +39,14 @@ So silence means that the bridge is known to be on another road, or that neither
 
 Everything else is doubtful. The reason is kept with each bridge in `tools/bridge-map.json`.
 
+## Listed at a wrong place
+
+The old federal copy has some bridges far from where they are. The match then took the road it found there. Hazelton Road's closed bridge over the White River in Indiana (7 ft) was listed 1.2 km west, on US 41, so trucks were sent off US 41. Found on 2027-01-01.
+
+`tools/gen-bridge-moved.js` compares the certain matches with the 2026 federal file, which has better places. 3,598 could be compared (same state and number); the others come from state lists or have another number now. 105 were farther from the 2026 place than 150 m and half the bridge. They were matched again there, by the same rules: 93 are certain, most by the listed name; 12 are doubtful and only warn. Nine were more than 5 km off.
+
+The results are in `tools/bridge-moved.json`, with the reason, and replace the lines of `bridge-map.json`. To undo one, delete its line and make the lists again. Assumption: where the two federal files put a bridge in different places, the newer one is right.
+
 ## The files
 
 - `tools/bridge-map.json`: one line a bridge with the listed place and names, `s` certain, `d` doubtful, `n` not found, the place, the direction, the map's names when the listed one doesn't fit, the way's number and why. **To undo one,** delete its line and make the lists again. To stop using a place but keep it from being looked up again, change `s` to `n`.
@@ -59,11 +67,13 @@ The lists cut names short. `SHORT` in `lowbridges.js` writes them out before com
 
 | List | Certain | Doubtful | Not found |
 | --- | --- | --- | --- |
-| Weight limits | 5,870 | 510 | 5 |
-| Weight limits, tons unknown | 221 | 34 | 2 |
+| Weight limits | 5,608 | 442 | 5 |
+| Weight limits, tons unknown | 218 | 37 | 2 |
 | Closed | 2,736 | 658 | 85 |
-| Low framing | 2,077 | 509 | 27 |
-| **All 12,734** | **10,904 (86%)** | **1,711 (13%)** | **119 (1%)** |
+| Low framing | 2,070 | 516 | 27 |
+| **All 12,404** | **10,632 (86%)** | **1,653 (13%)** | **119 (1%)** |
+
+Counted again after the wrong places (below) were corrected and the replaced Oklahoma bridges left out. The numbers under this line and the table by state are from before that.
 
 How far the certain ones moved: 5,146 less than 5 m, 3,207 5 to 15 m, 1,403 15 to 30 m, 747 30 to 60 m, 260 60 to 100 m, 141 100 to 152 m. 3,711 got the map's name because the listed one doesn't fit.
 
