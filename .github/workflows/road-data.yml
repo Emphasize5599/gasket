@@ -83,7 +83,7 @@ jobs:
             *)
               # one download for both; either can fail without the other
               bans() {
-                docker build -q -t gasket-valhalla:lists umbrel-store/gasket-valhalla &&
+                docker build -q --build-context borderfile=tools/valhalla-borders -t gasket-valhalla:lists umbrel-store/gasket-valhalla &&
                 RAIL_DIR=/tmp/cache/rail tools/valhalla-bans.sh gasket-valhalla:lists /tmp/bans.json north-america/us north-america/canada &&
                 node tools/valhalla-semi-limits.js fetch /tmp/ways.json &&
                 node tools/valhalla-semi-limits.js add /tmp/ways.json /tmp/bans.json
