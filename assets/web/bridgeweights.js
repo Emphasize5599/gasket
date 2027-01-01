@@ -14,10 +14,10 @@
   var TWO_AXLES_LB = 33000;        // with no axle count known, a single truck up to this weight has two (the heaviest class with two)
   function low() { return root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null); }
   function open(d) {
-    if (!d || !d.text && !d.rated) return null; var grid = new Map(), list = [];
+    if (!d || !d.text && !d.rated) return null; var grid = new Map(), list = [], M = d.map ? low().mapped(d.map) : new Map();      // where the map has them, numbered through both parts
     function read(text, more) {
       var la = 0; if (text) text.split('~').forEach(function (s) {
-        var p = s.split('|'), b = { id: list.length, lat: (la += parseInt(p[0], 36)) / 1e5, lng: parseInt(p[1], 36) / 1e5, lenM: +p[2], under: p[3], over: p[4] }; more(b, p);
+        var p = s.split('|'), b = { id: list.length, lat: (la += parseInt(p[0], 36)) / 1e5, lng: parseInt(p[1], 36) / 1e5, lenM: +p[2], under: p[3], over: p[4] }; more(b, p); if (M.size) low().place(b, M.get(b.id));
         list.push(b); var k = Math.floor(b.lat / CELL) + ',' + Math.floor(b.lng / CELL), l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]);
       });
     }

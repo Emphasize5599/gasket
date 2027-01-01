@@ -60,7 +60,7 @@
       var names = here && here.names || [], inter = !!here && !/ramp/.test(here.use || '') && names.some(function (n) { return /^I[ -]?\d/.test(n); }), v = verdict(b, needCm, inter), hit = { bridge: b, d: h.d, offM: Math.round(h.off), why: v }; if (v === 'fits') return;
       var same = names.length && b.under ? low.named(names, b.under + (b.alt ? ' / ' + b.alt : '')) : null;
       if (b.approx) { if (same && v !== 'allowed') out.unsure.push(hit); return; }
-      if (h.along > 35) return;                                         // crossing that road, not on it
+      if (h.along > 35 && !(same && h.off <= 12)) return;               // crossing that road, not on it; on a road of that name it is only a bend (East Clearfield Street, Philadelphia)
       var deck = !!here && here.bridge;                                 // the route is itself on a bridge here: maybe over the railroad
       if (h.off <= 12 && !deck && (same !== false || h.off <= 4) || h.off <= 30 && same && !deck) out[v === 'allowed' ? 'allowed' : 'avoid'].push(hit);
       else if (v !== 'allowed' && (h.off <= 12 || h.off <= 25 && same == null)) out.unsure.push(hit);
