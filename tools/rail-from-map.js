@@ -36,7 +36,7 @@ if (require.main === module) (async () => {
   const [dir, pbf, name = 'map'] = process.argv.slice(2); if (!pbf) throw Error('See the top of this file'); fs.mkdirSync(dir, { recursive: true });
   const t0 = Date.now(), tmp = f => path.join(dir, 'tmp-' + f), osmium = (...a) => execFileSync('osmium', a, { stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim(), say = s => console.log('railroad bridges, ' + name + ': ' + s + ' (' + Math.round((Date.now() - t0) / 1000) + ' s)');
   // where the points are goes into a file (about 16 bytes each): all US roads in memory were too much for GitHub's 16 GB (2027-01-01).
-  // A closed way that is an area comes out as a polygon and is left out, as before
+  // A closed way marked as an area comes out as a polygon and is left out; a road that is just a loop is a line and counts
   const read = (file, each) => new Promise((ok, no) => {
     fs.rmSync(tmp('nodes'), { force: true }); const p = spawn('osmium', ['export', '--no-progress', '-i', 'sparse_file_array,' + tmp('nodes'), '-f', 'geojsonseq', '--geometry-types=linestring', '-a', 'id', '-o', '-', file], { stdio: ['ignore', 'pipe', 'inherit'] });
     require('readline').createInterface({ input: p.stdout, crlfDelay: Infinity }).on('line', l => { const i = l.indexOf('{'); if (i >= 0) each(JSON.parse(l.slice(i))); }).on('close', () => p.exitCode == null ? p.on('close', c => c ? no(Error('osmium export stopped with ' + c)) : ok()) : p.exitCode ? no(Error('osmium export stopped with ' + p.exitCode)) : ok()); p.on('error', no);
