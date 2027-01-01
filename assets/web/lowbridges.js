@@ -42,7 +42,7 @@
 
   /** Route numbers in a name, as 'I30', 'US67', 'S161' (state) or 'C12' (county). */
   function numbers(s) {
-    var out = [], re = /\b(INTERSTATE(?: (?:ROUTE|RTE|RT|HIGHWAY|HWY))?|FAI|IH|IR|I|U ?S ?(?:HIGHWAY|HGWY|HWY|ROUTE|RTE|RT|R|H)|U ?S|COUNTY ROAD|COUNTY RD|COUNTY HIGHWAY|COUNTY HWY|COUNTY ROUTE|COUNTY RTE|COUNTY TRUNK HIGHWAY|CO RD|CO ROAD|CO HWY|CSAH|CTH|CH|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b)/g, m;
+    var out = [], re = /\b(INTERSTATE(?: (?:ROUTE|RTE|RT|HIGHWAY|HWY))?|FAI|IH|IR|I|U ?S ?(?:HIGHWAY|HGWY|HWY|ROUTE|RTE|RT|R|H)|U ?S|COUNTY ROAD|COUNTY RD|COUNTY HIGHWAY|COUNTY HWY|COUNTY ROUTE|COUNTY RTE|COUNTY TRUNK HIGHWAY|CO RD|CO ROAD|CO HWY|CSAH|CTH|CH|CR|FM|RM|STATE HIGHWAY|STATE HWY|STATE ROUTE|STATE ROAD|ST HWY|HIGHWAY|HWY|ROUTE|RTE|RT|[A-Z]{2}) ?0*(\d{1,4})\b(?! ?(?:ST|ND|RD|TH)\b(?! ?\d))/g, m;      // 173 ST 173 is two numbers of a road, not 173rd Street
     while ((m = re.exec(s))) { var t = m[1].replace(/ /g, ''); if (t === 'IR') out.push('S' + +m[2]);      // an interstate in Ohio, an Indian route in Arizona
       out.push((/^(INTERSTATE.*|FAI|IH|IR|I)$/.test(t) ? 'I' : /^US/.test(t) ? 'US' : /^(CO|CR$|CH$|CSAH$|CTH$|FM$|RM$)/.test(t) && !/^CO$/.test(t) ? 'C' : 'S') + +m[2]); }
     return out;
@@ -53,7 +53,7 @@
   'ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE'.split(' ').forEach(function (w, i) { if (i) SHORT[w] = String(i); });
   'FIRST SECOND THIRD FOURTH FIFTH SIXTH SEVENTH EIGHTH NINTH TENTH ELEVENTH TWELFTH'.split(' ').forEach(function (w, i) { SHORT[w] = i + 1 + 'TH'; });
   function whole(s) { return s.replace(/\bCH(?= (?:RD|ROAD)\b)/g, 'CHURCH').replace(/\b([A-Z]{2,8})\b(?! ?\d)/g, function (x) { return Object.prototype.hasOwnProperty.call(SHORT, x) ? SHORT[x] : x; }); }
-  function plain(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/U\.\s?S\.?/g, 'US').replace(/[^A-Z0-9]+/g, ' ').replace(/\b(\d+) ?(?:ST|ND|RD|TH)\b/g, '$1TH').replace(/\b(\d+)(?= (?:STREET|AVENUE|AVE)\b)/g, '$1TH').trim(); }
+  function plain(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/U\.\s?S\.?/g, 'US').replace(/[^A-Z0-9]+/g, ' ').replace(/\b(\d+) ?(?:ST|ND|RD|TH)\b(?! ?\d)/g, '$1TH').replace(/\b(\d+)(?= (?:STREET|AVENUE|AVE)\b)/g, '$1TH').trim(); }
   function core(s) { return whole(s).replace(KIND, ' ').replace(/\b([A-Z]{4,})S\b/g, '$1').replace(/\s+/g, ' ').trim(); }      // OFFUTT is the map's Offutts
   /** Is any of a road's names in the inventory's text? */
   function named(names, text) {
@@ -188,6 +188,6 @@
     return a === n && n ? 'drives across ' + (n === 1 ? 'a bridge' : n + ' bridges') + ' with low framing' : a ? 'goes under or across ' + n + ' low bridges' : 'goes under ' + (n === 1 ? 'a low bridge' : n + ' low bridges');
   }
 
-  var api = { open: open, near: near, check: check, crossing: crossing, mapped: mapped, place: place, passes: passes, named: named, numbers: function (s) { return numbers(plain(s)); }, height: height, label: label, room: room, meets: meets };
+  var api = { open: open, near: near, check: check, crossing: crossing, mapped: mapped, place: place, passes: passes, numbers: function (s) { return numbers(plain(s)); }, named: named, numbers: function (s) { return numbers(plain(s)); }, height: height, label: label, room: room, meets: meets };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LowBridges = api;
 })(typeof window === 'undefined' ? globalThis : window);

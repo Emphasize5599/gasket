@@ -53,14 +53,19 @@
    * -> { avoid, allowed, unsure }, each [{bridge, d, offM, why}]. avoid: why 'low' or 'unknown'. allowed: interstate, height unknown.
    * unsure: can't tell which road the route is on there, or the place is only roughly known.
    */
+  function pieceAt(pieces, d) { for (var i = 0; i < pieces.length; i++) if (pieces[i].to >= d) return pieces[i]; return pieces[pieces.length - 1]; }
   function check(db, line, pieces, needCm) {
     var out = { avoid: [], allowed: [], unsure: [] };
     near(db, line).forEach(function (h) {
       var b = h.bridge, here = null; if (pieces) for (var i = 0; i < pieces.length; i++) if (pieces[i].to >= h.d || i === pieces.length - 1) { here = pieces[i]; break; }
       var names = here && here.names || [], inter = !!here && !/ramp/.test(here.use || '') && names.some(function (n) { return /^I[ -]?\d/.test(n); }), v = verdict(b, needCm, inter), hit = { bridge: b, d: h.d, offM: Math.round(h.off), why: v }; if (v === 'fits') return;
-      var same = names.length && b.under ? low.named(names, b.under + (b.alt ? ' / ' + b.alt : '')) : null;
-      if (b.approx) { if (same && v !== 'allowed') out.unsure.push(hit); return; }
-      if (h.along > 35 && !(same && h.off <= 12)) return;               // crossing that road, not on it; on a road of that name it is only a bend (East Clearfield Street, Philadelphia)
+      var text = b.under + (b.alt ? ' / ' + b.alt : ''), same = names.length && b.under ? low.named(names, text) : null;
+      // the place is only roughly known. A road the map has no name for may be that one, unless the list gives a highway's number (the map would have it) or a path, or the
+      // route takes a road of that name right beside it
+      if (b.approx) { if (v !== 'allowed' && (same || here && !names.length && h.off <= 9 && !/ramp/.test(here.use || '') && !/\b(PATH|TRAIL|PED|PEDESTRIAN|WALK)/i.test(text.replace(/PublicPath/, 'PATH')) && !low.numbers(text).some(function (n) { return !/^C/.test(n); }) && !pieces.some(function (p) { return p.to > h.d - 60 && p.from < h.d + 60 && p.names && p.names.length && low.named(p.names, text); }))) out.unsure.push(hit); return; }
+      // An angle means crossing that road, not being on it. But when the route keeps to a road of that name for 20 m on both sides, the road only bends
+      // there (East Clearfield Street, Philadelphia). On it on one side only, right at the spot: it turns the corner under the tracks, so it's told and not avoided.
+      if (h.along > 35) { var on = function (d) { var p = pieceAt(pieces, d); return !!p && !!p.names && low.named(p.names, text); }; if (!same || h.off > 5 || !on(h.d - 20) || !on(h.d + 20)) { if (same && h.off <= 5 && v !== 'allowed') out.unsure.push(hit); return; } }
       var deck = !!here && here.bridge;                                 // the route is itself on a bridge here: maybe over the railroad
       if (h.off <= 12 && !deck && (same !== false || h.off <= 4) || h.off <= 30 && same && !deck) out[v === 'allowed' ? 'allowed' : 'avoid'].push(hit);
       else if (v !== 'allowed' && (h.off <= 12 || h.off <= 25 && same == null)) out.unsure.push(hit);
