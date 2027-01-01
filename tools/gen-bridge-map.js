@@ -9,6 +9,8 @@ const RAD = Math.PI / 180, KY = 111132, kx = la => 111320 * Math.cos(la * RAD), 
 const WATER = /\b(RIVER|RIV|RVR|CREEK|CRK|CEEK|CK|BROOK|BRK|BRANCH|BR|RUN|FORK|FK|BAYOU|BYU|LAKE|CANAL|POND|STREAM|STR|SLOUGH|SLU|DITCH|DRAIN|DRAINAGE|KILL|WASH|BAY|INLET|SWAMP|SPRINGS?|CHANNEL|OFLO|OVRFL|OVERFLOW|RELIEF|IRRIGATION|TRIB\w*|DRAW|GULCH|COULEE|LAGOON|LATERAL|PRONG|LICK|DAM|ARROYO|ACEQUIA|GUT|HOLLOW|GULLY|WATER)\b/;
 const RAILS = /\b(RR|R R|RAILROAD|RAILWAY|RWY|RY|BNSF|BNRR|CSXT?|UPRR|NSRR|NS|UP|AMTRAK|CONRAIL|TRACKS?|MBTA|CTA|SEPTA|KCS|IC|CN)\b/;
 const RAMP = /\b(RAMPS?|RMPS?|RP|OFFRP|ONRP|CONN|CONNECTOR|CONNCTR|CNNCTR|EXIT)\b/, OLD = /\b(OLD|FORMER|SERVICE|SVC|FRONTAGE|FRTG)\b/;
+// a driveway beside the road, over the road's own ditch: never the road itself (FIELD ENTRANCE, SH 463 RT SIDE PVT)
+const ASIDE = /\b(ENTR(ANCE)?|PVT|PRIVATE (DR|DRIVE|ENT\w*)|DRIVEWAY|DWY)\b/;
 const NOTHING = /^(LOCAL|COUNTY|CITY|TOWN|TWP|TOWNSHIP|UNNAMED|UNKNOWN|PRIVATE|PUBLIC|ACCESS|FARM|RURAL|FIELD|DIRT|OLD)? ?(STREETS?|ROADS?|RDS?|ROUTES?|DRIVE|LANE|HIGHWAY|ACCESS|TRAIL)?$/;
 /** What a bridge crosses, as the list says: w water, r railroad, h a road, '' can't tell. */
 function beneath(s) { const t = plain(s); return WATER.test(t) ? 'w' : RAILS.test(t) ? 'r' : /\b(ROAD|RD|STREET|ST|AVE|AVENUE|HWY|HIGHWAY|US|SR|CR|I|IH|FM|SH|ROUTE|RTE|BLVD|DR|LANE|LN|PKWY|RAMP)\b|^[A-Z]{1,3} ?\d+/.test(t) ? 'h' : ''; }
@@ -93,6 +95,7 @@ function match(b, ways) {
   const rivals = C.filter(c => c.r !== best.r && !beside(c)), next = rivals[0], lead = next ? best.score - next.score : 99, clear = lead >= 2 || best.deck && best.off <= 10 && best.long && next.off >= best.off + 30, named = R.some(r => r.fits), split = C.some(c => c.r === best.r && c.deck && best.deck && c !== best && apart(c, best) > 40 && best.score - c.score < 1.5);
   // other roads that could be meant: not driveways, not the road that runs beneath
   const others = m => R.filter(r => r.near[0] <= m && !r.small && r !== best.r && !beside({ r, at: [r.near[2], r.near[3], r.near[1]] }) && !r.names.some(n => best.r.names.includes(n))), roads = others(60).length, evidence = best.deck || best.over, only = !roads, link1 = ramp === best.r.link, sure = why => answer('sure', why, best);
+  if (ASIDE.test(over) && !best.r.small) return { v: 'none', why: 'an entrance beside the road, which the map doesn’t have' };
   if (best.r.small && !best.fits && !(blank && best.deck)) return answer('doubt', 'only a small road', best);
   if (best.fits) {
     const same = rivals.some(c => c.fits && c.off < best.off + 40);      // another road by that name
@@ -140,6 +143,11 @@ function overlay(list, matches = read()) {
 }
 /** The same bridge list the app reads, before anything of the map: decoded from the packed text. at: which columns are what is crossed and the road. */
 function rows(text, u, o) { let la = 0; return text ? text.split('~').map(s => { const p = s.split('|'); la += parseInt(p[0], 36); return { lat: la / 1e5, lng: parseInt(p[1], 36) / 1e5, under: p[u] || '', over: p[o] || '' }; }) : []; }
+/** Puts the map's part into a list, last of all: it goes by row number, so nothing may be sorted or left out afterwards. key: a list of tools/road-data.js. */
+function attach(key, d, matches) {
+  if (key === 'weights') d.map = overlay(rows(d.text, 3, 4).concat(rows(d.rated, 3, 4)), matches); else if (key === 'closed') d.map = overlay(rows(d.text, 3, 4), matches);
+  else if (key === 'low') { d.map = overlay(rows(d.text, 4, 5), matches); d.acrossMap = overlay(rows(d.across, 6, 7), matches); } return d;
+}
 /** Every bridge you drive over, and every one you drive under, as the shipped lists have them. */
 function listed() {
   const w = require(web + 'bridgeweights-data.js'), l = require(web + 'lowbridges-data.js'), c = require(web + 'closedbridges-data.js'), len = (text, i) => text.split('~').map(s => +s.split('|')[i] || 0), of = (text, u, o, n, more) => { const N = len(text, n); return rows(text, u, o).map((b, i) => ({ ...b, lenM: N[i], ...more })); };
@@ -147,26 +155,46 @@ function listed() {
 }
 
 // ---------- the map ----------
-// QLever allows about 30 s of query time a minute per address: one query at a time, with waits
-const wait = ms => new Promise(r => setTimeout(r, ms)), point = b => b.lat.toFixed(5) + ',' + b.lng.toFixed(5), REACH = { over: 200, under: 120 };
-const PRE = 'PREFIX geo: <http://www.opengis.net/ont/geosparql#>\nPREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:>\nPREFIX s: <https://qlever.cs.uni-freiburg.de/spatialSearch/>\n', KEYS = ['name', 'ref', 'alt_name', 'old_name', 'official_name', 'loc_name', 'name_1', 'name_2', 'old_ref', 'unsigned_ref', 'bridge', 'bridge:name', 'tunnel', 'covered', 'layer', 'oneway', 'junction', 'access', 'service', 'surface', 'lanes', 'tiger:name_base', 'tiger:name_type', 'tiger:name_base_1', 'maxheight', 'maxweight', 'start_date', 'nhd:gnis_name'];
-async function ask(q) {
+// overpass-api.de: one request at a time, 40 places each, 11 s apart. Faster, and it refuses the connection for a while. Every answer is kept, so a run goes on where it stopped.
+const wait = ms => new Promise(r => setTimeout(r, ms)), point = b => b.lat.toFixed(5) + ',' + b.lng.toFixed(5), REACH = { over: 200, under: 110 };
+const KEYS = new Set(['name', 'ref', 'alt_name', 'old_name', 'official_name', 'loc_name', 'name_1', 'name_2', 'old_ref', 'unsigned_ref', 'bridge', 'bridge:name', 'tunnel', 'covered', 'layer', 'oneway', 'junction', 'access', 'service', 'surface', 'lanes', 'tiger:name_base', 'tiger:name_type', 'tiger:name_base_1', 'maxheight', 'maxweight', 'start_date', 'nhd:gnis_name']);
+async function ask(q, tries) {
   for (let i = 0; ; i++) {
-    const t0 = Date.now(), r = await fetch('https://qlever.dev/api/osm-planet', { method: 'POST', headers: { 'User-Agent': 'bridge-list-check/1.0', 'Content-Type': 'application/sparql-query', Accept: 'text/tab-separated-values' }, body: PRE + q, signal: AbortSignal.timeout(280000) }).catch(e => ({ status: e.message })), t = r.ok ? await r.text() : '';
-    if (t && !/^\s*{/.test(t)) { await wait(Math.max(20000, 2 * (Date.now() - t0))); return t; } if (i > 7) throw Error('The map server refused: ' + r.status); await wait(70000 * (1 + i / 2));
+    try { const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'bridge-list-check/1.0', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(120000) }); if (!r.ok) throw Error('http ' + r.status); const j = await r.json(); if (j.remark) throw Error(j.remark.slice(0, 100)); await wait(11000); return j.elements; }
+    catch (e) { if (i >= tries) throw Error('The map server refused: ' + e.message); await wait(Math.min(900000, 300000 * (i + 1))); }
   }
 }
 const NOROAD = /^(footway|path|cycleway|steps|proposed|bridleway|corridor|pedestrian|platform|crossing|bus_stop|street_lamp|elevator)$/, way = l => /way\/(\d+)>\t"?([hwr])"?\t"([^"]*)"/.exec(l);
+/** f(the 40 places, [{id, k, h, t, g}]) for each answer. */
+async function places(set, todo, tries, f) {
+  const m = REACH[set]; todo = todo.map(p => [p, ...p.split(',').map(Number)]).sort((a, b) => Math.floor(a[1]) - Math.floor(b[1]) || a[2] - b[2]).map(x => x[0]);
+  for (let i = 0; i < todo.length; i += 40) {
+    const some = todo.slice(i, i + 40), els = await ask('[out:json][timeout:90];(' + some.map(p => { const [la, ln] = p.split(',').map(Number), dy = m / KY, dx = m / kx(la), box = '(' + [la - dy, ln - dx, la + dy, ln + dx].map(x => x.toFixed(5)).join(',') + ')'; return 'way[highway]["highway"!~"' + NOROAD.source + '"]' + box + ';way[railway]' + box + ';way[waterway]' + box + ';'; }).join('') + ');out tags geom qt;', tries);
+    f(some, els.filter(w => w.geometry).map(w => ({ id: w.id, k: w.tags.highway ? 'h' : w.tags.railway ? 'r' : 'w', h: w.tags.highway || w.tags.railway || w.tags.waterway, t: Object.fromEntries(Object.entries(w.tags).filter(([k]) => KEYS.has(k))), g: w.geometry.map(g => [g.lat, g.lon]) })), i + some.length, todo.length);
+  }
+}
+const close = (p, w, m) => { const [la, ln] = p.split(',').map(Number); return nearest(w.g, la, ln)[0] <= m; };
 async function download(dir, want) {
-  const file = n => path.join(dir, n), P = fs.existsSync(file('points.json')) ? JSON.parse(fs.readFileSync(file('points.json'), 'utf8')) : { over: [], under: [] };
-  for (const set of ['over', 'under']) { const have = new Set(P[set]), todo = [...new Set(want[set].map(point))].filter(p => !have.has(p)); console.log(set, 'new places', todo.length);
-    for (let i = 0; i < todo.length; i += 1500) { const some = todo.slice(i, i + 1500); fs.writeFileSync(file('ways-' + set + '-' + P[set].length + '.tsv'), await ask('SELECT ?p ?w ?k ?h ?g WHERE { VALUES ?p { ' + some.map(p => '"POINT(' + p.split(',').reverse().join(' ') + ')"^^geo:wktLiteral').join(' ') + ' } SERVICE s: { _:c s:algorithm s:libspatialjoin ; s:joinType s:within-dist ; s:left ?p ; s:right ?g ; s:maxDistance ' + REACH[set] + ' ; s:payload ?w , ?h , ?k . { { ?w osmkey:highway ?h BIND("h" AS ?k) } UNION { ?w osmkey:waterway ?h BIND("w" AS ?k) } UNION { ?w osmkey:railway ?h BIND("r" AS ?k) } ?w geo:hasGeometry/geo:asWKT ?g } } }')); P[set].push(...some); fs.writeFileSync(file('points.json'), JSON.stringify(P)); } }
-  const tags = fs.existsSync(file('tags.json')) ? JSON.parse(fs.readFileSync(file('tags.json'), 'utf8')) : {}, ids = new Set(); fs.readdirSync(dir).filter(f => /^ways-.*tsv$/.test(f)).forEach(f => fs.readFileSync(file(f), 'utf8').split('\n').forEach(l => { const m = way(l); if (m && !NOROAD.test(m[3]) && !tags[m[1]]) ids.add(+m[1]); }));
-  const todo = [...ids]; for (let i = 0; i < todo.length; i += 9000) { const some = todo.slice(i, i + 9000), t = await ask('SELECT ?w ?p ?o WHERE { VALUES ?w {' + some.map(x => '<https://www.openstreetmap.org/way/' + x + '>').join(' ') + '} VALUES ?p {' + KEYS.map(k => '<https://www.openstreetmap.org/wiki/Key:' + k + '>').join(' ') + '} ?w ?p ?o }'); some.forEach(w => { tags[w] = {}; }); t.split('\n').slice(1).forEach(l => { const c = l.split('\t'), w = /way\/(\d+)/.exec(c[0]); if (w && c.length > 2) tags[w[1]][/Key:(.*)>/.exec(c[1])[1]] = c[2].replace(/^"/, '').replace(/"(@[\w-]+|\^\^.*)?\r?$/, ''); }); fs.writeFileSync(file('tags.json'), JSON.stringify(tags)); console.log('tags', i + some.length, '/', todo.length); }
+  const file = n => path.join(dir, n), done = fs.existsSync(file('done-ov.json')) ? JSON.parse(fs.readFileSync(file('done-ov.json'), 'utf8')) : { over: [], under: [] }, tagged = new Set(Object.keys(tagsIn(dir)));
+  for (const set of ['over', 'under']) { const have = new Set(done[set]), todo = [...new Set(want[set].map(point))].filter(p => !have.has(p)); console.log(set, 'new places', todo.length);
+    await places(set, todo, 20, (some, ways, n, all) => {
+      const fresh = ways.filter(w => !tagged.has(String(w.id))); fresh.forEach(w => tagged.add(String(w.id))); if (fresh.length) fs.appendFileSync(file('tags-ov.jsonl'), fresh.map(w => JSON.stringify([w.id, w.t])).join('\n') + '\n');
+      const o = []; some.forEach(p => ways.forEach(w => { if (close(p, w, REACH[set])) o.push('POINT(' + p.split(',').reverse().join(' ') + ')\t<https://www.openstreetmap.org/way/' + w.id + '>\t"' + w.k + '"\t"' + w.h + '"\t"LINESTRING(' + w.g.map(q => q[1] + ' ' + q[0]).join(',') + ')"'); })); fs.appendFileSync(file('ways-' + set + '-ov.tsv'), o.join('\n') + '\n');
+      done[set].push(...some); fs.writeFileSync(file('done-ov.json'), JSON.stringify(done)); console.log(set, n, '/', all);
+    }); }
+}
+function tagsIn(dir) { const o = {}, a = path.join(dir, 'tags.json'), b = path.join(dir, 'tags-ov.jsonl'); if (fs.existsSync(a)) Object.assign(o, JSON.parse(fs.readFileSync(a, 'utf8'))); if (fs.existsSync(b)) fs.readFileSync(b, 'utf8').split('\n').filter(Boolean).forEach(l => { const [i, x] = JSON.parse(l); o[i] = x; }); return o; }
+/** One line of bridge-map.json. The map's names only where the listed one doesn't fit them. */
+const entry = (b, m) => m.v === 'none' ? [key(b), 'n', m.why] : [key(b), m.v === 'sure' ? 's' : 'd', m.lat, m.lng, m.brg, m.fits ? null : m.names.slice(0, 4).map(n => n.replace(/[|~;]/g, ' ')), m.id, m.why];
+/** For the road-data job: bridges of a list that bridge-map.json doesn't know, looked up now. file keeps the answers. At most 400; without an answer they have no match, which is how they were checked before there were any. */
+async function missing(name, d, file) {
+  const have = read(), got = fs.existsSync(file) ? new Map(JSON.parse(fs.readFileSync(file, 'utf8')).map(x => [x[0], x])) : new Map(), all = name === 'low' ? rows(d.across, 6, 7).map((b, i) => ({ ...b, lenM: +d.across.split('~')[i].split('|')[4] || 0, across: true })) : name === 'weights' || name === 'closed' ? [d.text, d.rated].filter(Boolean).flatMap(x => { const n = x.split('~'); return rows(x, 3, 4).map((b, i) => ({ ...b, lenM: +n[i].split('|')[2] || 0 })); }) : [];
+  const todo = all.filter(b => !have.has(key(b)) && !got.has(key(b))).slice(0, 400); if (todo.length) await places('over', [...new Set(todo.map(point))], 2, (some, ways) => { some.forEach(p => { const near = ways.filter(w => close(p, w, REACH.over)); todo.filter(b => point(b) === p).forEach(b => got.set(key(b), entry(b, match(b, near)))); }); fs.writeFileSync(file, JSON.stringify([...got.values()])); });
+  return todo.length;
 }
 /** f(place, ways) for every place of a set, one downloaded part at a time. */
 function around(dir, set, f) {
-  const tags = JSON.parse(fs.readFileSync(path.join(dir, 'tags.json'), 'utf8'));
+  const tags = tagsIn(dir);
   fs.readdirSync(dir).filter(n => n.startsWith('ways-' + set + '-')).forEach(n => {
     const by = new Map(), G = new Map(); fs.readFileSync(path.join(dir, n), 'utf8').split('\n').forEach(l => { const m = way(l), p = /POINT\(([-\d.]+) ([-\d.]+)\)/.exec(l); if (!m || !p || NOROAD.test(m[3])) return; const id = +m[1], g = G.get(id) || line(l.slice(l.lastIndexOf('\t'))); if (!g) return; G.set(id, g); const k = (+p[2]).toFixed(5) + ',' + (+p[1]).toFixed(5); (by.get(k) || by.set(k, new Map()).get(k)).set(id, { id, k: m[2], h: m[3], t: tags[id] || {}, g }); });
     by.forEach((w, k) => f(k, [...w.values()]));
@@ -174,21 +202,21 @@ function around(dir, set, f) {
 }
 function line(s) { const m = /(?:LINESTRING|POLYGON|MULTIPOLYGON)\s*\(+([^)]*)\)/.exec(s); return m && m[1].split(',').map(p => { const [x, y] = p.trim().split(' ').map(Number); return [y, x]; }); }
 
-module.exports = { under, listed, download, around, overlay, rows, key, FILE, match, beneath, nearest, crossings, chains, names, shown, plain, length, turn };
+module.exports = { attach, entry, missing, read, under, listed, download, around, overlay, rows, key, FILE, match, beneath, nearest, crossings, chains, names, shown, plain, length, turn };
 
 async function main() {
+  const one = process.argv.find(a => a.startsWith('--missing=')); if (one) { const [name, file] = one.slice(10).split(',', 2), L = { low: 'lowbridges', weights: 'bridgeweights', closed: 'closedbridges' }[name]; console.log('LOOKED UP ' + await missing(name, require(web + L + '-data.js'), file)); return; }
   const dir = process.argv.slice(2).find(a => !a.startsWith('--')); if (!dir) throw Error('Give a folder for the downloads'); const want = listed(), before = read(), out = new Map(), count = {};
   if (process.argv.includes('--fetch')) await download(dir, want);
   const at = {}; for (const set of ['over']) { const by = new Map(); want[set].forEach(b => { const p = point(b); (by.get(p) || by.set(p, []).get(p)).push(b); }); at[set] = by; }
   const seen = new Set(); around(dir, 'over', (p, ways) => { seen.add(p); (at.over.get(p) || []).forEach(b => take(b, match(b, ways))); });
   // a place without any road, water or railroad has no line in the answer; one never asked about keeps what it had
-  const asked = new Set(JSON.parse(fs.readFileSync(path.join(dir, 'points.json'), 'utf8')).over); want.over.forEach(b => { if (out.has(key(b))) return; if (asked.has(point(b))) take(b, { v: 'none', why: 'nothing on the map there' }); else if (before.has(key(b))) out.set(key(b), before.get(key(b))); });
+  const asked = new Set(JSON.parse(fs.readFileSync(path.join(dir, 'done-ov.json'), 'utf8')).over); want.over.forEach(b => { if (out.has(key(b))) return; if (asked.has(point(b))) take(b, { v: 'none', why: 'nothing on the map there' }); else if (before.has(key(b))) out.set(key(b), before.get(key(b))); });
   function take(b, m) {
     const c = count[b.list] = count[b.list] || { sure: 0, doubt: 0, none: 0 }, had = out.get(key(b)); c[m.v]++; if (had && had[1] !== 'n') return;
-    // the map's names only where the listed one doesn't fit them
-    out.set(key(b), m.v === 'none' ? [key(b), 'n', m.why] : [key(b), m.v === 'sure' ? 's' : 'd', m.lat, m.lng, m.brg, m.fits ? null : m.names.slice(0, 4).map(n => n.replace(/[|~;]/g, ' ')), m.id, m.why]);
+    out.set(key(b), entry(b, m));
   }
-  fs.writeFileSync(FILE, '{"about":"Made by tools/gen-bridge-map.js; docs/BRIDGE_MAP.md. © OpenStreetMap contributors, Open Database License 1.0. One line a bridge: listed latitude|longitude|road|crossed, s sure d doubtful n not found, latitude, longitude, bearing, the map’s names where the listed one doesn’t fit, way number, why. To undo one, delete its line and run the list generators.",\n"date":' + JSON.stringify(process.argv.includes('--fetch') ? new Date().toISOString().slice(0, 10) : fs.statSync(path.join(dir, 'points.json')).mtime.toISOString().slice(0, 10)) + ',\n"bridges":[\n' + [...out.values()].map(x => JSON.stringify(x)).join(',\n') + '\n]}\n');
+  fs.writeFileSync(FILE, '{"about":"Made by tools/gen-bridge-map.js; docs/BRIDGE_MAP.md. © OpenStreetMap contributors, Open Database License 1.0. One line a bridge: listed latitude|longitude|road|crossed, s sure d doubtful n not found, latitude, longitude, bearing, the map’s names where the listed one doesn’t fit, way number, why. To undo one, delete its line and run the list generators.",\n"date":' + JSON.stringify(process.argv.includes('--fetch') ? new Date().toISOString().slice(0, 10) : fs.statSync(path.join(dir, 'done-ov.json')).mtime.toISOString().slice(0, 10)) + ',\n"bridges":[\n' + [...out.values()].map(x => JSON.stringify(x)).join(',\n') + '\n]}\n');
   console.table(count);
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
