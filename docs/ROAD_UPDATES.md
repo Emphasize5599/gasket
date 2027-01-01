@@ -215,6 +215,8 @@ Each list was made again from its sources and compared with the one in the app. 
 
 - **A fault in the railroad list, corrected here** (`refs` in `tools/gen-rail-bridges.js`): a road with two numbers, such as I-30 and US 67, came as two answers in any order and only the last was kept. So 248 bridges on interstates aren't marked as such in the app's list. The route's own road names usually make up for it. The list in the app wasn't changed: the first published one brings the correction, after `accept` = `rail:` and the number in the report.
 - **Two servers refused a good question once each** (the federal one and Missouri's). All of them are asked up to five times now. A state that stays down keeps its last heights.
+- **Pennsylvania's and Wisconsin's servers don't answer some of GitHub's machines** (2026-12-31). Of eight machines at once, each server left one without any answer and served the other seven immediately; the certificates are fine. It looks like a firewall that drops some addresses, which we can't see from outside. Nothing is done to get around it: that run keeps the state's last good limits, says so and is marked failed, and the next run usually has another address.
+- **Trial on GitHub, weight limits:** 5 less strict, 4 new, none of them false; Wisconsin was down in it. Three limits are really gone at the source (MN 90408, ND Douglas Creek, IL Farrell Road). The two in Rhode Island only warn now, because a second bridge without a limit stands beside each.
 - A height found by hand whose bridge is gone from OpenStreetMap no longer stops the list. The report names it.
 
 ## 3. The map itself: a monthly refresh (designed, not built)
