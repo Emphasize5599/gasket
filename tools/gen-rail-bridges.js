@@ -16,6 +16,7 @@ const json = async (u, q) => { for (let i = 0; ; i++) try { const r = await fetc
 async function arc(u, where, fields, geometry) { const out = []; for (let at = 0; ;) { const j = await json(u + '/query', { f: 'json', where, outFields: fields, returnGeometry: !!geometry, outSR: 4326, orderByFields: fields.split(',')[0], resultOffset: at, resultRecordCount: 1000 }); out.push(...j.features.map(f => geometry ? { ...f.attributes, _g: f.geometry } : f.attributes)); at += j.features.length; if (!j.features.length || !j.exceededTransferLimit && j.features.length < 1000) return out; } }
 
 // QLever allows 600 s of query time an hour per address (its own words, 2026-12-31), and says how long to wait once that is used up.
+// That account ("auto-...") was the same for a PC and for GitHub, and fuller than our own questions make it, so others share it.
 // So: count our own time and stop at 480 s an hour, wait as long as it says, and give up after two hours of waiting in all.
 const PRE = 'PREFIX geo: <http://www.opengis.net/ont/geosparql#>\nPREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:>\nPREFIX geof: <http://www.opengis.net/def/function/geosparql/>\nPREFIX s: <https://qlever.cs.uni-freiburg.de/spatialSearch/>\n';
 const used = []; let waited = 0;

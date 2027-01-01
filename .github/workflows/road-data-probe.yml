@@ -1,0 +1,20 @@
+name: Road data probe (temporary)
+on:
+  push:
+    branches: [updates/road-data-fixes]
+    paths: ['.github/workflows/road-data-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] }
+    steps:
+      - run: |
+          echo "RESULT region $(curl -s -m 5 -H Metadata:true 'http://169.254.169.254/metadata/instance/compute/location?api-version=2021-02-01&format=text')"
+          for u in 'https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0?f=json' 'https://dotmaps.wi.gov/arcgis/rest/services/agohub/WEIGHT_RESTRICTED_BRIDGES/MapServer/0?f=json'; do
+            curl -s -m 30 -A 'Mozilla/5.0' -o /dev/null -w "RESULT %{url.host} http %{http_code} connect %{time_connect} exit %{exitcode} %{errormsg}\n" "$u" || true
+          done

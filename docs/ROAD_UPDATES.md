@@ -160,7 +160,7 @@ The branch `road-data`: `manifest.json`, one file per list, and `report.md`. The
 
 ### What keeps a bad list out
 
-- **A source that is down, or gives an empty list:** its last good rows stay; the others are updated.
+- **A source that is down, gives an empty list, or only part of it:** it counts as unchanged. For weight limits its last good rows take its place before the lists are joined, so nothing else changes around them, and that state gets no new rows from the federal file or from its second list until the source is back. A source that fails is asked five times over two minutes, and the same again after all the others.
 - **A state with over 10% fewer rows than before** (and more than 3): its old rows stay.
 - **Held for a person:** more than 15 weight limits, 60 railroad bridges, 5 low bridges or 400 truck bans raised, removed or turned into warnings at once; or more than 5% (weights), 3% (railroad) or 2% (low) of all rows changed. The last good list stays published.
 - The run is marked failed when something is held or a source was down, so GitHub sends its usual mail. Its summary page lists each bridge with place, old and new limit, and the words to let it through.
@@ -199,6 +199,8 @@ It looks once a day and keeps a new list in its data folder. It puts it in when 
 | B8 | A saved route is told only about limits that became stricter, not about ones raised. | `put`, `spots` |
 | B9 | The Umbrel's bans are not used by the app to judge saved routes. A new ban shows when routes are found again. | not done |
 | B10 | GitHub is trusted: whoever can write to the repository can change the lists. The checksum guards against damage, not against that. | `ROAD_DATA` address |
+| B11 | An Arkansas bridge that the state has closed keeps its last posted tons, until the yearly list of closed bridges has it. Otherwise a closed bridge would hold back less than a posted one. The other states' lists leave closed bridges out. | `AR` in tools/gen-bridge-weights.js |
+| B12 | While one of a state's two lists is down, a new bridge in the other one waits. It may be one that the missing list knows better. | `hadAny` in `build`, the same file |
 
 ### Tried on the real sources (2026-12-31)
 

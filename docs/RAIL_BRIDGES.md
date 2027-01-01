@@ -288,7 +288,7 @@ City centers are the hard case. Chicago - Cleveland starts under the "L", and no
 
 ## Rebuilding the list
 
-`node tools/gen-rail-bridges.js cacheDir`, about 5 minutes. QLever allows about 30 seconds of query time a minute, so the script waits between requests and
+`node tools/gen-rail-bridges.js cacheDir`: minutes, or over an hour when the query server makes it wait. QLever allows 600 seconds of query time an hour (seen on 2026-12-31). Our PC and GitHub were counted as one user then, probably together with others: a rebuild that used 3 minutes itself was told four times that the 10 were used up, and took 24 minutes. The script stops at 480 seconds an hour, waits as long as the server asks (two hours in all at most) and
 keeps every download. Look at the freeway percentages after a rebuild: a jump means another state has the Chicago habit.
 
 ## Links
