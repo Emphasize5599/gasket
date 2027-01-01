@@ -67,9 +67,9 @@ The lists cut names short. `SHORT` in `lowbridges.js` writes them out before com
 
 How far the certain ones moved: 5,146 less than 5 m, 3,207 5 to 15 m, 1,403 15 to 30 m, 747 30 to 60 m, 260 60 to 100 m, 141 100 to 152 m. 3,711 got the map's name because the listed one doesn't fit.
 
-**Checked by eye:** 100 random certain matches from all 50 states, Washington DC and Puerto Rico on USGS aerial photos. 99 on the right road, 1 wrong (a field entrance matched to the main road; that rule is fixed). All 167 certain matches on an interstate were checked too: 160 are listed by its number, the other 7 one by one. In at least two of them trees hide the bridge, so only name and place speak for it. A photo doesn't show a road's name.
+**Checked by eye:** 100 random certain matches from all 50 states, Washington DC and Puerto Rico on USGS aerial photos. 99 on the right road, 1 wrong (a field entrance matched to the main road; that rule is fixed). All 167 certain matches on an interstate were checked too: 160 are listed by its number, the other 7 one by one. In at least two of the 100, trees hide the bridge, so only name and place speak for it. A photo doesn't show a road's name.
 
-**The silent cases of the server test** (semi, 80,000 lb), replayed with the app's own check: of 82 weight-limited bridges that were silent and could be replayed with a match, 34 are now avoided and 21 warned about. Most of the rest are an interstate under the listed road, or a road beside the creek. Of 566 local closed bridges, 467 are now told.
+**The silent cases of the server test** (semi, 80,000 lb), replayed with the app's own check: of 82 weight-limited bridges that were silent and could be replayed with a match, 34 are now avoided and 21 warned about. Most of the rest are an interstate under the listed road, or a road beside the creek. Of 566 local closed bridges, 467 are now told. Of 264 weight-limited bridges passed in silence 15 to 120 m from the listed point, 32 are now avoided and 52 warned about; the rest are on another road, or the route turns off before the bridge. The saved lines hold only the points within 150 m, so both replays extend them straight on.
 
 ### By state
 
