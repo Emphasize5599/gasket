@@ -1,5 +1,6 @@
 // Makes assets/web/bridgeweights-data.js: weight limits on bridges the rig drives across. Why, terms, doubts: docs/BRIDGE_WEIGHTS.md.
-// Run: node tools/gen-bridge-weights.js [cacheFolder] [--only=KY,PA] [--out=file]
+// Run: node tools/gen-bridge-weights.js [cacheFolder] [--only=KY,PA] [--out=file] [--last=file]
+// --last (tools/road-data.js): {down: ['PA'], list: the last good list}. A state's list that can't be read counts as unchanged (lastRows).
 // Positions, lengths and names come from the National Bridge Inventory (US public domain), tons from the states' own lists.
 //
 // SWITCHES: `on` in SOURCES. A list that is off is not asked for, and nothing of it reaches the app or this folder. Turn one on
@@ -12,8 +13,8 @@ const TON = 1.10231;      // short tons in a metric ton
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function get(u, q) {
   for (let i = 0; ; i++) try {
-    const r = await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { headers: { 'User-Agent': 'Mozilla/5.0' } }), j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j;
-  } catch (e) { if (i > 3) throw e; await wait(4000); }
+    const r = await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(180000) }), j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j;
+  } catch (e) { if (i > 3) throw e; await wait([4000, 10000, 30000, 60000][i]); }
 }
 /** Field names without the table in front. */
 const bare = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.split('.').pop(), v]));
@@ -31,9 +32,10 @@ async function byId(u, where, outFields) {
   for (let i = 0; i < ids.length; i += 100) { const j = await get(u + '/query', { objectIds: ids.slice(i, i + 100).join(), outFields, returnGeometry: 'true', outSR: 4326 }); rows.push(...j.features.map(f => ({ ...bare(f.attributes), _g: f.geometry }))); await wait(300); }
   return rows;
 }
+/** '-raw' or '-layout': the two that both kinds of pdftotext have (Xpdf's '-table' is unknown to Poppler, which GitHub has). Poppler puts the next page's heading right behind the last row of a page. */
 async function pdf(u, how = '-raw') {
   const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } }), f = path.join(require('os').tmpdir(), 'bridge-weights-' + process.pid + '.pdf'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
-  try { return require('child_process').execFileSync('pdftotext', [how, f, '-'], { encoding: 'utf8' }).split(/\r?\n/).map(line => ({ line })); } finally { fs.unlinkSync(f); }
+  try { return require('child_process').execFileSync('pdftotext', [how, f, '-'], { encoding: 'utf8' }).split(/\r?\n|\f/).map(line => ({ line: line.replace(/(\d)Bridge # .*$/, '$1') })); } finally { fs.unlinkSync(f); }
 }
 
 /** A posted number in short tons, or null. PennDOT's 12.999999 is 13; a sign has whole or half tons. */
@@ -111,9 +113,10 @@ const SOURCES = {
     read: () => byId('https://enterprisegis.dot.ga.gov/hosting/rest/services/RestrictedBridges/MapServer/0', '1=1', '*'),
     row: r => r.STRUCTUREOPENPOSTEDCLOSED === 'P' ? { id: r.STRUCTURENUMBER, lat: r.LATITUDE, lng: r.LONGITUDE, over: r.FACILITYCARRIEDBYSTRUCTURE, under: r.FEATURESINTERSECTED, t2: tons(r.H_MODIFIED_POSTING), t3: tons(r.TYPE_3TANDEM_POSTING), tc: least(tons(r.TYPE_3S2_POSTING), tons(r.HS_MODIFIED_POSTING)) } : null },
   // a25 and a6 aren't explained anywhere. Read as single trucks with 2 to 5 axles, and with 6 or more: the tons only ever rise from one to the next.
+  // A bridge closed since keeps its last tons: the sign's limit is the least that holds there (docs/ROAD_UPDATES.md B11).
   AR: { on: true, st: '05', name: 'Arkansas ARDOT', key: s => s.padStart(15, '0'),
     read: () => layer('https://gis.ardot.gov/referenced/rest/services/BridgeOperations/Bridges_WeightRestrictions/FeatureServer/0', 'a25Actual IS NOT NULL OR a6Actual IS NOT NULL OR TruckTrailerActual IS NOT NULL', '*', 'ID'),
-    row: r => { const s = least(tons(r.a25Actual), tons(r.a6Actual)); return r.SNBIPostingStatus === 'Weight Restricted' && r.Status === 'Active Bridge' ? { id: r.StructureNumber, lat: r.Latitude, lng: r.Longitude, over: '', under: '', t2: tons(r.a25Actual), t3: s, tc: tons(r.TruckTrailerActual) } : null; } },
+    row: r => { const s = least(tons(r.a25Actual), tons(r.a6Actual)); return /^(Weight Restricted|Closed to Traffic)$/.test(r.SNBIPostingStatus) && r.Status === 'Active Bridge' ? { id: r.StructureNumber, lat: r.Latitude, lng: r.Longitude, over: '', under: '', t2: tons(r.a25Actual), t3: s, tc: tons(r.TruckTrailerActual) } : null; } },
   // The federal copy calls a ramp by the road it leaves: the 16 tons of a ramp from I-87 aren't a limit on I-87.
   NY: { on: true, st: '36', name: 'New York NYSDOT', key: s => s.padStart(15, '0'), read: () => layer('https://gisportalny.dot.ny.gov/hostingny/rest/services/Asset/NYSDOT_Structures/FeatureServer/0', 'PostedLoadtons>0', '*', 'ObjectID'),
     row: r => r._g && { id: r.BIN, lat: r._g.y, lng: r._g.x, over: r.Carried, ramp: /\bRAMP\b|\bTO\b/i.test(r.Carried), under: r.Crossed, ...all(tons(r.PostedLoadtons)) } },
@@ -168,7 +171,7 @@ const SOURCES = {
 
   // ---- on by the owner's decision of 2026-12-24 (docs/BRIDGE_WEIGHTS.md). LA and VA: the federal file's tons aren't used, they don't fit the states' signs ----
   // One line a bridge, state-owned ones only: ratings, then H truck, 2 axles, 3 axles, concrete truck, 18-wheeler, 6 axles, school bus, two emergency vehicles. -- = no limit for that kind.
-  AL: { on: true, st: '01', name: 'Alabama ALDOT 2022', key: s => s, read: () => pdf('https://www.dot.state.al.us/business/permits/pdf/BridgePostingReport.pdf', '-table'),
+  AL: { on: true, st: '01', name: 'Alabama ALDOT 2022', key: s => s, read: () => pdf('https://www.dot.state.al.us/business/permits/pdf/BridgePostingReport.pdf', '-layout'),
     row: r => { const m = /^\s*\d+\s+[A-Z]([A-Z]{2})0*(\d+) \S+\s+(\d{6})\s+[\d.]+\s+[\d.]+((?:\s+(?:--|\d+)){9})\s*$/.exec(r.line), t = m && m[4].trim().split(/\s+/).map(tons); return m && { id: m[3], over: m[1] + ' ' + m[2], under: '', t2: least(t[0], t[1]), t3: least(t[2], t[3]), tc: least(t[4], t[5]) }; } },
   // The sign as text: 15-25 = single trucks 15, combinations 25; 05--- = 5 for all; XX = no number for combinations. Listed as open for traffic, yet with a limit: only a warning.
   LA: { on: true, st: '22', name: 'Louisiana DOTD', key: s => s, read: () => layer('https://maps.dotd.la.gov/gdw/rest/services/Bridges/Bridge_Information/MapServer/0', "PostedLoadLimit IS NOT NULL AND PostedLoadLimit<>'-----'", 'OBJECTID,StructureNumber,FacilityCarried,FeatureIntersected,PostedLoadLimit,OpenPostedClosed'),
@@ -241,14 +244,28 @@ function meters(a, b) { return Math.hypot((a.lat - b.lat) * 110574, (a.lng - b.l
 function gridOf(list) { const g = new Map(); list.forEach(b => { const k = Math.floor(b.lat * 100) + ',' + Math.floor(b.lng * 100); (g.get(k) || g.set(k, []).get(k)).push(b); }); return (p, m) => { const out = []; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const b of g.get((Math.floor(p.lat * 100) + i) + ',' + (Math.floor(p.lng * 100) + j)) || []) if (meters(p, b) <= m) out.push(b); return out; }; }
 const sameRoad = (a, b) => named([a.over], b.over) || named([b.over], a.over);
 
+/** The rows of one source in a finished list, as build() keeps them: {lat, lng, len, under, over, t2, t3, tc, warn, twin, t4, a, d, s, soft}. */
+function lastRows(list, name) {
+  let la = 0; const n = v => v === '' || v == null || v === '-' ? null : +v; return !list.text ? [] : list.text.split('~').map(s => s.split('|')).map(p => { la += parseInt(p[0], 36); return [la, p]; }).filter(([, p]) => list.sources[p[5]].name === name)
+    .map(([a, p]) => { const t2 = n(p[6]), same = v => v === '' || v == null ? t2 : n(v); return { lat: a / 1e5, lng: parseInt(p[1], 36) / 1e5, len: +p[2], under: p[3], over: p[4], t2, t3: same(p[7]), tc: same(p[8]), warn: p[9] === 'w', twin: p[9] === 't', t4: n(p[10]) ?? undefined, a: n(p[11]) ?? undefined, d: n(p[12]) ?? undefined, s: p[13] ? p[13].split(',').map(n) : undefined, soft: p[14] === 'x' }; });
+}
 /** nbi: federal rows; lists: {KY: [records]}; newer: bridge-updates.json (docs/BRIDGE_UPDATES.md); hand: bridge-weight-signs.json. -> {rows, count}. */
-function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = { signs: [], settled: [] }) {
+function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = { signs: [], settled: [] }, last = { down: [], list: {} }) {
   const fed = nbi.filter(r => r.LATDD > 13 && r.LATDD < 72 && r.LONGDD < -60 && r.RECORD_TYPE_005A === '1').map(r => ({ st: r.STATE_CODE_001, no: String(r.STRUCTURE_NUMBER_008).trim(), lat: r.LATDD, lng: r.LONGDD, len: Math.round(Math.min(999, r.STRUCTURE_LEN_MT_049 || 0)),
     over: roadName(r.STATE_CODE_001, r.FACILITY_CARRIED_007), under: clean(r.FEATURES_DESC_006A, 24), cls: r.FUNCTIONAL_CLASS_026, posted: r.OPEN_CLOSED_POSTED_041 === 'P', rebuilt: +r.YEAR_RECONSTRUCTED_106 || 0, rating: r.OPERATING_RATING_064 }));
   const by = new Map(fed.map(b => [b.st + b.no, b])), around = gridOf(fed), gone = new Set((newer.replaced || []).map(x => x[0] + x[1])), count = {}, got = new Map(), fedTons = new Map(newer.weights.map(w => [w[0] + w[1], w]));
   const up = new Set(); Object.keys(lists).forEach(k => { const S = SOURCES[k]; if (S.posted) lists[k].forEach(r => { const p = S.posted(r), b = p != null && by.get(S.st + S.key(r.id)); if (b) { b.posted = p; if (p) up.add(b.st + b.no); } }); });      // whether a sign is up today
+  // a state with a list that's down gets nothing new from the federal file either: the bridges of that list would come back as ones without known tons
+  const spot = b => Math.round(b.lat * 1e5) + ',' + Math.round(b.lng * 1e5), down = new Set(last.down.map(k => SOURCES[k].st)), hadUS = new Set(down.size ? lastRows(last.list, 'National Bridge Inventory 2026').map(spot) : []), hadRated = new Set();
+  if (down.size && last.list.rated) { let la = 0; last.list.rated.split('~').forEach(s => { const p = s.split('|'); la += parseInt(p[0], 36); hadRated.add(la + ',' + parseInt(p[1], 36)); }); }
+  const hadAny = gridOf(down.size ? last.list.sources.filter(s => !last.down.some(k => SOURCES[k].name === s.name)).flatMap(s => lastRows(last.list, s.name)) : []);
   Object.keys(lists).forEach(k => {
     const S = SOURCES[k], n = count[k] = { rows: 0, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
+    if (last.down.includes(k)) { lastRows(last.list, S.name).forEach((x, i) => {
+      n.rows++; n.limits++; const is = f => f.st === S.st && f.len === x.len && f.under === x.under && (x.over.includes(f.over) || sameRoad(f, x)); let fit = around(x, 800).filter(is); if (!fit.length) fit = fed.filter(f => is(f) && meters(f, x) < 5000);      // the state's position of a long bridge can be far from the federal one
+      fit.sort((p, q) => hadRated.has(spot(p)) - hadRated.has(spot(q)) || meters(p, x) - meters(q, x)); const free = fit.find(f => !got.has(f));
+      if (!free && fit.length && got.get(fit[0]).src !== k) return; const b = free || { st: S.st, no: 'last ' + k + i, cls: '', posted: true, rebuilt: 0, rating: 0, ...x }; got.set(b, { ...b, ...x, fed: b, src: k, last: x });      // another list of the state has it now
+    }); return; }
     lists[k].forEach(raw => {
       n.rows++; const r = S.row(raw); if (!r || ['t2', 't3', 'tc', 't4', 'a', 'd'].every(f => r[f] == null)) return; n.limits++; r.lat = +r.lat; r.lng = -Math.abs(+r.lng); r.over = roadName(S.st, r.over); let b = null, far = 0;
       if (S.noPlaces) {      // by road and what it crosses; two that fit = neither
@@ -270,13 +287,14 @@ function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = {
       if (S.older && gone.has(b.st + b.no)) { n.rebuilt = (n.rebuilt || 0) + 1; return; }      // a new bridge stands there since
       if (old && old.src === S.older) { n.replaced = (n.replaced || 0) + 1; return; }      // the state's newer list has it
       if (old) { ['t2', 't3', 'tc'].forEach(f => { if (old[f] !== o[f]) old.warn = true; old[f] = least(old[f], o[f]); }); ['t4', 'a', 'd'].forEach(f => { if ((old[f] ?? null) !== (o[f] ?? null)) old.soft = true; old[f] = least(old[f], o[f]); }); return; }      // listed twice with other tons: the lower one, and only a warning
+      if (down.has(S.st) && !hadAny(o, 150).some(x => x.over === o.over)) return;      // another list of this state is down, and it may be the one that has this bridge, or says no here
       got.set(b, o);
     });
   });
   // states without a list we use: the tons of the newest federal file. A state's own list always comes first
   const US = count.US = { rows: newer.weights.length, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
   newer.weights.forEach(([st, no, , t2, t3, tc, lat, lng, len, under, over]) => {
-    let b = by.get(st + no); if (b && got.has(b)) return; US.limits++; if (b) US.byNumber++; else b = { st, no, lat, lng, len: Math.min(999, len), over: roadName(st, over), under: clean(under, 24), cls: '', posted: true, rebuilt: 0, rating: 0 };
+    let b = by.get(st + no); if (b && got.has(b) || down.has(st) && !hadUS.has(spot(b || { lat, lng }))) return; US.limits++; if (b) US.byNumber++; else b = { st, no, lat, lng, len: Math.min(999, len), over: roadName(st, over), under: clean(under, 24), cls: '', posted: true, rebuilt: 0, rating: 0 };
     got.set(b, { ...b, fed: b, src: 'US', t2, t3, tc, warn: false });
   });
   // signs read by hand, only where no list has tons; one put in doubt by a newer record only warns
@@ -289,15 +307,15 @@ function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = {
   const FM = count.MORE = { rows: (newer.more || []).length, limits: 0, byNumber: 0, byPlace: 0, smallRoadOrUnmatched: 0, placeCorrected: 0, otherRoad: 0 };
   (newer.more || []).forEach(([st, no, , one, , four, a, d]) => {
     const b = by.get(st + no); if (!b) { FM.smallRoadOrUnmatched++; return; } let o = got.get(b); if (o && (o.t4 != null || o.a != null || o.d != null)) return; if (one == null ? four > 40 : !o) four = null;      // 80,000 lb is the legal limit anyway; a bridge with a limit for three axles that the state's own list doesn't have stays out
-    if (!o) { if (four == null && a == null && d == null) return; if (up.size && !b.posted && [...Object.keys(lists)].some(k => SOURCES[k].posted && SOURCES[k].st === st)) return; o = { ...b, fed: b, src: 'US', t2: null, t3: null, tc: null, warn: false }; got.set(b, o); FM.byNumber++; }
+    if (!o) { if (four == null && a == null && d == null || down.has(st) && !hadUS.has(spot(b))) return; if (up.size && !b.posted && [...Object.keys(lists)].some(k => SOURCES[k].posted && SOURCES[k].st === st)) return; o = { ...b, fed: b, src: 'US', t2: null, t3: null, tc: null, warn: false }; got.set(b, o); FM.byNumber++; }
     if (four != null && (one != null && one === o.t3 || o.t3 == null)) o.t4 = four; else if (four != null && four < o.t3) { o.t4 = four; o.soft = true; }
     o.a = a; o.d = d; if (o.t4 != null || a != null || d != null) FM.limits++;
   });
   // a bridge beside it on the same road with another limit, or none: which one the route takes can't be told from a line on a map
   const mine = [...got.values()], sum = b => { const g = got.get(b), s = g ? [g.t2, g.t3, g.tc].join() : ''; return s === ',,' ? '' : s; }, rest = b => { const g = got.get(b); return g ? sum(b) + '|' + [g.t4 ?? g.t3, g.a, g.d].join() : ''; };
-  mine.forEach(o => { const beside = around(o, 60 + Math.min(o.len / 2, 100)).filter(f => f !== o.fed && sameRoad(f, o)); o.twin = beside.some(f => sum(f) !== sum(o.fed)); o.soft = o.soft || beside.some(f => rest(f) !== rest(o.fed)); });
+  mine.forEach(o => { if (o.last) { o.twin = o.last.twin; o.soft = o.last.soft; return; } const beside = around(o, 60 + Math.min(o.len / 2, 100)).filter(f => f !== o.fed && sameRoad(f, o)); o.twin = beside.some(f => sum(f) !== sum(o.fed)); o.soft = o.soft || beside.some(f => rest(f) !== rest(o.fed)); });
   // posted, tons not in any list we may use: only main roads that aren't freeways, with a rating under 20 metric tons
-  const open = new Set(newer.open.map(x => x[0] + x[1]).filter(x => !up.has(x)).concat(hand.settled.map(x => x.state + x.id))), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
+  const open = new Set(newer.open.map(x => x[0] + x[1]).filter(x => !up.has(x)).concat(hand.settled.map(x => x.state + x.id))), maybe = fed.filter(b => b.posted && !open.has(b.st + b.no) && !got.has(b) && MAIN.includes(b.cls) && !FREEWAY.includes(b.cls) && b.rating > 0 && b.rating < 20 && (!down.has(b.st) || hadRated.has(spot(b)))).map(b => ({ ...b, rated: Math.round(b.rating * TON * 10) / 10 }));
   return { mine, maybe, count };
 }
 function pack(list, rest) {
@@ -309,12 +327,12 @@ function extra(b) {
   const l = !any ? [] : [four ? b.t4 : '', b.a ?? '', b.d ?? '', s, b.soft && !b.warn && !b.twin ? 'x' : '']; while (l.length && l[l.length - 1] === '') l.pop(); return l;
 }
 async function main() {
-  const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=')[1], dir = process.argv.slice(2).find(a => !a.startsWith('--')), only = flag('only') ? flag('only').split(',') : null;
+  const flag = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=')[1], last = flag('last') ? JSON.parse(fs.readFileSync(flag('last'), 'utf8')) : { down: [], list: {} }, dir = process.argv.slice(2).find(a => !a.startsWith('--')), only = flag('only') ? flag('only').split(',') : null;
   const newer = only ? undefined : require('./bridge-updates.json'), hand = only ? undefined : require('./bridge-weight-signs.json');
   const keys = Object.keys(SOURCES).filter(k => SOURCES[k].on && (!only || only.includes(k))), lists = {}, dates = {};
   async function kept(name, make) { const f = dir && path.join(dir, name + '.json'); if (f && fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')); const v = { read: new Date().toISOString().slice(0, 10), data: await make() }; if (f) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify(v)); } return v; }
-  const [fed, ...own] = await Promise.all([kept('nbi', () => inventory([...new Set(keys.map(k => SOURCES[k].st).concat(newer ? newer.weights.map(w => w[0]) : []))]))].concat(keys.map(k => kept(k, SOURCES[k].read)))); keys.forEach((k, i) => { lists[k] = own[i].data; dates[k] = own[i].read; });
-  const { mine, maybe, count } = build(fed.data.rows, lists, newer, hand), v = x => x == null ? '' : x;
+  const [fed, ...own] = await Promise.all([kept('nbi', () => inventory([...new Set(keys.map(k => SOURCES[k].st).concat(newer ? newer.weights.map(w => w[0]) : []))]))].concat(keys.map(k => kept(k, SOURCES[k].read)))); keys.forEach((k, i) => { lists[k] = own[i].data; dates[k] = last.down.includes(k) ? (last.list.sources.find(s => s.name === SOURCES[k].name) || own[i]).read : own[i].read; });
+  const { mine, maybe, count } = build(fed.data.rows, lists, newer, hand, last), v = x => x == null ? '' : x;
   if (newer) { keys.push('US'); SOURCES.US = { name: 'National Bridge Inventory 2026' }; dates.US = newer.sources.N.date; keys.push('SIGN'); SOURCES.SIGN = { name: 'Weight sign, read in Google Street View' }; dates.SIGN = hand.read; }
   const text = pack(mine, b => [keys.indexOf(b.src), v(b.t2), b.t3 === b.t2 ? '' : b.t3 == null ? '-' : b.t3, b.tc === b.t2 ? '' : b.tc == null ? '-' : b.tc, b.warn ? 'w' : b.twin ? 't' : '', ...extra(b)]), rated = pack(maybe, b => [b.rated]);
   const head = '/* Made by tools/gen-bridge-weights.js; see docs/BRIDGE_WEIGHTS.md. Bridges with a posted weight limit on main and collector roads: ' + mine.length + '.\n * Positions and names: US National Bridge Inventory (public domain), copy last edited ' + fed.data.date + '. Tons (US short tons): ' + keys.map(k => SOURCES[k].name + ', read ' + dates[k]).join('; ') + '.\n' +
@@ -325,5 +343,5 @@ async function main() {
   console.table(count); const c = f => mine.filter(f).length;
   console.log('bridges with tons', mine.length, '= main roads', c(b => MAIN.includes(b.cls)), '| combination under 40:', c(b => b.tc < 40 && b.tc), '| only warn', c(b => b.warn), '| twin', c(b => b.twin), '| not marked posted in the federal copy', c(b => !b.posted), '| tons unknown', maybe.length, '| bytes', fs.statSync(out).size, 'zipped', require('zlib').gzipSync(fs.readFileSync(out)).length);
 }
-module.exports = { SOURCES, build, roadName, tons, washington, iowa, texas, extra };
+module.exports = { SOURCES, build, lastRows, pdf, roadName, tons, washington, iowa, texas, extra };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
