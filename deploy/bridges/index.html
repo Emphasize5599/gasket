@@ -5,24 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
-<title>Gasket bridge status</title>
+<title>Gasket bridges</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <header>
-    <h1>Gasket bridge status</h1>
-    <p id="live" role="status">Loading…</p>
-  </header>
-  <section id="sum" aria-label="Summary"></section>
-  <section id="now"></section>
-  <section id="you"></section>
-  <section id="tests"></section>
-  <section id="next"></section>
-  <section id="later"></section>
-  <section id="done"></section>
+  <header><h1>US bridges</h1><p id="live" role="status"></p></header>
+  <div id="grid" class="grid"></div>
+  <div id="folds" class="folds"></div>
   <noscript><p>This page needs JavaScript.</p></noscript>
 </main>
+<dialog id="help"><h2></h2><p></p><form method="dialog"><button class="btn">Close</button></form></dialog>
+<div id="tip" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>
