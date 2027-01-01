@@ -64,9 +64,9 @@ const link = w => /_link$/.test(w.h), alike = (part, w) => part.some(p => { cons
  */
 function match(b, ways) {
   const over = plain(b.over), road = ways.filter(w => w.k === 'h' && !/^(footway|path|cycleway|steps|proposed|bridleway|corridor|pedestrian|platform|construction|abandoned|razed)$/.test(w.h)), low = ways.filter(w => w.k !== 'h'), kind = beneath(b.under);
-  const fit = t => L.named(names(t).concat(names(t).map(n => plain(n).replace(/\b(COVERED )?BRIDGE\b/, ''))), b.over), ramp = RAMP.test(over), old = OLD.test(over), blank = NOTHING.test(over) || !over;
+  const fit = t => L.named(names(t).concat(names(t).map(n => plain(n).replace(/\b(COVERED )?BRIDGE\b/, ''))), b.over), ramp = RAMP.test(over), front = L.FRONT.test(over), old = OLD.test(over) || front, blank = NOTHING.test(over) || !over;
   // OLD US 50 isn't US 50, and a ramp of I-84 isn't I-84
-  const digits = s => plain(s).match(/\d+/g) || [], is = r => { const N = r.ways.flatMap(w => names(w.t)), was = N.some(n => OLD.test(plain(n))), f = r.ways.some(w => fit(w.t)); if (ramp !== link(r.ways[0])) return false; if (old) return was ? f || N.some(n => digits(n).some(d => digits(over).includes(d))) : f && r.ways.every(w => SMALL.test(w.h)); return f && !(was && N.every(n => OLD.test(plain(n)))); };
+  const digits = s => plain(s).match(/\d+/g) || [], is = r => { const N = r.ways.flatMap(w => names(w.t)), was = N.some(n => OLD.test(plain(n)) || L.FRONT.test(plain(n))), f = r.ways.some(w => fit(w.t)); if (ramp !== link(r.ways[0]) || front && r.ways.some(w => /^motorway/.test(w.h) || /^I ?\d/.test(w.t.ref || ''))) return false; if (old) return was ? f || N.some(n => digits(n).some(d => digits(over).includes(d))) : f && r.ways.every(w => SMALL.test(w.h)); return f && !(was && N.every(n => OLD.test(plain(n)))); };
   const R = chains(road, alike).map(r => ({ ...r, near: nearest(r.g, b.lat, b.lng), fits: is(r), link: link(r.ways[0]), small: r.ways.every(w => SMALL.test(w.h)), names: [...new Set(r.ways.flatMap(w => shown(w.t)))] }));
   const all = [];
   R.forEach(r => {
@@ -89,7 +89,7 @@ function match(b, ways) {
   });
   const C = all.filter(c => !c.under && !(!c.r.fits && c.r.names.length && kind === 'h' && L.named(c.r.names, b.under))).sort((x, y) => y.score - x.score), best = C[0], answer = (v, why, c) => { if (c && c.g && Math.hypot((c.at[0] - b.lat) * KY, (c.at[1] - b.lng) * kx(c.at[0])) > 150) {      // a very long deck: stay by the listed point, at least 20 m onto it, not in the middle
       const q = nearest(c.g, b.lat, b.lng), L2 = length(c.g); let d = 0, at = null; for (let m = 20; m <= L2 - 20; m += 5) { const s = along(c.g, m), e = Math.hypot((s[0] - q[2]) * KY, (s[1] - q[3]) * kx(s[0])); if (!at || e < d) { d = e; at = s; } } if (at) c = { ...c, at };
-      if (v === 'sure' && c.off > 30 && !c.long) { v = 'doubt'; why = 'its name, on a far longer bridge farther off'; } } return ({ v, why, ...(c && { lat: +c.at[0].toFixed(5), lng: +c.at[1].toFixed(5), brg: Math.round(c.at[2]) % 180, names: c.r.names, id: c.r.ways[0].id, off: Math.round(c.off), deck: !!c.deck, fits: c.r.names.length > 0 && c.r.ways.every(w => { const s = shown(w.t); return !s.length || L.named(s, b.over); }), len: c.len && Math.round(c.len), score: +c.score.toFixed(1) }) }); };
+      if (v === 'sure' && c.off > 30 && !c.long) { v = 'doubt'; why = 'its name, on a far longer bridge farther off'; } } return ({ v, why, ...(c && { lat: +c.at[0].toFixed(5), lng: +c.at[1].toFixed(5), brg: Math.round(c.at[2]) % 180, names: c.r.names, id: c.r.ways[0].id, off: Math.round(c.off), deck: !!c.deck, fits: c.r.names.length > 0 && c.r.ways.every(w => { const s = shown(w.t); return !s.length || L.named(s, b.over) && (!front || s.some(n => L.FRONT.test(plain(n)))); }), len: c.len && Math.round(c.len), score: +c.score.toFixed(1) }) }); };
   if (!best) return answer('none', R.length ? 'every road there runs beneath a bridge or is the one crossed' : 'no road on the map there');
   const apart = (c, d) => Math.hypot((c.at[0] - d.at[0]) * KY, (c.at[1] - d.at[1]) * kx(c.at[0]));
   const beside = c => c.r !== best.r && turn(c.at[2], best.at[2]) < 25 && c.r.names.some(n => best.r.names.includes(n)) && apart(c, best) < 60;      // the other half of a divided road
@@ -107,7 +107,7 @@ function match(b, ways) {
   }
   // the numbers contradict each other. An interstate is always listed as one: closing it for the bridge of another road would be the worst mistake (US 20 in Illinois, whose point is on I-294)
   const mine = L.numbers(over), its = L.numbers(best.r.names.join(' / '));
-  if (best.r.names.some(n => /^I \d+$/.test(n)) && !/\bI(NTERSTATE|H|R|S)? ?0*\d/.test(over)) { const own = all.find(c => c.deck && c.off <= 60 && c.r.ways.some(w => fit(w.t))); return own ? answer('doubt', 'its name, on a bridge beside an interstate', own) : mine.length || /\d/.test(over) ? answer('none', 'an interstate there, which the list doesn’t name') : answer('doubt', 'an interstate there, which the list doesn’t name', best); }
+  if (best.r.names.some(n => /^I \d+$/.test(n)) && (front || !/\bI(NTERSTATE|H|R|S)? ?0*\d/.test(over))) { const own = all.find(c => c.deck && c.off <= 60 && c.r.ways.some(w => fit(w.t)) && !c.r.names.some(n => /^I \d+$/.test(n))); return own ? answer('doubt', 'its name, on a bridge beside an interstate', own) : mine.length || /\d/.test(over) ? answer('none', 'an interstate there, which the list doesn’t name') : answer('doubt', 'an interstate there, which the list doesn’t name', best); }
   if (its.length && mine.some(n => /^(I|US)/.test(n)) && !mine.some(n => its.includes(n))) return answer('doubt', 'the road there has another number', best);
   // no name that fits: the place has to be plain
   // the list gives a street's name, the map gives that road another one

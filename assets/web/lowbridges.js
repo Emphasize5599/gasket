@@ -84,6 +84,8 @@
 
   // meters from the listed point: ON = certainly this bridge if the name fits too, NEAR = it can still be, SPOT = no other bridge fits in there
   var ON = 15, NEAR = 30, SPOT = 8, WATER = /\b(RIVER|RIV|RVR|CREEK|CRK|BROOK|BRK|BRANCH|RUN|FORK|BAYOU|LAKE|CANAL|POND|STREAM|SLOUGH|DITCH|DRAIN|KILL|WASH|BAY|INLET|SWAMP)\b/, PART = /\b(OLD|SERVICE|SVC|FRONTAGE|FRTG|(ON|OFF)? ?RAMPS?|OFFRP|ONRP|RP|CONN|CONNECTOR|CONNCTR|CNNCTR)\b/;
+  // a road beside a highway: IH 20 NFR, IH 610 NBFR. FR 148 is a forest road
+  var FRONT = /\b(SERVICE|SERV|SVC|FRONTAGE|FRTG|FRNTG|FEEDER|(?:[NSEW]B?)? ?FR(?! ?\d))\b/, BIG = /^I \d+$/;
   var OVER = /\b(CRK|CEEK|CR(?! ?\d)|CK|SPRINGS?|CHANNEL|OFLO|OVRFL|IRRIGATION|TRIB\w*|DRAINAGE|DRAW|GULCH|COULEE|LAGOON|LATERAL|RELIEF|OVERFLOW|SLU|PRONG|LICK|DAM|RR|RAILROAD|RAILWAY|RWY|BNSF|CSXT?|UPRR|NSRR|AMTRAK)\b/;      // beneath, and not a road either
   /**
    * A bridge with low framing above its own deck: does the route go over it? -> null (no), or {bridge, d, offM, sure, likely};
@@ -103,7 +105,8 @@
     var half = Math.min(b.lenM / 2, 100), close = p.off <= 40 + Math.min(half, 60), hit = { bridge: b, d: p.d, offM: Math.round(p.off) };
     if (!pieces) return close ? hit : null;
     // OLD US 50 isn't US 50, and a ramp of I-84 isn't I-84
-    function carries(names) { return named(names.concat(names.map(function (n) { return plain(n).replace(/\b(COVERED )?BRIDGE\b/, ''); })), b.over) && (!PART.test(plain(b.over)) || names.some(function (n) { return PART.test(plain(n)); })); }
+    var front = FRONT.test(plain(b.over)); function onBig(names) { return front && names.some(function (n) { return BIG.test(n); }); }      // on the interstate, not on the road beside it
+    function carries(names) { return !onBig(names) && named(names.concat(names.map(function (n) { return plain(n).replace(/\b(COVERED )?BRIDGE\b/, ''); })), b.over) && (!PART.test(plain(b.over)) && !front || names.some(function (n) { return PART.test(plain(n)) || FRONT.test(plain(n)); })); }
     function gap(r) { return Math.max(0, r.from - p.d, p.d - r.to); }
     var run = null, runs = [], here; pieces.forEach(function (x) {      // a bridge can be several pieces of road
       if (!x.bridge) { run = null; return; } if (!run) runs.push(run = { from: x.from, names: [], twoWay: true });
@@ -113,7 +116,7 @@
     here = run ? run.names : (pieces.find(function (x) { return x.to >= p.d; }) || pieces[pieces.length - 1]).names || [];
     var m = b.map, q = m && (m.sure ? p : passes(line, m, p.d)), on = q && turn(way(line, q.d), m.brg) <= 35;
     // the same road as on the map: a name in common, or none on both
-    function same(names) { return m.names && !m.names.length ? !names.length : named(names, (m.names || []).join(' / ')) || !m.names && carries(names); }
+    function same(names) { return !onBig(names) && (m.names && !m.names.length ? !names.length : named(names, (m.names || []).join(' / ')) || !m.names && carries(names)); }
     if (q) {
       var at = pieces.find(function (x) { return x.to >= q.d; }) || pieces[pieces.length - 1], there = run && m.sure ? run.names : at.names || [], mine = same(there) || carries(there);
       if (on && mine && q.off <= ON && !(q.d <= 1 || q.d >= line.length - 1)) {
@@ -192,6 +195,6 @@
     return a === n && n ? 'drives across ' + (n === 1 ? 'a bridge' : n + ' bridges') + ' with low framing' : a ? 'goes under or across ' + n + ' low bridges' : 'goes under ' + (n === 1 ? 'a low bridge' : n + ' low bridges');
   }
 
-  var api = { open: open, near: near, check: check, crossing: crossing, mapped: mapped, place: place, passes: passes, numbers: function (s) { return numbers(plain(s)); }, named: named, numbers: function (s) { return numbers(plain(s)); }, height: height, label: label, room: room, meets: meets };
+  var api = { open: open, near: near, check: check, crossing: crossing, mapped: mapped, place: place, passes: passes, numbers: function (s) { return numbers(plain(s)); }, named: named, FRONT: FRONT, height: height, label: label, room: room, meets: meets };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LowBridges = api;
 })(typeof window === 'undefined' ? globalThis : window);

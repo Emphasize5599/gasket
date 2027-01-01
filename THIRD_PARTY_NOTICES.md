@@ -585,7 +585,7 @@ SOFTWARE.
 
 ## Where listed bridges are on the map (truck routes)
 
-The parts `map` and `acrossMap` in `assets/web/bridgeweights-data.js`, `lowbridges-data.js` and `closedbridges-data.js`, and `tools/bridge-map.json`: the place, direction and road name of listed bridges on the map. © OpenStreetMap contributors, read 2026-12-31 through Overpass (https://overpass-api.de) and QLever (https://qlever.dev). These parts are a database made from OpenStreetMap, available under the Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. The rest of those files isn't from it.
+The parts `map` and `acrossMap` in `assets/web/bridgeweights-data.js`, `lowbridges-data.js` and `closedbridges-data.js`, and `tools/bridge-map.json`: the place, direction and road name of listed bridges on the map. © OpenStreetMap contributors, read 2026-12-31 and 2027-01-01 through Overpass (https://overpass-api.de) and QLever (https://qlever.dev). These parts are a database made from OpenStreetMap, available under the Open Database License 1.0: https://opendatacommons.org/licenses/odbl/1-0/. The rest of those files isn't from it.
 
 ## US National Bridge Inventory (low bridges)
 
