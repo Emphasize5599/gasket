@@ -1,0 +1,21 @@
+name: Road data probe (temporary)
+on:
+  push:
+    branches: [updates/rail-from-map]
+    paths: ['.github/workflows/road-data-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool time >/dev/null; osmium --version | head -1; free -g
+      - run: |
+          bash tools/geofabrik.sh north-america/us/illinois /tmp/m.osm.pbf; ls -l /tmp/m.osm.pbf
+          /usr/bin/time -v node tools/rail-from-map.js /tmp/r /tmp/m.osm.pbf il 2>&1 | grep -v "^\s*\(Average\|Page size\|Signals\|Socket\|Swaps\)"; ls -l /tmp/r
+      - uses: actions/upload-artifact@v4
+        with: { name: probe, path: /tmp/r, retention-days: 1 }

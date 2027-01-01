@@ -35,7 +35,7 @@ jobs:
   make:
     if: github.event_name == 'workflow_dispatch' || (vars.ROAD_DATA == 'on' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350      # one map download took 45 minutes on 2027-01-01
     outputs:
       held: ${{ steps.make.outputs.held }}
     env:

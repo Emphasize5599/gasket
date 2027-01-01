@@ -288,6 +288,20 @@ City centers are the hard case. Chicago - Cleveland starts under the "L", and no
 
 ## Rebuilding the list
 
+### From a map file
+
+This is how the monthly job does it (`.github/workflows/road-data.yml`), and it asks no query server:
+
+1. `tools/geofabrik.sh north-america/us us.osm.pbf`, and the same for `north-america/canada` (bridges on the border).
+2. `node tools/rail-from-map.js cacheDir us.osm.pbf us`, then with `canada`. Needs osmium-tool. It takes the railroad bridges and all roads out of the map, and keeps each road that crosses a bridge, with the same kinds and the same box as the query.
+3. `node tools/gen-rail-bridges.js cacheDir --map` applies the same rules as ever. `--map` makes it stop rather than ask the query server.
+
+@@COST@@
+
+### With the query server
+
+Only by hand from a PC. It refused GitHub on 2027-01-01 (403): if it refuses you too, stop and use a map file.
+
 `node tools/gen-rail-bridges.js cacheDir`: minutes, or over an hour when the query server makes it wait. QLever allows 600 seconds of query time an hour (seen on 2026-12-31). Our PC and GitHub were counted as one user then, probably together with others: a rebuild that used 3 minutes itself was told four times that the 10 were used up, and took 24 minutes. The script stops at 480 seconds an hour, waits as long as the server asks (two hours in all at most) and
 keeps every download. Look at the freeway percentages after a rebuild: a jump means another state has the Chicago habit.
 

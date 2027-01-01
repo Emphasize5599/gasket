@@ -135,7 +135,8 @@ The bridge lists used to change only with a new app, and the truck bans only wit
 | List | Made again | From |
 | --- | --- | --- |
 | Weight limits | Monday to Saturday, and Sunday | the states' own lists, the federal file |
-| Railroad bridges, low bridges | Sundays | OpenStreetMap, the states with height lists, the federal file |
+| Low bridges | Sundays | the federal file |
+| Railroad bridges | the 3rd of the month, from the same map download as the truck bans (docs/RAIL_BRIDGES.md, "From a map file") | OpenStreetMap, the states with height lists, the federal file |
 | Closed bridges | by hand, once a year | the federal files per state (docs/CLOSED_BRIDGES.md). A list in a newer app also goes out to older apps |
 | Truck bans on the Umbrel's map | the 3rd of the month | OpenStreetMap, and `tools/valhalla-sourced-limits.json` |
 
@@ -200,6 +201,7 @@ It looks once a day and keeps a new list in its data folder. It puts it in when 
 | B9 | The Umbrel's bans are not used by the app to judge saved routes. A new ban shows when routes are found again. | not done |
 | B10 | GitHub is trusted: whoever can write to the repository can change the lists. The checksum guards against damage, not against that. | `ROAD_DATA` address |
 | B11 | An Arkansas bridge that the state has closed keeps its last posted tons, until the yearly list of closed bridges has it. Otherwise a closed bridge would hold back less than a posted one. The other states' lists leave closed bridges out. | `AR` in tools/gen-bridge-weights.js |
+| B13 | The railroad list may be a month old. Its heights change slowly, and the weekly run only brought 9 days of small changes. A month of them can go over the 60 that pass unseen: then it waits for a look. | `cron` in the workflow; `looser` in `LISTS.rail` |
 | B12 | While one of a state's two lists is down, a new bridge in the other one waits. It may be one that the missing list knows better. | `hadAny` in `build`, the same file |
 
 ### Tried on the real sources (2026-12-31)
@@ -217,6 +219,7 @@ Each list was made again from its sources and compared with the one in the app. 
 - **Two servers refused a good question once each** (the federal one and Missouri's). All of them are asked up to five times now. A state that stays down keeps its last heights.
 - **Pennsylvania's and Wisconsin's servers don't answer some of GitHub's machines** (2026-12-31). Of eight machines at once, each server left one without any answer and served the other seven immediately; the certificates are fine. It looks like a firewall that drops some addresses, which we can't see from outside. Nothing is done to get around it: that run keeps the state's last good limits, says so and is marked failed, and the next run usually has another address.
 - **Trial on GitHub, weight limits:** 5 less strict, 4 new, none of them false; Wisconsin was down in it. Three limits are really gone at the source (MN 90408, ND Douglas Creek, IL Farrell Road). The two in Rhode Island only warn now, because a second bridge without a limit stands beside each.
+- **The OpenStreetMap query server refused GitHub** (2027-01-01: "403 Forbidden", from its web server, not from the query engine). Its pages say nothing about automated use. We take it as a no: the scheduled job never asks it again, and takes the railroad bridges out of a map file instead. The log doesn't show which of the three questions was refused.
 - A height found by hand whose bridge is gone from OpenStreetMap no longer stops the list. The report names it.
 
 ## 3. The map itself: a monthly refresh (designed, not built)
