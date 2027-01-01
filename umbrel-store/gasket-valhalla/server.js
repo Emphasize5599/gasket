@@ -268,7 +268,7 @@ function createApp(options) {
     const n = readJson(NEWS) || {}; if (!o.lists || s.looking || s.closing || Date.now() - (n.at || 0) < o.listMs && (n.at || 0) <= Date.now()) return;
     s.looking = true;
     try {
-      const get = async (f, most) => { const r = await fetch(o.lists + f, { redirect: 'error', headers: { 'User-Agent': 'gasket-valhalla' }, signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const all = []; let size = 0; for await (const c of r.body) { size += c.length; if (size > most) throw new Error('larger than it should be'); all.push(c); } return Buffer.concat(all); };
+      const get = async (f, most) => { const r = await fetch(o.lists + f, { redirect: 'error', headers: { 'User-Agent': 'gasket-valhalla' }, signal: AbortSignal.timeout(60000) }); if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { none: r.status === 404 && f === 'manifest.json' }); const all = []; let size = 0; for await (const c of r.body) { size += c.length; if (size > most) throw new Error('larger than it should be'); all.push(c); } return Buffer.concat(all); };
       const m = JSON.parse(await get('manifest.json', 1e6)), e = m.format === 1 && m.lists && m.lists.bans;
       if (!e || e.format !== 1) { if (m.format === 1 && !e && n.v) { fs.rmSync(NEWER, { force: true }); writeJson(NEWS, { at: Date.now() }); } else writeJson(NEWS, Object.assign(n, { at: Date.now(), error: null })); return; }
       if (e.v !== n.v || e.sha256 !== n.sha256) {
@@ -279,6 +279,7 @@ function createApp(options) {
       }
       writeJson(NEWS, { at: Date.now(), v: e.v, sha256: e.sha256, bad: n.bad });
     } catch (x) {
+      if (x.none && !n.v) { writeJson(NEWS, { at: Date.now(), none: true }); return; }      // nothing has been published yet: not a fault
       console.error('Newer truck bans could not be looked for:', x.message);
       // again in an hour
       writeJson(NEWS, Object.assign(n, { at: Date.now() - o.listMs + Math.min(3600000, o.listMs), error: x.message }));
@@ -644,7 +645,7 @@ function createApp(options) {
   function localStatus() {
     const n = system(), news = readJson(NEWS) || {};
     return Object.assign(publicStatus(), {
-      banNews: o.lists ? { looked: news.sha256 && !news.error ? new Date(news.at).toISOString() : null, error: news.error || null } : null,
+      banNews: o.lists ? { looked: news.sha256 && !news.error ? new Date(news.at).toISOString() : null, error: news.error || null, none: !!news.none } : null,
       system: n, current: s.current && { id: s.current.area, needsReinstall: !!outdated(), name: s.current.name, mapBytes: s.current.mapBytes, builtAt: s.current.builtAt, measured: s.current.measured },
       serviceError: s.current && !s.ready ? s.serviceError : null,
       failed: s.job && s.job.state === 'failed' ? { name: s.job.name, error: s.job.error, stopped: !!s.job.stopped } : null,
