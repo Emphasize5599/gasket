@@ -158,6 +158,10 @@ The corrections kept by hand (`tools/bridge-updates.json`, `bridge-roads.json`, 
 
 The branch `road-data`: `manifest.json`, one file per list, and `report.md`. The manifest has each list's version (day and a number, so newer is bigger), format, size, sha256, number of rows and date, and the places that became stricter with each version. A branch rather than files on a release, because one commit replaces everything at once, older versions stay in its history, and the address doesn't redirect.
 
+### Where the bridges are on the map
+
+Weight limits, low framing and closed bridges carry each bridge's place on the map (docs/BRIDGE_MAP.md). The job takes them from `tools/bridge-map.json` and looks up at most 400 new bridges a run at overpass-api.de. Without an answer a new bridge goes out without a match and works as before. Matches are an extra part of a list, so the format stays 1 and older apps read it too.
+
 ### What keeps a bad list out
 
 - **A source that is down, gives an empty list, or only part of it:** it counts as unchanged. For weight limits its last good rows take its place before the lists are joined, so nothing else changes around them, and that state gets no new rows from the federal file or from its second list until the source is back. A source that fails is asked five times over two minutes, and the same again after all the others.

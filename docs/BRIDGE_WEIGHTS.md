@@ -120,7 +120,7 @@ To take one out again: `on: false` in the generator, and run it.
 
 **Alabama, Louisiana and Virginia against the 2026 federal file.** Louisiana: the file has tons for 946 bridges, but they don't fit the signs (44 to 54 tons where the sign says 10-15 or 15-25), so only the state's tons are used. Virginia: other states use the same bridge numbers; of 93 bridges that seem to have tons, only 21 have a number of their own. Where VDOT and the file both have tons, 3 of 11 differ. VDOT's are used. 463 of VDOT's posted bridges are marked posted in the file too, without ordinary tons; 346 are marked open there, and VDOT's limit stays. Alabama: only one federal limit fits a bridge of ours (LIDAR RD, 5 tons); it is used next to the state's.
 
-**Left out:** OpenStreetMap was only used to measure: its license would cover the whole list, and the router already obeys its limits.
+**Left out:** weight limits from OpenStreetMap: the router already obeys them. Where a listed bridge is on the map does come from there, as a separate part with its own license ([BRIDGE_MAP.md](BRIDGE_MAP.md)).
 
 No state list with tons found (the federal file has some for a few of them): see the table of all states in [BRIDGE_SOURCES.md](BRIDGE_SOURCES.md).
 
