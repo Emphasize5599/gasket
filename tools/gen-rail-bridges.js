@@ -15,9 +15,24 @@ const kept = async (f, get) => { if (!fs.existsSync(file(f))) { let x; try { x =
 const json = async (u, q) => { for (let i = 0; ; i++) try { const r = await fetch(u + '?' + new URLSearchParams(q), { headers: UA, signal: AbortSignal.timeout(60000) }), j = await r.json(); if (j.error) throw Error(new URL(u).host + ' ' + JSON.stringify(j.error)); return j; } catch (e) { if (i > 3) throw e; await wait(5000 * (i + 1)); } };
 async function arc(u, where, fields, geometry) { const out = []; for (let at = 0; ;) { const j = await json(u + '/query', { f: 'json', where, outFields: fields, returnGeometry: !!geometry, outSR: 4326, orderByFields: fields.split(',')[0], resultOffset: at, resultRecordCount: 1000 }); out.push(...j.features.map(f => geometry ? { ...f.attributes, _g: f.geometry } : f.attributes)); at += j.features.length; if (!j.features.length || !j.exceededTransferLimit && j.features.length < 1000) return out; } }
 
-// QLever allows about 30 s of query time a minute per address: one big query, then small ones 20 s apart
+// QLever allows 600 s of query time an hour per address (its own words, 2026-12-31), and says how long to wait once that is used up.
+// That account ("auto-...") was the same for a PC and for GitHub, and fuller than our own questions make it, so others share it.
+// So: count our own time and stop at 480 s an hour, wait as long as it says, and give up after two hours of waiting in all.
 const PRE = 'PREFIX geo: <http://www.opengis.net/ont/geosparql#>\nPREFIX osmkey: <https://www.openstreetmap.org/wiki/Key:>\nPREFIX geof: <http://www.opengis.net/def/function/geosparql/>\nPREFIX s: <https://qlever.cs.uni-freiburg.de/spatialSearch/>\n';
-async function ask(q) { for (let i = 0; ; i++) { const r = await fetch('https://qlever.dev/api/osm-planet', { method: 'POST', headers: { ...UA, 'Content-Type': 'application/sparql-query', Accept: 'text/tab-separated-values' }, body: PRE + q, signal: AbortSignal.timeout(170000) }), t = await r.text(); if (r.ok) return t; if (r.status !== 429 || i > 5) throw Error(r.status + ' ' + t.slice(0, 300)); await wait(65000); } }
+const used = []; let waited = 0;
+/** ms to wait before the next question: used = [when it ended, how long it took], both ms. */
+function pause(used, now, most = 480000, hour = 3600000) { let sum = used.reduce((s, [at, ms]) => s + (now - at < hour ? ms : 0), 0), until = now; for (const [at, ms] of used) { if (sum < most) break; if (now - at < hour) { sum -= ms; until = at + hour; } } return until - now; }
+/** What a 429 asks for, in ms, or null: "Please retry in 258s". */
+const retryIn = (text, header) => { const m = /retry in (\d+(?:\.\d+)?) ?s/i.exec(text), s = m ? +m[1] : /^\d+$/.test(header || '') ? +header : null; return s == null ? null : (s + 5) * 1000; };
+async function ask(q) {
+  const rest = async (ms, why) => { waited += ms; if (waited > 7200000) throw Error('OpenStreetMap query server: two hours of waiting are used up (' + why + ')'); if (ms > 30000) console.log('waiting', Math.round(ms / 1000), 's:', why); await wait(ms); };
+  for (let i = 0, lost = 0; ; i++) {
+    const p = pause(used, Date.now()); if (p > 0) await rest(p, 'our own share of the hour is used');
+    const from = Date.now(); let r, t; try { r = await fetch('https://qlever.dev/api/osm-planet', { method: 'POST', headers: { ...UA, 'Content-Type': 'application/sparql-query', Accept: 'text/tab-separated-values' }, body: PRE + q, signal: AbortSignal.timeout(170000) }); t = await r.text(); } catch (e) { used.push([Date.now(), Date.now() - from]); if (++lost > 2) throw e; await rest(60000, 'no answer, ' + e.message); continue; }
+    if (r.status === 429) { if (i > 20) throw Error(r.status + ' ' + t.slice(0, 300)); await rest(retryIn(t, r.headers.get('retry-after')) || 65000, 'the server asks for it'); continue; }
+    used.push([Date.now(), Date.now() - from]); console.log('query', Math.round((Date.now() - from) / 1000), 's'); if (r.ok) return t; throw Error(r.status + ' ' + t.slice(0, 300));
+  }
+}
 const BOX = 'BIND(geof:centroid(?g) AS ?c) FILTER(geof:longitude(?c)>-141 && geof:longitude(?c)<-52 && geof:latitude(?c)>24 && geof:latitude(?c)<70)';
 const RAIL = 'VALUES ?k { "rail" "light_rail" "subway" "narrow_gauge" "tram" "disused" "abandoned" "preserved" "construction" }', ROAD = 'VALUES ?hw { "motorway" "motorway_link" "trunk" "trunk_link" "primary" "primary_link" "secondary" "secondary_link" "tertiary" "tertiary_link" "unclassified" "residential" "living_street" "service" "road" }';
 const way = u => +(/way\/(\d+)/.exec(u || '') || [])[1] || 0, text = s => s.replace(/^"/, '').replace(/"(@[\w-]+|\^\^.*)?$/, ''), tsv = f => fs.readFileSync(file(f), 'utf8').split('\n').slice(1).filter(Boolean).map(l => l.split('\t'));
@@ -131,7 +146,7 @@ function build() {
 const clean = (s, n) => String(s || '').replace(/[|~\\'"\s]+/g, ' ').trim().slice(0, n), MAX = 460;
 const tenths = v => Math.floor(v / 0.254 + 1e-6).toString(36);      // tenths of an inch, so posted feet and inches stay exact
 function pack(list, row) { let la = 0; return list.map(b => ({ ...b, a: Math.round(b.lat * 1e5), o: Math.round(b.lng * 1e5) })).sort((a, b) => a.a - b.a || a.o - b.o).map(b => { const s = [(b.a - la).toString(36), b.o.toString(36), ...row(b)].join('|'); la = b.a; return s; }).join('~'); }
-module.exports = { cm, crossings, build, read, refs };
+module.exports = { cm, crossings, build, read, refs, pause, retryIn };
 if (require.main === module) (async () => {
   if (!dir) throw Error('Give a directory for the downloads'); fs.mkdirSync(dir, { recursive: true });
   await download(); const { osm, us, states, fra, drop, crossings } = build(), date = fs.statSync(file('pairs.tsv')).mtime.toISOString().slice(0, 10), has = new Set(states.map(s => s.b));

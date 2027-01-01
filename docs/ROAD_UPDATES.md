@@ -160,7 +160,7 @@ The branch `road-data`: `manifest.json`, one file per list, and `report.md`. The
 
 ### What keeps a bad list out
 
-- **A source that is down, or gives an empty list:** its last good rows stay; the others are updated.
+- **A source that is down, gives an empty list, or only part of it:** it counts as unchanged. For weight limits its last good rows take its place before the lists are joined, so nothing else changes around them, and that state gets no new rows from the federal file or from its second list until the source is back. A source that fails is asked five times over two minutes, and the same again after all the others.
 - **A state with over 10% fewer rows than before** (and more than 3): its old rows stay.
 - **Held for a person:** more than 15 weight limits, 60 railroad bridges, 5 low bridges or 400 truck bans raised, removed or turned into warnings at once; or more than 5% (weights), 3% (railroad) or 2% (low) of all rows changed. The last good list stays published.
 - The run is marked failed when something is held or a source was down, so GitHub sends its usual mail. Its summary page lists each bridge with place, old and new limit, and the words to let it through.
@@ -199,6 +199,8 @@ It looks once a day and keeps a new list in its data folder. It puts it in when 
 | B8 | A saved route is told only about limits that became stricter, not about ones raised. | `put`, `spots` |
 | B9 | The Umbrel's bans are not used by the app to judge saved routes. A new ban shows when routes are found again. | not done |
 | B10 | GitHub is trusted: whoever can write to the repository can change the lists. The checksum guards against damage, not against that. | `ROAD_DATA` address |
+| B11 | An Arkansas bridge that the state has closed keeps its last posted tons, until the yearly list of closed bridges has it. Otherwise a closed bridge would hold back less than a posted one. The other states' lists leave closed bridges out. | `AR` in tools/gen-bridge-weights.js |
+| B12 | While one of a state's two lists is down, a new bridge in the other one waits. It may be one that the missing list knows better. | `hadAny` in `build`, the same file |
 
 ### Tried on the real sources (2026-12-31)
 
@@ -213,6 +215,8 @@ Each list was made again from its sources and compared with the one in the app. 
 
 - **A fault in the railroad list, corrected here** (`refs` in `tools/gen-rail-bridges.js`): a road with two numbers, such as I-30 and US 67, came as two answers in any order and only the last was kept. So 248 bridges on interstates aren't marked as such in the app's list. The route's own road names usually make up for it. The list in the app wasn't changed: the first published one brings the correction, after `accept` = `rail:` and the number in the report.
 - **Two servers refused a good question once each** (the federal one and Missouri's). All of them are asked up to five times now. A state that stays down keeps its last heights.
+- **Pennsylvania's and Wisconsin's servers don't answer some of GitHub's machines** (2026-12-31). Of eight machines at once, each server left one without any answer and served the other seven immediately; the certificates are fine. It looks like a firewall that drops some addresses, which we can't see from outside. Nothing is done to get around it: that run keeps the state's last good limits, says so and is marked failed, and the next run usually has another address.
+- **Trial on GitHub, weight limits:** 5 less strict, 4 new, none of them false; Wisconsin was down in it. Three limits are really gone at the source (MN 90408, ND Douglas Creek, IL Farrell Road). The two in Rhode Island only warn now, because a second bridge without a limit stands beside each.
 - A height found by hand whose bridge is gone from OpenStreetMap no longer stops the list. The report names it.
 
 ## 3. The map itself: a monthly refresh (designed, not built)
