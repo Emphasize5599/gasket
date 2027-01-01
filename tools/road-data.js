@@ -111,8 +111,17 @@ function check(out) {
   for (const [k, e] of Object.entries(m.lists)) { const b = fs.readFileSync(path.join(out, e.file)); if (b.length !== e.bytes || sha(b) !== e.sha256) throw Error(e.file + ' isn’t what the manifest says'); names.add(e.file); if (LISTS[k] && Object.keys(LISTS[k].parts).reduce((n, p) => n + rows(JSON.parse(b), LISTS[k], p).length, 0) !== e.rows) throw Error(e.file + ' has another number of rows'); }
   fs.readdirSync(out).filter(f => !names.has(f)).forEach(f => fs.rmSync(path.join(out, f), { recursive: true })); return m;
 }
+// where the bridges are on the map (docs/BRIDGE_MAP.md): goes by row number, so it is put in after everything else
+const MAP = require('./gen-bridge-map.js'); let found;
+/** Matches that changed count as changes too; one that was certain and isn't any more holds the rig back less. A list from before there were any isn't compared. */
+function moved(key, old, now, x) {
+  const L = LISTS[key], all = d => { const o = new Map(); for (const [part, field] of key === 'weights' ? [[['text', 'rated'], 'map']] : key === 'low' ? [[['text'], 'map'], [['across'], 'acrossMap']] : [[['text'], 'map']]) { if (d[field] == null) return null; const R = part.flatMap(p => rows(d, L, p).map(r => [p, r])); let i = 0; d[field].split('~').filter(Boolean).forEach(s => { const p = s.split('|'); i += parseInt(p[0], 36); const [q, r] = R[i]; o.set([r.la, r.ln, L.parts[q].name(r.r)].join('|'), { part: q, r, say: p.slice(1).join(' '), sure: p[5] !== 'd' }); }); } return o; };
+  if (key === 'rail') return x; const a = all(old), b = all(now); if (!a || !b) return x; const still = new Set(Object.keys(L.parts).flatMap(p => rows(now, L, p).map(r => [r.la, r.ln, L.parts[p].name(r.r)].join('|'))));
+  for (const k of new Set([...a.keys(), ...b.keys()])) { const p = a.get(k), q = b.get(k); if (p && q && p.say === q.say || !still.has(k)) continue; const e = p || q; x[p && p.sure && !(q && q.sure) ? 'looser' : 'other'].push({ part: e.part, la: e.r.la, ln: e.r.ln, name: L.parts[e.part].name(e.r.r), was: p ? 'place on the map ' + (p.sure ? 'known' : 'doubtful') : 'no place on the map', now: q ? 'place on the map ' + (q.sure ? 'known' : 'doubtful') : 'no place on the map', to: [e.r.la, e.r.ln] }); }
+  x.count = x.added.length + x.looser.length + x.tighter.length + x.other.length; return x;
+}
 /** One list through guard, comparison and decision. old: the published list, or the app's own. */
-function step(key, old, fresh, accept) { const L = LISTS[key], g = guard(old, fresh, L), x = diff(old, g.d, L), v = decide(x, L, accept); return { d: g.d, x, v, report: said(key, L, x, v, g.kept), rows: Object.keys(L.parts).reduce((n, p) => n + rows(g.d, L, p).length, 0) }; }
+function step(key, old, fresh, accept) { const L = LISTS[key], g = guard(old, fresh, L), x = (MAP.attach(key, g.d, found), moved(key, old, g.d, diff(old, g.d, L))), v = decide(x, L, accept); return { d: g.d, x, v, report: said(key, L, x, v, g.kept), rows: Object.keys(L.parts).reduce((n, p) => n + rows(g.d, L, p).length, 0) }; }
 
 // ---------- making a list again ----------
 /** Runs a generator on a copy of the repo's tools, so a failed run never leaves half a list in the app. */
@@ -136,6 +145,7 @@ function make(key, cache, old) {
   } else if (key === 'low') run(['tools/gen-low-bridges.js', path.join(dir, 'nbi.json')]);
   else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir, '--partly', '--map']).split('\n').forEach(l => { if (/^(query|waiting) /.test(l)) console.log(l); if (l.startsWith('NOT READ ')) notes.push('State heights could not be read, the last ones stay: ' + l.slice(9)); if (l.startsWith('NOT USED ')) notes.push('Look at ' + l.slice(9)); });
   else throw Error('made by hand once a year (docs/ROAD_UPDATES.md)');
+  if (key !== 'rail') try { const f = path.join(dir, 'map-new.json'); run(['tools/gen-bridge-map.js', '--missing=' + key + ',' + f], 60 * 60000); if (fs.existsSync(f)) { found = new Map(MAP.read()); JSON.parse(fs.readFileSync(f, 'utf8')).forEach(x => found.set(x[0], x)); } } catch (e) { console.log('New bridges could not be looked up on the map: ' + e.message); }      // they go without a match until it answers
   return { d: require(path.join(box, 'assets/web', L.file)), notes };
 }
 function flags() { return Object.fromEntries(process.argv.slice(3).map(a => /^--([a-z]+)=(.*)$/.exec(a)).filter(Boolean).map(m => [m[1], m[2]])); }
@@ -144,7 +154,7 @@ const accepts = s => Object.fromEntries(String(s || '').split(',').map(x => /^\s
 function build(f) {
   const out = path.resolve(f.out), m = start(out, f.prev && path.resolve(f.prev)), today = new Date().toISOString().slice(0, 10), ok = accepts(f.accept), report = [], cache = path.resolve(f.cache || path.join(out, '../road-data-cache')), base = baseVersions(); let held = false;
   for (const key of (f.lists || 'weights,low,rail,closed').split(',')) {
-    const L = LISTS[key]; if (!L) throw Error('No such list: ' + key); const pub = m.lists[key], own = base[key] || { v: 0 }, old = pub && pub.v >= own.v && pub.format === L.format ? JSON.parse(fs.readFileSync(path.join(out, pub.file), 'utf8')) : bundled(L); let fresh;
+    found = undefined; const L = LISTS[key]; if (!L) throw Error('No such list: ' + key); const pub = m.lists[key], own = base[key] || { v: 0 }, old = pub && pub.v >= own.v && pub.format === L.format ? JSON.parse(fs.readFileSync(path.join(out, pub.file), 'utf8')) : bundled(L); let fresh;
     try { if (key === 'closed') fresh = { d: bundled(L), notes: [] }; else fresh = make(key, cache, old); } catch (e) { report.push('## ' + L.say + ': could not be made, the last good list stays\n\n- ' + e.message + '\n'); held = true; continue; }
     // the app's own closed bridges are made by hand: a newer app's list goes out to older apps
     const s = step(key, old, fresh.d, key === 'closed' ? Infinity : ok[key]); report.push(s.report + fresh.notes.map(n => '- ' + n + '\n').join('')); if (fresh.notes.length) held = true;

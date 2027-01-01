@@ -90,7 +90,7 @@ Only when the route goes over that bridge. Limits are at the top of `crossing()`
 
 ## Measured
 
-**Positions.** 678 of the kept bridges compared with OpenStreetMap (measurement only; nothing from it is in the app). Listed
+**Positions.** 678 of the kept bridges compared with OpenStreetMap (a measurement; since then each bridge is matched to its road on the map, [BRIDGE_MAP.md](BRIDGE_MAP.md)). Listed
 point to the nearest mapped bridge: half within 3 m, 90% within 17 m, 95% within 26 m. Driving over the best-fitting road there:
 434 sure, 130 probable, 76 unsure, 38 nothing (32 of the 38 have no mapped bridge near). Never "sure" on a road without a
 mapped bridge. Of 197 certain framed ones: 139 sure, 18 probable, 30 unsure, 10 nothing (none of the 10 has a mapped bridge).

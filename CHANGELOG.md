@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.701 — 2027-01-01
+
+- Bridges with a weight limit, closed bridges and bridges with low framing are now at their real place on the map. 10,904 of the 12,734 listed bridges were matched with certainty. Before, a listed point could be up to 150 m off, so some bridges were crossed without a word.
+- Where the match is certain, the route goes around a bridge your rig is too heavy or too tall for. Where it's doubtful, you get a warning instead.
+- Railroad bridges where the road bends right at the tracks, or where the map has no name for the road, are no longer missed.
+- Fixed: a trip was refused for a low bridge when the street under it runs in two halves side by side, though there was a way around. An example is Fillmore Street in Amarillo with a 14 ft truck.
+- More road names are recognized when a state cuts them short, such as CRK for Creek or MTN for Mountain.
+- Gasket Truck Routes 0.1.8 no longer shows an error while no newer list of truck bans has been published.
+
 ## 0.0.700 — 2026-12-31
 
 - Truck and bus routes now go around roads that states report closed. The lists are read live from 21 states without a key. 10 more can be read once you save their keys on your companion's Keys page: Texas, Wyoming, Ohio, Colorado, North Carolina, Virginia, New York, Oregon, Michigan and Massachusetts.

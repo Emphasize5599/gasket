@@ -12,6 +12,12 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.701 - Listed bridges at their real place (Truck Routes 0.1.8)
+- Merged bridges/map-match (docs/BRIDGE_MAP.md): tools/bridge-map.json holds each bridge's match and why; to undo one, delete its line and make the lists again. Certain matches decide in lowbridges.js `crossing()`, doubtful ones only add a warning.
+- truckroute.js `without()`: a new route a few meters beside the old one counted as the same route, so a low bridge over a split street ended in a refusal. `info.halves` looks at the other half too. Only for bridges that are too low or too weak, not for unknown railroad heights.
+- Bridge status page: deploy/bridges is https://gasket.sanzone.net/bridges/ with its own web.config. Its status.json isn't in the repo; the owner's PC uploads it while work is running.
+- Not checked at release: the lists had only been replayed on saved routes, not driven on the server with this version. The server run comes next.
+
 ## 0.0.700 - Live road closures, lists without a release (Truck Routes 0.1.7)
 - Merged updates/road-data (docs/ROAD_UPDATES.md: assumptions A1-A21 and B1-B10, how to undo each). Closures: roadfeeds.js (lists), roadclosures.js (rules), roadclosuresui.js (app); native roadList sends a state key only to its own host. The state keys come from the companion (MainActivity.stateKey -> ServerKeys).
 - Lists: .github/workflows/road-data.yml makes them again and publishes to the branch road-data only when the repository variable ROAD_DATA is on. Run it by hand with publish off and read the report first. After changing a bundled bridge list run `node tools/road-data.js base`.

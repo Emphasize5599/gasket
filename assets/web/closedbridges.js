@@ -10,10 +10,10 @@
   var CELL = 0.05, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function low() { return root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null); }
   function open(d) {
-    if (!d || !d.text) return null; var grid = new Map(), list = [], la = 0;
+    if (!d || !d.text) return null; var grid = new Map(), list = [], la = 0, M = d.map ? low().mapped(d.map) : new Map();
     d.text.split('~').forEach(function (s) {
       var p = s.split('|'), m = p[6] ? parseInt(p[6], 36) : null, b = { id: 'c' + list.length, lat: (la += parseInt(p[0], 36)) / 1e5, lng: parseInt(p[1], 36) / 1e5, lenM: +p[2] || 0, under: p[3] || '', over: p[4] || '', kind: p[5] || '', since: m == null ? '' : MONTHS[m % 12] + ' ' + (1900 + Math.floor(m / 12)) };
-      list.push(b); var k = Math.floor(b.lat / CELL) + ',' + Math.floor(b.lng / CELL), l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]);
+      if (M.size) low().place(b, M.get(list.length)); list.push(b); var k = Math.floor(b.lat / CELL) + ',' + Math.floor(b.lng / CELL), l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]);
     });
     return { list: list, grid: grid, date: d.date, source: d.source };
   }

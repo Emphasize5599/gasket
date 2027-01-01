@@ -248,6 +248,12 @@ truck-rail-ui.test.js cover it.
 6. **Departure:** the middle of a leg was settled on the Route step and isn't avoided again, only named. The ways in and out of fuel stops are checked, and so is Google's own line where it differs.
 7. It never says a route is clear of railroad bridges.
 
+**Which road the route is on** (`check` in railbridges.js). The name and the direction at the nearest spot decide. Since 2027-01-01:
+
+- **The road bends at the bridge:** it counts as that road when the route passes within 5 m and is on a road of that name 20 m before and after (East Clearfield Street, Philadelphia). On it on one side only, the route turns the corner there: told as unsure, not avoided.
+- **The nearest spot is a corner of the route,** 5 to 12 m from the bridge, and only one of the two roads runs the bridge's way: unsure, not avoided. The bridge can lie just behind the corner.
+- **Federal crossing list, road without a name on the map:** unsure within 9 m. Not when the list gives a highway's number (the map would have it) or a path, on a ramp, or when the route has a road of that name within 60 m. Other streets nearby that the route doesn't use can't be seen.
+
 ### Assumptions of this part
 
 | # | Assumption | Where to change it |

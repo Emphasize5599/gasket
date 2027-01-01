@@ -2,7 +2,7 @@ manifestVersion: 1
 id: gasket-valhalla
 category: Finance
 name: Gasket Truck Routes
-version: "0.1.7"
+version: "0.1.8"
 tagline: Truck routes for Gasket, worked out on your Umbrel
 icon: https://gasket.sanzone.net/gasket-icon.svg
 description: >-
@@ -19,12 +19,8 @@ support: https://github.com/Emphasize5599/gasket/issues
 port: 8422
 gallery: []
 releaseNotes: >-
-  Newer lists of roads closed to trucks can now reach the map you already
-  have, without a new install. The app looks once a day and adds a new list
-  when nobody has asked for a route for 10 minutes. Routes are off for some
-  seconds while it does. If a list doesn't work on your map, the one that
-  came with the app is used again. Until the first list is published,
-  nothing changes. The page shows when it last looked.
+  The page no longer shows "HTTP 404" while no newer list of truck bans has
+  been published. Nothing else changes, and the map isn't installed again.
 dependencies: []
 path: ""
 defaultUsername: ""
