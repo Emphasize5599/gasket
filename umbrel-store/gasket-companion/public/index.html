@@ -24,6 +24,7 @@
     .token, .addr { font-family: ui-monospace, monospace; font-size: .92rem; word-break: break-all; }
     iframe { width: 100%; height: min(70vh, 42rem); border: 1px solid var(--line); border-radius: 12px; background: #000; }
     .warn { color: #8a4b08; }
+    a { color: var(--accent); }
   </style>
 </head>
 <body>
@@ -52,6 +53,13 @@
       <button type="button" class="quiet" id="rotate">New token</button>
     </div>
     <p class="muted" id="httpsNote"></p>
+    <p class="muted">Anyone with this token can read prices and the keys saved below. If it may have got out, make a new one.</p>
+  </section>
+
+  <section class="card">
+    <h2>Keys</h2>
+    <p>Keep your API keys here and your phone fetches them, so you don’t type them into it.</p>
+    <p><a href="keys">Add or remove keys</a></p>
   </section>
 </main>
 <script>
@@ -107,11 +115,11 @@
   };
   document.getElementById('rotate').onclick = function () {
     if (!confirm('Replace the token? The phone will need the new one.')) return;
-    fetch(base + 'local/rotate-token', { method: 'POST' }).then(tick);
+    fetch(base + 'local/rotate-token', { method: 'POST', headers: { 'X-Gasket': '1' } }).then(tick);
   };
   document.getElementById('signout').onclick = function () {
     if (!confirm('Sign out of Google in this browser? Prices stop until you sign in again.')) return;
-    fetch(base + 'local/sign-out', { method: 'POST' }).then(function () { frame.hidden = true; frame.removeAttribute('src'); tick(); });
+    fetch(base + 'local/sign-out', { method: 'POST', headers: { 'X-Gasket': '1' } }).then(function () { frame.hidden = true; frame.removeAttribute('src'); tick(); });
   };
 })();
 </script>

@@ -12,6 +12,15 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.700 - Live road closures, lists without a release (Truck Routes 0.1.7)
+- Merged updates/road-data (docs/ROAD_UPDATES.md: assumptions A1-A21 and B1-B10, how to undo each). Closures: roadfeeds.js (lists), roadclosures.js (rules), roadclosuresui.js (app); native roadList sends a state key only to its own host. The state keys come from the companion (MainActivity.stateKey -> ServerKeys).
+- Lists: .github/workflows/road-data.yml makes them again and publishes to the branch road-data only when the repository variable ROAD_DATA is on. Run it by hand with publish off and read the report first. After changing a bundled bridge list run `node tools/road-data.js base`.
+- Not checked: no list with a key has been read with a real key; the workflow had not run on GitHub at merge; nothing here was tried on a phone.
+
+## 0.0.699 - Keys on the companion (0.1.23)
+
+Merged companion/server-keys (docs/COMPANION.md "Keys"). Keys live in the companion's /data/keys.json, go to the phone by GET /v1/keys (token, never a web page) and are kept by ServerKeys.java under the Android Keystore. The page only sees ids: `ServerKeys`, `StateKeys.has(id)`; a typed key reads as itself, a fetched one as "@server:id". 0.0.698 was cancelled before it was built, because it dropped the EV credentials. The EV and Weather Underground app credentials are out of the source but stay in the app: build.gradle puts them into BuildConfig.APP_KEYS from the secret GASKET_APP_KEYS or ~/.gasket/app-keys.txt, read by AppKeys.java (order: imported, companion, built in, stored). They remain in git history. The owner's rule: moving keys must not cost any user a feature. tests/no-committed-keys.test.js fails on anything key-like. matchRoute() never leads from a /v1 path to the page or the browser: Umbrel 1.4.2 whitelists by prefix. Bridges: about 4 % of weight-limited bridges are still crossed in silence, because state positions are 8-100 m off and names differ; bridges/map-match matches every listed bridge to its road.
+
 ## 0.0.697 - Road numbers however a state writes them
 
 `numbers()` in lowbridges.js reads US ROUTE/HIGHWAY/RT/RTE, USR, USH, FAI, INTERSTATE ROUTE and IR (as an interstate and as a state-like number: Indian routes in Arizona). Found by driving the whole low list on the owner's server. 0.0.696 was never built: tests/bridge-axles.test.js compared false with null in a loose deepEqual, which Node 24 accepts and the CI's Node does not. Compare such values exactly.

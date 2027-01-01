@@ -1,0 +1,115 @@
+name: Road data
+
+# Makes the bridge lists and truck bans again from their sources and publishes what changed on the branch `road-data`, which
+# the app and Gasket Truck Routes read. docs/ROAD_UPDATES.md, part 2.
+# Off until the repository variable ROAD_DATA is `on` (Settings → Secrets and variables → Actions → Variables). Publishes only
+# from main. Started by hand without that variable, or with `publish` off, it only shows what would change.
+on:
+  schedule:
+    - cron: '17 9 * * 1-6'      # weight limits: the states change them any day
+    - cron: '17 9 * * 0'        # Sundays: every list
+    - cron: '41 10 3 * *'       # the 3rd of the month: truck bans, from a new map
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to make again
+        type: choice
+        default: every bridge list
+        options: [every bridge list, weight limits only, truck bans from a new map, truck bans kept by hand only]
+      accept:
+        description: 'Held changes you looked at, as in the report: weights:21,rail:80'
+        default: ''
+      publish:
+        description: Publish what passes (needs ROAD_DATA = on)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: road-data
+  cancel-in-progress: false
+
+jobs:
+  make:
+    if: github.event_name == 'workflow_dispatch' || (vars.ROAD_DATA == 'on' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      held: ${{ steps.make.outputs.held }}
+    env:
+      WHAT: ${{ inputs.what || (github.event.schedule == '17 9 * * 1-6' && 'weight limits only') || (github.event.schedule == '41 10 3 * *' && 'truck bans from a new map') || 'every bridge list' }}
+      ACCEPT: ${{ inputs.accept }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: What is published now
+        run: |
+          mkdir -p /tmp/prev
+          if git fetch -q --depth 1 origin road-data 2>/dev/null; then git archive FETCH_HEAD | tar -x -C /tmp/prev; fi
+          ls -l /tmp/prev
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils osmium-tool >/dev/null
+      - name: Month
+        run: echo "MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+      # The federal file is large and changes once a year: read once a month.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/cache/weights/nbi.json
+            /tmp/cache/low/nbi.json
+            /tmp/cache/rail/nbi-rail.json
+          key: road-data-federal-${{ env.MONTH }}-${{ env.WHAT == 'weight limits only' && 'weights' || 'all' }}
+      - name: Room for a map
+        if: env.WHAT == 'truck bans from a new map'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Make the lists and compare
+        id: make
+        run: |
+          code=0
+          case "$WHAT" in
+            'weight limits only') node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --lists=weights,closed --accept="$ACCEPT" || code=$? ;;
+            'every bridge list') node tools/road-data.js build --prev=/tmp/prev --out=/tmp/out --cache=/tmp/cache --accept="$ACCEPT" || code=$? ;;
+            'truck bans kept by hand only') node tools/road-data.js bans --prev=/tmp/prev --out=/tmp/out --accept="$ACCEPT" || code=$? ;;
+            *)
+              docker build -q -t gasket-valhalla:lists umbrel-store/gasket-valhalla
+              tools/valhalla-bans.sh gasket-valhalla:lists /tmp/bans.json north-america/us north-america/canada
+              node tools/valhalla-semi-limits.js fetch /tmp/ways.json
+              node tools/valhalla-semi-limits.js add /tmp/ways.json /tmp/bans.json
+              node tools/road-data.js bans --new=/tmp/bans.json --prev=/tmp/prev --out=/tmp/out --accept="$ACCEPT" || code=$? ;;
+          esac
+          [ -f /tmp/out/report.md ] && head -c 900000 /tmp/out/report.md >> "$GITHUB_STEP_SUMMARY"
+          # 3 = something is held for a person; the rest may still go out
+          if [ $code = 3 ]; then echo held=yes >> "$GITHUB_OUTPUT"; elif [ $code != 0 ]; then exit $code; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: road-data, path: /tmp/out, retention-days: 30 }
+
+  publish:
+    needs: make
+    if: github.ref == 'refs/heads/main' && vars.ROAD_DATA == 'on' && (github.event_name == 'schedule' || inputs.publish)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: road-data, path: /tmp/out }
+      - name: Put them on the branch road-data
+        run: |
+          node tools/road-data.js check --out=/tmp/out
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch -q --depth 1 origin road-data 2>/dev/null; then git worktree add -q -B road-data /tmp/pub FETCH_HEAD; else git worktree add -q --orphan -b road-data /tmp/pub; fi
+          cd /tmp/pub; find . -maxdepth 1 -type f ! -name .git -delete; cp /tmp/out/* .
+          git add -A; git diff --cached --quiet && { echo 'Nothing to publish'; exit 0; }
+          git commit -q -m "Road data $(date -u +%F)"; git push origin road-data
+
+  held:
+    needs: [make, publish]
+    if: always() && needs.make.outputs.held == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '::error::Something is held or a source was down. The last good list stays published. The report is on the summary page of this run.'
+          exit 1

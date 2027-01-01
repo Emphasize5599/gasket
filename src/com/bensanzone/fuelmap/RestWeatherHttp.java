@@ -11,8 +11,8 @@ import java.util.Map;
 
 /** Small, fixed-endpoint transport for the researched signed-out weather sources. */
 final class RestWeatherHttp {
-    /** Weather Underground Android app's static client key (owner-authorized, extractable; COMPLIANCE.md #18). */
-    private static final String WU_KEY = "99d32948179b0c5dcc8970c4d68d5ba1";
+    /** Weather Underground Android app's static client key (COMPLIANCE.md #18), put in at build time. */
+    private static final String WU_KEY = AppKeys.get("weatherKey");
     static JSONObject request(JSONObject args, String browserUserAgent) {
         JSONObject out = new JSONObject(); HttpURLConnection c = null;
         try {

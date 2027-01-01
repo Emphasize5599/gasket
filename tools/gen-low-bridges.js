@@ -8,7 +8,8 @@ const fs = require('fs'), path = require('path');
 const URL0 = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_National_Bridge_Inventory/FeatureServer/0';
 const F = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FACILITY_CARRIED_007,VERT_CLR_UND_054B,LATDD,LONGDD,STRUCTURE_LEN_MT_049';
 const F2 = 'OBJECTID,STATE_CODE_001,STRUCTURE_NUMBER_008,FEATURES_DESC_006A,FACILITY_CARRIED_007,VERT_CLR_OVER_MT_053,MIN_VERT_CLR_010,STRUCTURE_TYPE_043B,LATDD,LONGDD,STRUCTURE_LEN_MT_049';
-async function get(u, q) { const r = await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q })); const j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; }
+/** These servers refuse a good question now and then: asked up to five times. */
+async function get(u, q) { for (let i = 0; ; i++) try { const r = await fetch(u + '?' + new URLSearchParams({ f: 'json', ...q }), { signal: AbortSignal.timeout(90000) }), j = await r.json(); if (j.error) throw Error(JSON.stringify(j.error)); return j; } catch (e) { if (i > 3) throw e; await new Promise(r => setTimeout(r, 5000 * (i + 1))); } }
 async function all(where, outFields) {
   const rows = [];
   for (let at = 0; ; at += 2000) { const j = await get(URL0 + '/query', { where, outFields, returnGeometry: 'false', orderByFields: 'OBJECTID', resultOffset: at, resultRecordCount: 2000 }); rows.push(...j.features.map(f => f.attributes)); if (j.features.length < 2000) return rows; }

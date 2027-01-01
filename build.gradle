@@ -10,6 +10,14 @@ def appVersion = (manifestText =~ /android:versionName="([^"]+)"/)[0][1]
 def mapsKeyFile = file(System.getenv('GASKET_MAPS_KEY_FILE') ?: "${System.getProperty('user.home')}/.gasket/maps-api-key.txt")
 def mapsKey = (System.getenv('GASKET_MAPS_KEY') ?: (mapsKeyFile.isFile() ? mapsKeyFile.getText('UTF-8') : '')).trim()
 if (mapsKey && !(mapsKey ==~ /[A-Za-z0-9_-]{30,100}/)) throw new GradleException('The Google Maps key (GASKET_MAPS_KEY) is not in the expected format.')
+// Other companies' app credentials for EV prices and hourly weather (0.0.699): "id=value" lines from GASKET_APP_KEYS (CI secret) or
+// ~/.gasket/app-keys.txt, never from the repository. A signed build in CI stops without them; elsewhere those sources say they have no key.
+def appKeyIds = ['evgoApiKey', 'chargewayApiKey', 'chargewayApiToken', 'plugshareBasic', 'weatherKey']
+def appKeysFile = file(System.getenv('GASKET_APP_KEYS_FILE') ?: "${System.getProperty('user.home')}/.gasket/app-keys.txt")
+def appKeys = (System.getenv('GASKET_APP_KEYS') ?: (appKeysFile.isFile() ? appKeysFile.getText('UTF-8') : '')).readLines().collect { it.trim().replace('\uFEFF', '') }.findAll { it }
+appKeys.eachWithIndex { line, i -> if (!(line ==~ /(${appKeyIds.join('|')})=[A-Za-z0-9+\/=_.:-]{8,200}/)) throw new GradleException("GASKET_APP_KEYS: line ${i + 1} is not in the expected format.") }
+def appKeysMissing = appKeyIds.findAll { id -> !appKeys.any { it.startsWith(id + '=') } }
+if (appKeysMissing) logger.lifecycle("No app key in this build for: ${appKeysMissing.join(', ')}")
 // AGP requires namespace in Gradle, not the source manifest. Do not rewrite the checked-in file.
 def preparedManifest = layout.buildDirectory.file('gasket-manifest/AndroidManifest.xml')
 tasks.register('prepareGasketManifest') {
@@ -29,10 +37,12 @@ android {
         targetSdk 35
         versionCode appCode
         versionName appVersion
+        buildConfigField 'String', 'APP_KEYS', '"' + appKeys.join('\\n') + '"'
         // Both APK choices retain the same package/version/signing identity for sideloaded updates.
     }
     // Two builds with one package and signature, so either installs over the other and keeps your data:
     // google = Google's map under the page (Maps SDK for Android), libre = OpenStreetMap tiles only.
+    buildFeatures { buildConfig true }
     flavorDimensions 'map'
     productFlavors {
         google { dimension 'map'; manifestPlaceholders = [gasketMapsKey: mapsKey] }
@@ -71,6 +81,8 @@ dependencies {
     googleImplementation 'com.google.android.gms:play-services-maps:19.2.0'
 }
 gradle.taskGraph.whenReady { graph ->
+    if (appKeysMissing && System.getenv('GASKET_KEYSTORE_B64') && graph.allTasks.any { it.name.startsWith('assemble') })
+        throw new GradleException("The signed build needs the repository secret GASKET_APP_KEYS. Missing: ${appKeysMissing.join(', ')}. See SIGNING.md.")
     if (!mapsKey && graph.allTasks.any { it.name.contains('Google') && (it.name.startsWith('assemble') || it.name.startsWith('package')) })
         throw new GradleException('The Google build needs a Maps SDK for Android key: set GASKET_MAPS_KEY (in CI, the repository secret) or put it in ~/.gasket/maps-api-key.txt. Build only the Libre one with assembleLibreRelease.')
 }

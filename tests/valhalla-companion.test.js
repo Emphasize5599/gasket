@@ -42,7 +42,7 @@ const TOKEN = 't'.repeat(32), body = '{"costing":"truck", "locations":[]}';
   assert.deepEqual(code(await V.call('route', req, { target: 'http://127.0.0.1:' + closed })), [503, 'valhalla_starting']);
   // Umbrel files
   const compose = fs.readFileSync('umbrel-store/gasket-companion/docker-compose.yml', 'utf8'), white = /PROXY_AUTH_WHITELIST: "([^"]+)"/.exec(compose)[1].split(',');
-  assert.deepEqual(white, ['/v1/read', '/v1/status', '/v1/valhalla/route', '/v1/valhalla/trace_attributes', '/v1/valhalla/status'], 'exact paths past the login, no wildcard');
+  assert.deepEqual(white, ['/v1/read', '/v1/status', '/v1/keys', '/v1/valhalla/route', '/v1/valhalla/trace_attributes', '/v1/valhalla/status'], 'exact paths past the login, no wildcard');
   assert.match(fs.readFileSync('umbrel-store/gasket-companion/Dockerfile', 'utf8'), /server\.js valhalla\.js/);
   assert(compose.includes('gasket-companion:' + /^version: "([^"]+)"/m.exec(fs.readFileSync('umbrel-store/gasket-companion/umbrel-app.yml', 'utf8'))[1]));
 

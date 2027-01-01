@@ -19,7 +19,7 @@ with sync_playwright() as p:
         pg.screenshot(path=f'{OUT}/{name}-0-onboarding.png')
         assert pg.locator('input[data-k=autoRefresh]').count() == 1 and not pg.is_checked('input[data-k=autoRefresh]') and pg.evaluate('window.__app.S.autoRefresh') is False, 'no price search on opening by default'
         # Exercise the existing API + official-source path; blank-key discovery has its own browser regression.
-        pg.fill('#apiKey', 'AIzaSyTESTKEY0123456789abcdefghijklmnop')
+        pg.fill('#apiKey', 'made-up-google-key')
         pg.evaluate("window.__mocks={search:()=>({places:[],errors:[]})}")
         pg.click('#sDone')
         pg.wait_for_timeout(900)
@@ -105,7 +105,7 @@ with sync_playwright() as p:
         pg.screenshot(path=f'{OUT}/{name}-3-list.png')
         # past the monthly Google lookup cap: the stations on the phone stay, Walmart and Murphy USA (their own sites) still update
         pg.evaluate("() => { window.__mocks = window.__mocks || {}; window.__mocks.search = () => ({ places: [], errors: ['Monthly API-call cap reached (900/900). Showing cached prices. Raise the cap in Settings if you accept possible charges.'] }); }")
-        key0 = pg.evaluate("window.__app.S.apiKey"); pg.evaluate("window.__app.S.apiKey = 'AIzaSyTESTKEY0123456789abcdefghijklmnop'; window.__app.setDemo(false)")
+        key0 = pg.evaluate("window.__app.S.apiKey"); pg.evaluate("window.__app.S.apiKey = 'made-up-google-key'; window.__app.setDemo(false)")
         pg.evaluate("window.__app.fetchAround(34.7450,-92.2900)"); pg.wait_for_function("!document.getElementById('btnRefresh').classList.contains('spin')", timeout=5000); pg.wait_for_timeout(200)
         st = pg.inner_text('#status'); print('  at the cap:', st)
         pg.evaluate("(k) => { window.__app.S.apiKey = k; }", key0)

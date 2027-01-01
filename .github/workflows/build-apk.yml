@@ -82,12 +82,19 @@ jobs:
           KS_PASS: ${{ secrets.KS_PASS }}
           GASKET_KEYSTORE_B64: ${{ secrets.GASKET_KEYSTORE_B64 }}
           GASKET_MAPS_KEY: ${{ secrets.GASKET_MAPS_KEY }}
+          GASKET_APP_KEYS: ${{ secrets.GASKET_APP_KEYS }}
         run: |
           if [ -n "$KS_PASS" ] && [ -n "$GASKET_KEYSTORE_B64" ]; then
             if [ -z "$GASKET_MAPS_KEY" ]; then
               echo "::error::The Google build needs the repository Actions secret GASKET_MAPS_KEY (a Maps SDK for Android key restricted to com.bensanzone.fuelmap and the release certificate). Add it, then run this workflow again."
               exit 1
             fi
+            for id in evgoApiKey chargewayApiKey chargewayApiToken plugshareBasic weatherKey; do
+              if ! grep -q "^$id=" <<< "$GASKET_APP_KEYS"; then
+                echo "::error::The repository Actions secret GASKET_APP_KEYS has no line for $id (SIGNING.md). Add it, then run this workflow again."
+                exit 1
+              fi
+            done
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -171,11 +178,12 @@ jobs:
           KS_PASS: ${{ secrets.KS_PASS }}
           GASKET_KEYSTORE_B64: ${{ secrets.GASKET_KEYSTORE_B64 }}
           GASKET_MAPS_KEY: ${{ secrets.GASKET_MAPS_KEY }}
+          GASKET_APP_KEYS: ${{ secrets.GASKET_APP_KEYS }}
         run: |
           # Gradle's own error lines go into the run's annotations, which can be read without signing in.
           if ! bash build.sh > "$RUNNER_TEMP/build.log" 2>&1; then
             tail -n 60 "$RUNNER_TEMP/build.log"
-            grep -E "error:|e: |What went wrong|> |FAILURE|Could not|Execution failed|build.sh:" "$RUNNER_TEMP/build.log" | grep -v "GASKET_MAPS_KEY=" | head -n 25 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -E "error:|e: |What went wrong|> |FAILURE|Could not|Execution failed|build.sh:" "$RUNNER_TEMP/build.log" | grep -v "GASKET_MAPS_KEY=\|ApiKey=\|ApiToken=\|plugshareBasic=\|weatherKey=\|APP_KEYS =" | head -n 25 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
           tail -n 30 "$RUNNER_TEMP/build.log"

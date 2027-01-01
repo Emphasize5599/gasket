@@ -24,18 +24,19 @@ final class EvAppClient {
     private final java.util.concurrent.ConcurrentHashMap<String, Long> next = new java.util.concurrent.ConcurrentHashMap<>(), refused = new java.util.concurrent.ConcurrentHashMap<>();
     private final GuestSourceGate gate = new GuestSourceGate();
     private static final String ALIAS = "gasket-ev-guest-v1";
-    // Public Firebase project identifier, not an identity/session token. Guest identities are created per device.
-    private static final String EVGO_FIREBASE_CLIENT = "AIzaSyB3lt9BT-8YCybXkXuMmL9MXV9zc3823tc";
     private static final String[] EVGO_CLIENT_HEADERS = {"apollographql-client-name","EVgo Android Client","apollographql-client-version","26.14.0-122279"};
-    EvAppClient(Context context) { prefs = context.getSharedPreferences("ev-guest-private", Context.MODE_PRIVATE); }
-    private JSONObject bootstrap(JSONObject s) throws Exception {
-        // Owner explicitly approved packaging shared app-client credentials (2026-10-23).
-        // Inspectable client configuration, NOT captured anonymous identity or refresh tokens.
-        // Optional access does not confer provider licensing permission.
-        if (!s.has("evgoApiKey")) s.put("evgoApiKey", EVGO_FIREBASE_CLIENT);
-        if (!s.has("chargewayApiKey")) s.put("chargewayApiKey", "AIzaSyDmxuocAy8sdB-fkCTOzjQYjzAn0Z-pJps");
-        if (!s.has("chargewayApiToken")) s.put("chargewayApiToken", "6a6fd29c-364a-4332-8119-9b427658910b");
-        if (!s.has("plugshareBasic")) s.put("plugshareBasic", Base64.encodeToString("android:zuckerberg".getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
+    private static final String[] CREDENTIALS = {"evgoApiKey", "chargewayApiKey", "chargewayApiToken", "plugshareBasic"};
+    private final ServerKeys server;
+    EvAppClient(Context context, ServerKeys server) { prefs = context.getSharedPreferences("ev-guest-private", Context.MODE_PRIVATE); this.server = server; }
+    /** These companies' app credentials aren't in the source code (AppKeys). One imported here is used first, then the companion's,
+     * then the one this build came with, then one an older version stored on this phone. Only an imported one is stored here. */
+    private JSONObject secrets() throws Exception {
+        JSONObject s = own(), typed = s.optJSONObject("typed");
+        for (String k : CREDENTIALS) {
+            String v = server.get(k);
+            if (v.isEmpty() && (typed == null || !typed.has(k))) v = AppKeys.get(k);
+            if (!v.isEmpty() && (typed == null || !typed.optBoolean(k))) s.put(k, v);
+        }
         return s;
     }
     private SecretKey key() throws Exception {
@@ -47,11 +48,11 @@ final class EvAppClient {
         }
         return (SecretKey)ks.getKey(ALIAS, null);
     }
-    private synchronized JSONObject secrets() throws Exception {
-        String s = prefs.getString("secrets", ""); if (s.isEmpty()) return bootstrap(new JSONObject());
+    private synchronized JSONObject own() throws Exception {
+        String s = prefs.getString("secrets", ""); if (s.isEmpty()) return new JSONObject();
         String[] p = s.split(":"); Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(p[0], Base64.NO_WRAP)));
-        return bootstrap(new JSONObject(new String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), StandardCharsets.UTF_8)));
+        return new JSONObject(new String(c.doFinal(Base64.decode(p[1], Base64.NO_WRAP)), StandardCharsets.UTF_8));
     }
     private void store(JSONObject value) throws Exception {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key());
@@ -65,16 +66,16 @@ final class EvAppClient {
     private JSONObject configure0(String args) throws Exception {
         JSONObject a = new JSONObject(args);
         if (a.optBoolean("clear")) { clear(); return status(); }
-        JSONObject s = secrets();
+        JSONObject s = own();
         if (a.has("credentials")) {
-            JSONObject input = a.getJSONObject("credentials");
-            for (String k : new String[]{"evgoApiKey", "chargewayApiKey", "chargewayApiToken", "plugshareBasic"}) {
+            JSONObject input = a.getJSONObject("credentials"), typed = s.optJSONObject("typed") == null ? new JSONObject() : s.getJSONObject("typed");
+            for (String k : CREDENTIALS) {
                 if (input.has(k)) {
                     String v = input.getString(k); if (v.length() > 1024 || v.contains("\n") || v.contains("\r")) throw new Exception("Invalid credential format");
-                    s.put(k, v); s.remove(k.startsWith("evgo") ? "evgoAuth" : "chargewayAuth");
+                    s.put(k, v); typed.put(k, !v.isEmpty()); s.remove(k.startsWith("evgo") ? "evgoAuth" : "chargewayAuth");
                 }
             }
-            store(s);
+            store(s.put("typed", typed));
         }
         if (a.has("enabled")) {
             boolean enabled = a.getBoolean("enabled");
@@ -115,19 +116,21 @@ final class EvAppClient {
         }finally{c.disconnect();}
     }
     private String token(String source, JSONObject s, boolean renew) throws Exception {
+        String api=s.optString(source+"ApiKey"), made=Integer.toHexString(api.hashCode());
         JSONObject auth=s.optJSONObject(source+"Auth"); long now=System.currentTimeMillis();
+        if(auth!=null&&auth.has("made")&&!auth.optString("made").equals(made))auth=null; // signed in with another key: start over
         if(renew&&(auth==null||auth.optString("refresh").isEmpty()))throw new Exception("No refresh token; anonymous identity will not be replaced automatically");
         if(!renew&&auth!=null&&auth.optLong("until")>now+120000)return auth.getString("id");
-        String api=s.optString(source+"ApiKey");if(api.isEmpty())throw new Exception("Guest source credentials are not configured");
+        if(api.isEmpty())throw new Exception("Guest source credentials are not configured");
         boolean refresh=auth!=null&&!auth.optString("refresh").isEmpty();
         String url=refresh?"https://securetoken.googleapis.com/v1/token?key=":"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=";
         JSONObject r=http(source,url+encode(api),refresh?"grant_type=refresh_token&refresh_token="+encode(auth.getString("refresh")):"{\"returnSecureToken\":true}",refresh?"application/x-www-form-urlencoded":"application/json",null,null,null);
         if(r.has("error"))throw new Exception("Anonymous authentication failed; no automatic identity replacement");
         JSONObject j=new JSONObject(r.getString("body"));
-        auth=new JSONObject().put("id",j.getString(refresh?"id_token":"idToken")).put("refresh",j.getString(refresh?"refresh_token":"refreshToken"))
+        auth=new JSONObject().put("made",made).put("id",j.getString(refresh?"id_token":"idToken")).put("refresh",j.getString(refresh?"refresh_token":"refreshToken"))
             .put("until",now+Math.min(86400,j.getLong(refresh?"expires_in":"expiresIn"))*1000);
         s.put(source+"Auth",auth);
-        synchronized(this) { JSONObject current=secrets();current.put(source+"Auth",auth);store(current); }
+        synchronized(this) { JSONObject current=own();current.put(source+"Auth",auth);store(current); }
         return auth.getString("id");
     }
     private static boolean authenticationFailure(JSONObject out) {
