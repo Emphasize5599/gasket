@@ -3,6 +3,7 @@
 # The tagged roads are built into a small map twice, with our rules and with Valhalla's own, and the difference is kept.
 # Afterwards run tools/valhalla-semi-limits.js, which adds the limits for tractor-trailers and the sourced ones.
 # Needs Docker, Node, osmium-tool, about 20 GB of disk and an hour or less, mostly downloading.
+# RAIL_DIR=folder: railroad bridges are taken from the same maps into it (tools/rail-from-map.js).
 # usage: tools/valhalla-bans.sh <Gasket Truck Routes image> <out.json> <area.osm.pbf or Geofabrik path>...
 #   e.g. tools/valhalla-bans.sh gasket-valhalla:test bans.json north-america/us north-america/canada
 set -euo pipefail
@@ -13,10 +14,10 @@ n=0
 for a in "$@"; do
   n=$((n + 1)); f=$a
   if [ ! -f "$a" ]; then
-    f="$W/a.osm.pbf"; rm -f "$f"; ok=
-    for t in 1 2 3 4 5 6; do curl -fL --connect-timeout 30 --speed-limit 50000 --speed-time 60 -C - -sS -A gasket-valhalla -o "$f" "https://download.geofabrik.de/$a-latest.osm.pbf" && ok=1 && break; sleep $((t * 30)); done
-    [ "$ok" ] || { echo "could not download $a"; exit 1; }
+    f="$W/a.osm.pbf"; bash "$(dirname "$0")/geofabrik.sh" "$a" "$f"
   fi
+  # the same download also gives the railroad bridges; if that fails, the bans go on
+  [ -z "${RAIL_DIR:-}" ] || node "$(dirname "$0")/rail-from-map.js" "$RAIL_DIR" "$f" "$n" || echo 'railroad bridges: this map could not be read'
   osmium tags-filter "$f" "${KEYS[@]}" w/hgv:conditional -o "$W/t.osm.pbf" --overwrite; osmium tags-filter "$W/t.osm.pbf" w/highway -o "$W/$n.osm.pbf"; rm -f "$W/a.osm.pbf" "$W/t.osm.pbf"
 done
 osmium merge "$W"/[0-9]*.osm.pbf -o "$W/roads.osm.pbf"; osmium fileinfo -e "$W/roads.osm.pbf" | grep -E "Number of (ways|nodes)"

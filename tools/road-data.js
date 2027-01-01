@@ -134,7 +134,7 @@ function make(key, cache, old) {
     }
     for (const k of down) fs.rmSync(path.join(dir, k + '.json'), { force: true });      // read again next time
   } else if (key === 'low') run(['tools/gen-low-bridges.js', path.join(dir, 'nbi.json')]);
-  else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir, '--partly'], 165 * 60000).split('\n').forEach(l => { if (/^(query|waiting) /.test(l)) console.log(l); if (l.startsWith('NOT READ ')) notes.push('State heights could not be read, the last ones stay: ' + l.slice(9)); if (l.startsWith('NOT USED ')) notes.push('Look at ' + l.slice(9)); });
+  else if (key === 'rail') run(['tools/gen-rail-bridges.js', dir, '--partly', '--map']).split('\n').forEach(l => { if (/^(query|waiting) /.test(l)) console.log(l); if (l.startsWith('NOT READ ')) notes.push('State heights could not be read, the last ones stay: ' + l.slice(9)); if (l.startsWith('NOT USED ')) notes.push('Look at ' + l.slice(9)); });
   else throw Error('made by hand once a year (docs/ROAD_UPDATES.md)');
   return { d: require(path.join(box, 'assets/web', L.file)), notes };
 }
