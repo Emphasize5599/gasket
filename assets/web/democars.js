@@ -88,13 +88,13 @@
        def:{uses:true},   // no maker's figure for a pickup's DEF use was found: that's left for you
        demoFeatures:'a half-ton diesel with an EPA rating, an enclosed trailer, spares for both, and DEF still to fill in.',demoMpg:'The EPA’s without a trailer. Towing: 14.3 mpg, measured at the pump by TFLtruck with a 24 ft, 4,000 lb enclosed trailer, on a GMC Sierra 1500 4WD with this engine; 70 mph is their usual test speed.',
        tires:tires('275/60R20',T.ltx,{tread:{mode:'miles',miles:21000,rotated:'yes',dot:'0824'},towMode:true,vehicleHeightIn:75.5,wheelbaseIn:147.4,vehicleEmptyLb:5000,spare:{kind:'full',location:'under',dot:'2024'},
-        trailers:[trailer('demo-enclosed','Enclosed trailer, 24 ft','cargo',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8.5,high:114,lb:4000,at:[0.617,0.753]})],
+        trailers:[trailer('demo-enclosed','Enclosed trailer, 24 ft','cargo',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8.5,high:114,lb:4000,at:[0.617,0.753],king:22})],
         rigs:{'demo-enclosed':{lengthFt:46,weightLb:9000,widthIn:102,hazmat:false,propane:false,towMpg:14.3,towMph:70}}})},
       {id:'demo-tundra',year:2022,make:'Toyota',model:'Tundra 4WD',trim:'SR5',epaId:'44900',epa:{city:17,hwy:23,comb:19,fuel:'Regular Gasoline'},type:'truck',power:'gas',grade:'regular',tank:32.2,
        hoursRules:'none',info:{engine:'3.4L V6',asp:'twinturbo',trans:'auto',transN:10,drive:'4wd',body:'Pickup',features:['Direct injection','Port injection','DOHC','Variable valve timing','Start-stop','Eco mode']},paint:'#7a7f86',climate:NICE,
        demoFeatures:'a gas half-ton with a tall camper: air drag, wind, and propane on board. Advice about its engine stopping at red lights. Its air conditioning is broken. Tires: one camper tire is over ten years old; truck and camper each have a spare.',acBroken:true,demoMpg:'The EPA’s without a trailer. Towing: 11.6 mpg, measured by Pickup Truck Talk with a 24 ft, 6,395 lb camper on a hilly 50-mile loop; they drove the climbs at about 55 mph.',
        tires:tires('265/70R18',T.hts,{tread:{mode:'measure',depth:9,dot:'1822'},towMode:true,vehicleHeightIn:78,wheelbaseIn:145.7,vehicleEmptyLb:5600,spare:{kind:'full',location:'under',dot:'2022'},
-        trailers:[trailer('demo-camper','Travel trailer, 24 ft','camper',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8,high:134,lb:6395,at:[0.594,0.729]})],
+        trailers:[trailer('demo-camper','Travel trailer, 24 ft','camper',{hooked:true,axles:2,per:2,size:'225/75R15',ft:24,wide:8,high:134,lb:6395,at:[0.594,0.729],king:21.4})],
         rigs:{'demo-camper':{lengthFt:45,weightLb:12000,widthIn:96,hazmat:false,propane:true,towMpg:11.6,towMph:55}}})},
 
       // ---------- semis and box trucks ----------
@@ -138,7 +138,7 @@
        info:{engine:'7.3L V8',asp:'na',trans:'auto',transN:6,drive:'rwd',body:'Motorhome',features:['Port injection','Pushrod']},paint:'#c9b79c',climate:{fanMax:4},
        demoFeatures:'a class A towing a car: tall, long and with a propane tank. Its towing mileage is left empty, so Gasket estimates it. Both carry a spare, the car a compact one.',demoMpg:'7.4 mpg: one owner’s log of a 2019 motorhome on the same Ford chassis. City is made up.',
        tires:tires('235/80R22.5',T.xrv,{spare:{kind:'full',location:'under',dot:'1422'},towMode:true,vehicleHeightIn:149,wheelbaseIn:208,vehicleEmptyLb:16500,corners:wheels({dually:true,mode:'depth'},[[FRONT,13,'1422'],[REAR,13,'1422']]),
-        trailers:[trailer('demo-towed-car','Car towed on its own wheels','open',{hooked:true,axles:2,per:2,size:'225/65R17',ft:15,wide:6,high:65,lb:3500,at:[0.127,0.832],spare:'compact'})],
+        trailers:[trailer('demo-towed-car','Car towed on its own wheels','open',{hooked:true,axles:2,per:2,size:'225/65R17',ft:15,wide:6,high:65,lb:3500,at:[0.127,0.832],king:16.4,spare:'compact'})],
         rigs:{'':alone(31.2,18000,102,true),'demo-towed-car':{lengthFt:50,weightLb:21500,widthIn:102,hazmat:false,propane:true}}})}),
       commercial('motorhome',{id:'demo-classc',year:2022,make:'Thor Motor Coach',model:'Four Winds',power:'gas',grade:'regular',tank:55,obs:{city:7,hwy:8},
        info:{engine:'7.3L V8',asp:'na',trans:'auto',transN:6,drive:'rwd',body:'Motorhome',features:['Port injection','Pushrod']},paint:'#f1efe9',climate:{fanMax:4},
@@ -156,9 +156,9 @@
       demoFeatures:'dual rear wheels, no EPA rating, and three trailers to swap: a loaded gooseneck, a tall fifth wheel and a flatbed, each with its own spare (the gooseneck has two). Tires: unrotated fronts past their warranty, a mismatched inner dual, a 12-year-old tire, 10-year-old trailer tires.',
       demoMpg:'Measured by TFLtruck on the 2019 model with this engine: 15 mpg over 750 miles empty, and 8.7 mpg at 70 mph with a 50 ft horse trailer loaded to 29,000 lb. City is made up.',
       tires:{size:'235/80R17',type:'Highway All-Season',brand:'General',model:'Grabber HTS60',warrantyMi:50000,newDepth:14,tread:{mode:'miles',miles:18000,rotated:'sometimes',dot:'1420'},towMode:true,vehicleHeightIn:79.3,wheelbaseIn:169,vehicleEmptyLb:8900,corners:{split:true,dually:true,mode:'miles'},spare:{kind:'full',location:'under',dot:'0224'},
-       trailers:[trailer('demo-cargo','Gooseneck horse trailer, 50 ft','cargo',{hooked:true,axles:3,per:4,size:'235/80R16',ft:50,wide:8,high:120,lb:29000,at:[0.67,0.733,0.797],more:['all']}),
-        trailer('demo-fifthwheel','Fifth-wheel camper, 41 ft','fifthwheel',{axles:2,per:2,size:'215/75R17.5',ft:41.3,wide:8.4,high:161,lb:16800,at:[0.639,0.72]}),
-        trailer('demo-gooseneck','Gooseneck flatbed, 30 ft','flatbed',{axles:2,per:4,size:'235/80R16',ft:30,wide:8.5,high:72,lb:18000,at:[0.729,0.839]})],
+       trailers:[trailer('demo-cargo','Gooseneck horse trailer, 50 ft','cargo',{hooked:true,axles:3,per:4,size:'235/80R16',ft:50,wide:8,high:120,lb:29000,at:[0.67,0.733,0.797],king:36.8,more:['all']}),
+        trailer('demo-fifthwheel','Fifth-wheel camper, 41 ft','fifthwheel',{axles:2,per:2,size:'215/75R17.5',ft:41.3,wide:8.4,high:161,lb:16800,at:[0.639,0.72],king:26.7}),
+        trailer('demo-gooseneck','Gooseneck flatbed, 30 ft','flatbed',{axles:2,per:4,size:'235/80R16',ft:30,wide:8.5,high:72,lb:18000,at:[0.729,0.839],king:30.1})],
        rigs:{'demo-cargo':{lengthFt:66,weightLb:37900,widthIn:96.5,hazmat:false,propane:false,towMpg:8.7,towMph:70},'demo-fifthwheel':{lengthFt:57,weightLb:25700,widthIn:101,hazmat:false,propane:true},'demo-gooseneck':{lengthFt:46,weightLb:26900,widthIn:102,hazmat:false,propane:false}}}};
     var t=c.tires;['lf','rf','lr','lri','rri','rr'].forEach(function(k,i){t.corners[k]=Object.assign(copy(T.htsLt),{size:t.size,miles:[62000,62000,30000,5000,30000,30000][i],rotated:i<2?'no':'yes',dot:['1420','1420','1420','2226','1214','1420'][i]});});
     Object.assign(t.corners.lri,copy(T.ht2),{newDepth:15});   // one inner dual replaced with another model (its maker gives no mileage warranty: the truck's is used)

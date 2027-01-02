@@ -451,4 +451,4 @@ It prints `gap` for the length and weight trips a plain Valhalla is known to mis
 | Class A and class C motorhome | 208 and 212 in | similar models, sources h and i in [TIRE_ESTIMATES.md](TIRE_ESTIMATES.md) |
 | The others | empty | no source looked up |
 
-Kingpin to the center of the last axle is made up for the demos, like their axle positions: 40 ft on the 53 ft van (California's limit; its axles are drawn to match), 41.9 ft on the 48 ft flatbeds and 39.3 ft on the tank trailer (where their axles are drawn, less 3 ft from the nose to the kingpin).
+Kingpin to the center of the last axle is made up for the demos, like their axle positions: 40 ft on the 53 ft van (California's limit; its axles are drawn to match), 41.9 ft on the 48 ft flatbeds and 39.3 ft on the tank trailer (where their axles are drawn, less 3 ft from the nose to the kingpin). The other trailers work the same way from the hitch, with a made-up distance between hitch and body: horse trailer 36.8 ft and fifth-wheel camper 26.7 ft (3 ft less), enclosed trailer 22 ft, travel trailer 21.4 ft and towed car 16.4 ft (4 ft more), gooseneck flatbed 30.1 ft (5 ft more).
