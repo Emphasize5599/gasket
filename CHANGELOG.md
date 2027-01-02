@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.702 — 2027-01-02
+
+- All 19,746 low bridges on the list were compared with the map, to find which road really runs beneath each one. For 12,748 of them that is now certain. For a 13 ft 6 in truck, 195 more roads under low bridges are gone around, and 74 more give a warning. No warning got weaker.
+- Some long truck detours are gone: US 119 in Harlan County KY (sign: 15 ft 0 in), US 60/83 at Canadian TX (18 ft 3 in), WV 2/62 at Point Pleasant (14 ft 7 in), WA 261 at Lyons Ferry (49 ft 9 in), and US 41 over the White River in Indiana, where a low bridge from another road was listed by mistake.
+- US 231 over the Ohio River (William H. Natcher Bridge) is open to semis up to 44 tons, as its sign says. The list had 28.
+- Oklahoma: 345 weight limits that belonged to bridges since replaced are gone. 15 of the new bridges have a limit of their own, which is used instead.
+- Very high railroad bridges no longer count as "height unknown".
+
 ## 0.0.701 — 2027-01-01
 
 - Bridges with a weight limit, closed bridges and bridges with low framing are now at their real place on the map. 10,904 of the 12,734 listed bridges were matched with certainty. Before, a listed point could be up to 150 m off, so some bridges were crossed without a word.

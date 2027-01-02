@@ -12644,5 +12644,20 @@
 ["41.22000|-74.88000|COUNTY ROAD 560|DELAWARE RIVER","n","nothing on the map there"],
 ["44.02408|-107.14586|Culbertson Avenue|Big Horn River","n","nothing on the map there"],
 ["59.51418|-135.33723|DYEA ROAD|TAIYA RIVER","n","nothing on the map there"],
-["62.95202|-156.10637|STERLING L/OPHIR|TAKOTNA RIVER","n","nothing on the map there"]
+["62.95202|-156.10637|STERLING L/OPHIR|TAKOTNA RIVER","n","nothing on the map there"],
+["34.43444|-97.92111|E1780 (6926C)|CREEK","s",34.43449,-97.92111,90,["East Terry Road"],1384387465,"the only road for 100 m, no bridge marked"],
+["34.21639|-97.71556|E1930|NEGRO CREEK","s",34.21652,-97.71556,90,["Mountain Home Road"],14800582,"its name, no bridge marked"],
+["34.54028|-96.51194|6276C|GOOSE CREEK","s",34.54018,-96.51205,1,["Ns 365"],1520353576,"the only road there, on a bridge"],
+["34.87077|-94.46131|4036C|CREEK","s",34.87078,-94.46132,49,["Loving Road"],14833903,"the only road for 100 m, no bridge marked"],
+["35.44619|-99.96451|N1690 (FAS 6504)|FREEZEOUT CREEK","s",35.44619,-99.96446,0,["North 1690 Road"],15230842,"its name, no bridge marked"],
+["35.40639|-98.65885|7504 C|SPRING CREEK","s",35.40642,-98.65885,91,["CR E1110"],14992955,"the only road for 100 m, no bridge marked"],
+["35.87886|-97.94168|N2840|LOU ANNA CREEK","s",35.87863,-97.94161,0,null,14827924,"its name, over water"],
+["35.57723|-97.42507|N3130 (SOONER RD.)|CREEK","s",35.57708,-97.42503,0,null,31090655,"its name, over water"],
+["35.29500|-95.06194|N4470 (FAS 3118)|LITTLE SAN BOIS CREEK","s",35.295,-95.06187,0,["Garland Road"],14793321,"the only road for 100 m, no bridge marked"],
+["36.60938|-99.12840|E0280|CREEK","s",36.60942,-99.12835,90,null,1384105767,"its name, on a bridge"],
+["36.75424|-99.02866|E0180|WILDCAT CREEK","s",36.75425,-99.02858,90,null,15061692,"its name, over water"],
+["36.30426|-98.55838|E0490|SKUNK CREEK","s",36.3043,-98.55828,89,null,14878834,"its name, over water"],
+["36.71001|-98.31048|E0210 (0218C)|EAST CLAY CREEK","s",36.71003,-98.31048,89,["CR E0210"],14663001,"its name, no bridge marked"],
+["36.47776|-98.20971|FAS 0211|TURKEY CREEK TRIB.","s",36.4778,-98.20961,90,["CR E0370"],14666349,"the only road there, over what the list says"],
+["36.84058|-98.20767|FAS 0216|BIG SANDY CREEK TRIB.","s",36.8406,-98.20767,92,["E0120 Road"],14667083,"the only road for 100 m, no bridge marked"]
 ]}

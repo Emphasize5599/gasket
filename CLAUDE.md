@@ -12,6 +12,13 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.702 - Roads beneath low bridges; first Street View batch
+- Merged bridges/low-place (docs/UNDER_MAP.md, tools/under-map.json: change s or d to n to undo a match). `beneath()` in lowbridges.js: a certain match decides, a doubtful one only adds a warning. Merged bridges/street-view-1 (docs/BRIDGE_LOOKUPS.md, tools/bridge-moved.json, `instead` in bridge-weight-signs.json).
+- Owner, 2027-01-01: "Use Street View", after being told about Google's terms; by eye only, no Google pictures in the repo. When Claude finds no sign, nothing changes and the place goes on the review list: "no sign seen" counts only after the owner has looked. 11 places wait.
+- Oklahoma's layer keeps replaced bridges (STATUS_FLA R) with their old tons; left out. At 5 places the federal file shows no new bridge.
+- All 33,088 listed bridges were driven on the owner's server with 0.0.701: 560 without a warning, 93 of them real or unclear (22 railroad bridges, 14 of those under elevated lines; 65 local closed bridges). Not fixed here; next is bridges/silent-2.
+- Since 0.0.701 without a release: railroad bridges made from the monthly map download (tools/rail-from-map.js), the road-data job builds its image with the borders file, and windowplanning-ui waits for the traffic-gaps question whenever it comes (it was the test, not the app).
+
 ## 0.0.701 - Listed bridges at their real place (Truck Routes 0.1.8)
 - Merged bridges/map-match (docs/BRIDGE_MAP.md): tools/bridge-map.json holds each bridge's match and why; to undo one, delete its line and make the lists again. Certain matches decide in lowbridges.js `crossing()`, doubtful ones only add a warning.
 - truckroute.js `without()`: a new route a few meters beside the old one counted as the same route, so a low bridge over a split street ended in a refusal. `info.halves` looks at the other half too. Only for bridges that are too low or too weak, not for unknown railroad heights.

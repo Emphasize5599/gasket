@@ -137,7 +137,9 @@ function under(b, ways) {
 
 // ---------- the kept matches, and what goes into the lists ----------
 const FILE = path.join(__dirname, 'bridge-map.json'), key = b => [b.lat.toFixed(5), b.lng.toFixed(5), b.over, b.under].join('|');
-let kept = null; const read = () => kept || (kept = fs.existsSync(FILE) ? new Map(JSON.parse(fs.readFileSync(FILE, 'utf8')).bridges.map(x => [x[0], x])) : new Map());
+const lines = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).bridges.map(x => [x[0], x]) : [];
+let kept = null; /** The matches; those of bridge-moved.json (tools/gen-bridge-moved.js) replace the ones made at a wrong listed place. own: without them. */
+const read = own => own ? new Map(lines(FILE)) : kept || (kept = new Map([...lines(FILE), ...lines(path.join(__dirname, 'bridge-moved.json'))]));
 /**
  * The map's part of a list, for LowBridges.mapped(). list: the bridges in the order of the list, {lat, lng, over, under}. By place and names, so a rebuild needs no network;
  * a bridge that isn't in the file yet simply has no match.
@@ -213,7 +215,7 @@ module.exports = { attach, entry, missing, read, under, listed, download, around
 
 async function main() {
   const one = process.argv.find(a => a.startsWith('--missing=')); if (one) { const [name, file] = one.slice(10).split(',', 2), L = { low: 'lowbridges', weights: 'bridgeweights', closed: 'closedbridges' }[name]; console.log('LOOKED UP ' + await missing(name, require(web + L + '-data.js'), file)); return; }
-  const dir = process.argv.slice(2).find(a => !a.startsWith('--')); if (!dir) throw Error('Give a folder for the downloads'); const want = listed(), before = read(), out = new Map(), count = {};
+  const dir = process.argv.slice(2).find(a => !a.startsWith('--')); if (!dir) throw Error('Give a folder for the downloads'); const want = listed(), before = read(true), out = new Map(), count = {};
   if (process.argv.includes('--fetch')) await download(dir, want);
   const at = {}; for (const set of ['over']) { const by = new Map(); want[set].forEach(b => { const p = point(b); (by.get(p) || by.set(p, []).get(p)).push(b); }); at[set] = by; }
   const seen = new Set(); around(dir, 'over', (p, ways) => { seen.add(p); (at.over.get(p) || []).forEach(b => take(b, match(b, ways))); });

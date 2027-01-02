@@ -18,7 +18,7 @@ The three list generators (`gen-low-bridges.js`, `gen-rail-bridges.js`, `gen-bri
 | Low bridges the road goes under | 18,745 | 19,738 (823 changed, 1,174 added; bridges now above 15 ft 1 in drop out) |
 | Bridges with low framing above the deck | 2,476 | 2,620 (82 changed, 188 added) |
 | Railroad bridges with a height from a state or federal list | 1,444 | 2,481 |
-| Posted weight limits with tons | 2,079 | 6,087 (1,478 from Oklahoma, 391 from the federal file, 222 from Iowa, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
+| Posted weight limits with tons | 2,079 | 6,087, and 6,055 since 2027-01-01 (1,478 from Oklahoma, 1,148 since the replaced ones are left out, 391 from the federal file, 222 from Iowa, 307 from Nebraska, 209 instead of 33 from North Carolina, 190 from West Virginia, 90 from Illinois's local list, 56 from North Dakota, 16 from Montana, 11 from Delaware, 9 from Vermont, 484 from Louisiana, 207 from Virginia, 222 from Texas, 127 from Missouri, 4 from Alabama, 13 from Connecticut, 4 from Washington) |
 | Marked posted, tons unknown | 410 | 304 (271 since the weight signs of 2026-12-29) |
 
 For a 13 ft 6 in rig plus 3 in, 384 bridges are newly too low and 28 no longer are.

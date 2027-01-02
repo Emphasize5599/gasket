@@ -75,6 +75,11 @@ const FOUND = [
   { lat: 33.38467, lng: -86.41194, ft: 14, in: 3, road: 'US 231', sign: '2024-11' },      // Vincent AL, the same sign both ways
   { lat: 35.38943, lng: -101.83275, ft: 15, in: 10, road: 'US 87', reach: 10, sign: '2025-10' },      // US 87/287 north of Amarillo TX, northbound only
   { lat: 35.22543, lng: -80.85558, ft: 14, in: 7, road: 'US 29', sign: '2026-04' },      // Charlotte NC, sign on the southbound side; one undivided road through one opening
+  // the same, read on 2027-01-01 (docs/BRIDGE_LOOKUPS.md, the costliest detours)
+  { lat: 36.9721, lng: -82.99876, ft: 15, in: 0, road: 'US 119', sign: '2019-07' },      // Harlan County KY, westbound
+  { lat: 35.94023, lng: -100.36971, ft: 18, in: 3, road: 'US 83', sign: '2026-07' },      // Canadian TX, both ways
+  { lat: 38.83928, lng: -82.13069, ft: 14, in: 7, road: 'WV 62', sign: '2026-11' },      // Point Pleasant WV, both ways
+  { lat: 39.54378, lng: -78.45907, ft: 13, in: 7, road: 'MD 51', sign: '2026-06' },      // Oldtown MD, eastbound, on a post 180 m before the bridge
   // The owner's rule of 2026-12-24 (docs/RAIL_BRIDGES.md): looked at by the owner in Street View, no sign seen. A sign is required
   // when a bridge has less than 1 ft over the state's truck height, so the height is that much: 14 ft 6 in, in Oregon 15 ft.
   ...[[35.24952, -81.33576, 'US 74'], [35.30456, -81.77698, 'US 74'], [35.30456, -81.77698, ''], [35.30938, -81.79083, 'US 74'], [35.3155, -81.85659, 'US 74'],      // Kings Mountain, Ellenboro (and its ramps), west of it, Forest City NC
@@ -126,7 +131,8 @@ function build() {
   const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), us = osm.filter(b => stateAt(b.lat, b.lng));
 
   const num = s => (String(s).match(/\d+/g) || []).map(Number), G = near(us, 0.02), states = [];
-  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 1000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
+  // up to 30 m: some trestles are that high (WA 261 has 49 ft 9 in beneath it). 99.9 ft and the like mean "no limit", not a height
+  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 3000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
   read('st-IL.json').forEach(x => { const d = x.Description || '', h = Math.min(x.FT_Height, x.TF_Height); if (/\bR\.?R\.?\b|RAILROAD|BNSF|METRA|AMTRAK/i.test(d) && !/PED|CROSSING|BIKE/i.test(d) && x._g) height('IL', x._g.y, x._g.x, h * 2.54, d.split(/[:@]/)[0]); });
   read('st-WA.json').forEach(x => { const m = /^(.*?) UNDER (.*)$/.exec(x.Title || ''); if (m && /\bRR\b|RAILROAD|BNSF|\bUP\b/i.test(m[2]) && x._g) height('WA', x._g.y, x._g.x, x.Minimum_Vertical_Clearance_Inches * 2.54, m[1]); });
   const RR = /\bR\.?R\.?\b|RAILROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bUPRR\b/i;
