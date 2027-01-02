@@ -51,7 +51,7 @@
   function shutPart(s) { return s && { checked: s.checked, date: s.date, on: s.on.map(bridge), avoided: s.avoided.map(bridge) }; }
 
   /** Roads with a length limit, the same way. */
-  function longPart(s) { return s && { checked: s.checked, date: s.date, on: s.on.map(bridge), avoided: s.avoided.map(bridge) }; }
+  function longPart(s) { return s && { checked: s.checked, date: s.date, on: s.on.map(bridge), avoided: s.avoided.map(bridge), none: !!s.none, gaps: s.gaps || [], detour: s.detour ? Object.assign({}, s.detour, { why: s.detour.why.map(bridge) }) : null }; }
 
   /** Published road closures, the same way, with when the lists were read and for which states. */
   function livePart(s) { return s && { checked: s.checked, at: s.at, states: s.states, on: s.on, limits: s.limits, avoided: s.avoided }; }
@@ -123,7 +123,7 @@
     // or before published road closures were (2026-12-31); those are only ever as good as the hour they were read
     var v = t.live || { checked: false, at: null, states: null, on: [], limits: [], avoided: [] }, live = { checked: !!v.checked, at: v.at, states: v.states, on: v.on.map(line), sure: v.on.some(function (b) { return !b.why.length; }), limits: v.limits.map(line), avoided: v.avoided.map(line) };
     // or before length limits were (2027-01-02). no: the rig breaks it; advised: only advice; maybe: a measurement isn't known
-    var g = t.long || { checked: false, on: [], avoided: [] }, long = { checked: !!g.checked, no: g.on.filter(function (b) { return b.no && !b.adv; }).map(line), advised: g.on.filter(function (b) { return b.no && b.adv; }).map(line), maybe: g.on.filter(function (b) { return !b.no; }).map(line), avoided: g.avoided.map(line) };
+    var g = t.long || { checked: false, on: [], avoided: [] }, long = { checked: !!g.checked, no: g.on.filter(function (b) { return b.no && !b.adv; }).map(line), advised: g.on.filter(function (b) { return b.no && b.adv; }).map(line), maybe: g.on.filter(function (b) { return !b.no; }).map(line), avoided: g.avoided.map(line), none: !!g.none, gaps: g.gaps || [], detour: g.detour ? { miles: g.detour.miles, minutes: g.detour.minutes, legal: g.detour.legal, why: g.detour.why.map(line) } : null };
     // across: were bridges it drives over looked at too? Not on routes saved before 2026-12-23. says: 'goes under a low bridge'
     return { across: !!t.across, says: (root.LowBridges || require('./lowbridges.js')).meets(t.likely || []), rail: rail, weights: weights, closed: closed, live: live, long: long, needIn: t.needIn, checked: t.checked, partial: t.partial, crowded: t.crowded, date: t.listDate, likely: (t.likely || []).map(line), near: (t.unsure || []).map(line), avoided: (t.avoided || []).map(line) };
   }
