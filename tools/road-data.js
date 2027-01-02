@@ -49,10 +49,12 @@ function diff(was, now, L) {
     const P = L.parts[part], a = rows(was, L, part), b = rows(now, L, part), id = x => x.la + '|' + x.ln + '|' + x.r.join('|'), left = new Map(); out.rows += a.length;
     b.forEach(x => left.set(id(x), (left.get(id(x)) || 0) + 1)); const gone = a.filter(x => { const n = left.get(id(x)); if (n) { left.set(id(x), n - 1); return false; } return true; }), fresh = b.filter(x => { const n = left.get(id(x)); if (n) { left.set(id(x), n - 1); return true; } return false; });
     const grid = new Map(), cell = (la, ln) => Math.floor(la / 300) + ',' + Math.floor(ln / 300); fresh.forEach(x => { const k = cell(x.la, x.ln); (grid.get(k) || grid.set(k, []).get(k)).push(x); });
+    // a bridge has a row for every roadway and track: one row less isn't a bridge less
+    const still = x => { const n = b.filter(y => near(x, y) < 60).length; return n ? ' (' + n + ' row' + (n === 1 ? '' : 's') + ' within 60 m stay' + (n === 1 ? 's' : '') + ')' : ''; };
     for (const x of gone) {      // the same bridge now: at most 150 m away, the same names first
       let best = null; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const y of grid.get(cell(x.la + i * 300, x.ln + j * 300)) || []) { const d = near(x, y) + (P.name(x.r) === P.name(y.r) ? 0 : 60); if (!y.used && d < 150 && (!best || d < best.d)) best = { d, y }; }
       const e = { part, la: x.la, ln: x.ln, name: P.name(x.r), was: P.value(x.r) };
-      if (!best) { const o = part === 'text' && L.parts.rated && rows(now, L, 'rated').find(y => near(x, y) < 150 && L.parts.rated.name(y.r) === e.name); out.looser.push({ ...e, now: o ? 'no tons any more, only ' + L.parts.rated.value(o.r) : 'not in the list any more' }); continue; } const y = best.y; y.used = true; e.now = P.value(y.r); e.to = [y.la, y.ln];
+      if (!best) { const o = part === 'text' && L.parts.rated && rows(now, L, 'rated').find(y => near(x, y) < 150 && L.parts.rated.name(y.r) === e.name); out.looser.push({ ...e, now: o ? 'no tons any more, only ' + L.parts.rated.value(o.r) : 'not in the list any more' + still(x) }); continue; } const y = best.y; y.used = true; e.now = P.value(y.r); e.to = [y.la, y.ln];
       out[P.more(x.r, y.r) ? 'looser' : P.more(y.r, x.r) ? 'tighter' : 'other'].push(e);
     }
     fresh.filter(x => !x.used).forEach(x => out.added.push({ part, la: x.la, ln: x.ln, name: P.name(x.r), was: 'not in the list', now: P.value(x.r) }));
@@ -81,9 +83,12 @@ function decide(x, L, accept) {
   if (accept == null && x.count > Math.max(30, x.rows * L.most)) why.push(x.count + ' of ' + x.rows + ' rows changed (up to ' + Math.round(L.most * 100) + '% go through)');
   return { publish: !why.length, why };
 }
+const SHOWN = 1000;      // rows of a table in the report: whoever lets a held list through has to see them all
+/** What needs looking at first: gone, then another value, then only the word interstate. */
+function weighty(e) { return /^not in the list any more$/.test(e.now) ? 0 : /^not in/.test(e.now) ? 2 : e.now === e.was + ', interstate' ? 3 : 1; }
 function said(key, L, x, v, kept) {
-  const place = e => (e.la / 1e5).toFixed(5) + ', ' + (e.ln / 1e5).toFixed(5), line = e => '| ' + [e.name.replace(/\|/g, '/'), place(e), e.was, e.now].join(' | ') + ' |', table = (t, l) => l.length ? '\n**' + t + ' (' + l.length + ')**\n\n| Bridge | Place | Was | Now |\n| --- | --- | --- | --- |\n' + l.slice(0, 200).map(line).join('\n') + (l.length > 200 ? '\n\nand ' + (l.length - 200) + ' more' : '') + '\n' : '';
-  return '## ' + L.say + ': ' + (v.same ? 'nothing changed' : v.publish ? 'published' : 'HELD') + '\n\n' + (v.why.length ? v.why.map(w => '- ' + w).join('\n') + '\n- To let it through after looking: run the workflow by hand with `accept` = `' + key + ':' + x.looser.length + '`\n' : '') + kept.map(k => '- ' + k.group + ' kept its old rows: ' + k.now + ' came, ' + k.was + ' were there\n').join('') + table('Less strict', x.looser) + table('Stricter', x.tighter) + table('New', x.added) + (x.other.length ? '\nOther changes (names, places): ' + x.other.length + '\n' : '');
+  const place = e => (e.la / 1e5).toFixed(5) + ', ' + (e.ln / 1e5).toFixed(5), line = e => '| ' + [e.name.replace(/\|/g, '/'), place(e), e.was, e.now].join(' | ') + ' |', table = (t, l) => l.length ? '\n**' + t + ' (' + l.length + ')**\n\n| Bridge | Place | Was | Now |\n| --- | --- | --- | --- |\n' + l.slice(0, SHOWN).map(line).join('\n') + (l.length > SHOWN ? '\n\nand ' + (l.length - SHOWN) + ' more' : '') + '\n' : '';
+  return '## ' + L.say + ': ' + (v.same ? 'nothing changed' : v.publish ? 'published' : 'HELD') + '\n\n' + (v.why.length ? v.why.map(w => '- ' + w).join('\n') + '\n- To let it through after looking: run the workflow by hand with `accept` = `' + key + ':' + x.looser.length + '`\n' : '') + kept.map(k => '- ' + k.group + ' kept its old rows: ' + k.now + ' came, ' + k.was + ' were there\n').join('') + table('Less strict', x.looser.slice().sort((a, b) => weighty(a) - weighty(b))) + table('Stricter', x.tighter) + table('New', x.added) + (x.other.length ? '\nOther changes (names, places): ' + x.other.length + '\n' : '');
 }
 
 // ---------- published files ----------
@@ -199,7 +204,7 @@ function base(today = new Date().toISOString().slice(0, 10)) {
   const was = baseVersions(), o = {}; for (const [k, L] of Object.entries(LISTS)) { const h = sha(JSON.stringify(bundled(L))), w = was[k]; o[k] = w && w.sha256 === h ? w : { v: version(w ? w.v : 0, today), format: L.format, date: today, sha256: h }; }
   return "/* Made by tools/road-data.js base: the version of each list built into the app. A downloaded one is used only when it is newer. */\n(function (r) { var d = " + JSON.stringify(o) + "; if (typeof module !== 'undefined' && module.exports) module.exports = d; else r.ROAD_DATA_BASE = d; })(typeof window === 'undefined' ? globalThis : window);\n";
 }
-module.exports = { LISTS, rows, pack, diff, guard, decide, step, mergeBans, version, base, BASE, sha, start, put, readOut, accepts, check, FORMAT };
+module.exports = { LISTS, rows, pack, diff, guard, decide, step, mergeBans, version, base, BASE, sha, start, put, readOut, accepts, check, said, FORMAT };
 if (require.main === module) {
   const f = flags(), what = process.argv[2];
   if (what === 'build' && f.out) build(f); else if (what === 'bans' && f.out) bans(f).catch(e => { console.error(e); process.exit(1); }); else if (what === 'check' && f.out) { check(path.resolve(f.out)); console.log('ok'); } else if (what === 'base') { fs.writeFileSync(BASE, base()); console.log('wrote', BASE); } else { console.error('See the top of this file'); process.exit(2); }
