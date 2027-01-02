@@ -5,7 +5,7 @@ Part A, made 2027-01-01: length, trailer and kingpin limits that states publish.
 | File | What it is |
 |---|---|
 | `tools/gen-length-limits.js` | makes the list from the states' services: `node tools/gen-length-limits.js [cache folder]` |
-| `assets/web/lengthlimits-data.js` | the list: 527 roads, 302 KB, 206 KB zipped, loaded when a truck route is planned |
+| `assets/web/lengthlimits-data.js` | the list: 570 roads, 276 KB, 186 KB zipped, loaded when a truck route is planned |
 | `assets/web/lengthlimits.js` | which limits a route meets, and whether the rig keeps to them |
 | `offLength()` in `assets/web/truckroute.js` | going around |
 | `tests/length-limits.test.js`, `tests/length-detours.test.js`, `tests/length-limits-ui.test.js` | tests |
@@ -33,7 +33,7 @@ Both are optional, under the trailer's sizes (Tires), and the wheelbase also whe
 
 | State | What | Roads | Terms |
 |---|---|---|---|
-| California | Caltrans, Truck_Network (caltrans-gis.dot.ca.gov, CHhighway; described as of 2020-08-19): "California Legal" and "Advisory" roads, and rows with a length or KPRA limit in words | 5,198 mi | Caltrans' conditions of use (2021-07-19): public domain unless marked otherwise, as is |
+| California | Caltrans' live truck map QuickMap (quickmap.dot.ca.gov/data/v2_truck_ctn.kml, the map Caltrans' truck network page points to): "California Legal" and "Advisory" roads, and special restrictions with a length, KPRA or tractor-trailer limit in words | 6,529 mi | Caltrans' conditions of use (2021-07-19): public domain unless marked otherwise, as is; the map itself asks for the credit "Information courtesy of Caltrans" |
 | Oregon | ODOT, Route Map 7 and Group Map 1 (gis.odot.state.or.us, CCD_Routemaps layers 8 and 0), with the legends of forms 8104 (5-26) and 8100 (4-26) | 1,997 mi | for information only; check primary sources |
 | Virginia | VDOT, Designated Truck Routes and Restrictions (vdotgisportal.vdot.virginia.gov), renewed nightly | 800 mi | at your own risk, no warranty, "No business decisions should be made based on this data" |
 | North Carolina | NCDOT, North Carolina Truck Network (NCTN), black roads, as of 2025-11-18 | 1,052 mi | a disclaimer: not a legal document |
@@ -44,7 +44,7 @@ Looked at and not usable: Illinois (classes without lengths), Idaho, New York, U
 
 ## Assumptions, and how to undo each
 
-1. **California Legal roads: a semi over 65 ft in all, or over 40 ft KPRA, breaks the law there** (Vehicle Code 35400, 35401, 35401.5). For a trailer with one axle the limit is 38 ft; that isn't applied. Advisory roads have the same limits, and their KPRA number is advice. Undo: the two rules in `california()`. **The layer isn't complete**: on 2027-01-01 it had no row for 11, 58-63, 65-68, 70-79, 82, 84-88 and 187, though Caltrans' postmiles have them. Nearly the whole block from 58 to 88 is gone, so it looks like lost rows, not a decision. The generator compares the two and keeps the missing numbers (`gaps`). A route for a rig that the usual limit could stop gets a note when it uses one, and a way around may add only 3 miles of them, motorways and trunk roads aside, unless there is no other legal way. Caltrans' live map QuickMap has all of them but 187 (quickmap.dot.ca.gov/data/v2_truck_ctn.kml, looked at on 2027-01-01) and shows CA-88 as California Legal from Jackson to 2.2 miles past the Alpine County line, so the 65 ft limit counts there. Taking the list from it is the next step; this version doesn't yet. Whether the other three states' lists have gaps wasn't checked.
+1. **California Legal roads: a semi over 65 ft in all, or over 40 ft KPRA, breaks the law there** (Vehicle Code 35400, 35401, 35401.5). For a trailer with one axle the limit is 38 ft; that isn't applied. Advisory roads have the same limits, and their KPRA number is advice. Undo: the two rules in `california()`. An Advisory line without a number counts as 30 ft: the 2020 layer wrote "<30" on 6,331 of the 6,337 miles both have. About 30 miles of lines without a begin and an end are skipped, because they contradict the full line beside them. Bans by weight or for dangerous goods aren't taken; the truck map has the ones tried with through trips (I-580 in Oakland, CA-2, CA-85, CA-1 in Malibu). CA-142 (no trucks with more than 4 axles) counts as closed to every semi, though one with 3 or 4 axles may use it. **Missing highways**: the generator compares the map with Caltrans' postmiles and keeps the numbers it lacks (`gaps`), only 187 on 2027-01-01. A route for a rig that the usual limit could stop gets a note on such a road, and a way around may add only 3 miles of them unless there is no other legal way. Whether the other three states' lists have gaps wasn't checked.
 2. **On California's other roads the 40 ft KPRA rule isn't applied** (it is for 53 ft trailers there). A semi with more than 40 ft gets no warning for it. The same goes for statewide rules elsewhere, which weren't checked.
 3. **Two trailers**: states have other limits for them. Gasket says it couldn't compare and never goes around.
 4. **Oregon**: by color and group, for a semi only. Its limits for a pickup with a trailer (60 to 70 ft) aren't used. Six stretches that ODOT hasn't decided are left out.
@@ -57,7 +57,7 @@ Looked at and not usable: Illinois (classes without lengths), Idaho, New York, U
 11. **At most 20 tries** to go around per search (`lengthRounds`), each leaving out what the one before ran into. The router takes 50 spots to avoid, so a long stretch gets three at most. A search that gives up can have missed a way; the app says none was *found*.
 12. **Temporary limits are left out** (CA-140, 45 ft after a landslide; North Carolina's US 25-70 detour), and so is Virginia's plain "trucks not recommended".
 
-13. **The rule for railroad bridges goes first**: one with no known height is gone around however far, except on interstates. Where every legal way has one and the road over the limit doesn't, the road over the limit is what's left. Of the 58 trips that is Auburn to Quincy: without that rule it gets a legal way of 266 miles, under such a bridge on CA-89.
+13. **The rule for railroad bridges goes first**: one with no known height is gone around however far, except on interstates. Where every legal way has one and the road over the limit doesn't, the road over the limit is what's left. None of the 58 trips ends that way now; Auburn to Quincy did with the 2020 layer, because CA-70 couldn't be checked.
 
 To switch everything off, take `lengths` out of `makeIo` in `truckrouteui.js`. To drop one state, take it out of `SOURCES` and make the list again.
 
@@ -70,7 +70,7 @@ The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes ser
 | Trip | Without limits: miles (over) | 0.0.703: miles (over, local) | Now: miles (over, local) |
 |---|---|---|---|
 | Auburn to Placerville | 26.7 (25.6) | 41.3 (0.0, 24.6) | 74.6 (0.2, 0.0) |
-| Auburn to Quincy | 138.4 (18.7) | 148.6 (0.0, 15.7) | 138.4 (18.7, 0.8), no legal way found |
+| Auburn to Quincy | 138.4 (18.7) | 148.6 (0.0, 15.7) | 180.6 (0.0, 0.0) |
 | Florence to Eugene | 68.8 (3.2) | 68.8 (3.2, 18.3) | 110.9 (0.0, 0.0) |
 | Franklin to Brevard | 71.0 (46.7) | 91.2 (0.0, 0.5) | 91.2 (0.0, 0.0) |
 | Highlands to Asheville | 72.7 (0.7) | 97.6 (0.4, 0.6) | 119.7 (0.0, 0.0) |
@@ -92,7 +92,18 @@ The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes ser
 
 Also run and unchanged without a warning: Sisters to McKenzie Bridge OR, Marion to Tazewell VA, Los Angeles to Sacramento, Richmond to Roanoke, Charlotte to Asheville. Eureka to Redding keeps its road, with a warning for 0.1 mile of CA-44; Portland to Medford does too, for OR-43.
 
-Sonora to Bridgeport is long because CA-108 over Sonora Pass is closed to this kingpin distance, and the next way, about 267 miles over CA-88, isn't in the list (assumption 1); QuickMap says it is limited to 65 ft as well. The same missing road makes Sonora to South Lake Tahoe about 77 miles longer and Placerville to South Lake Tahoe about 34.
+Sonora to Bridgeport is long because CA-108 over Sonora Pass is closed to this kingpin distance, and the next way, about 267 miles over CA-88, is limited to 65 ft east of Jackson. That also sends Sonora and Placerville to South Lake Tahoe over I-80.
+
+## The 2020 layer against the live map
+
+Until 0.0.704 California came from Caltrans' GIS layer Truck_Network (2020). It lacked 11, 58-63, 65-68, 70-79, 82, 84-88 and 187: nearly the whole block from 58 to 88. Compared on 2027-01-01 for a 72 ft semi with 40 ft KPRA, in miles of line (a divided road can count twice):
+
+| Live map | The old layer said the same | said the opposite | didn't have it |
+|---|---|---|---|
+| open | 28,520 | 45 (CA-198 and others) | 3,913 |
+| limited | 11,764 | 130 (100 of them CA-140) | 1,337 |
+
+CA-140 is no real change: the old layer had a temporary 45 ft limit there after a landslide, which the list left out; the live map has its usual class, Advisory. About 80 miles of the old layer have no live line within 300 ft, mostly where a road was moved or renumbered (not checked one by one). On the 58 trips: Auburn to Quincy gets a legal way, Ramona to Julian and Julian to El Centro get a warning they lacked (20 and 12 miles over, CA-78 and CA-79), the rest keep their route.
 
 The demo Ram with its trailer keeps CA-108, as it should. None of this was compared with a driver's experience or tried on a phone.
 
