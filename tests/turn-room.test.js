@@ -12,4 +12,9 @@ const at = (x, y) => [40 + y / 364000, -90 + x / (364000 * Math.cos(40 * Math.PI
 let p = T.places([at(0, 0), at(500, 0), at(500, 500)]); assert.equal(p.length, 1); assert.deepEqual([p[0].angle, p[0].corner, p[0].radius, p[0].hairpin], [90, true, null, false]); near(p[0].at, 500, 2);
 p = T.places(arc(60, 180, 12)); assert.equal(p.length, 1); assert.ok(p[0].hairpin); near(p[0].radius, 60, 8); near(p[0].angle, 180, 1);
 assert.equal(T.places(arc(400, 90, 20)).length, 0, 'a wide bend'); assert.equal(T.places([at(0, 0), at(500, 0), at(1000, 200)]).length, 0, 'a slight one'); assert.equal(T.places([]).length, 0);
+// two turns close together, off one road and onto the next, are two places and no hairpin; without the router's turns they look like one
+const two = [at(0, 0), at(500, 0), at(500, 100), at(0, 100)]; p = T.places(two); assert.deepEqual(p.map(x => [x.angle, x.hairpin]), [[180, true]]); p = T.places(two, 150, [1, 2]); assert.deepEqual(p.map(x => [x.angle, x.hairpin, x.junction]), [[90, false, true], [90, false, true]]);
+// a loop ramp begins with an exit, which the router calls a turn: still a hairpin
+const loop = arc(100, 200, 20); p = T.places(loop, 150, [1]); assert.equal(p.length, 1); assert.ok(p[0].hairpin && !p[0].junction);
+p = T.places(arc(60, 180, 12), 150, []); assert.ok(p[0].hairpin && !p[0].junction, 'a bend in one road');
 console.log('turn-room: ok');

@@ -108,9 +108,21 @@ The demo semi needs 29 ft in a 180 degree turn of 50 ft radius, 22 ft at 75 ft, 
 | Bend in one road | 2 | 0 |
 | All | 158 | 199 |
 
-**Many of the 27 hairpins may not be hairpins.** 19 involve a ramp, 1 stays on one road and 7 join two roads. Of the three looked at on photos, none was a single sharp bend: I-35 at a frontage road is a wide junction, SR 13 in Ohio is a turn across a divided highway, and I-70 at MO J is two turns (off one ramp, onto the next). The other 24 weren't looked at. So `places()` must split at junctions before the app says "hairpin".
+**Hairpins.** This table was made before `places()` knew where a route changes road, and 27 places counted as hairpins. Three were looked at on photos and none was one bend: I-35 at a frontage road is a wide junction, SR 13 in Ohio is a turn across a divided highway, and I-70 at MO J is two turns. `places()` now takes the router's turns: two turns close together are two places, and a turn at a junction is never called a hairpin. A router's turn counts as a junction when the road bends 45 degrees or more within 30 ft of it, so the exit onto a loop ramp doesn't (our own numbers). With that, 4 hairpins are left of 358 places. Those 4 weren't looked at.
 
-On mountain roads it does find real ones: US-550 Ouray to Silverton has 9 (radius 70 to 117 ft), US-250 Monterey to Staunton 9, AZ-89A Jerome to Prescott 12. Radii come from the map line and weren't checked on photos.
+On roads with real hairpins nearly all stay (radii come from the map line and weren't checked on photos):
+
+| Road | Tight places | Hairpins |
+|---|---|---|
+| US-550 Ouray to Silverton, 23 mi | 13 | 9 |
+| US-250 Monterey to Staunton, 43 mi | 18 | 9 |
+| AZ-89A Jerome to Prescott, 29 mi | 26 | 12 |
+| CA-108 Sonora Pass, 44 mi | 25 | 8 |
+| Orr Springs Road and Comptche Ukiah Road, 48 mi | 54 | 12 |
+| US-101 Leggett to Willits, 43 mi, for comparison | 2 | 0 |
+| Auburn Folsom Road, 17 mi | 4 | 0 |
+
+On Orr Springs and Comptche Ukiah Roads the demo semi sweeps more than 12 ft, a usual lane, in 50 places, more than 20 ft in 9 and more than 24 ft in 4; the widest is 33 ft. So the count tells a twisty county road from a main road. Auburn Folsom Road isn't twisty: this check says nothing against it.
 
 ### What to check near a start or end
 
@@ -169,7 +181,7 @@ With 5 ft of error a photo can settle the top left and the bottom right, and not
 
 ## Proposed design (waiting for a decision)
 
-1. **Hairpins and tight bends, from the map line.** Split at junctions, then work out the swept width for the rig. Say "Your rig needs about 29 ft of road in this bend", as a note. No photo needed.
+1. **Hairpins and tight bends, from the map line.** Work out the swept width for the rig. Say "Your rig needs about 29 ft of road in this bend", as a note. No photo needed.
 2. **Corners: show, don't judge.** For the few worst turns (order above), a page with the public aerial photo and the rig's own path drawn on it to scale. The driver sees whether it clears the curb, can move the path, and answers Fits / Doesn't fit / Not sure. One photo per corner, only when the page is opened.
 3. **Remember the answer** for that corner and that rig or a smaller one. "Doesn't fit" then prefers another route when a similar one exists.
 4. **Not proposed:** reading curbs automatically, or a warning from a measured corner. The error is as large as the room in question.
