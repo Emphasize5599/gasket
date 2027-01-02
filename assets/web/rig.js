@@ -1,6 +1,6 @@
 /* The size of the whole rig (towing vehicle and the trailers hooked to it), for truck routes. Pure; also runs in Node.
  *
- *   Rig.of(car, hookedTrailers) -> {heightIn, widthIn, lengthFt, weightLb, hazmat, propane, missing: [...], estimated: [...], semi, towing, axles, trailerAxles: [...], axlesSure}
+ *   Rig.of(car, hookedTrailers) -> {heightIn, widthIn, lengthFt, weightLb, hazmat, propane, missing: [...], estimated: [...], semi, towing, truck, axles, trailerAxles: [...], axlesSure, trailerFt, kpraFt, wheelbaseIn}
  *
  * hookedTrailers left out = the ones hooked up in tow mode. null always means unknown: nothing is guessed, and the 12 x 6 ft a
  * new trailer is drawn at is never reported. missing: 'height' (a trailer's isn't entered), 'vehicleHeight' (whether the
@@ -10,6 +10,8 @@
  * Stored with the car's tires, beside the trailers, so they are saved, exported and imported together:
  *   trailer.heightIn (ground to the highest point), trailer.weightLb (loaded), trailer.shape (SHAPES)
  *   tires.vehicleHeightIn (the vehicle's own height), tires.vehicleEmptyLb (its weight with no trailer and no load)
+ *   trailer.kingpinFt: kingpin (or hitch) to the center of the trailer's last axle, as California measures it; tires.wheelbaseIn: the vehicle's front axle to the
+ *   center of its rear axles. Both optional and never filled in or assumed: left out of Rig.of when not entered (docs/TURNING_ROOM.md)
  *   tires.rigs[''] is the vehicle on its own: a motorhome, box truck or tractor without a trailer
  *   car.largeVehicle: 'motorhome', 'straight' or 'semi'; 'no' = not one, whatever the VIN says
  *   tires.rigs[key(trailers)] = {lengthFt, weightLb, widthIn, vehicleUnderIn, hazmat, propane}: the combination as measured or
@@ -24,6 +26,7 @@
   // What a field accepts. Oversize loads are out of scope; anything outside is treated as not entered.
   var LIMITS = { heightIn: [12, 192], widthIn: [36, 144], lengthFt: [8, 200], weightLb: [100, 200000],
     // US mpg while towing: a loaded semi on a bad day is near 3, and nothing pulling a trailer gets 40. mph: the speed it was measured at.
+    kingpinFt: [5, 60], wheelbaseIn: [60, 400],
     towMpg: [2, 40], towCityMpg: [1, 40], towMph: [35, 85], vehicleEmptyLb: [1000, 60000] };
   var SHAPES = ['van', 'camper', 'fifthwheel', 'cargo', 'open', 'boat', 'flatbed', 'tank'], LARGE = ['motorhome', 'straight', 'semi'];
   var FULL_WIDTH = 102;   // in; the widest an ordinary US rig may be, so nothing else on it is wider than a body this wide
@@ -49,7 +52,7 @@
    *  and so does what's loaded on them (hazmat, propane): dropping a "yes" there would be the unsafe way round. */
   function newVehicle(car) {
     delete car.largeVehicle; var t = car.tires; if (!t) return;
-    delete t.vehicleHeightIn; delete t.vehicleEmptyLb;
+    delete t.vehicleHeightIn; delete t.vehicleEmptyLb; delete t.wheelbaseIn;
     Object.keys(t.rigs || {}).forEach(function (k) { var keep = {}; if (k) ['hazmat', 'propane'].forEach(function (f) { if (typeof t.rigs[k][f] === 'boolean') keep[f] = t.rigs[k][f]; }); if (Object.keys(keep).length) t.rigs[k] = keep; else delete t.rigs[k]; });
     if (t.rigs && !Object.keys(t.rigs).length) delete t.rigs;
   }
@@ -82,6 +85,10 @@
     if (out.weightLb == null) out.missing.push('weight');
     if (trailers.length && large(car) === 'semi') out.semi = true;      // a tractor with its trailer: bridges often allow it more weight
     else if (trailers.length) out.towing = true;
+    if (large(car) === 'semi' || large(car) === 'straight' && car.useKind !== 'bus') out.truck = true;
+    // for length limits and tight turns: the one trailer's body and its kingpin distance, and the vehicle's wheelbase
+    if (trailers.length === 1) { var g1 = trailers[0].geometry || {}, drawn = +g1.lengthFt === 12 && +g1.leftFt === 3 && (g1.symmetric !== false || +g1.rightFt === 3), king = valid('kingpinFt', trailers[0].kingpinFt); if (+g1.lengthFt > 0 && !drawn && !trailers[0].geometryNote) out.trailerFt = +g1.lengthFt; if (king != null && !(out.trailerFt && king > out.trailerFt + (large(car) === 'semi' ? 0 : 15))) out.kpraFt = king; }      // 15 ft: a gooseneck or a long tongue reaches past the body
+    if (valid('wheelbaseIn', t.wheelbaseIn) != null) out.wheelbaseIn = t.wheelbaseIn;
     var more = t.corners && t.corners.axles; if (Array.isArray(more) && more.length) out.axles = 2 + Math.min(2, more.length);      // the vehicle's own, when it was said that it has more than two
     if (trailers.length) out.trailerAxles = trailers.map(function (x) { return Math.max(1, Math.min(3, Math.round(+x.axles) || 1)); });
     // are these numbers known? A pickup or car has two axles. A truck, motorhome or tractor drawn with two may just not have been answered, and so may a trailer that still has the one axle it starts with.

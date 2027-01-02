@@ -440,3 +440,15 @@ It prints `gap` for the length and weight trips a plain Valhalla is known to mis
 39. https://www.toyota.com/content/dam/toyota/brochures/pdf/2021/mirai_ebrochure.pdf
 40. https://www.toyota.com/content/dam/toyota/brochures/pdf/2022/tundra_ebrochure.pdf
 41. https://apps.des.wa.gov/cars/VehicleSpecifications.aspx?id=2478 (2025 model) and https://ford.ca/commercial-trucks/f650-f750/2024/features/power (search summaries)
+
+## Wheelbase and kingpin distance (set 7)
+
+| Vehicle | Wheelbase | Where from |
+|---|---|---|
+| Ram 3500, Silverado, Tundra | 169, 147.4 and 145.7 in | the makers' sheets already listed above |
+| Cascadia day cab (`demo-daycab`, `demo-tanker`) | 174 in | Freightliner Australia's drawing, 4,425 mm (source d in [TIRE_ESTIMATES.md](TIRE_ESTIMATES.md)) |
+| Cascadia with a 72 in sleeper (`demo-semi`) | 233 in | dealer listings of such trucks show 227 and 233 in; the maker's own figure wasn't found |
+| Class A and class C motorhome | 208 and 212 in | similar models, sources h and i in [TIRE_ESTIMATES.md](TIRE_ESTIMATES.md) |
+| The others | empty | no source looked up |
+
+Kingpin to the center of the last axle is made up for the demos, like their axle positions: 40 ft on the 53 ft van (California's limit; its axles are drawn to match), 41.9 ft on the 48 ft flatbeds and 39.3 ft on the tank trailer (where their axles are drawn, less 3 ft from the nose to the kingpin).

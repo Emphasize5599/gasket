@@ -165,7 +165,13 @@ const fits = async (p, what) => assert.deepEqual(await p.evaluate(() => [...docu
       assert.match(await p.innerText('[data-truck-closed]'), /This route crosses a bridge listed as closed[\s\S]*Leg 2: US 70 bridge over SNAKE RIVER: listed as closed in the national bridge list, status of October 2024\.[\s\S]*It may have reopened\. Check before you drive\./);
       assert.match(await p.innerText('[data-truck-closed-leg="1:0"]'), /^Crosses a bridge listed as closed/); assert.ok(!/SNAKE RIVER/.test(await p.innerText('.truck-watch')), 'said once'); await p.locator('[data-truck-closed]').scrollIntoViewIfNeeded(); await shot('closed-bridge');
       await back(); assert.match(await p.innerText('[data-truck-closed-tile]'), /crosses a bridge listed as closed/); await open(); await p.waitForSelector('[data-truck-closed]');
-      await p.evaluate(() => { ClosedBridges.open = __shut; __rig = __light; __v.noWay = false; });
+      await p.evaluate(() => { ClosedBridges.open = __shut; });
+      // a road the rig is too long for, with no way around
+      await p.evaluate(() => { const at = x => [35, -92 + x / 56.6]; window.__long = LengthLimits.open; LengthLimits.open = () => __long({ date: '2027-01-02', rules: [{ who: 'any', ok: [{ len: 30 }], say: 'nothing longer than 30 ft' }], roads: [['CA', 'US-70', 'US70', '', [0], [TruckRoute.encode([at(195), at(200), at(205)], 5)]]] }); __rig = Object.assign({}, __light, { lengthFt: 50 }); });
+      await back(); await open(); await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-ok]');
+      assert.match(await p.innerText('[data-truck-long]'), /Your rig is too long for a road on this route[\s\S]*Leg 2: US-70: nothing longer than 30 ft[\s\S]*Gasket found no good way around/); assert.match(await p.innerText('[data-truck-long-leg="1:0"]'), /^Your rig is too long for a road/); assert.ok(!/nothing longer/.test(await p.innerText('.truck-watch')), 'said once'); await p.locator('[data-truck-long]').scrollIntoViewIfNeeded(); await shot('too-long');
+      await back(); assert.match(await p.innerText('[data-truck-long-tile]'), /too long for a road/); await open(); await p.waitForSelector('[data-truck-long]');
+      await p.evaluate(() => { LengthLimits.open = __long; __rig = __light; __v.noWay = false; });
 
       // departure time and traffic: off, on, unreadable, and a trip that now leaves at another time
       const again = async () => { await p.click('[data-truck-go]'); await p.waitForSelector('[data-truck-busy]', { state: 'detached' }); await p.waitForSelector('[data-truck-ok]'); }, note = () => p.innerText('[data-truck-traffic]'), reopen = async () => { await back(); await open(); await p.waitForSelector('[data-truck-ok]'); };

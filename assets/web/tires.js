@@ -1464,9 +1464,10 @@
   }
   function rigForm(t, tr, edit) {
     var list = rigTrailers(t, tr), c = Rig.combo({ tires: t }, list), names = list.map(function (x) { return x.name || 'Trailer'; }).join(' + ');
-    var num = RigUI.num;
+    var num = RigUI.num, semi = Rig.large(G().car()) === 'semi';
     return '<details class="tz-rig" id="ttRig"' + (edit.rigOpen ? ' open' : '') + '><summary><span>Rig size for truck routes<small id="ttRigLeft"></small></span></summary>' +
       num('ttWeight', 'This trailer, loaded (lb)', 'From a scale ticket if you have one.', Rig.valid('weightLb', tr.weightLb), true, 'weightLb') +
+      num('ttKing', semi ? 'Kingpin to center of last axle (ft)' : 'Hitch to center of last axle (ft)', (semi ? 'To the rearmost axle, slid where you run it. California limits this. About 40 ft is common on a 53 ft trailer, but that’s only an estimate: measure yours.' : 'From the ball or pin to the trailer’s rearmost axle.') + ' 6 inches is 0.5.', Rig.valid('kingpinFt', tr.kingpinFt), true, 'kingpinFt') +
       '<h4>' + esc(names) + ' and the towing vehicle together</h4>' +
       '<div class="nf wide" role="group" aria-label="Is the towing vehicle taller?"><span>Is the towing vehicle taller?</span><div class="seg2"><button type="button" data-rig-veh="no">No</button><button type="button" data-rig-veh="yes">Yes or not sure</button></div><small class="keep" id="ttVehNote"></small></div>' +
       '<div class="tz-height-row" id="ttVehRow" role="group" aria-label="Towing vehicle height">' + ftIn('ttVeh', Rig.valid('heightIn', t.vehicleHeightIn), 'Towing vehicle height') + '</div><p class="lead small keep tz-err" id="ttVehErr" role="alert"></p>' +
@@ -1474,6 +1475,7 @@
       num('ttRigWeight', 'Total loaded weight (lb)', 'Everything together: vehicle, trailer, load, fuel and people.', Rig.valid('weightLb', c.weightLb), false, 'weightLb') +
       RigUI.load() +
       num('ttRigWidth', 'Widest point (in)', 'Tires and fenders included, mirrors not. A full-size semi is 102.', Rig.valid('widthIn', c.widthIn), true, 'widthIn') +
+      num('ttBase', 'Towing vehicle’s wheelbase (in)', RigUI.BASE, Rig.valid('wheelbaseIn', t.wheelbaseIn), true, 'wheelbaseIn') +
       '<p class="lead small keep">Leave out what you don’t know; it stays marked as unknown. Another trailer keeps its own answers.</p></details>';
   }
   /** Same scale, body length and axle places as the drawing above it (paintTrailer calls this with its view). */
@@ -1512,6 +1514,7 @@
       $q('ttVehNote').textContent = top ? 'Count everything on its roof. The taller of the two decides which bridges fit.' : (list.length > 1 ? 'Enter every hooked-up trailer’s height first.' : 'Enter the trailer’s height first.');
       $q('ttVehRow').classList.toggle('hidden', !yes);
       form.paintYesNo(c);
+      if (!edit.bad || !edit.bad.ttKing) $q('ttKingErr').textContent = tr.kingpinFt != null && r.kpraFt == null && list.length === 1 ? 'That’s too long for this trailer’s body. Check both.' : '';
       if (!edit.bad || !edit.bad.ttRigLength) $q('ttRigLengthErr').textContent = c.lengthFt != null && r.lengthFt == null ? 'That’s no longer than the trailer’s body. Check both.' : '';
       if (!edit.bad || !edit.bad.ttRigWeight) $q('ttRigWeightErr').textContent = c.weightLb != null && r.weightLb == null ? 'That’s no more than the trailer alone. Check both.' : '';
       if (!edit.bad || !edit.bad.ttRigWidth) $q('ttRigWidthErr').textContent = c.widthIn != null && r.widthIn == null ? 'That’s narrower than the trailer’s body. Check both.' : '';
@@ -1552,6 +1555,8 @@
     $q('ttRig').ontoggle = function () { edit.rigOpen = this.open; };
     var number = function (id, field, put, whole) { form.number(id, field, function (v) { put(v); changed(); }, whole); };
     number('ttWeight', 'weightLb', function (v) { if (v == null) delete tr.weightLb; else tr.weightLb = v; }, true);
+    number('ttKing', 'kingpinFt', function (v) { if (v == null) delete tr.kingpinFt; else tr.kingpinFt = v; });
+    number('ttBase', 'wheelbaseIn', function (v) { if (v == null) delete t.wheelbaseIn; else t.wheelbaseIn = v; });
     number('ttRigLength', 'lengthFt', function (v) { Rig.setCombo(carLike, list, 'lengthFt', v); });
     number('ttRigWeight', 'weightLb', function (v) { Rig.setCombo(carLike, list, 'weightLb', v); }, true);
     number('ttRigWidth', 'widthIn', function (v) { Rig.setCombo(carLike, list, 'widthIn', v); }, true);
@@ -1674,7 +1679,7 @@
   function openTrailer(c, id, isNew) {
     var t = tires(c), tr = (t.trailers || []).filter(function (x) { return x.id === id; })[0]; if (!tr) return;
     var mine = function () { var o = {}; Object.keys(t.corners || {}).forEach(function (k) { if (k.indexOf(id + ':') === 0) o[k] = t.corners[k]; }); return o; };
-    var snap = JSON.stringify({ tr: tr, corners: mine(), rigs: t.rigs, vehicleHeightIn: t.vehicleHeightIn, vehicleEmptyLb: t.vehicleEmptyLb }), pg = null, close = null, stopDrag=null, pendingFill=false, filling=false,layoutEdit={draft:null};
+    var snap = JSON.stringify({ tr: tr, corners: mine(), rigs: t.rigs, vehicleHeightIn: t.vehicleHeightIn, vehicleEmptyLb: t.vehicleEmptyLb, wheelbaseIn: t.wheelbaseIn }), pg = null, close = null, stopDrag=null, pendingFill=false, filling=false,layoutEdit={draft:null};
     var drop = function () { t.trailers = t.trailers.filter(function (x) { return x !== tr; }); Object.keys(mine()).forEach(function (k) { delete t.corners[k]; }); Rig.forget(t,id); };
     var fill = function (background) {
       var b = pg.querySelector('.sub-body'); if(filling)return;if(b.querySelector('[data-dragging]')){pendingFill=true;return;}pendingFill=false;filling=true;
@@ -1710,7 +1715,7 @@
       b.querySelector('#ttUnhook').onclick = function () { tr.hooked = false; LG.info('car', 'Trailer unhooked and saved: ' + tr.name); save(); close(); };
       b.querySelector('#ttDiscard').onclick = async function () {
         if(!await A.confirmDiscard())return;
-        var o = JSON.parse(snap); ['rigs', 'vehicleHeightIn', 'vehicleEmptyLb'].forEach(function (k) { if (o[k] === undefined) delete t[k]; else t[k] = o[k]; });
+        var o = JSON.parse(snap); ['rigs', 'vehicleHeightIn', 'vehicleEmptyLb', 'wheelbaseIn'].forEach(function (k) { if (o[k] === undefined) delete t[k]; else t[k] = o[k]; });
         if (isNew) drop();
         else { Object.keys(tr).forEach(function (k) { delete tr[k]; }); Object.assign(tr, o.tr); Object.keys(mine()).forEach(function (k) { delete t.corners[k]; }); Object.assign(t.corners = t.corners || {}, o.corners); }
         save(); close();
