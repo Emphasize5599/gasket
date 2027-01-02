@@ -108,7 +108,7 @@ The demo semi needs 29 ft in a 180 degree turn of 50 ft radius, 22 ft at 75 ft, 
 | Bend in one road | 2 | 0 |
 | All | 158 | 199 |
 
-**The 27 hairpins are mostly not hairpins.** 19 involve a ramp, 1 stays on one road and 7 join two roads. Of the three looked at on photos, none was a single sharp bend: I-35 at a frontage road is a wide junction, SR 13 in Ohio is a turn across a divided highway, and I-70 at MO J is two turns (off one ramp, onto the next). The other 24 weren't looked at. So `places()` must split at junctions before the app says "hairpin".
+**Many of the 27 hairpins may not be hairpins.** 19 involve a ramp, 1 stays on one road and 7 join two roads. Of the three looked at on photos, none was a single sharp bend: I-35 at a frontage road is a wide junction, SR 13 in Ohio is a turn across a divided highway, and I-70 at MO J is two turns (off one ramp, onto the next). The other 24 weren't looked at. So `places()` must split at junctions before the app says "hairpin".
 
 On mountain roads it does find real ones: US-550 Ouray to Silverton has 9 (radius 70 to 117 ft), US-250 Monterey to Staunton 9, AZ-89A Jerome to Prescott 12. Radii come from the map line and weren't checked on photos.
 
@@ -163,7 +163,7 @@ With 5 ft of error a photo can settle the top left and the bottom right, and not
 
 ### At scale
 
-- Connecticut answered in 0.4 to 0.9 s a photo. USGS took 1 to 22 s, with refusals (502) and timeouts of over a minute the same evening. A photo is 60 to 140 KB, so 6 corners are under 1 MB, but on USGS can take from seconds to minutes.
+- Connecticut answered in 0.4 to 0.9 s a photo. USGS took 1 to 22 s, with refusals (502) and timeouts after a minute the same evening. A photo is 60 to 140 KB, so 6 corners are under 1 MB, but on USGS can take from seconds to minutes.
 - Other states' winter photos weren't looked for: each has its own service and terms.
 - Every curb was read by eye. Reading them by program wasn't tried, and is the large unknown.
 
