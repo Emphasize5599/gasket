@@ -89,9 +89,13 @@
       }
     }
     run.forEach(function (r) { done.push(r); });
-    done.sort(function (a, b) { return a.from - b.from; }).forEach(function (r) {
+    done.sort(function (a, b) { return a.from - b.from; });
+    // who starts or stops on a road is no through traffic on the rest of it, small gaps in the state's line included
+    function home(list, near, gap) { var last = new Map(); list.forEach(function (r) { var o = last.get(r.i); if (near(r) || o && gap(o, r) < LOCAL_M) { r.local = true; last.set(r.i, r); } }); }
+    home(done, function (r) { return r.from < LOCAL_M; }, function (o, r) { return r.from - o.to; }); home(done.slice().reverse(), function (r) { return r.to > line.length - LOCAL_M; }, function (o, r) { return o.from - r.to; });
+    done.forEach(function (r) {
       var certain = r.sure * STEP >= ALONG; if (!certain && r.n * STEP < UNNAMED) return;
-      var R = db.list[r.i], from = Math.max(r.from, STOP_M), to = Math.min(r.to, line.length - STOP_M), mid = (r.from + r.to) / 2, p = F().at(line, mid), local = r.from < LOCAL_M || r.to > line.length - LOCAL_M;
+      var R = db.list[r.i], from = Math.max(r.from, STOP_M), to = Math.min(r.to, line.length - STOP_M), mid = (r.from + r.to) / 2, p = F().at(line, mid), local = !!r.local;
       verdicts(r.i).forEach(function (x) {
         if (x.rule.through && local) return; var no = x.v === 'break' && certain, pts = [];
         if (no && to - from > TOUCH) { var n = Math.min(4, Math.max(1, Math.round((to - from) / 1500))); for (var k = 0; k <= n; k++) pts.push(F().at(line, from + 30 + (to - from - 60) * k / n)); }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.704 — 2027-01-02
+
+- Fixed: to get around a road your rig is too long for, 0.0.703 could send you over county roads that no state list covers. Those roads don't count as open to long trucks any more. If you planned a truck route in California, Oregon, Virginia or North Carolina with 0.0.703, refresh it.
+- Truck routes that break a length limit aren't offered next to a legal one. Some trips get longer because of this.
+- If Gasket finds no legal way to a place, it says so, keeps the sensible route with a red warning, and no longer makes a long detour that is over a limit too.
+- The Route step tells you why a truck route is long: which limit, your rig's size, and the extra miles.
+- "No through trucks" roads are open to you along their whole length when your trip starts or ends on them.
+- You get a note when a route uses a California highway that is missing from the state's own list, such as CA-88.
+- Truck routes now know about streets that run beneath elevated train lines, such as Broadway in Brooklyn, and about railroad bridges in Alaska and Hawaii.
+- More bridges listed as closed on local roads give you a warning.
+
 ## 0.0.703 — 2027-01-02
 
 - Truck routes now go around roads your rig is too long for by law, using the official limits of California, Oregon, Virginia and North Carolina. An example is CA-108 over Sonora Pass. Other states and local roads aren't covered yet.

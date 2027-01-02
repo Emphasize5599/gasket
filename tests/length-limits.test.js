@@ -21,6 +21,11 @@ assert.deepEqual([Rig.of(car(40.5)).kpraFt, Rig.of(car(40.5)).trailerFt], [40.5,
 const S = r => Roads.sig(r, {}), base = Rig.of(car()); assert.equal(S(base), S({ ...base, trailerFt: undefined }), 'routes saved before stay good'); assert.notEqual(S(Rig.of(car(40))), S(Rig.of(car(38)))); 
 assert.equal(T.rig({ heightIn: 162, semi: true }).long.lengthFt, null, 'the 70 ft assumed for the router never counts here');
 
+// a truck that starts or stops on a road isn't through traffic on the rest of it either, also past a gap in the state's line (NC-106 at Highlands, 2027-01-01)
+{ const at = (a, b) => { const p = []; for (let m = a; m <= b + 1e-9; m += .1) p.push([35 + m / 69, -83]); return p; }, rule = { ...semi([{ trailer: 48 }]), through: true };
+  const on = (parts, more) => { const line = T.measure(at(0, 20)), db = L.open({ date: 'x', rules: [{ ...rule, ...more }], roads: [['NC', 'US-9', 'U9 US9 9', '', [0], parts.map(p => T.encode(at(...p), 5))]] }); return L.check(db, line, [{ from: 0, to: line.length, names: ['US 9'], name: 'US 9', cls: 'primary' }], F).on.length; };
+  assert.equal(on([[0, 4], [4.5, 9]]), 0, 'from the start, past a gap'); assert.equal(on([[11, 15], [15.5, 20]]), 0, 'to the end, past a gap'); assert.equal(on([[5, 9]]), 1, 'through traffic'); assert.equal(on([[0, 3], [9, 12]]), 1, 'the same number again, 6 miles on'); assert.equal(on([[0, 4], [4.5, 9]], { through: false }), 2, 'a limit for everybody'); }
+
 // ---- on a route: US 9 has a limit from mile 3 to 7; Oak goes around it ----
 const town = (y = 1, side) => world({ A: [0, 0], B: [3, 0], C: [7, 0], D: [10, 0], n: [3, y], m: [7, y] }, [['A', 'B', 50, { name: 'US 9' }], ['B', 'C', 50, { name: 'US 9' }], ['C', 'D', 50, { name: 'US 9' }], ['B', 'n', 40, { name: side ? 'Side' : 'US 8', cls: side }], ['n', 'm', 40, { name: side ? 'Oak' : 'US 8', cls: side }], ['m', 'C', 40, { name: side ? 'Side' : 'US 8', cls: side }]]);
 const list = (V, rule, road) => { const p = (x, y = 0) => { const q = V.at(x, y); return [q.lat, q.lng]; }, [r, n, name, pts] = road || ['US-9', 'US9', '', [p(3), p(5), p(7)]]; return L.open(plain({ date: '2027-01-02', ...G.build([{ st: 'CA', roads: [{ road: r, num: n, name }], rules: [].concat(rule), geometry: { type: 'LineString', coordinates: pts.map(x => [x[1], x[0]]) } }]) })); };

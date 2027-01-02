@@ -12,6 +12,14 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.704 - Legal ways only, no county roads (T26), and silent bridges
+- Owner, 2027-01-01, on 97 -> 199 and 43 -> 120 miles: "awful", then "legal routes only". Merged turns/length-detours a6ae9f5 and bridges/silent-2 8554994.
+- `offLength` rewritten: a way around may add 3 miles at most on roads without a state, US or interstate number (`LOCAL_MORE`); no legal way = at most 10 miles or 5 % for a partial gain; kingpin bans and "nothing longer than" are stayed off at any distance. A route over a limit is never listed beside a legal one. docs/TURNING_ROOM.md has the trips.
+- Coordinator's fix: "no through trucks" is local for the whole road a trip starts or ends on, past gaps up to 2 miles (NC-106 at Highlands).
+- Rail list: 26,676 bridges and 384 streets lengthwise beneath a line (`along`). Local closed bridges warn within 8 m (`LOCAL_M` in closedbridges.js).
+- Known: Auburn-Quincy CA stays 18.7 miles over a limit, because the legal way goes under a railroad bridge of unknown height on CA-89. CA-88 isn't in the list yet; Caltrans' QuickMap has it (next).
+- Not checked: a phone.
+
 ## 0.0.703 - Official length and kingpin limits (T26, part A)
 - Merged turns/turning-room 363125f (docs/TURNING_ROOM.md: sources, terms, 12 assumptions, how to undo each). `offLength` in truckroute.js, lengthlimits.js, list made by tools/gen-length-limits.js. Legal limits are gone around however far, advice only up to 10 miles or 5 %, a missing size never causes a detour.
 - kingpinFt is measured to the LAST axle, as California does. wheelbaseIn isn't used yet (part B: tight turns).
