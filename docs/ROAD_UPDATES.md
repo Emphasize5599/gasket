@@ -161,7 +161,7 @@ The branch `road-data`: `manifest.json`, one file per list, and `report.md`. The
 
 ### Where the bridges are on the map
 
-Weight limits, low framing and closed bridges carry each bridge's place on the map (docs/BRIDGE_MAP.md). The job takes them from `tools/bridge-map.json` and looks up at most 400 new bridges a run at overpass-api.de. Without an answer a new bridge goes out without a match and works as before. Matches are an extra part of a list, so the format stays 1 and older apps read it too.
+Weight limits, low framing and closed bridges carry each bridge's place on the map (docs/BRIDGE_MAP.md). The job takes them from `tools/bridge-map.json` and looks up at most 400 new bridges a run at overpass-api.de. Without an answer a new bridge goes out without a match and works as before. Matches are an extra part of a list, so the format stays 1 and older apps read it too. The low bridges a truck passes beneath have such a part as well, from `tools/under-map.json` (docs/UNDER_MAP.md); the job uses it but looks up nothing new for it.
 
 ### What keeps a bad list out
 

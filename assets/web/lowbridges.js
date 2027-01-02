@@ -27,11 +27,12 @@
   function place(b, m) { if (!m) return b; b.map = { lat: b.lat + m.lat, lng: b.lng + m.lng, brg: m.brg, names: m.names, sure: m.sure }; if (m.sure) { b.lat = +b.map.lat.toFixed(5); b.lng = +b.map.lng.toFixed(5); } return b; }
   function open(d) {
     if (!d || !d.text) return null;
-    var grid = new Map(), la = 0, M = mapped(d.map), A = mapped(d.acrossMap);
+    var grid = new Map(), la = 0, A = mapped(d.acrossMap), N = mapped(d.underMap);
     function put(b) { var k = Math.floor(b.lat / CELL) + ',' + Math.floor(b.lng / CELL), l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]); return b; }
     var list = d.text.split('~').map(function (s, i) {
       var p = s.split('|'); la += parseInt(p[0], 36);
-      return put(place({ id: i, lat: la / 1e5, lng: parseInt(p[1], 36) / 1e5, cm: +p[2], lenM: +p[3], under: p[4], over: p[5], clear: p[6] ? p[6].split(';') : null }, M.get(i)));
+      var m = N.get(i), b = { id: i, lat: la / 1e5, lng: parseInt(p[1], 36) / 1e5, cm: +p[2], lenM: +p[3], under: p[4], over: p[5], clear: p[6] ? p[6].split(';') : null };
+      if (m) b.map = { lat: b.lat + m.lat, lng: b.lng + m.lng, brg: m.brg, names: m.names, sure: m.sure }; return put(b);      // the row's own place stays: the listed bridge is there, the road beneath can be at its far end
     });
     la = 0; if (d.across) list = list.concat(d.across.split('~').map(function (s, i) {
       var p = s.split('|'); la += parseInt(p[0], 36);
@@ -155,10 +156,21 @@
     return best;
   }
 
+  /** The road that runs beneath a bridge is known on the map (b.map, docs/UNDER_MAP.md): is the route on it, right there? -> {bridge, d, offM, sure} or null, which says nothing. */
+  function beneath(b, line, pieces, p) {
+    var m = b.map, q = passes(line, m, p.d); if (q.off > 15 || q.d <= 1 || q.d >= line.length - 1 || turn(way(line, q.d), m.brg) > 35) return null;
+    var at = pieces.find(function (x) { return x.to >= q.d; }) || pieces[pieces.length - 1], N = at.names || [], own = named(N, b.under); if (!(m.names ? m.names.length ? named(N, m.names.join(' / ')) : !N.length : own)) return null;
+    if (FRONT.test(plain(b.under)) && N.some(function (n) { return BIG.test(n); }) || !own && b.clear && b.clear.some(function (c) { return named(N, c); })) return null;      // the interstate beside the frontage road; or a road there that has more room
+    return { bridge: b, d: q.d, offM: Math.round(q.off), sure: m.sure && !at.bridge };      // on a bridge itself there: it could be the one on top
+  }
   /** pieces: TruckRoute.roads() with names and bridge flags. -> {under:[{bridge,d}], over:[…], unsure:[…]} */
   function check(db, line, pieces, needCm) {
     var out = { under: [], over: [], unsure: [] };
     near(db, line, needCm).forEach(function (h) { h.passes.forEach(function (p) {
+      var m = !h.bridge.across && h.bridge.map && pieces ? beneath(h.bridge, line, pieces, p) : null, n = out.under.length + out.unsure.length;
+      if (m && m.sure) { out.under.push(m); return; } byList(h, p); if (m && n === out.under.length + out.unsure.length) out.unsure.push(m);      // in doubt the map only adds a warning
+    }); });
+    function byList(h, p) {
       var b = h.bridge, half = Math.min(b.lenM / 2, 100), close = p.off <= 40 + Math.min(half, 60), hit = { bridge: b, d: p.d, offM: Math.round(p.off) };
       if (p.off > 100 + half) return;
       if (b.across) { var x = crossing(b, line, pieces, p, Math.round(needCm)); if (x && !x.only) (x.sure ? out.under : out.unsure).push(x); return; }
@@ -177,7 +189,7 @@
         var a = names(Math.max(0, p.d - 90)), c = names(Math.min(line.length, p.d + 90)); hit.likely = p.off <= 30 && !deck && p.d > 30 && p.d < line.length - 30 && here.some(function (n) { return a.indexOf(n) >= 0 && c.indexOf(n) >= 0; });
         out.unsure.push(hit);
       }
-    }); });
+    }
     // a height no road has is a mistake in the list: said, but it doesn't close the road
     out.unsure = out.unsure.concat(out.under.filter(function (h) { return typo(h.bridge); })); out.under = out.under.filter(function (h) { return !typo(h.bridge); });
     out.unsure.forEach(function (h) { if (typo(h.bridge)) h.likely = false; });
