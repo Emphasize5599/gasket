@@ -20,7 +20,7 @@ The app checks this itself, so no map has to be installed again.
 | keeps to it | nothing | nothing |
 | a measurement is missing | never a detour: a note that says which one | the same |
 
-The Route step says why a route is long (which limits, the rig's size, the extra miles), or that no way was found that is open to the rig all along. The quicker way over the limit stays in the search's result as `quicker`, for checks; it isn't offered.
+The Route step says why a route is long (which limits, the rig's size, the extra miles), or that no way was found that is open to the rig all along. The quicker way over the limit isn't offered (owner, 2027-01-01: legal routes only).
 
 ## The two measurements
 
@@ -44,7 +44,7 @@ Looked at and not usable: Illinois (classes without lengths), Idaho, New York, U
 
 ## Assumptions, and how to undo each
 
-1. **California Legal roads: a semi over 65 ft in all, or over 40 ft KPRA, breaks the law there** (Vehicle Code 35400, 35401, 35401.5). For a trailer with one axle the limit is 38 ft; that isn't applied. Advisory roads have the same limits, and their KPRA number is advice. Undo: the two rules in `california()`. **The layer isn't complete**: on 2027-01-01 it had no row for 11, 58-63, 65-68, 70-79, 82, 84-88 and 187, though Caltrans' postmiles have them. Nearly the whole block from 58 to 88 is gone, so it looks like lost rows, not a decision. The generator compares the two and keeps the missing numbers (`gaps`). A route for a rig that the usual limit could stop gets a note when it uses one, and a way around may add only 3 miles of them, motorways and trunk roads aside, unless there is no other legal way. Caltrans' district maps (PDF) would have to be read by eye; not done. Whether the other three states' lists have gaps wasn't checked.
+1. **California Legal roads: a semi over 65 ft in all, or over 40 ft KPRA, breaks the law there** (Vehicle Code 35400, 35401, 35401.5). For a trailer with one axle the limit is 38 ft; that isn't applied. Advisory roads have the same limits, and their KPRA number is advice. Undo: the two rules in `california()`. **The layer isn't complete**: on 2027-01-01 it had no row for 11, 58-63, 65-68, 70-79, 82, 84-88 and 187, though Caltrans' postmiles have them. Nearly the whole block from 58 to 88 is gone, so it looks like lost rows, not a decision. The generator compares the two and keeps the missing numbers (`gaps`). A route for a rig that the usual limit could stop gets a note when it uses one, and a way around may add only 3 miles of them, motorways and trunk roads aside, unless there is no other legal way. Caltrans' live map QuickMap has all of them but 187 (quickmap.dot.ca.gov/data/v2_truck_ctn.kml, looked at on 2027-01-01) and shows CA-88 as California Legal from Jackson to 2.2 miles past the Alpine County line, so the 65 ft limit counts there. Taking the list from it is the next step; this version doesn't yet. Whether the other three states' lists have gaps wasn't checked.
 2. **On California's other roads the 40 ft KPRA rule isn't applied** (it is for 53 ft trailers there). A semi with more than 40 ft gets no warning for it. The same goes for statewide rules elsewhere, which weren't checked.
 3. **Two trailers**: states have other limits for them. Gasket says it couldn't compare and never goes around.
 4. **Oregon**: by color and group, for a semi only. Its limits for a pickup with a trailer (60 to 70 ft) aren't used. Six stretches that ODOT hasn't decided are left out.
@@ -92,7 +92,7 @@ The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes ser
 
 Also run and unchanged without a warning: Sisters to McKenzie Bridge OR, Marion to Tazewell VA, Los Angeles to Sacramento, Richmond to Roanoke, Charlotte to Asheville. Eureka to Redding keeps its road, with a warning for 0.1 mile of CA-44; Portland to Medford does too, for OR-43.
 
-Sonora to Bridgeport is long because CA-108 over Sonora Pass is closed to this kingpin distance, and the next way, about 267 miles over CA-88, can't be checked (assumption 1). The same missing road makes Sonora to South Lake Tahoe about 77 miles longer and Placerville to South Lake Tahoe about 34. So the state's limits for CA-88 are worth finding first.
+Sonora to Bridgeport is long because CA-108 over Sonora Pass is closed to this kingpin distance, and the next way, about 267 miles over CA-88, isn't in the list (assumption 1); QuickMap says it is limited to 65 ft as well. The same missing road makes Sonora to South Lake Tahoe about 77 miles longer and Placerville to South Lake Tahoe about 34.
 
 The demo Ram with its trailer keeps CA-108, as it should. None of this was compared with a driver's experience or tried on a phone.
 

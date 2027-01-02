@@ -20,7 +20,7 @@ const town = (...ways) => world(Object.assign({ A: [0, 0], B: [8, 0], C: [12, 0]
   // ---- the first way around has a limit of its own: ask again without that one too ----
   V = town([2, 'US 7'], [4, 'US 6'], [9, 'US 5']); r = await trip(V, [MID, ['7', [8, 2], [12, 2]], ['6', [7.5, 4], [12.5, 4]]]); near(r.routes[0].miles, 38, .5, 'the third way is legal'); assert.equal(over(r.routes[0]), 0);
   // ---- why it is long ----
-  { const d = r.routes[0].longSaid.detour; near(d.miles, 18, .5); assert.ok(d.minutes > 10); assert.equal(d.legal, true); assert.deepEqual(d.why.map(b => b.road), ['US-9']); near(r.quicker.miles, 20, .2, 'the quicker way is kept, not offered'); assert.ok(!r.routes.includes(r.quicker));
+  { const d = r.routes[0].longSaid.detour; near(d.miles, 18, .5); assert.ok(d.minutes > 10); assert.equal(d.legal, true); assert.deepEqual(d.why.map(b => b.road), ['US-9']); assert.ok(r.routes.every(x => !over(x)), 'the quicker way isn’t offered');
     const raw = plain(Roads.toRaw(r.routes[0], { sig: 's', found: r })), b = Roads.bridges(raw).long; near(b.detour.miles, 18, .5); assert.equal(b.none, false); }
   // ---- every way in breaks the limit near the end: no long detour for less of it ----
   const END = ['9', [14, 0], [20, 0]]; V = town([10, 'US 8']); r = await trip(V, [MID, END]); near(r.routes[0].miles, 20, .2, 'nothing gained'); assert.deepEqual([over(r.routes[0]) > 0, r.routes[0].longSaid.none, r.routes[0].longSaid.detour], [true, true, null]);
