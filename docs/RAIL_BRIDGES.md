@@ -7,7 +7,7 @@ compressed), assets/web/railbridges.js, tests/rail-bridges.test.js.
 ## Short answer
 
 - **No source has a height for every railroad bridge. The best one, OpenStreetMap, has places for most and heights for about a third.**
-- US list (2027-01-01): 26,675 bridges, and 384 streets that run lengthwise beneath a line. 17,974 bridges have no height, and 756 of those are over an interstate.
+- US list (2027-01-01): 26,675 bridges, and 384 streets that run lengthwise beneath a line. 17,934 bridges have no height, and 752 of those are over an interstate.
 - About 1 in 6 railroad-over-road crossings in the federal list has no mapped bridge within 150 m, so the list is incomplete.
 - **Never say a route is clear of railroad bridges.**
 
@@ -122,6 +122,68 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 64, southwest of Raton NM, 36.78574, -104.46432 | 16 ft 10 in | 2024-12 | read both ways on 2027-01-01 |
 
 **A bridge that is gone.** NY 40 at Melrose NY, 42.84641, -73.62273: the map still has an old railroad over the road, but the July 2026 pictures show only its stone walls on both sides and open sky. It is left out of the list (`GONE` in tools/gen-rail-bridges.js; delete its line to undo it).
+
+## Official lists, matched one by one (since 2027-01-02)
+
+Heights from state and city lists that say little about what is above the road, so each row was matched by place and road and checked before it went in. They are in `tools/rail-heights.json`; to undo one, delete its line and run the generator. A row only ever gives a height to a bridge; if the map or another list has a lower one, the lower one counts.
+
+**West Coast, 2027-01-02: 40 entries, about 30 bridges.** None had a height before.
+
+- **Idaho (ID),** [laser survey of 2023](https://services1.arcgis.com/Qqv4dYPC8Vv8e3c3/arcgis/rest/services/ITD_SWAAI_Cyclomedia_Data_2023/FeatureServer/30). The report said the source doesn't tell what is above. It does, partly: `Type` is bridge, signal, sign, utility line or other, and `BrKey` is 0 for a bridge that isn't in the state's highway bridge file. Used: bridges with key 0, and "other" where no such bridge is near, as the survey lists every object over the road. Checked against six heights we had: the laser is 1 to 4 in above the sign five times; on US 12 near Lewiston (sign 14 ft 7 in) it is 16.24 ft. So where a sign is up, the sign counts. The lowest of both directions and all lanes.
+- **Nevada (NV),** [Clark County, 2018](https://services1.arcgis.com/F1v0ufATbBQScMtY/arcgis/rest/services/NDOT_VerticalClearanceMeasureClarkCounty/FeatureServer/348). One number a direction. At Charleston Boulevard it has 13.98 and 14.29 ft, the map 14 ft. Most rows are marked "low confidence"; all used here are 16.9 ft or more, over 3 ft above what a 13 ft 6 in truck needs. Terms, in short: credit NDOT, and the user holds it harmless.
+- **Oregon (OR),** [low clearance bridges, 2016](https://gis.odot.state.or.us/arcgis1006/rest/services/transgis/catalog/MapServer/108): the largest vehicle height, the lowest lane. Not said whether measured.
+- **San Francisco (SF),** [clearance heights, 2024](https://data.sf.gov/d/eb2x-6eay), public domain. Its points lie in the middle of the block, 25 and 48 m from the bridge; the street and the cross streets fit.
+- **Buena Park (BP),** [copy of Caltrans' list, 2020](https://services8.arcgis.com/eVbtY4q6KGlXIxQE/arcgis/rest/services/Caltrans_bridges/FeatureServer/0).
+
+**Left out, still without a height:**
+- US 95 at Sandpoint ID, 48.28575, -116.55031: 11.62 ft in one direction at one edge, 18 to 19.5 ft elsewhere. Too odd to use either way: look at it in Street View.
+- US 95 Spur, Weiser ID, 44.24651, -116.98051 (two entries): several structures within 30 m, 7.9 to 19.9 ft.
+- Ramps of I-15 and the northbound side of NV 171 in Las Vegas, and the service road beside US 12 at Lewiston: only the road next to them was measured.
+- Streets known only from the federal crossing list (5th Street in Oregon City, Jerrold Avenue in San Francisco, 11th Avenue in Nampa): they never close a road, so a height changes nothing.
+- OR 126 at Cushman and everything else that is only in a PDF: waits for the owner's OK.
+
+| List | Road, as on our map | Place | Height used | Date | What the list says |
+| --- | --- | --- | --- | --- | --- |
+| ID | US 30 | 42.95428, -115.15631 | 16 ft 3.6 in | 2023-08-14 | I-84 MP 128.55 |
+| ID | US 30 | 42.95456, -115.15642 | 16 ft 3.6 in | 2023-08-14 | I-84 MP 128.55 |
+| ID | ID 51 | 43.12861, -115.69375 | 17 ft 0.3 in | 2023-08-07 | MP 92.05 |
+| ID | ID 51 | 43.12876, -115.69387 | 17 ft 0.3 in | 2023-08-07 | MP 92.05 |
+| ID | I 84 Business | 43.58666, -116.5432 | 14 ft 5 in | 2023-08-09 | Nampa MP 59.90, sign 14 ft 5 in (the other way 14 ft 8 in); laser 14.55 ft |
+| ID | I 84 Business | 43.58677, -116.54321 | 14 ft 5 in | 2023-08-09 | as above |
+| ID | US 95 | 44.03875, -116.927 | 14 ft 11.1 in | 2023-08-12 | MP 66.00; 17.23 ft the other way |
+| ID | ID 55 | 44.11447, -116.10584 | 17 ft 1 in | 2023-08-03 | MP 81.73 |
+| ID | US 95 Bus | 46.24079, -116.47016 | 14 ft 0 in | 2023-09-15 | Craigmont MP 272.50, sign 14 ft 0 in; laser 14.13 ft |
+| ID | US 95 | 46.29966, -116.59221 | 14 ft 11 in | 2023-08-16 | MP 283.04, sign 14 ft 11 in; laser 15.31 ft |
+| ID | US 95 | 46.30987, -116.58671 | 46 ft 8.8 in | 2023-08-16 | MP 283.80 |
+| ID | ID 11 | 46.50033, -115.81164 | 14 ft 1 in | 2023-08-25 | MP 30.78, sign 14 ft 1 in; laser 14.29 ft |
+| ID | ID 11 | 46.51454, -115.82301 | 15 ft 2 in | 2023-08-25 | MP 32.11, sign 15 ft 2 in; laser 15.47 ft |
+| ID | ID 9 | 46.86471, -116.71594 | 17 ft 0.6 in | 2023-08-20 | MP 8.85 |
+| ID | ID 3 | 47.1489, -116.44659 | 31 ft 4 in | 2023-08-29 | MP 68.07 |
+| ID | ID 5 | 47.34677, -116.72368 | 16 ft 7.2 in | 2023-08-28 | MP 8.87 |
+| ID | ID 5 | 47.34993, -116.77059 | 65 ft 10 in | 2023-08-28 | MP 6.06 |
+| ID | US 95 | 48.29383, -116.54904 | 16 ft 9 in | 2023-08-24 | MP 475.73 |
+| ID | US 95 | 48.29406, -116.54877 | 16 ft 9 in | 2023-08-24 | MP 475.73 |
+| ID | I 15 | 43.03468, -112.40787 | 17 ft 2.4 in | 2023 | MP 80.78 |
+| ID | I 15 | 43.03477, -112.40821 | 17 ft 2.4 in | 2023 | MP 80.78 |
+| NV | US 93 | 36.19133, -115.14122 | 16 ft 11.1 in | 2018-02-06 | G-949_NORTH, I-15 |
+| NV | US 93 | 36.19167, -115.14123 | 16 ft 10.8 in | 2018-02-06 | G-949_SOUTH, I-15 |
+| NV | I 15 | 36.07668, -115.1806 | 17 ft 7.6 in | 2018-02-06 | G-790_NORTH |
+| NV | I 15 | 36.07676, -115.18094 | 17 ft 8.8 in | 2018-02-06 | G-790_SOUTH |
+| NV | West Lake Mead Boulevard | 36.19593, -115.14073 | 17 ft 3.1 in | 2018-03-14 | G-951_WEST |
+| NV | West Lake Mead Boulevard | 36.1958, -115.14078 | 16 ft 10.8 in | 2018-02-13 | G-951_EAST |
+| NV | SR 171 | 36.06871, -115.14745 | 19 ft 7 in | 2018-03-13 | G-1975_SOUTH; the northbound side isn’t measured |
+| NV | US 95 | 35.98063, -114.91715 | 19 ft 5.4 in | 2018-09-05 | G-2872_NORTH, I-11 |
+| NV | US 95 | 35.98074, -114.91753 | 18 ft 1.9 in | 2018-09-05 | G-2872_SOUTH, I-11 |
+| OR | US 26 | 43.87677, -116.99224 | 14 ft 4 in | 2016 | US 20 MP 266.39, left lanes; right lanes 14 ft 6 in |
+| OR | OR 180 | 44.66909, -123.71215 | 12 ft 5 in | 2016 | MP 5.62 |
+| OR | US 97 Business | 42.23123, -121.77519 | 14 ft 4 in | 2016 | MP 5.06 |
+| OR | OR 99W | 45.16535, -123.20599 | 14 ft 6 in | 2016 | MP 40.99, Whiteson |
+| OR | OR 6 | 45.45692, -123.83299 | 14 ft 6 in | 2016 | MP 0.53, westbound left lane; right lane 14 ft 8 in |
+| SF | Cesar Chavez Street | 37.74992, -122.39314 | 14 ft 5 in | 2024-01-18 | id 86 |
+| SF | Cesar Chavez Street | 37.74999, -122.39313 | 14 ft 5 in | 2024-01-18 | id 86 |
+| SF | Evans Avenue | 37.74596, -122.39369 | 15 ft 2 in | 2024-01-18 | id 89 |
+| BP | CA 39 | 33.88018, -117.99833 | 16 ft 4.8 in | 2020-09 | 55 0632 |
+| BP | CA 39 | 33.88028, -117.99851 | 16 ft 4.8 in | 2020-09 | 55 0632 |
 
 **The "no sign seen" rule (the owner's decision, 2026-12-24).** A low clearance sign is required when a bridge has less than 1 ft over the state's truck height
 ([MUTCD 2009, section 2C.27](https://mutcd.fhwa.dot.gov/htm/2009r1r2/part2/part2c.htm)). So a bridge without one should have at least 14 ft 6 in where trucks may be 13 ft 6 in
