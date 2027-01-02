@@ -12,6 +12,7 @@ is(b('ELM ST', 'IH 10 EB'), [ns(2, { name: 'Elm Street' }), ns(30, { name: 'Elm 
 is(b('ELM ST', 'IH 10 EB'), [ns(2, { name: 'Elm Street' }), ew(0, { ref: 'I 10' }, 'motorway')], 'none');      // no bridge drawn there
 is(b('COUNTY ROAD', 'IH 10 EB'), [ns(3, { name: 'Mill Lane' }), ew(0, i10, 'motorway')], 'sure', /only road/);
 is(b('COUNTY ROAD', 'IH 10 EB'), [ns(3, { name: 'Mill Lane' }), ns(40, { name: 'Hill Lane' }), ew(0, i10, 'motorway')], 'doubt');
+is(b('AMTRAK MAIN;CANAL STR.', 'FALLSINGTON AVENUE'), [ns(3, { name: 'Fallsington Avenue' }, 'unclassified'), ew(0, up({ name: 'Fallsington Avenue' }))], 'doubt', /name of the road on top/);      // a side road by the bridge's own name; the list means the railroad
 is(b('COUNTY ROAD', 'IH 10 EB'), [ns(3, { name: 'Mill Lane' }, 'service'), ew(0, i10, 'motorway')], 'doubt');
 // ---- another sort of road is never it ----
 is(b('I-25 SERVICE ROAD', 'ELM ST'), [ns(0, { ref: 'I 25' }, 'motorway'), ew(0, up({ name: 'Elm Street' }))], 'none', /another sort/);
@@ -39,6 +40,9 @@ assert.equal(go(one('ELM ST', 'IH 10', east(80)), 0, ['Elm Street']), 'avoid', '
 assert.equal(go(one('FRONTAGE RD', 'ELM ST', east(0, '', 'I 10')), 0, ['I 10']), go(one('FRONTAGE RD', 'ELM ST', ''), 0, ['I 10']), 'the map adds nothing to the interstate beside a frontage road'); assert.notEqual(go(one('ELM ST', 'IH 10', east(0, '', 'Oak Street')), 0, ['Oak Street'], true), 'avoid', 'on a bridge itself');
 
 // ---- the kept file and the app's list ----
+// the 2026 federal file has the bridge 1.2 km away: what the map shows at the old place may only warn
+{ const row = (id, la) => ({ STATE_CODE_001: '18', STRUCTURE_NUMBER_008: id + ' ', LATDD: la, LONGDD: -87.5 }), at = U.elsewhere([row('1', 38), row('2', 38.1), row('3', 38.2)], [{ s: 18, id: '1', la: 38.011, ln: -87.5, len: 100 }, { s: 18, id: '2', la: 38.1012, ln: -87.5, len: 100 }, { s: 18, id: '3', la: 38.2, ln: 87.5, len: 100 }]);
+  assert.deepEqual([...at], ['38.00000,-87.50000']); assert.equal(U.unsure({ v: 'sure' }).v, 'doubt'); assert.equal(U.unsure({ v: 'none' }).v, 'none'); }
 const own = require('../assets/web/lowbridges-data.js'), all = U.read(), rows = new Map(U.listed(own).map(x => [U.key(x), x])); assert.ok(all.size > 3500);
 for (const [k, e] of all) { const q = rows.get(k); if (!q || e[1] === 'n' || e[1] === 'k') continue; assert.ok(Math.hypot((e[2] - q.lat) * KY, (e[3] - q.lng) * 111320 * Math.cos(q.lat * Math.PI / 180)) <= 121, k); if (e[1] === 's' && e[5] && !/wrong way/.test(e[7])) assert.ok(!(L.FRONT.test(k.split('|')[2]) && e[5].some(x => /^I \d+$/.test(x))), k + ': frontage road on the interstate'); }
 assert.equal(own.underMap, U.overlay(own), 'built from tools/under-map.json');

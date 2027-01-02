@@ -133,7 +133,7 @@ Certain / doubtful / not found.
 
 ## Bridges the truck passes under
 
-The same map was used to check the other list, 3,899 of its 19,756 bridges (those with a highway number on both roads first, then random ones). Nothing in the list was changed.
+The matches for the other list, and their rules, are in [UNDER_MAP.md](UNDER_MAP.md). This was the first check, of 3,899 of its 19,756 bridges (those with a highway number on both roads first, then random ones), before anything was matched.
 
 | Result | Bridges |
 | --- | --- |
