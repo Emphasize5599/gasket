@@ -1,6 +1,7 @@
 /* State limits on how long a truck, its trailer or its kingpin distance may be on a road (lengthlimits-data.js), checked against
  * a route. Pure. Rules, sources and doubts: docs/TURNING_ROOM.md.
  *   open(data) -> db; check(db, line, pieces, facts) -> {checked, on: [{bridge, d, from, to, avoid, sure, hard, pts}], gaps: [{state, road, mi}]}
+ *     with db.zones, the cities where a long semi may use only some roads, as more hits
  *   unlisted(line, pieces, db) -> [{from, to}]: stretches, away from the ends, on roads without an interstate, US or state number that
  *     the map doesn't mark as open to long trucks either (db.marked, by way id)
  *   facts: {semi, rig, truck, lengthFt, trailerFt, kpraFt, trailers}; null = not known, and then nothing is ever forbidden, only told.
@@ -24,7 +25,8 @@
       for (var k = 0; k <= n; k++) { var y = a[0] + (b[0] - a[0]) * k / n, x = a[1] + (b[1] - a[1]) * k / n; for (var u = -1; u < 2; u++) for (var v = -1; v < 2; v++) put(cell(y + u * CELL / 2, x + v * CELL / 2), s); }
     } }); });
     var at = 0, marked = new Set((d.marked || '').split(' ').filter(Boolean).map(function (x) { return at += parseInt(x, 36); }));      // ways the map marks as open to long trucks: each id as the step from the one before
-    return { list: list, grid: grid, marked: marked, date: d.date, gaps: (d.gaps || []).map(function (g) { return { state: g[0], nums: g[1].split(' '), rule: d.rules[g[2]] }; }) };
+    var zones = (d.zones || []).map(function (z, i) { var rings = z.rings.map(function (e) { return F().decode(e, 5); }), all = [].concat.apply([], rings), y = all.map(function (p) { return p[0]; }), x = all.map(function (p) { return p[1]; }); return { id: 'zone' + i, state: z.state, name: z.name, rings: rings, box: [Math.min.apply(null, y), Math.min.apply(null, x), Math.max.apply(null, y), Math.max.apply(null, x)], free: z.free || [], rules: z.rules }; });
+    return { list: list, grid: grid, zones: zones, marked: marked, date: d.date, gaps: (d.gaps || []).map(function (g) { return { state: g[0], nums: g[1].split(' '), rule: d.rules[g[2]] }; }) };
   }
   /** 'ok', 'break' or 'unknown' for one rule. need: what isn't known. */
   function judge(rule, f) {
@@ -64,7 +66,8 @@
   function hard(rule) { return !rule.adv && (rule.who === 'any' || !rule.ok.length || rule.ok.every(function (o) { return o.kpra != null && o.len == null && o.trailer == null; })); }
   // California without its neighbours: NV 88 goes on where CA 88 ends. Good to about a mile.
   var BORDER = { CA: [[42.01, -124.6], [42.01, -120], [39, -120], [35, -114.63], [34.3, -114.13], [33.4, -114.72], [32.72, -114.72], [32.53, -117.3], [33, -121], [40, -125]] };
-  function inside(st, p) { var b = BORDER[st], on = false; if (!b) return false; for (var i = 0, j = b.length - 1; i < b.length; j = i++) if ((b[i][0] > p[0]) !== (b[j][0] > p[0]) && p[1] < (b[j][1] - b[i][1]) * (p[0] - b[i][0]) / (b[j][0] - b[i][0]) + b[i][1]) on = !on; return on; }
+  function inside(st, p) { return !!BORDER[st] && within(BORDER[st], p); }
+  function within(b, p) { var on = false; for (var i = 0, j = b.length - 1; i < b.length; j = i++) if ((b[i][0] > p[0]) !== (b[j][0] > p[0]) && p[1] < (b[j][1] - b[i][1]) * (p[0] - b[i][0]) / (b[j][0] - b[i][0]) + b[i][1]) on = !on; return on; }
   /** State highways the state's own list leaves out, on a route of a rig that the usual limit could stop. */
   function missing(db, line, pieces, f, spots) {
     var m = new Map(); (db.gaps || []).forEach(function (g) {
@@ -73,6 +76,28 @@
         if (n && inside(g.state, F().at(line, (p.from + p.to) / 2))) { var k = g.state + '-' + n; m.set(k, (m.get(k) || 0) + p.to - p.from); if (spots) spots.push({ from: p.from, to: p.to, fast: /^(motorway|trunk)$/.test(p.cls || '') }); }
       }); });
     return Array.from(m).filter(function (x) { return x[1] >= ALONG; }).map(function (x) { return { state: x[0].slice(0, 2), road: x[0], mi: Math.round(x[1] / 160.9344) / 10 }; });
+  }
+  function boxed(b, p) { return p[0] >= b[0] && p[1] >= b[1] && p[0] <= b[2] && p[1] <= b[3]; }
+  /** Cities where a long semi may use only some roads (db.zones): every stretch inside on another road, for each rule the rig breaks.
+   *  rule.open: [{num, box}], 'I*' = any interstate, box = only that part of the road. Ramps belong to the road they serve.
+   *  home: the trip starts or ends in such a stretch, so no way is open all along. */
+  function zoned(db, line, pieces, f) {
+    var out = [], len = line.length; (db.zones || []).forEach(function (z) {
+      if (!line.pts.some(function (p) { return p[0] > z.box[0] - .05 && p[0] < z.box[2] + .05 && p[1] > z.box[1] - .05 && p[1] < z.box[3] + .05; })) return;
+      var broke = false; z.rules.forEach(function (rule, k) {
+        var x = judge(rule, f); if (x.v === 'ok' || broke) return; if (x.v === 'break') broke = true; var runs = [], r = null;      // the stricter rule comes first and says it all
+        pieces.forEach(function (p) {
+          if (/ramp|ferry|turn_channel/.test(p.use || '')) return; var n = []; [].concat(p.names || [], p.name || []).forEach(function (s) { n = n.concat(low().numbers(s)); });
+          var open = rule.open.filter(function (o) { return o.num === 'I*' ? n.some(function (q) { return /^I\d/.test(q); }) : n.indexOf(o.num) >= 0; }); if (open.some(function (o) { return !o.box; })) return;
+          for (var d = p.from, e; d < p.to; d = e) { e = Math.min(p.to, d + 50); var q = F().at(line, (d + e) / 2); if (!boxed(z.box, q) || !z.rings.some(function (b) { return within(b, q); }) || z.free.some(function (b) { return boxed(b, q); }) || open.some(function (o) { return boxed(o.box, q); })) continue; if (r && d - r.to < UNNAMED) r.to = e; else runs.push(r = { from: d, to: e }); }
+        });
+        runs.forEach(function (r) {
+          if (r.to - r.from < ALONG) return; var from = Math.max(r.from, STOP_M), to = Math.min(r.to, len - STOP_M), no = x.v === 'break', pts = [], mid = (r.from + r.to) / 2, p = F().at(line, mid);
+          if (no && to - from > TOUCH) for (var n = Math.min(4, Math.max(1, Math.round((to - from) / 1500))), i = 0; i <= n; i++) pts.push(F().at(line, from + 30 + (to - from - 60) * i / n));
+          out.push({ bridge: { id: z.id + ':' + k, long: true, state: z.state, road: z.name, say: rule.say, adv: false, no: no, need: no ? [] : x.need, mi: Math.round((r.to - r.from) / 160.9344) / 10, lat: p[0], lng: p[1] }, d: mid, from: r.from, to: r.to, avoid: pts.length > 0, sure: no, hard: false, home: pts.length > 0 && (r.from < STOP_M || r.to > len - STOP_M), pts: pts });
+        });
+      });
+    }); return out;
   }
   function check(db, line, pieces, f) {
     var out = { checked: !!pieces, on: [], gaps: [] }; if (!pieces) return out; out.unchecked = []; out.gaps = missing(db, line, pieces, f, out.unchecked);      // unchecked: where those highways are, for a way around
@@ -106,7 +131,7 @@
         out.on.push({ bridge: { id: R.id + ':' + R.rules.indexOf(x.rule), long: true, state: R.state, road: R.road, say: x.rule.say, adv: !!x.rule.adv, no: no, need: x.v === 'unknown' ? x.need : [], mi: Math.round((r.to - r.from) / 160.9344) / 10, lat: p[0], lng: p[1] }, d: mid, from: r.from, to: r.to, avoid: no && pts.length > 0, sure: no && !x.rule.adv, hard: no && hard(x.rule), pts: pts });
       });
     });
-    return out;
+    out.on = out.on.concat(zoned(db, line, pieces, f)); return out;
   }
   /** One of each, with the miles of all its stretches; what the rig breaks first. */
   /** One road with one limit is one line, however many pieces the state's list has. */

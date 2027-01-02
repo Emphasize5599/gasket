@@ -665,6 +665,7 @@
     var got = null, legal = function (h) { return h.sure; };
     if (sure.length || back0) {
       if ((c.out || []).some(function (o) { return !overLimit(o); })) { hold(); return { skip: true, long: true, low: null, added: 0 }; }      // a legal one is on the list already
+      if (sure.some(function (h) { return h.home; })) c.longNone = true;      // a stop inside a city closed to the rig: nothing to look for
       if (!c.longNone) { got = await search(legal, Infinity); if (!got && !back0) c.longNone = true; }
       if (!got && meters(r, true)) { c.longDodges = Math.min(c.longDodges, c.opt.lengthRounds >> 1); got = await search(function (h) { return h.sure && h.hard; }, Infinity); }
       // part of the way, only for a little: one road at a time, the longest first, because without all of them there is no way at all

@@ -40,7 +40,7 @@ Both are optional, under the trailer's sizes (Tires), and the wheelbase also whe
 
 Miles are of the lines in the list; a divided road can count twice. All four were read on 2027-01-01.
 
-Looked at and not usable: Illinois (classes without lengths), Idaho, New York, Utah and Massachusetts (no lengths), Arizona (one road, in somebody else's copy). Washington's server didn't answer twice. Nothing was found for Pennsylvania, New Jersey, Wisconsin, Michigan, Maryland, Tennessee, West Virginia, Nevada and Colorado; that doesn't prove there is none.
+Looked at and not usable: Illinois (classes without lengths), Idaho, New York State, Utah and Massachusetts (no lengths), Arizona (one road, in somebody else's copy). Washington's server didn't answer twice. Nothing was found for Pennsylvania, New Jersey, Wisconsin, Michigan, Maryland, Tennessee, West Virginia, Nevada and Colorado; that doesn't prove there is none.
 
 ## Assumptions, and how to undo each
 
@@ -75,6 +75,36 @@ On the 58 trips no route changed because of the marks. Auburn to Placerville sta
 To switch everything off, take `lengths` out of `makeIo` in `truckrouteui.js`. To drop one state, take it out of `SOURCES` and make the list again.
 
 Saved routes stay valid. Only a rig with a kingpin distance gets its routes checked again when that distance changes; a changed trailer length alone isn't noticed until the routes are refreshed.
+
+## New York City
+
+`tools/length-zones.json` is written by hand: the city's outline, and per rule the roads that stay open. `zoned()` in `lengthlimits.js` turns every other stretch inside the city into a limit like a state's.
+
+| Rig | May use inside the city | Source |
+|---|---|---|
+| a semi with a trailer over 48 ft | I-95, I-695, I-678, I-295 north of I-495, I-495 east of I-295 | the city's page "Size and Weight Restrictions" (nyc.gov, no date, read 2027-01-02) for I-95, I-695, I-295 and I-495; NYSDOT TSMI 17-06, April 2017, for what the city added on 2015-03-05: I-95 from the George Washington Bridge, and I-678 from I-95 to JFK |
+| a semi over 55 ft in all with a trailer up to 48 ft | every interstate, and a mile from the exit | the city's page |
+| a semi up to 55 ft in all | everything (truck routes aren't checked) | the city's page |
+
+1. **The city's page doesn't name I-678 and the George Washington Bridge.** They count as open because of the state's document. To close them: take `I678` out of the first rule, and give `I95` a box east of I-695.
+2. **JFK's own roads count as open**, because I-678 is open to reach the airport. To undo: empty `free`.
+3. **A stop inside the city has no legal way for a 53 ft trailer.** Then no long search is made (`home`): the quickest way in is shown with the red warning.
+4. **The mile from the exit** is the first and last mile of the trip, not measured from the exit. Household goods may go further; Gasket doesn't know the load.
+5. **The truck routes (34 RCNY 4-13, changed 2026-10-04) aren't checked**, nor is the 8 ft width for other trucks.
+6. The outline is the city's own borough boundary, simplified to 60 m. Water between the boroughs is outside it.
+
+Twelve trips on the owner's server with and without the rule, 2027-01-01 (72 ft rig with a 53 ft trailer unless noted; miles on roads closed to it):
+
+| Trip | Without | With |
+|---|---|---|
+| Elizabeth NJ to Hicksville; New Haven to Garden City | 0 | the same route |
+| Elizabeth to Maspeth and to Hicksville with a 48 ft trailer; to Red Hook with 55 ft in all | 0 to 0.6 | the same route |
+| New Haven to Maspeth | 4.0 of 77.6 mi | 2.2 of 77.6 mi, no legal way |
+| Elizabeth to Hunts Point, Red Hook, Staten Island | 5.4, 15.0, 1.2 | the same route, now with the red warning: no legal way |
+| Elizabeth to JFK | 5.8 of 45.1 mi | the same route with the red warning, **though a legal way exists**: I-678, 43.2 mi |
+| Philadelphia to Boston, Albany to Elizabeth | not checked | not checked: the router couldn't name the roads |
+
+JFK: two railroad bridges over the Van Wyck Expressway at Jamaica are listed at 12'9" and 13'6", too low for a 13'6" rig with its margin, and a bridge that is too low goes before a length limit (assumption 13). Whether those two heights are right wasn't checked.
 
 ## Tried on real roads
 
