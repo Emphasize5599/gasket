@@ -98,6 +98,14 @@ for (const [what, change] of Object.entries(edits)) for (let i = 0; i < 4; i++) 
   for (const [what, change] of Object.entries({ 'driving hours rules': c => { c.hoursRules = 'none'; }, 'a heat pump': c => { c.propulsion = { heatPump: false }; }, 'a slow-charging adapter': c => { c.acAdapter = false; }, 'gears': c => { c.info.transN = 5; }, 'a weather profile': c => { c.info.hazardProfile = 'low'; } })) { const l = v5(); l.forEach(change); assert.deepEqual(D.upgrade(l), [], what); }
 }
 
+{
+  // 0.0.702's fifteen: all replaced; a wheelbase or kingpin distance a person typed counts as an edit
+  const v6 = () => JSON.parse(fs.readFileSync('tests/fixtures/demo-set-6.json', 'utf8'));
+  { const l = v6(); assert.equal(D.upgrade(l).length, 15); assert.deepEqual(D.upgrade(l), []); const r = Rig.of(l.find(c => c.id === 'demo-semi')); assert.deepEqual([r.kpraFt, r.trailerFt, r.wheelbaseIn], [40, 53, 233]); }
+  { const l = v6(); l.forEach(c => { c.tires.wheelbaseIn = 150; }); assert.deepEqual(D.upgrade(l), []); }
+  { const l = v6().filter(c => (c.tires.trailers || []).length); l.forEach(c => { c.tires.trailers[0].kingpinFt = 30; }); assert.deepEqual(D.upgrade(l), []); }
+}
+
 // ---------- what a person sees in the Garage and Route ----------
 const DH = require('../assets/web/drivinghours.js'), PH = globalThis.PHEV || (require('../assets/web/phev.js'), globalThis.PHEV);
 for (const c of cars) for (const e of c.entries) assert(/^(city|highway|mixed)$/.test(e.kind) && e.mpg > 0 && Date.parse(e.date) < Date.parse('2026-12-29') && e.date > c.year + '', c.id + ' log');

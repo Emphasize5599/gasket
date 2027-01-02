@@ -54,8 +54,8 @@ const url = pathToFileURL(path.resolve('assets/web/index.html')).href, shots = p
     const p = await b.newPage(), cars = JSON.parse(fs.readFileSync('tests/fixtures/demo-set-2.json', 'utf8')); cars[3].tank = 5;
     await p.addInitScript(s => sessionStorage.setItem('standinRestored', JSON.stringify({ s })), JSON.stringify({ setupDone: true, cars, carId: 'demo-ram3500' }));
     await p.goto(url + '#restored');
-    assert.deepEqual(await p.evaluate(() => __app.S.cars.map(c => [c.id, c.demoSet])), [['demo-prime', 6], ['demo-ram3500', 6], ['demo-tesla', 6], ['demo-mirai', 2]]);
-    assert.deepEqual(await p.evaluate(() => [__app.S.cars[3].tank, __app.S.carId, __app.S.cars[1].climate.presets.length > 5, JSON.parse(__app.N.loadSettings()).cars[1].demoSet]), [5, 'demo-ram3500', true, 6], 'the edit, the selection and the climate presets are there, and it is saved');
+    assert.deepEqual(await p.evaluate(() => __app.S.cars.map(c => [c.id, c.demoSet])), [['demo-prime', 7], ['demo-ram3500', 7], ['demo-tesla', 7], ['demo-mirai', 2]]);
+    assert.deepEqual(await p.evaluate(() => [__app.S.cars[3].tank, __app.S.carId, __app.S.cars[1].climate.presets.length > 5, JSON.parse(__app.N.loadSettings()).cars[1].demoSet]), [5, 'demo-ram3500', true, 7], 'the edit, the selection and the climate presets are there, and it is saved');
     console.log('320/448px: demo sets add and remove cleanly, all 15 open and edit, no trip setting changes, old demos update');
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

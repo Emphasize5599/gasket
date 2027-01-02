@@ -12,6 +12,13 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.703 - Official length and kingpin limits (T26, part A)
+- Merged turns/turning-room 363125f (docs/TURNING_ROOM.md: sources, terms, 12 assumptions, how to undo each). `offLength` in truckroute.js, lengthlimits.js, list made by tools/gen-length-limits.js. Legal limits are gone around however far, advice only up to 10 miles or 5 %, a missing size never causes a detour.
+- kingpinFt is measured to the LAST axle, as California does. wheelbaseIn isn't used yet (part B: tight turns).
+- Owner, 2027-01-01: official data wherever there is some, the rig's own measurements, and corners measured on aerial photos.
+- Virginia's and North Carolina's terms are disclaimers; kept, like the bridge lists of 2026-12-23. Take a state out of SOURCES to drop it.
+- Not checked: a phone, a driver's experience, other states' kingpin laws, doubles, local roads.
+
 ## 0.0.702 - Roads beneath low bridges; first Street View batch
 - Merged bridges/low-place (docs/UNDER_MAP.md, tools/under-map.json: change s or d to n to undo a match). `beneath()` in lowbridges.js: a certain match decides, a doubtful one only adds a warning. Merged bridges/street-view-1 (docs/BRIDGE_LOOKUPS.md, tools/bridge-moved.json, `instead` in bridge-weight-signs.json).
 - Owner, 2027-01-01: "Use Street View", after being told about Google's terms; by eye only, no Google pictures in the repo. When Claude finds no sign, nothing changes and the place goes on the review list: "no sign seen" counts only after the owner has looked. 11 places wait.

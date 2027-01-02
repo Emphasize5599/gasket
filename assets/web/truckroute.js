@@ -32,6 +32,7 @@
     routerLocations: 10,  // points one router request may carry (Valhalla's public server refuses more)
     bridgeMarginIn: 3,    // a listed bridge must be this much higher than the rig
     likelyMi: 10,         // extra miles worth driving to keep off a bridge the route only probably goes under
+    lengthRounds: 8,      // times to ask again without roads too short for the rig (lengthlimits.js)
     bridgeRounds: 10,     // times to ask again without the low bridges a route went under
     railRounds: 10,       // the same for railroad bridges whose height isn't known
     maxExclude: 50,       // spots one router request may leave out
@@ -170,6 +171,8 @@
     if (typeof r.hazmat !== 'boolean') out.assumed.push('no hazmat');
     if (!out.ok) return out;
     out.load = { weightLb: v.weightLb }; if (r.semi === true && !r.bus) out.load.semi = true; else if (r.towing === true) out.load.towing = true; if (r.axles > 2) out.load.axles = r.axles;      // which weight limit on a sign is this rig's
+    // for length limits only what was entered counts, never the full-size truck assumed above (lengthlimits.js)
+    out.long = { semi: r.semi === true && !r.bus, rig: !r.bus && (r.semi === true || r.towing === true), truck: !r.bus && (r.semi === true || r.truck === true), trailers: (r.trailerAxles || []).length, lengthFt: num(r.lengthFt), trailerFt: num(r.trailerFt), kpraFt: num(r.kpraFt) };
     out.sizes = Object.assign({ heightIn: h }, v);      // for limits at road works, in signs' own units
     if (Array.isArray(r.trailerAxles) && r.trailerAxles.length && !r.bus) out.load.trailerAxles = r.trailerAxles.slice(); if (r.axlesSure === true && out.assumed.indexOf('weight') < 0) out.load.axlesSure = true;      // for limits on an axle
     // No size is rounded up (the owner's decision, 2026-12-23). Each is rounded as Valhalla rounds the signs, so a rig exactly
@@ -444,9 +447,10 @@
   function weights() { return root.BridgeWeights || (typeof require === 'function' ? require('./bridgeweights.js') : null); }
   function closed() { return root.ClosedBridges || (typeof require === 'function' ? require('./closedbridges.js') : null); }
   function rail() { return root.RailBridges || (typeof require === 'function' ? require('./railbridges.js') : null); }
-  /** A bridge from any of the lists, in words. */
+  function lengths() { return root.LengthLimits || (typeof require === 'function' ? require('./lengthlimits.js') : null); }
+  /** A bridge (or a road with a limit) from any of the lists, in words. */
   function live() { return root.RoadClosures || (typeof require === 'function' ? require('./roadclosures.js') : null); }
-  function bridgeLabel(b) { return b.live ? live().label(b) : b.shut ? closed().label(b) : b.weight ? weights().label(b) : b.kind ? rail().label(b) : low().label(b); }
+  function bridgeLabel(b) { return b.long ? lengths().label(b) : b.live ? live().label(b) : b.shut ? closed().label(b) : b.weight ? weights().label(b) : b.kind ? rail().label(b) : low().label(b); }
   /**
    * Railroad bridges on a line, sorted by what has to happen: low (keep off), unknown (keep off if there is another way),
    * near (can't tell, or only roughly placed), interstate (allowed though the height isn't known). When the roads
@@ -516,7 +520,7 @@
 
   /**
    * One route's roads, drive time and listed low bridges, for both the Route step and the fuel legs. c: {S, io, R, opt, B,
-   * needCm, noTolls, met, spared, dodges, budget}, for weight limits {W, heavyMet}, for bridges listed as closed {C, shutMet} and for railroad bridges {RB, railMet, stuck, held, railDodges, settled}.
+   * needCm, noTolls, met, spared, dodges, budget}, for weight limits {W, heavyMet}, for bridges listed as closed {C, shutMet}, for length limits {LL, longMet, longStuck, longDodges, longSettled} and for railroad bridges {RB, railMet, stuck, held, railDodges, settled}.
    * -> {skip, low, rail, added}: skip when it goes under a lower one, or when a way around was put next in routes.list (added
    * more entries).
    */
@@ -526,6 +530,7 @@
     if (r.pieces && !r.guided && (r.straightened = await steady(S, r, r.pieces, c.R.options, tollFree, c.opt))) r.pieces = await S.trace(r, c.R.options);
     timed(c.io, r, c.opt); r.low = c.B ? low().check(c.B, r.line, r.pieces, c.needCm) : null; r.rail = c.RB ? rails(c.RB, r.line, r.pieces, c.needCm) : null; r.load = c.W ? weights().check(c.W, r.line, r.pieces, c.R.load) : null; r.shut = c.C ? closed().check(c.C, r.line, r.pieces) : null;
     r.live = c.L ? await c.L.look(r.line, r.pieces, Object.assign({ minutes: r.minutes }, c.clock), c.R.sizes) : null;      // published road closures, on their own terms (roadclosures.js); shares offClosed
+    r.long = c.LL ? lengths().check(c.LL, r.line, r.pieces, c.R.long) : null;
     var under = (r.low ? r.low.under : []).concat(r.load ? r.load.over : []).map(function (h) { return { h: h, pts: [at(r.line, h.d - 20), at(r.line, h.d + 20)] }; }).concat((r.rail ? r.rail.low : []).map(function (h) { return { h: h, pts: rail().spots(r.line, h, at) }; }));
     if (under.length) {      // off the lower road, 20 m either side of the bridge: at the bridge itself the router may take the road on top
       var fresh = 0, n = 0; under.forEach(function (u) { (u.h.bridge.weight ? c.heavyMet : u.h.bridge.kind ? c.railMet : c.met).set(u.h.bridge.id, u.h.bridge); u.pts.forEach(function (p) { if (!S.avoid.some(function (q) { return hav(p, q) < 5; })) { S.avoid.push(p); fresh++; } }); });
@@ -533,7 +538,7 @@
         if (round) { round.alternate = r.alternate; routes.list.splice(i + 1, 0, round); n = 1; } }
       return { skip: true, low: under.map(function (u) { return u.h.bridge; }), added: n };
     }
-    var off = await offRail(c, routes, i, tollFree) || await offClosed(c, routes, i, tollFree); if (off) return off;
+    var off = await offRail(c, routes, i, tollFree) || await offClosed(c, routes, i, tollFree) || await offLength(c, routes, i, tollFree); if (off) return off;
     // probably under one, though the list names another road: go around if that costs little, else say so
     // (on a planned road only near the fuel stops: the rest was settled, and shown, on the Route step)
     var maybe = r.low && !r.spared ? r.low.unsure.filter(function (h) { return h.likely && !(r.guided && h.d >= r.guided.from && h.d <= r.guided.to); }) : [];
@@ -606,6 +611,37 @@
     if (sure.length) { r.shutHeld = true; c.held.push(r); routes.list.splice(i + 1, 0, way); return { skip: true, closed: true, low: null, added: 1 }; }
     way.first = base; routes.list.splice(i + 1, 0, way, r); return { skip: true, low: null, added: 2 };
   }
+  /**
+   * Off the roads the rig is too long for. What a state forbids: another way, however far; what it only advises against: when
+   * that costs little. No way around: the route stays, with a warning. A way that swaps the road for more than BACK_MORE miles of
+   * back roads isn't one: those are on none of the lists, are seldom open to long trucks and turn tighter (docs/TURNING_ROOM.md).
+   */
+  function tooLong(r) { return r.long ? r.long.on.reduce(function (n, h) { return n + (h.sure ? h.to - h.from : 0); }, 0) : 0; }
+  async function offLength(c, routes, i, tollFree) {
+    var S = c.S, r = routes.list[i]; if (!r.long || r.longDone || r.held) return null; r.longDone = true;
+    var on = r.long.on.filter(function (h) { return h.avoid && !c.longStuck.has(h.bridge.id) && !(c.longSettled && r.guided && h.d >= r.guided.from && h.d <= r.guided.to); }), sure = on.filter(function (h) { return h.sure; }), had = S.avoid.length, base = r.first || r.miles, little = base + Math.max(c.opt.likelyMi, base * 0.05), known = false;
+    /** Nothing more to go around: of the ones put aside, one that is quicker and breaks no more miles than this is the better one. */
+    function best() { if (!tooLong(r)) return null; var b = null; c.held.forEach(function (x) { if (x.longHeld && !x.held && tooLong(x) <= tooLong(r) + 300 && x.minutes < (b || r).minutes) b = x; }); if (!b) return null; c.held.splice(c.held.indexOf(b), 1, r); r.held = b.held = true; routes.list.splice(i + 1, 0, b); return { skip: true, long: true, low: null, added: 1 }; }
+    async function around(list, most) {
+      if (c.longDodges >= c.opt.lengthRounds) return null; c.longDodges++; list.forEach(function (h) { S.avoid.push.apply(S.avoid, h.pts); }); var info = {}, w = await again(routes, tollFree, info), x = w || info.known; known = !w;
+      if (x && x !== r && x.miles + x.accessMi <= Math.min(c.budget, most) && Math.max(x.endGapFt, x.startGapFt) <= c.opt.maxGapFt) { if (!x.pieces) x.pieces = await S.trace(x, c.R.options); var back = backMiles(x), own = backMiles(r); if (back != null && back - (own || 0) <= BACK_MORE) return x; }
+      S.avoid.splice(had, S.avoid.length - had); return null;
+    }
+    if (!on.length) return best();
+    var way = await around(on, sure.length === on.length ? Infinity : little), off = on;
+    if (!way && sure.length && sure.length < on.length) { off = sure; way = await around(sure, Infinity); }
+    if (!way && sure.length > 1) { off = []; for (var k = 0; k < sure.length && c.longDodges < c.opt.lengthRounds; k++) { var w1 = await around(off.concat(sure[k]), Infinity); if (w1) { way = w1; off.push(sure[k]); S.avoid.splice(had, S.avoid.length - had); } } if (way) off.forEach(function (h) { S.avoid.push.apply(S.avoid, h.pts); }); known = !!way && routes.list.indexOf(way) >= 0; }
+    sure.forEach(function (h) { if (!way || off.indexOf(h) < 0) c.longStuck.add(h.bridge.id); }); if (!way) return best();
+    off.forEach(function (h) { c.longMet.set(h.bridge.id, h.bridge); }); if (!known) { way.alternate = r.alternate; way.first = base; }
+    var at0 = routes.list.indexOf(way); if (off.some(function (h) { return h.sure; })) { r.longHeld = true; c.held.push(r); if (at0 < 0) routes.list.splice(i + 1, 0, way); return { skip: true, long: true, low: null, added: at0 < 0 ? 1 : 0 }; }
+    if (at0 >= 0) { if (at0 < i) return null; routes.list.splice(at0 + 1, 0, r); return { skip: true, low: null, added: 1 }; }
+    routes.list.splice(i + 1, 0, way, r); return { skip: true, low: null, added: 2 };
+  }
+  /** What to tell about length limits on lines that were looked at: [r.long or null]. */
+  function longSaid(c, all) {
+    if (!c.LL) return null; all = all.filter(Boolean); var on = lengths().told([].concat.apply([], all.map(function (x) { return x.on; })));
+    return { checked: all.length > 0 && all.every(function (x) { return x.checked; }), date: c.LL.date, on: on, avoided: lengths().told(Array.from(c.longMet.values()).map(function (b) { return { bridge: b }; })).filter(function (b) { return !on.some(function (x) { return lengths().key(x) === lengths().key(b); }); }) };
+  }
   /** What to tell about bridges listed as closed on lines that were looked at: [r.shut or null]. */
   function shutSaid(c, all) {
     if (!c.C) return null; all = all.filter(Boolean); var on = only([].concat.apply([], all.map(function (x) { return x.on; })));
@@ -639,7 +675,7 @@
     var opt = Object.assign({}, DEFAULTS, req.options || {}), R = rig(req.rig), S = session(io, opt, req.local), pref = req.tolls || {}, most = req.most || 3, out = [], blocked = null, away = null;
     function fail(status, extra) { return Object.assign({ ok: false, status: status, rig: R, requests: S.count }, extra || {}); }
     if (!R.ok) return fail('missing-height', { missing: R.missing });
-    var c = { S: S, io: io, R: R, opt: opt, W: io.weights || null, heavyMet: new Map(), C: io.closed || null, L: io.live || null, clock: req.clock || { at: null }, shutMet: new Map(), B: io.bridges || null, needCm: (R.heightIn + opt.bridgeMarginIn) * 2.54, noTolls: !tollsAllowed(pref), met: new Map(), spared: [], dodges: 0, budget: Infinity, RB: io.rail || null, railMet: new Map(), stuck: new Set(), held: [], railDodges: 0, settled: false }, warned = [];
+    var c = { S: S, io: io, R: R, opt: opt, W: io.weights || null, heavyMet: new Map(), C: io.closed || null, L: io.live || null, LL: io.lengths || null, longMet: new Map(), longStuck: new Set(), longDodges: 0, longSettled: false, clock: req.clock || { at: null }, shutMet: new Map(), B: io.bridges || null, needCm: (R.heightIn + opt.bridgeMarginIn) * 2.54, noTolls: !tollsAllowed(pref), met: new Map(), spared: [], dodges: 0, budget: Infinity, RB: io.rail || null, railMet: new Map(), stuck: new Set(), held: [], railDodges: 0, settled: false }, warned = [];
     try {
       var routes = await truckRoutes(S, io, req.stops, R, pref, opt, req.priorTolls);
       for (var i = 0; out.length < most; i++) {
@@ -652,13 +688,13 @@
       // one under a railroad bridge of unknown height is shown only when there is no other: those with the fewest
       if (!out.length && warned.length) { var few = Math.min.apply(null, warned.map(railCount)); out = warned.filter(function (r) { return railCount(r) === few; }).slice(0, most); }
       out = mainFirst(out, pref.priority === 'time', opt.backRoadMin);
-      out.forEach(function (r) { r.railSaid = railSaid(c, [r.rail]); r.loadSaid = loadSaid(c, [r.load]); r.shutSaid = shutSaid(c, [r.shut]); r.liveSaid = liveSaid(c, [r.live]); });
+      out.forEach(function (r) { r.railSaid = railSaid(c, [r.rail]); r.loadSaid = loadSaid(c, [r.load]); r.shutSaid = shutSaid(c, [r.shut]); r.liveSaid = liveSaid(c, [r.live]); r.longSaid = longSaid(c, [r.long]); });
       if (!out.length) return blocked ? fail('low-bridge', { bridges: blocked }) : away != null ? fail('ends-away', { gapFt: away }) : fail('no-truck-route');
       return { ok: true, routes: out, rig: R, requests: S.count, tollPriceUnknown: routes.tollPriceUnknown, bans: S.bans, bridges: c.B ? { date: c.B.date, marginIn: opt.bridgeMarginIn, avoided: Array.from(c.met.values()), crowded: S.crowded, partial: c.needCm > c.B.maxCm } : null };
     } catch (e) { if (e instanceof Stop) return fail(e.status, { detail: e.detail, code: e.code || null, unknown: !!e.unknown }); throw e; }
   }
   function toll(r) { return r.tolls && r.tolls.cost != null ? r.tolls.cost : r.hasToll ? Infinity : 0; }
-  function doubts(r) { return (r.low ? r.low.unsure.filter(function (h) { return h.likely; }).length : 0) + (r.load ? r.load.likely.length : 0) + (r.rail ? r.rail.unknown.length : 0) + (r.shut ? r.shut.on.length : 0) + (r.live ? r.live.on.length : 0); }
+  function doubts(r) { return (r.low ? r.low.unsure.filter(function (h) { return h.likely; }).length : 0) + (r.load ? r.load.likely.length : 0) + (r.rail ? r.rail.unknown.length : 0) + (r.shut ? r.shut.on.length : 0) + (r.live ? r.live.on.length : 0) + (r.long ? r.long.on.filter(function (h) { return h.bridge.no; }).length : 0); }
   /**
    * The router can put a route first that takes far longer by the posted limits (Las Vegas to Phoenix by way of I-10: 53
    * miles and 43 minutes more). One that is clearly quicker, by 5 minutes and 3%, goes first, unless its tolls are higher
@@ -722,7 +758,7 @@
     if (!R.ok) return fail('missing-height', { missing: R.missing });
     if (!fuels.length) return fail('no-fuel-stop');
     if (!(num(req.rangeMi) > 0)) return fail('range-missing');
-    var W = io.weights || null, heavyMet = new Map(), C = io.closed || null, shutMet = new Map(), B = io.bridges || null, RB = io.rail || null, needCm = (R.heightIn + opt.bridgeMarginIn) * 2.54, blocked = null, met = new Map(), railMet = new Map();
+    var W = io.weights || null, heavyMet = new Map(), C = io.closed || null, shutMet = new Map(), LL = io.lengths || null, longMet = new Map(), B = io.bridges || null, RB = io.rail || null, needCm = (R.heightIn + opt.bridgeMarginIn) * 2.54, blocked = null, met = new Map(), railMet = new Map();
     /** Does Google's own line go under one? Where it runs on the truck line the answer is the same; elsewhere (the way in
      *  or out of a stop, a road alongside) its own roads are looked up. */
     async function googleUnder(r, g) {
@@ -784,7 +820,7 @@
         // first the same plan with other ways in and out of the stops, then the router's own routes
         if (!a.length) { var g = await guided(from, to, via); if (g && g.route && !ends.some(function (x) { return compare(x.pts, g.route.pts, opt).ok; })) { ends.push(g.route); return g.route; } }
         return (await router()).without(a, b, info); } }; else { if (way0) leftWhy = leftWhy || way0.why; routes = await router(); } } catch (e) { if (!(e instanceof Stop)) throw e; if (/unavailable|cancelled/.test(e.status)) throw e; stopped = stopped || e; tried.push({ to: to.label || ll(to), result: e.status }); return { ok: false, status: e.status }; }
-      var out = { ok: false, status: 'couldnt-match', list: [] }, spots = [], detours = 0, c = { S: S, io: io, R: R, opt: opt, W: W, heavyMet: heavyMet, C: C, L: io.live || null, clock: req.clock || { at: null }, shutMet: shutMet, B: B, needCm: needCm, noTolls: noTolls, met: met, spared: [], dodges: 0, budget: budget, RB: RB, railMet: railMet, stuck: new Set(), held: [], railDodges: 0, settled: !!(req.guide && req.guide.rail) };
+      var out = { ok: false, status: 'couldnt-match', list: [] }, spots = [], detours = 0, c = { S: S, io: io, R: R, opt: opt, W: W, heavyMet: heavyMet, C: C, L: io.live || null, LL: LL, longMet: longMet, longStuck: new Set(), longDodges: 0, longSettled: !!(req.guide && req.guide.lengths), clock: req.clock || { at: null }, shutMet: shutMet, B: B, needCm: needCm, noTolls: noTolls, met: met, spared: [], dodges: 0, budget: budget, RB: RB, railMet: railMet, stuck: new Set(), held: [], railDodges: 0, settled: !!(req.guide && req.guide.rail) };
       for (var i = 0; ; i++) {
         if (i >= routes.list.length && routes.planned) { routes.planned = false; if (wanted) wanted++; leftWhy = leftWhy || out.list.length && out.list[0].why || out.status; await rest(); }      // the planned road didn't work out: the router's own, after all
         if (i >= routes.list.length && c.held.length) { var back = c.held.shift(); back.held = true; routes.list.push(back); if (wanted) wanted++; }      // no way around worked out either: the road itself, with a warning
@@ -795,7 +831,7 @@
         if (S.left() <= 0) { tried.push({ to: to.label || ll(to), route: i, result: 'request-limit' }); break; }
         var look = await inspect(c, routes, i); if (wanted) wanted += look.added || 0;
         if (look.low) { tried.push({ to: to.label || ll(to), route: i, result: 'low-bridge', bridges: look.low.map(bridgeLabel) }); blocked = look.low; if (!out.list.length) out.status = 'low-bridge'; }
-        if (look.rail && r.guided) leftWhy = leftWhy || 'rail-bridge'; if (look.closed && r.guided) leftWhy = leftWhy || (r.live && r.live.on.some(function (h) { return h.avoid; }) ? 'closed-road' : 'closed-bridge');
+        if (look.rail && r.guided) leftWhy = leftWhy || 'rail-bridge'; if (look.closed && r.guided) leftWhy = leftWhy || (r.live && r.live.on.some(function (h) { return h.avoid; }) ? 'closed-road' : 'closed-bridge'); if (look.long && r.guided) leftWhy = leftWhy || 'length-limit';
         if (look.skip) continue;
         if (r.guided && S.local && !await openThen(S, r, from, to, R, noTolls || !r.hasToll, opt).then(function (o) { return o !== false; })) { tried.push({ to: to.label || ll(to), route: i, result: 'closed-now' }); leftWhy = leftWhy || 'closed-now'; continue; }
         var b = await rebuild(S, r, from, to, via, noTolls, opt), g = b.last && b.last.google, miles = longer(r, g), why = null; r.around = kept(c, r);
@@ -818,7 +854,7 @@
     function part(from, to, x) {
       var L = x.built.last, r = x.route;
       return { url: L.url, from: from, to: to, stops: L.stops.map(function (s) { return { lat: s.lat, lng: s.lng, mile: s.d / MI, added: !s.fixed, label: s.label || '', onRamp: !!s.onRamp, junctionFt: s.junctionFt, road: s.road || '' }; }), truckMi: r.miles, googleMi: L.google.miles, miles: x.miles, minutes: r.minutes, time: r.time, hills: r.heights && drive() ? drive().hills(r.heights.list, r.heights.every, r.line.length, r.pieces) : null, googleMinutes: L.google.minutes, maxFt: L.cmp.maxFt,
-        ends: L.cmp.ends.map(function (d) { return clean(d, r.pieces); }), endGapFt: r.endGapFt, startGapFt: r.startGapFt, rounds: x.built.rounds, trimmed: x.built.trimmed, straightened: r.straightened || 0, tolls: r.tolls, pts: r.pts, pieces: r.pieces, low: r.low, googleLow: r.googleLow, railOn: RB ? [r.rail].concat(r.googleLow ? r.googleLow.rail : []) : [null], loadOn: [r.load].concat(r.googleLow ? r.googleLow.load : []), shutOn: [r.shut], liveOn: [r.live], roads: io.live ? live().slim(r.pieces) : null, around: r.around || [], guided: !!r.guided };
+        ends: L.cmp.ends.map(function (d) { return clean(d, r.pieces); }), endGapFt: r.endGapFt, startGapFt: r.startGapFt, rounds: x.built.rounds, trimmed: x.built.trimmed, straightened: r.straightened || 0, tolls: r.tolls, pts: r.pts, pieces: r.pieces, low: r.low, googleLow: r.googleLow, railOn: RB ? [r.rail].concat(r.googleLow ? r.googleLow.rail : []) : [null], loadOn: [r.load].concat(r.googleLow ? r.googleLow.load : []), shutOn: [r.shut], liveOn: [r.live], longOn: [r.long], roads: io.live ? live().slim(r.pieces) : null, around: r.around || [], guided: !!r.guided };
     }
     function done(to, parts, how) {
       var pieces = [], base = 0, have = parts.every(function (p) { return p.pieces; }), miles = parts.reduce(function (n, p) { return n + p.miles; }, 0);
@@ -840,7 +876,8 @@
       if (W) { var LC = { W: W, heavyMet: heavyMet, S: S }; out.weights = loadSaid(LC, [].concat.apply([], parts.map(function (p) { return p.loadOn; }))); parts.forEach(function (p, i) { out.links[i].heavy = loadSaid(LC, p.loadOn).likely; }); }
       if (C) { var SC = { C: C, shutMet: shutMet }; out.closed = shutSaid(SC, [].concat.apply([], parts.map(function (p) { return p.shutOn; }))); parts.forEach(function (p, i) { out.links[i].closed = shutSaid(SC, p.shutOn).on; }); }
       if (io.live) { var LV = { L: io.live, shutMet: shutMet }; out.live = liveSaid(LV, [].concat.apply([], parts.map(function (p) { return p.liveOn; }))); parts.forEach(function (p, i) { out.links[i].live = liveSaid(LV, p.liveOn).on; }); }
-      out.links.forEach(function (l) { delete l.loadOn; delete l.shutOn; delete l.liveOn; });
+      if (LL) { var TL = { LL: LL, longMet: longMet }; out.long = longSaid(TL, [].concat.apply([], parts.map(function (p) { return p.longOn; }))); parts.forEach(function (p, i) { out.links[i].long = longSaid(TL, p.longOn).on; }); }
+      out.links.forEach(function (l) { delete l.longOn; delete l.loadOn; delete l.shutOn; delete l.liveOn; });
       // roads closed to trucks: the plan's state or the new stretches', whichever is worse
       var mine = parts.some(function (p) { return p.guided; }) && req.guide.bans || null; out.bans = Object.assign({}, worse(S.bans, mine)); out.bans.plan = !!mine && out.bans.state !== 'checked' && mine.state === out.bans.state;
       // the same for railroad bridges: the ones under this leg, and on which link
@@ -1090,6 +1127,14 @@
         if (CL.avoided.length) checked.push('Went around ' + CL.avoided.length + ' bridge' + (CL.avoided.length === 1 ? '' : 's') + ' listed as closed: ' + some(CL.avoided) + '.');
         if (CL.on.length) cautions.push('This route crosses ' + (CL.on.length === 1 ? 'a bridge' : 'bridges') + ' listed as closed: ' + some(CL.on) + '. ' + (CL.on.length === 1 ? 'It' : 'They') + ' may have reopened. Check before you drive.');
       } else missing.push('Bridges listed as closed weren’t looked for' + (CL ? ' on all of this leg.' : '.'));
+      var LO = r.long; if (LO && LO.checked) {
+        var bad = LO.on.filter(function (b) { return b.no && !b.adv; }), adv = LO.on.filter(function (b) { return b.no && b.adv; }), open = LO.on.filter(function (b) { return !b.no; });
+        checked.push('Looked for length limits in California, Oregon, Virginia and North Carolina (' + LO.date + '): ' + (bad.length ? bad.length + ' your rig breaks.' : 'none your rig breaks for certain.') + ' Other states and local roads aren’t covered.');
+        if (LO.avoided.length) checked.push('Went around ' + LO.avoided.length + ' road' + (LO.avoided.length === 1 ? '' : 's') + ' with a length limit: ' + some(LO.avoided) + '.');
+        if (bad.length) cautions.push('Your rig is too long for ' + (bad.length === 1 ? 'a road' : 'roads') + ' on this route: ' + some(bad) + '.');
+        if (adv.length) cautions.push('The state advises against ' + (adv.length === 1 ? 'a road' : 'roads') + ' on this route for your rig: ' + some(adv) + '.');
+        if (open.length) cautions.push('Gasket couldn’t compare ' + (open.length === 1 ? 'a length limit' : 'length limits') + ' with your rig: ' + some(open) + '.');
+      } else missing.push('Length limits weren’t checked' + (LO ? ' on all of this leg.' : '.'));
       var LC = r.live; if (LC) {
         live().covered(LC.states).forEach(function (s) { (/^Looked/.test(s) ? checked : missing).push(s); });
         if (LC.avoided.length) checked.push('Went around ' + (LC.avoided.length === 1 ? 'a closed road' : LC.avoided.length + ' closed roads') + ': ' + some(LC.avoided) + '.');

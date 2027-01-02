@@ -10,6 +10,7 @@
     var v = value == null ? ['', ''] : [Math.floor(value / 12), value % 12];
     return '<label class="nf"><span>Feet</span><input id="' + id + 'Ft" type="text" inputmode="numeric" maxlength="2" aria-label="' + what + ', feet" value="' + v[0] + '"></label><label class="nf"><span>Inches</span><input id="' + id + 'In" type="text" inputmode="decimal" maxlength="4" aria-label="' + what + ', inches" value="' + v[1] + '"></label>';
   }
+  var BASE = 'Front axle to the middle of the rear axles. The door sticker or the maker’s sheet has it.';
   function err(id) { return '<p class="lead small keep tz-err" id="' + id + 'Err" role="alert"></p>'; }
   function num(id, label, note, v, optional, field) { return '<label class="nf wide"><span>' + label + opt(optional) + '</span><input id="' + id + '" type="number" inputmode="decimal" min="' + Math.min(1, root.Rig.LIMITS[field][0]) + '" max="' + root.Rig.LIMITS[field][1] + '" step="any" value="' + (v == null ? '' : v) + '">' + (note ? '<small class="keep">' + note + '</small>' : '') + '</label>' + err(id); }
   function yn(k, label, note, optional) { return '<div class="nf wide tz-yn" role="group" aria-label="' + label + '"><span>' + label + opt(optional) + '</span><div class="seg2">' + [['false', 'No'], ['true', 'Yes']].map(function (o) { return '<button type="button" data-rig-yn="' + k + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div><small class="keep">' + note + '</small></div>'; }
@@ -50,6 +51,7 @@
       num('gLong', 'Length (ft)', 'Front bumper to the very back.', R.valid('lengthFt', x.lengthFt), false, 'lengthFt') +
       num('gHeavy', 'Loaded weight (lb)', 'With fuel, people, water and load.', R.valid('weightLb', x.weightLb), false, 'weightLb') +
       load() + num('gWide', 'Widest point (in)', 'Mirrors not included.', R.valid('widthIn', x.widthIn), true, 'widthIn') +
+      num('gBase', 'Wheelbase (in)', BASE, R.valid('wheelbaseIn', t.wheelbaseIn), true, 'wheelbaseIn') +
       '<p class="lead small keep">Leave out what you don’t know. With a trailer hooked up, the trailer’s page has the size of both together.</p></details>';
   }
   /** changed() saves; redraw() shows or hides the size section. */
@@ -61,6 +63,7 @@
     b.querySelector('#gSize').ontoggle = function () { e.open = this.open; };
     f.typed('gHigh', function (v) { c.tires = c.tires || {}; if (v == null) delete c.tires.vehicleHeightIn; else c.tires.vehicleHeightIn = v; done(); });
     [['gLong', 'lengthFt'], ['gHeavy', 'weightLb', true], ['gWide', 'widthIn', true]].forEach(function (x) { f.number(x[0], x[1], function (v) { R.setCombo(c, [], x[1], v); done(); }, x[2]); });
+    f.number('gBase', 'wheelbaseIn', function (v) { c.tires = c.tires || {}; if (v == null) delete c.tires.wheelbaseIn; else c.tires.wheelbaseIn = v; done(); });
     f.yesNo(c, [], done); show(); f.restore();
   }
 
@@ -115,5 +118,5 @@
     }
     show();
   }
-  root.RigUI = { ftIn: ftIn, num: num, load: load, fields: fields, sizeLine: sizeLine, vehicleHtml: vehicleHtml, bindVehicle: bindVehicle, towHtml: towHtml, bindTow: bindTow, towLine: towLine, SHAPES: SHAPES };
+  root.RigUI = { BASE: BASE, ftIn: ftIn, num: num, load: load, fields: fields, sizeLine: sizeLine, vehicleHtml: vehicleHtml, bindVehicle: bindVehicle, towHtml: towHtml, bindTow: bindTow, towLine: towLine, SHAPES: SHAPES };
 })(window);

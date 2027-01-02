@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.703 — 2027-01-02
+
+- Truck routes now go around roads your rig is too long for by law, using the official limits of California, Oregon, Virginia and North Carolina. An example is CA-108 over Sonora Pass. Other states and local roads aren't covered yet.
+- Where a state only advises against a road for your rig, the route goes around if that costs little. Otherwise you get a note.
+- If there is no good way around, the route stays and Hazards warns you in red. The mile at each end stays open, so you can still reach your stop.
+- New in Garage, under a trailer's sizes: the distance from kingpin to the center of the last axle, and the wheelbase. Both are optional. Without the kingpin distance, Gasket tells you which limits it couldn't compare.
+- Truck routes you saved before this version say that length limits weren't checked. Refresh them on the Route step to check.
+
 ## 0.0.702 — 2027-01-02
 
 - All 19,746 low bridges on the list were compared with the map, to find which road really runs beneath each one. For 12,748 of them that is now certain. For a 13 ft 6 in truck, 195 more roads under low bridges are gone around, and 74 more give a warning. No warning got weaker.
