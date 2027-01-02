@@ -44,11 +44,13 @@ const usDay = s => { const m = /^(\d+)\/(\d+)\/(\d{4})/.exec(s || ''); return m 
 const feetIn = s => { const m = /^\s*(\d+)\s*'\s*(?:(\d+)\s*(?:"|''))?/.exec(s || ''); return m ? +m[1] + (+m[2] || 0) / 12 : 0; };
 /** One state row -> {no, way: 'u' beneath | 'a' above its own deck, ft, lat, lng, u, o, rail, date} or null. known: only for bridges the federal file has, and beneath only where it has a road there;
  *  gaps: only where no height at all is known; clear: undated and with bridges that are long gone, so only for a bridge the federal file still has under that number and doesn't measure at 15 ft 1 in or more, and for tunnels, which it doesn't list; norail: its railroad bridges are read by gen-rail-bridges.js.
+ *  both: ft is the lower of two numbers, one for each direction (written as a 2 at the end of a railroad row).
  *  less: cm the state already takes off its measured height; lane, freeway: of that road, when the list says so. A third item is what to ask the server for. */
 const STATE = {
   CT: ['C', r => /Highway/.test(r.ServiceUnderBridgeDescription || '') && { no: r.BridgeStructureNumber, way: 'u', ft: r.MinVertClearanceUnderFt_NBI54B + (r.MinVertClearanceUnderIN_NBI54B || 0) / 12, u: r.FeatureCrossed_NBI6A, o: r.FacilityCarried_NBI7, rail: /^2/.test(r.ServiceOnBridgeDescription || ''), date: iso(r.InspectionDate_NBI90) }],
   OH: ['O', r => ({ no: r.SFN, way: 'u', ft: r.MINVRT_UND, u: RR.test(r.INVENT_FEA) || /^UNDER/.test(r.INVENT_FEA) ? '' : r.INVENT_FEA, o: r.STR_LOC_CA, rail: RR.test(r.STR_LOC_CA), date: iso(r.INSP_DT) })],
-  MN: ['M', r => { const m = /^(.*?) under (.*)$/i.exec(r.RECORD_DESC || ''); return m && r.SERVICE_CODE === 'H' && { no: r.BRIDGE_NUMBER, way: 'u', ft: r.VERTICAL_CLR_RD1_FEET, u: m[1], o: m[2], rail: /RAILROAD/.test(m[2]) && !/HIGHWAY/.test(m[2]), date: '' }; }],
+  // a number for each direction. Read for railroad bridges only so far: at 7 road bridges the second one is lower too, but at I-35W and County Road D the 2026 federal file disagrees
+  MN: ['M', r => { const m = /^(.*?) under (.*)$/i.exec(r.RECORD_DESC || ''), rail = m && /RAILROAD/.test(m[2]) && !/HIGHWAY/.test(m[2]), both = rail && r.VERTICAL_CLR_RD2_FEET > 0; return m && r.SERVICE_CODE === 'H' && { no: r.BRIDGE_NUMBER, way: 'u', ft: both ? Math.min(r.VERTICAL_CLR_RD1_FEET, r.VERTICAL_CLR_RD2_FEET) : r.VERTICAL_CLR_RD1_FEET, both, u: m[1], o: m[2], rail, date: '' }; }],
   DC: ['D', r => { const m = /^(.*?) over (.*)$/i.exec(r.STRUCNAME || ''); return { no: String(r.BRKEY).replace(/-RR$/, ''), way: 'u', ft: r.VCLEARANCE, u: m ? m[2] : '', o: m ? m[1] : r.STRUCNAME, rail: RR.test(r.STRUCNAME) && !/formerly|footbridge/i.test(r.STRUCNAME) || /-RR$/.test(r.BRKEY) && !/footbridge/i.test(r.STRUCNAME), date: iso(r.LAST_EDITED_DATE) }; }],
   WA: ['W', r => r.FeatureType === 'H' && r.FeatureLocation === 'B' && { no: String(r.StructureId).padEnd(15, '0'), way: 'u', ft: ffii(r.MinVertClrncUnderBridge), lat: r.Latitude, lng: r.Longitude, u: r.FeatureName, o: r.StructureName, rail: r.Owner === 'Railroad' || RR.test(r.StructureName), date: iso(r.InspectionDate) }],
   // ON_UNDER 2 is a bridge over a state road that isn't the state's own, mostly railroads. Measured heights are feet and inches (1407), the others feet
@@ -211,7 +213,7 @@ function build(old, fresh, states, railAt) {
     const [src, row] = STATE[k], s = ST[k], t = tally(s);
     for (const raw of states[k]) {
       const r = row(raw); if (!r || !(r.ft > 0) || r.ft >= 60) continue; r.no = known.get(s + '|' + num(r.no)) || String(r.no); const cm = cmFt(r.ft), fr = at.get(s + '|' + num(r.no)), la = r.lat ?? raw._y ?? (fr && fr.la), ln = r.lng ?? raw._x ?? (fr && fr.ln), key = s + r.way + num(r.no), was = now.has(key) ? now.get(key) : undefined;
-      if (r.rail && la && railAt(la, ln)) { if (cm > 200 && !r.norail) { out.rail.push([src, +(+la).toFixed(5), +(+ln).toFixed(5), cm, clean(r.u, 28), r.date || states.read[k]]); t.rail++; } continue; }
+      if (r.rail && la && railAt(la, ln)) { if (cm > 200 && !r.norail) { out.rail.push([src, +(+la).toFixed(5), +(+ln).toFixed(5), cm, clean(r.u, 28), r.date || states.read[k], ...r.both ? [2] : []]); t.rail++; } continue; }
       if (cm >= LIMIT && !(was < LIMIT)) continue; if (was === undefined && (!la || r.known || beside(la, ln, cm))) continue; if (!(was < LIMIT) && r.way === 'u' && (NO_ROAD.test(r.u) || RR.test(r.u))) continue;
       if (r.gaps && was != null || r.clear && was >= LIMIT) continue;
       if (r.clear && !r.tunnel) { if (!fr || num(fr.id) !== num(r.no)) continue; const h = roads(fr.f, 'u'); if (h && h.cm >= LIMIT) continue; }

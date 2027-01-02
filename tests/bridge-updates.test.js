@@ -45,6 +45,8 @@ assert.deepEqual(run([old('A', 6)], [neu('B', 14.1, { pv: 'A', la: 41.2 })]).hei
   assert.equal(ia(row(13, { BID01: '99' })).heights.length, 0, 'a bridge the federal file doesn’t have'); const rail = neu('12', 14.1, { f: [['H01', 'C', 'US 9', '3', 99.9, 99.9], ['W01', 'B', 'MILL CREEK', null, null, null]] }); assert.equal(ia(row(13), [rail], [old('0012', 0)]).heights.length, 0, 'no road beneath');
   // Virginia writes 3 in less than it measured, Kansas 4 in: the same height
   const va = s => STATE.VA[1]({ FEDERAL_STRUCTURE_ID: '1', VERTICAL_CLEARANCE_UNDER: s }); assert.deepEqual([va("13' 10''").ft.toFixed(3), va("14'").ft, va(null).ft], ['13.833', 14, 0]); assert.equal(STATE.KS[1]({ VERT_CLEAR1: '14\'10"', VERT_CLEAR2: '14\'2"' }).ft.toFixed(3), '14.167');
+  // Minnesota has a number for each direction; the lower one counts (US 10: 14.2 and 13.7 ft). Until 2027-01-02 only the first was read
+  { const mn = (a, b) => { const r = STATE.MN[1]({ RECORD_DESC: 'US 10 under RAILROAD', SERVICE_CODE: 'H', BRIDGE_NUMBER: '6408', VERTICAL_CLR_RD1_FEET: a, VERTICAL_CLR_RD2_FEET: b }); return [r.ft, !!r.both]; }; assert.deepEqual([mn(14.2, 13.7), mn(13.7, 14.2), mn(14.2, null), mn(14.2, 0)], [[13.7, true], [13.7, true], [14.2, false], [14.2, false]]); }
   assert.ok(!STATE.UT[1]({ OWNER_NAME: 'NLIS: No Longer in Service' })); assert.ok(!STATE.LA[1]({ RefVerticalClearance: 'R', VerticalClearanceUnder: 14 }), 'over a railroad'); }
 
 // Texas only fills gaps; Colorado's undated list doesn't lower a bridge the federal file calls clear, and its shoulder doesn't close I-25; a sign that was read counts

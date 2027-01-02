@@ -9,19 +9,17 @@ The lists give one height for one bridge. Our map has an entry for each half of 
 - at most 60 m away, no farther than the bridge is long, and a bridge of 200 m at most;
 - the lists have exactly one row for the first half, and none for the other half or beside it;
 - no sign or other list gives the first half a lower height.
+- the list says that its number is the lowest of the whole bridge (Texas, Ohio, Indiana, Connecticut, Washington State, Oklahoma, the federal file), or it has both directions (Illinois, and Minnesota where it has two numbers; the lower one counts).
 
 **How safe it is.** About 160 bridges have a row on one half and a sign of their own on the other. In none of them would the row have let a 13 ft 6 in truck under a half that is too low while the first half is high enough. The biggest difference was the Dallas North Tollway: 19 ft 1 in in the list, 15 ft 4 in on the sign of the other half.
 
-**206 entries got a height, 203 of them open to a 13 ft 6 in truck.** Texas DOT 61, Minnesota DOT 57, Ohio DOT 35, Illinois DOT 19, National Bridge Inventory 15, Washington State DOT 6, Oklahoma DOT 3, Kansas DOT 3, District of Columbia 3, Indiana DOT 3, Connecticut DOT 1.
+**197 entries got a height, 193 of them open to a 13 ft 6 in truck.** Texas DOT 62, Minnesota DOT 53, Ohio DOT 35, Illinois DOT 19, National Bridge Inventory 15, Washington State DOT 6, Oklahoma DOT 3, Indiana DOT 3, Connecticut DOT 1.
 
-Left unknown on purpose: places where the list has several rows (one for each direction or lane), such as all 18 in Colorado, and long viaducts.
+Left unknown on purpose: places where the list has several rows (one for each direction or lane), such as all 18 in Colorado; long viaducts; Kansas, whose rows name one direction; the District of Columbia, which does not say what its number covers.
 
 | Road | Place | Height | List | To the other half |
 |---|---|---|---|---|
 | I 395 | 41.90381, -71.89704 | 15 ft 11 in | Connecticut DOT | 27 m |
-| US 50 | 38.91726, -76.97959 | 14 ft 3 in | District of Columbia | 14 m |
-| Kansas Avenue Northwest | 38.96386, -77.00953 | 14 ft 4 in | District of Columbia | 11 m |
-| Piney Branch Road Northwest | 38.97793, -77.01920 | 15 ft 10 in | District of Columbia | 12 m |
 | IL 48 | 39.86937, -88.97301 | 14 ft 3 in | Illinois DOT | 16 m |
 | US 150 | 40.12423, -87.64552 | 14 ft 0 in | Illinois DOT | 8 m |
 | I 57 | 40.13977, -88.29136 | 15 ft 10 in | Illinois DOT | 29 m |
@@ -44,60 +42,53 @@ Left unknown on purpose: places where the list has several rows (one for each di
 | US 52 | 40.39477, -86.92112 | 28 ft 3 in | Indiana DOT | 22 m |
 | US 52 | 40.39600, -86.92104 | 16 ft 6 in | Indiana DOT | 21 m |
 | US 52 | 40.41687, -86.92382 | 19 ft 6 in | Indiana DOT | 23 m |
-| I 35 | 37.62510, -97.29609 | 14 ft 8 in | Kansas DOT | 13 m |
-| US 169 | 37.66226, -95.47953 | 16 ft 9 in | Kansas DOT | 13 m |
-| US 77 | 37.83532, -96.84960 | 15 ft 6 in | Kansas DOT | 17 m |
 | US 59 | 43.62782, -95.57989 | 16 ft 5 in | Minnesota DOT | 19 m |
 | I 90 Business | 43.66548, -92.96042 | 13 ft 4 in | Minnesota DOT | 9 m |
 | I 90 | 43.66973, -94.64341 | 16 ft 2 in | Minnesota DOT | 32 m |
-| US 218 | 43.67859, -92.96080 | 15 ft 9 in | Minnesota DOT | 15 m |
+| US 218 | 43.67859, -92.96080 | 15 ft 8 in | Minnesota DOT | 15 m |
 | CR 45 | 44.09078, -93.22972 | 16 ft 2 in | Minnesota DOT | 12 m |
-| MN 4 | 44.29818, -94.72565 | 14 ft 3 in | Minnesota DOT | 8 m |
-| MN 13 | 44.77908, -93.35051 | 14 ft 4 in | Minnesota DOT | 13 m |
-| US 169 BUS | 44.79521, -93.54450 | 17 ft 8 in | Minnesota DOT | 18 m |
-| US 169 BUS | 44.79572, -93.54382 | 16 ft 2 in | Minnesota DOT | 16 m |
+| MN 4 | 44.29818, -94.72565 | 14 ft 2 in | Minnesota DOT | 8 m |
+| US 169 BUS | 44.79521, -93.54450 | 16 ft 10 in | Minnesota DOT | 18 m |
+| US 169 BUS | 44.79572, -93.54382 | 15 ft 8 in | Minnesota DOT | 16 m |
 | I 35W | 44.82907, -93.29253 | 14 ft 10 in | Minnesota DOT | 18 m |
 | CR 17 | 44.85834, -93.54824 | 17 ft 4 in | Minnesota DOT | 13 m |
-| MN 5 | 44.86186, -93.28339 | 14 ft 11 in | Minnesota DOT | 17 m |
+| MN 5 | 44.86186, -93.28339 | 14 ft 10 in | Minnesota DOT | 17 m |
 | CR 51 | 44.91096, -93.14661 | 16 ft 9 in | Minnesota DOT | 14 m |
 | Louisiana Avenue South | 44.93422, -93.36765 | 16 ft 3 in | Minnesota DOT | 14 m |
 | CH 37 | 44.94464, -93.08816 | 14 ft 4 in | Minnesota DOT | 14 m |
 | I 94 | 44.95183, -93.17627 | 14 ft 5 in | Minnesota DOT | 49 m |
-| I 94 | 44.96643, -93.21875 | 17 ft 1 in | Minnesota DOT | 38 m |
+| I 94 | 44.96643, -93.21875 | 15 ft 5 in | Minnesota DOT | 38 m |
 | CR 52 | 44.99132, -93.22648 | 15 ft 4 in | Minnesota DOT | 24 m |
 | CR 27 | 44.99252, -93.22719 | 14 ft 10 in | Minnesota DOT | 14 m |
-| Northeast Johnson Street | 44.99758, -93.23712 | 14 ft 10 in | Minnesota DOT | 10 m |
-| MN 65 | 45.00356, -93.24741 | 16 ft 5 in | Minnesota DOT | 11 m |
+| Northeast Johnson Street | 44.99758, -93.23712 | 14 ft 8 in | Minnesota DOT | 10 m |
 | MN 36 | 45.00958, -93.09511 | 14 ft 8 in | Minnesota DOT | 22 m |
-| US 12 | 45.01036, -93.67888 | 16 ft 8 in | Minnesota DOT | 15 m |
+| US 12 | 45.01036, -93.67888 | 16 ft 4 in | Minnesota DOT | 15 m |
 | CH 20 | 45.02799, -93.03844 | 25 ft 4 in | Minnesota DOT | 17 m |
 | I 94 | 45.03201, -93.28730 | 16 ft 2 in | Minnesota DOT | 34 m |
-| CR 9 | 45.03284, -93.37509 | 15 ft 1 in | Minnesota DOT | 9 m |
+| CR 9 | 45.03284, -93.37509 | 14 ft 11 in | Minnesota DOT | 9 m |
 | CH 49 | 45.03805, -93.10613 | 16 ft 2 in | Minnesota DOT | 35 m |
-| MN 55 | 45.04138, -93.52061 | 16 ft 0 in | Minnesota DOT | 14 m |
-| US 10 | 45.04756, -93.11105 | 15 ft 8 in | Minnesota DOT | 29 m |
+| MN 55 | 45.04138, -93.52061 | 15 ft 9 in | Minnesota DOT | 14 m |
+| US 10 | 45.04756, -93.11105 | 15 ft 7 in | Minnesota DOT | 29 m |
 | I 35W | 45.05033, -93.18881 | 16 ft 3 in | Minnesota DOT | 23 m |
 | MN 51 | 45.05284, -93.15695 | 15 ft 11 in | Minnesota DOT | 15 m |
-| I 694 | 45.06645, -93.19533 | 16 ft 2 in | Minnesota DOT | 20 m |
+| I 694 | 45.06645, -93.19533 | 15 ft 9 in | Minnesota DOT | 20 m |
 | I 694 | 45.06898, -93.27160 | 16 ft 2 in | Minnesota DOT | 22 m |
 | I 35W | 45.08519, -93.18662 | 16 ft 3 in | Minnesota DOT | 21 m |
 | I 35E | 45.08887, -93.05264 | 16 ft 3 in | Minnesota DOT | 21 m |
-| US 71 | 45.12893, -95.00336 | 16 ft 2 in | Minnesota DOT | 28 m |
-| I 94 | 45.17167, -93.52668 | 16 ft 6 in | Minnesota DOT | 32 m |
-| CR 7 | 45.20590, -93.37811 | 16 ft 4 in | Minnesota DOT | 14 m |
+| I 94 | 45.17167, -93.52668 | 16 ft 3 in | Minnesota DOT | 32 m |
+| CR 7 | 45.20590, -93.37811 | 16 ft 2 in | Minnesota DOT | 14 m |
 | US 169 | 45.29377, -93.55371 | 15 ft 8 in | Minnesota DOT | 21 m |
 | 9th Avenue North | 45.56211, -94.16583 | 15 ft 10 in | Minnesota DOT | 10 m |
 | MN 23 | 45.56373, -94.14570 | 14 ft 11 in | Minnesota DOT | 11 m |
 | I 94 | 45.63124, -94.59393 | 15 ft 10 in | Minnesota DOT | 15 m |
-| 3rd Avenue East | 45.88932, -95.36527 | 16 ft 4 in | Minnesota DOT | 13 m |
 | US 59 | 46.28539, -96.11839 | 16 ft 3 in | Minnesota DOT | 38 m |
 | Idaho Street | 46.68643, -92.21900 | 14 ft 5 in | Minnesota DOT | 11 m |
-| I 94 | 46.84706, -96.74722 | 16 ft 0 in | Minnesota DOT | 28 m |
-| I 94 | 46.84714, -96.72257 | 16 ft 3 in | Minnesota DOT | 29 m |
-| I 94 Business | 46.86973, -96.74742 | 16 ft 4 in | Minnesota DOT | 23 m |
-| US 75 | 46.87469, -96.75358 | 14 ft 2 in | Minnesota DOT | 21 m |
-| 1st Avenue North | 46.87696, -96.77285 | 17 ft 1 in | Minnesota DOT | 22 m |
-| US 10 | 46.87705, -96.31545 | 16 ft 0 in | Minnesota DOT | 25 m |
+| I 94 | 46.84706, -96.74722 | 15 ft 9 in | Minnesota DOT | 28 m |
+| I 94 | 46.84714, -96.72257 | 15 ft 11 in | Minnesota DOT | 29 m |
+| I 94 Business | 46.86973, -96.74742 | 16 ft 3 in | Minnesota DOT | 23 m |
+| US 75 | 46.87469, -96.75358 | 13 ft 8 in | Minnesota DOT | 21 m |
+| 1st Avenue North | 46.87696, -96.77285 | 16 ft 4 in | Minnesota DOT | 22 m |
+| US 10 | 46.87705, -96.31545 | 15 ft 10 in | Minnesota DOT | 25 m |
 | MN 61 | 47.01681, -91.70292 | 15 ft 11 in | Minnesota DOT | 13 m |
 | US 169 | 47.25295, -93.47620 | 16 ft 4 in | Minnesota DOT | 46 m |
 | US 53 | 47.44254, -92.52124 | 16 ft 4 in | Minnesota DOT | 17 m |
@@ -181,6 +172,7 @@ Left unknown on purpose: places where the list has several rows (one for each di
 | I 20 | 32.48541, -94.49928 | 17 ft 0 in | Texas DOT | 21 m |
 | FM 1187 | 32.56564, -97.36194 | 17 ft 11 in | Texas DOT | 26 m |
 | US 80 | 32.58332, -95.10466 | 15 ft 5 in | Texas DOT | 16 m |
+| Altamesa Boulevard | 32.64488, -97.41353 | 16 ft 7 in | Texas DOT | 17 m |
 | I 20 | 32.66544, -97.32691 | 17 ft 4 in | Texas DOT | 23 m |
 | Lake June Road | 32.73431, -96.71028 | 14 ft 6 in | Texas DOT | 12 m |
 | PGBT | 32.74139, -97.02024 | 18 ft 8 in | Texas DOT | 26 m |

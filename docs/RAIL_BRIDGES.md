@@ -7,7 +7,7 @@ compressed), assets/web/railbridges.js, tests/rail-bridges.test.js.
 ## Short answer
 
 - **No source has a height for every railroad bridge. The best one, OpenStreetMap, has places for most and heights for about a third.**
-- US list (2027-01-01): 26,675 bridges, and 384 streets that run lengthwise beneath a line. 17,934 bridges have no height, and 752 of those are over an interstate.
+- US list (2027-01-02): 26,675 bridges, and 384 streets that run lengthwise beneath a line. 17,569 bridges have no height, and 698 of those are over an interstate.
 - About 1 in 6 railroad-over-road crossings in the federal list has no mapped bridge within 150 m, so the list is incomplete.
 - **Never say a route is clear of railroad bridges.**
 
@@ -142,6 +142,44 @@ Heights from state and city lists that say little about what is above the road, 
 - Streets known only from the federal crossing list (5th Street in Oregon City, Jerrold Avenue in San Francisco, 11th Avenue in Nampa): they never close a road, so a height changes nothing.
 - OR 126 at Cushman and everything else that is only in a PDF: waits for the owner's OK.
 
+**Northeast, 2027-01-02: 127 entries.** 118 had no height. 9 had a higher one on the map, and the official one is lower, so it counts now.
+
+- **Delaware (DE),** [state roads](https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Transportation/DE_Roadways_Main/FeatureServer/0): the least height over the road. No dates.
+- **New Hampshire (NH),** [state bridges](https://maps.dot.nh.gov/arcgis_server/rest/services/Bridges/NHDOT_BRIDGES_ALL/FeatureServer/4): `VCLROVER`.
+- **Maine (ME),** [bridge restrictions](https://arcgisserver.maine.gov/arcgis/rest/services/mdot/MaineDOT_Dynamic/MapServer/44). Its column for the sign always repeats the height, so it is no second opinion.
+- **Pennsylvania (PA),** [state bridges](https://gis.penndot.pa.gov/gis/rest/services/opendata/pennsylvaniabridges/MapServer/0): the lower one of both directions. Rows with one direction only are left out, as the other number may be the low one. Where both are known, the measured height is mostly 3 to 6 in above the sign.
+- **Massachusetts (MA),** [state bridges](https://gis.massdot.state.ma.us/arcgis/rest/services/Roads/Bridges/FeatureServer/0), measured 2025 and 2026: bridges of old railroad lines that are trails now. MA 114 in Danvers: 14 ft 3.6 in, the sign says 14 ft 3 in.
+
+Lower than the map had it: US 1A at Prospect ME 14 ft 2 in (map 15 ft 2 in); US 201 at Fairfield ME 13 ft 11 in and **13 ft 8 in** (map 14 ft 0 in both), which closes one direction to a 13 ft 6 in truck, as the app wants 3 in to spare; **Pine Forge Road PA 12 ft 7 in** (map 14 ft 0 in); PA 568 10 ft 11 in (map 13 ft 3 in); ME 15, Wharf Street, Brown Street and Old Belfast Road in Maine and West 14th Street in Wilmington, 1 to 3 in each.
+
+**Left out:**
+- PA 18: 23.5 ft in the list, 14 ft 2 in on the sign. PA 378 in Bethlehem: 20.81 ft against 14 ft 0 in. PA 611 and SR 2005 in Easton: two bridges close together, not clear which is which.
+- Maine: Dutton Street, Common Street, Hooper Street, Elm Street in Biddeford and ME 22 beside St John Street: no sure match.
+- Cemetery Street NH, 8 ft 3 in: two roads meet under that bridge on the map, so the height would land on the wrong one. The map's 11 ft 6 in stays; no truck fits either way.
+- Maryland: its list is a PDF, and that waits for the owner's OK. One bridge, MD 124, 14 ft.
+- Vermont's two signs and Virginia Avenue in Cumberland: known only from the federal crossing list, so they never close a road.
+- **New York:** 535 bridges, but measured in the 1970s and 80s for the most part. Waits for the owner's decision.
+- **New Jersey** (a copy of 2010 that its owner withdrew) **and Massachusetts' signs** (2014 to 2016): to be used only to keep low bridges closed. Nothing to do for now: every bridge they show as low is closed already, as its height is unknown.
+
+**Utah, New Mexico, Kansas, Lancaster County NE and Wyoming, 2027-01-02: 47 entries.** None had a height.
+
+- **Utah (UT),** [state bridges](https://maps.udot.utah.gov/central/rest/services/UDOT/UDOTBridgesOpenData/MapServer/0), inspected 2021 to 2025, and [signs](https://services.arcgis.com/pA2nEVnB6tquxgOW/arcgis/rest/services/Sign_Faces/FeatureServer/0). The lower one counts: on SR 266 in Murray the list has 16.33 ft and the sign 14 ft 10 in. Where several railroads cross side by side, our map has one entry, and it gets the lowest of them all.
+- **New Mexico (NM),** [signs on bridges, 2024](https://services.arcgis.com/hOpd7wfnKm16p9D9/arcgis/rest/services/Sign/FeatureServer/0), and **Kansas (KSS),** [the same, 2023](https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/Sign_Faces_2023/FeatureServer/1). They don't say that a railroad is above; matched by place (within 45 m) and road.
+- **Lancaster County NE (LN),** [county signs](https://gis.lincoln.ne.gov/public/rest/services/CountyEngineer/CountySigns/MapServer/0), 2011 to 2017, the same number on both sides of the bridge.
+- **Wyoming (WY),** [clearances](https://services8.arcgis.com/Ov7Z3QudJMJ4Qfq6/arcgis/rest/services/Asset_Clearance_/FeatureServer/0), 2022 to 2025. It names no owner and isn't in WYDOT's own account; its other 14 rows are within 2 in of the signs on our map.
+
+**Left out:** SR 48 (7200 South) in Midvale UT: the list has the FrontRunner bridge, but not Union Pacific's right beside it. I-215 in Utah: the map has lower signs there. Ramps, unless the list names them. Anything from a PDF (North and South Dakota).
+
+## One bridge over both halves of a divided road (since 2027-01-02)
+
+A list has one height for one bridge, and our map has an entry for each direction of the road. Only the nearest one used to get the height. Now the other one gets it too where it is clearly the same bridge. The exact rule, how it was checked, and all 197 entries: [RAIL_BRIDGE_HALVES.md](RAIL_BRIDGE_HALVES.md).
+
+**Minnesota, corrected 2027-01-02.** Its list has a number for each direction (`VERTICAL_CLR_RD1_FEET` and `RD2`), and only the first was read. At 35 railroad bridges the second is lower, by up to 1.6 ft. Now the lower one counts for both directions, as the list doesn't say which is which. One bridge closes to a 13 ft 6 in truck by this: **US 10 and US 75 in Moorhead (bridge 6408), 14.2 ft one way and 13.7 ft the other.** A look at its signs would tell which way is the low one.
+
+Seven Minnesota bridges that carry a road have the same mistake in the list of low bridges, and are not changed yet. Only one matters to a 13 ft 6 in truck: I-35W under County Road D (bridge 9355), 15.4 and 13.7 ft in the state's list, but 15.3 ft at the lowest in the 2026 federal file.
+
+## The matched rows
+
 | List | Road, as on our map | Place | Height used | Date | What the list says |
 | --- | --- | --- | --- | --- | --- |
 | ID | US 30 | 42.95428, -115.15631 | 16 ft 3.6 in | 2023-08-14 | I-84 MP 128.55 |
@@ -184,6 +222,180 @@ Heights from state and city lists that say little about what is above the road, 
 | SF | Evans Avenue | 37.74596, -122.39369 | 15 ft 2 in | 2024-01-18 | id 89 |
 | BP | CA 39 | 33.88018, -117.99833 | 16 ft 4.8 in | 2020-09 | 55 0632 |
 | BP | CA 39 | 33.88028, -117.99851 | 16 ft 4.8 in | 2020-09 | 55 0632 |
+| DE | West 14th Street | 39.75717, -75.56509 | 13 ft 0.2 in | undated | 1586A000, 14TH STREET |
+| DE | Park Drive | 39.76083, -75.55612 | 16 ft 2.5 in | undated | 1586E000, PARK DRIVE N & S/BRANDWI |
+| DE | US 13 Business | 39.73665, -75.55026 | 14 ft 3.9 in | undated | 1692 000, WALNUT STREET |
+| DE | US 13 Business | 39.73669, -75.55036 | 14 ft 3.9 in | undated | 1692 000, WALNUT STREET |
+| DE | North Church Street | 39.73679, -75.54277 | 13 ft 10.8 in | undated | 1694 000, 4TH ST & N.CHURCH ST. |
+| DE | I 95 | 39.7628, -75.54909 | 14 ft 7.2 in | undated | 1761 000, I 95 |
+| DE | US 202 | 39.7627, -75.54946 | 14 ft 7.2 in | undated | 1761 000, I 95 |
+| DE | DE 202 | 39.76468, -75.54262 | 14 ft 2.1 in | undated | 1573 000, US 202 |
+| DE | DE 202 | 39.76464, -75.54275 | 14 ft 2.1 in | undated | 1573 000, US 202 |
+| DE | Shipley Road | 39.77722, -75.51692 | 15 ft 7.8 in | undated | 1773 000, RD 214, SHIPLEY RD |
+| DE | Talley Road | 39.77429, -75.52667 | 14 ft 7.8 in | undated | 1584 000, RD 216, TALLEY RD |
+| DE | Rising Sun Lane | 39.76827, -75.57665 | 11 ft 6.7 in | undated | 1588 000, RD 279, RISING SUN RD |
+| DE | DE 141 | 39.76834, -75.59747 | 14 ft 11 in | undated | 1591 000, SR 141, CENTRE RD |
+| DE | DE 141 | 39.76851, -75.59753 | 14 ft 11 in | undated | 1591 000, SR 141, CENTRE RD |
+| DE | DE 72 | 39.68621, -75.73629 | 14 ft 10 in | undated | 1229C000, SR 2, RD 11 |
+| DE | DE 72 | 39.6862, -75.73646 | 14 ft 10 in | undated | 1229C000, SR 2, RD 11 |
+| DE | Red Mill Road | 39.68926, -75.70511 | 15 ft 7.8 in | undated | 1252 000, RD 352, RED MILL RD |
+| DE | US 13 | 39.65156, -75.61913 | 15 ft 6.7 in | undated | 1663 000, US 13 |
+| DE | US 13 | 39.6515, -75.61935 | 15 ft 6.7 in | undated | 1663 000, US 13 |
+| DE | North Lombard Street | 39.73609, -75.54777 | 16 ft 7 in | undated | 1692D000, N LOMBARD ST |
+| DE | East 3rd Street | 39.73653, -75.54368 | 14 ft 6 in | undated | 1692E000, 3RD ST |
+| DE | Avenue of the Arts | 39.73846, -75.55477 | 14 ft 2 in | undated | 1689F000, THORN ST |
+| DE | South Poplar Street | 39.73628, -75.54903 | 14 ft 2.2 in | undated | 1692B000, POPLAR ST |
+| DE | East Front Street | 39.73614, -75.5483 | 14 ft 4.4 in | undated | 1692C000, FRONT ST |
+| NH | US 3 | 42.77327, -71.49312 | 17 ft 9.7 in | 2026-04-16 | 017701010012900, US  3,FEE TPK |
+| NH | Everett Turnpike | 42.77314, -71.49289 | 17 ft 9.7 in | 2026-04-16 | 017701010012900, US  3,FEE TPK |
+| NH | Artist Falls Road | 44.04487, -71.12187 | 15 ft 1.5 in | 2024-07-12 | 005400790006500, ARTIST FALLS ROAD |
+| NH | NH 16 | 44.4022, -71.19922 | 24 ft 2.9 in | 2025-07-30 | 009700730011200, NH 16 |
+| NH | NH 12 | 42.92209, -72.28473 | 19 ft 7.9 in | 2025-03-20 | 013601280006100, NH101, NH 12 |
+| NH | Scoutland Road | 43.23762, -70.81835 | 12 ft 1.4 in | 2024-08-13 | 022301060009800, CHURCH ST,SCOUTLAND RD |
+| NH | Height of Land Road | 43.61625, -71.97275 | 13 ft 2.8 in | 2026-05-01 | 009901250015300, HEIGHT OF LAND ROAD |
+| NH | US 1 Bypass | 43.0669, -70.777 | 15 ft 1.1 in | 2025-06-11 | 021701890010000, US  1 BYPASS |
+| NH | US 1 Bypass | 43.06684, -70.77708 | 15 ft 1.1 in | 2025-06-11 | 021701890010000, US  1 BYPASS |
+| NH | NH 111 | 42.81145, -71.2502 | 18 ft 11.7 in | 2025-05-09 | 028001570010700, NH111 |
+| NH | NH 111 | 42.81157, -71.25031 | 18 ft 11.7 in | 2025-05-09 | 028001570010700, NH111 |
+| NH | Annie Nichols Road | 43.74687, -71.14999 | 14 ft 11.4 in | 2025-06-04 | 020401650022300, ANNIE NICHOLS RD,RIVER |
+| NH | Second Street | 42.98004, -71.47172 | 15 ft 0 in | 2024-07-03 | 016101420006600, SECOND STREET |
+| NH | NH 127 | 43.43249, -71.65345 | 13 ft 9.7 in | 2026-04-24 | 008801620010000, NH127 |
+| NH | NH 3A | 42.97955, -71.47054 | 17 ft 0 in | 2024-07-03 | 016101420006700, I-293,NH  3A,FEE TPK |
+| NH | NH 3A | 42.9795, -71.47041 | 17 ft 0 in | 2024-07-03 | 016101420006700, I-293,NH  3A,FEE TPK |
+| NH | NH 9 | 42.93138, -72.29803 | 18 ft 11 in | 2025-07-25 | 013601200007300, NH  9,NH 10,NH 12 |
+| NH | NH 110 | 44.46967, -71.18515 | 14 ft 9.1 in | 2024-08-05 | 002302320005900, NH110 |
+| NH | Main Street | 43.6354, -72.155 | 10 ft 0.8 in | 2025-10-23 | 007700770014500, SOUTH MAIN STREET |
+| NH | NH 12 | 43.39394, -72.38735 | 45 ft 0 in | 2025-09-17 | 004700790012300, NH 12,NH103,SUGAR RIVER |
+| NH | NH 10 | 43.64079, -72.27557 | 16 ft 2.8 in | 2025-06-18 | 014400990011400, I-89 |
+| NH | NH 10 | 43.64084, -72.27591 | 16 ft 2.8 in | 2025-06-18 | 014400990011400, I-89 |
+| NH | Webb Depot Road | 42.87344, -72.21288 | 10 ft 0 in | 2025-05-05 | 016300670008400, WEBB DEPOT ROAD |
+| NH | Commercial Street | 42.76013, -71.45497 | 13 ft 5 in | 2025-08-05 | 017701390011000, COMMERCIAL STREET |
+| NH | Roy Ford Road | 43.49068, -71.88416 | 14 ft 4.4 in | 2026-05-06 | 005801940008400, ROY FORD ROAD,BROOK |
+| NH | Walker Brook Road | 43.48373, -71.88657 | 9 ft 10.1 in | 2026-05-15 | 005802040008200, WALKER BROOK ROAD |
+| ME | Island Avenue | 44.59003, -69.5935 | 19 ft 8 in | 2027-01-01 | 1087, ISLAND AVENUE |
+| ME | (ramp) | 43.91909, -69.95607 | 14 ft 10 in | 2027-01-01 | 5886, US RT 1 |
+| ME | US 1 | 43.91921, -69.95603 | 14 ft 10 in | 2027-01-01 | 5886, US RT 1 |
+| ME | US 1 | 43.91932, -69.956 | 14 ft 10 in | 2027-01-01 | 5886, US RT 1 |
+| ME | US 201 | 44.58238, -69.60285 | 13 ft 11 in | 2027-01-01 | 3707, STATE ROUTE 201 |
+| ME | Papermill Road | 44.76418, -68.8684 | 18 ft 5 in | 2027-01-01 | 3526, PAPER MILL RD&SOUADABSCK |
+| ME | (ramp) | 43.91943, -69.95597 | 14 ft 10 in | 2027-01-01 | 5886, US RT 1 |
+| ME | Wharf Street | 43.4961, -70.44426 | 14 ft 0 in | 2027-01-01 | 1353, WHARF ST-TW |
+| ME | Bypass Road | 43.34561, -70.56151 | 12 ft 6 in | 2027-01-01 | 5337, TOWN WAY OLD ROUTE 1 |
+| ME | US 201 | 44.58227, -69.60298 | 13 ft 8 in | 2027-01-01 | 3707, STATE ROUTE 201 |
+| ME | Broadway | 43.6297, -70.29588 | 14 ft 10 in | 2027-01-01 | 0329, BROADWAY ST |
+| ME | ME 15 | 44.86645, -68.84184 | 14 ft 7 in | 2027-01-01 | 5413, BROADWAY - ROUTE 15 |
+| ME | ME 9 | 44.78148, -68.76168 | 16 ft 2 in | 2027-01-01 | 1561, I-395 |
+| ME | ME 9 | 44.78164, -68.76159 | 16 ft 2 in | 2027-01-01 | 1561, I-395 |
+| ME | Stream Road | 44.63964, -68.88539 | 16 ft 4 in | 2027-01-01 | 1143, RIVER RD AND MARSH STREA |
+| ME | (ramp) | 44.78175, -68.76153 | 16 ft 2 in | 2027-01-01 | 1561, I-395 |
+| ME | US 201 | 44.55894, -69.62791 | 14 ft 5 in | 2027-01-01 | 1528, RTE 201 |
+| ME | US 201 | 44.55882, -69.62815 | 14 ft 5 in | 2027-01-01 | 1528, RTE 201 |
+| ME | US 1A | 44.78103, -68.78201 | 14 ft 11 in | 2027-01-01 | 2857, STATE ROUTE 1A |
+| ME | ME 6 | 45.46114, -69.62052 | 14 ft 6 in | 2027-01-01 | 0968, WEST ST RT 15 & 6 |
+| ME | US 1 | 44.5174, -68.81414 | 14 ft 3 in | 2027-01-01 | 5891, US 1 & ROUTE 3 |
+| ME | Brown Street | 43.68209, -70.35603 | 11 ft 5 in | 2027-01-01 | 0331, BROWN STREET |
+| ME | Railroad Avenue | 45.35069, -69.05179 | 14 ft 1 in | 2027-01-01 | 0967, ELM CT & PLEASANT R. |
+| ME | Broom Handle Road | 44.55495, -69.70972 | 13 ft 1 in | 2027-01-01 | 0570, BROOM HANDLE ROAD |
+| ME | Railroad Avenue | 45.00512, -69.29703 | 17 ft 5 in | 2027-01-01 | 0826, RAILROAD AVENUE |
+| ME | ME 89 | 46.87439, -67.98885 | 14 ft 7 in | 2027-01-01 | 5581, ROUTE 89 |
+| ME | Saint John Street | 43.6558, -70.2803 | 14 ft 3 in | 2027-01-01 | 0327, SAINT JOHN STREET |
+| ME | Mount Waldo Road | 44.59111, -68.8682 | 24 ft 10 in | 2027-01-01 | 1132, MOUNT WALDO RD |
+| ME | Old Belfast Road | 44.60495, -68.87198 | 11 ft 4 in | 2027-01-01 | 1136, OLD BELFAST RD |
+| ME | US 1A | 44.57664, -68.86086 | 14 ft 2 in | 2027-01-01 | 5386, US-1A |
+| ME | Turner Street | 44.10037, -70.22724 | 14 ft 11 in | 2027-01-01 | 0046, TURNER ST |
+| ME | US 201 | 44.58926, -69.59473 | 14 ft 7 in | 2027-01-01 | 1092, MAIN STREET |
+| ME | Brown Street | 43.3701, -70.54014 | 10 ft 10 in | 2027-01-01 | 1268, BROWN STREET |
+| ME | Sandy Point Road | 44.51462, -68.81249 | 13 ft 5 in | 2027-01-01 | 5388, SA 1-D TOWN WAY |
+| PA | Lehigh Drive | 40.68671, -75.2106 | 18 ft 0.9 in | undated | 48202600800271, SR 2026 (LR 48111) |
+| PA | Lehigh Drive | 40.68669, -75.2108 | 18 ft 0.9 in | undated | 48202600800271, SR 2026 (LR 48111) |
+| PA | North Reading Avenue | 40.33755, -75.63356 | 14 ft 6.7 in | 2025-08-25 | 06206700200000, LR 284(N.READING AVE.) |
+| PA | PA 568 | 40.28356, -75.87373 | 10 ft 11.9 in | 2025-08-14 | 06056802401203, SR 568(LR 06084) |
+| PA | PA 12 | 40.37049, -75.93014 | 14 ft 8.6 in | 2023-04-20 | 06001200600901, SR  12(LR 784) |
+| PA | PA 12 | 40.37043, -75.93009 | 14 ft 8.6 in | 2023-04-20 | 06001200600901, SR  12(LR 784) |
+| PA | US 422 | 40.34667, -75.95358 | 16 ft 9.9 in | 2026-06-25 | 06042203420000, SR 422(LR 793) |
+| PA | US 422 | 40.3466, -75.95361 | 16 ft 9.9 in | 2026-06-25 | 06042203420000, SR 422(LR 793) |
+| PA | Pine Forge Road | 40.2826, -75.68558 | 12 ft 7.3 in | 2025-08-25 | 06203800101243, SR 2038 (LR 06102) |
+| PA | State Hill Road | 40.33515, -75.96476 | 15 ft 0.9 in | 2023-06-13 | 06302300100627, SR 3023(LR 06038) |
+| PA | State Hill Road | 40.33507, -75.96487 | 15 ft 0.9 in | 2023-06-13 | 06302300100627, SR 3023(LR 06038) |
+| PA | PA 611 | 41.11748, -75.35344 | 16 ft 3.8 in | undated | 45061104000278, SR 611(LR 168) |
+| PA | Cedar Crest Boulevard | 40.63413, -75.54148 | 15 ft 1.2 in | undated | 39101901001897, SR 1019 (LR 39040) |
+| PA | Hap Arnold Boulevard | 41.18498, -75.43029 | 14 ft 5.6 in | undated | 45401300101005, SR 4013(LR 45036) |
+| PA | Shimersville Road | 40.61162, -75.33655 | 18 ft 2.7 in | undated | 48201400200707, SR2014(LR48010)SAUCON CK |
+| PA | PA 895 | 40.59974, -76.09124 | 14 ft 9.3 in | undated | 53089503800271, PA 895 (LR 466) |
+| PA | PA 12 | 40.36801, -75.93709 | 14 ft 11.2 in | 2023-04-19 | 06001200500291, PA 12(WARREN ST.BYPASS) |
+| PA | PA 12 | 40.36781, -75.93725 | 14 ft 11.2 in | 2023-04-19 | 06001200500291, PA 12(WARREN ST.BYPASS) |
+| PA | PA 611 | 40.68737, -75.20516 | 16 ft 0.8 in | undated | 48061101700140, PA 611 (NORFOLK/SOUTHERN |
+| PA | West State Street | 40.55268, -75.99362 | 14 ft 1.2 in | 2023-06-22 | 06402801001143, SR 4028 (LR 06046 SP.) |
+| PA | PA 10 | 40.31263, -75.92407 | 15 ft 4 in | 2023-04-19 | 06001002900000, SR 10(LR 274) |
+| PA | Iron Street | 40.67823, -75.23951 | 20 ft 6.1 in | undated | 48202600100843, SR 2026(LR 48126)IRON ST |
+| PA | PA 61 | 40.41787, -75.93881 | 14 ft 5.6 in | 2023-04-28 | 06006101400000, SR 61 (LR 160) |
+| PA | PA 61 | 40.4178, -75.93869 | 14 ft 5.6 in | 2023-04-28 | 06006101400000, SR 61 (LR 160) |
+| PA | PA 412 | 40.60863, -75.33942 | 46 ft 5.6 in | undated | 48041201001890, SR 412 (P.B NE. SAU CK |
+| PA | PA 412 | 40.60861, -75.3396 | 46 ft 5.6 in | undated | 48041201001890, SR 412 (P.B NE. SAU CK |
+| PA | PA 309 | 40.89156, -75.99616 | 15 ft 10.8 in | undated | 53030904301001, PA 309(LR 185) |
+| PA | PA 309 | 40.89141, -75.99638 | 15 ft 10.8 in | undated | 53030904301001, PA 309(LR 185) |
+| PA | PA 61 | 40.37304, -75.93321 | 14 ft 9.6 in | 2025-04-08 | 06006100600000, SR 61(LR 160) |
+| PA | PA 61 | 40.37284, -75.93333 | 14 ft 9.6 in | 2025-04-08 | 06006100600000, SR 61(LR 160) |
+| PA | PA 54 | 40.81112, -76.10723 | 14 ft 9 in | undated | 53005403700000, PA 54 (LR 290) |
+| PA | PA 54 | 40.8112, -76.10714 | 14 ft 9 in | undated | 53005403700000, PA 54 (LR 290) |
+| PA | US 222 | 40.41445, -75.9323 | 14 ft 10.2 in | 2025-06-12 | 06022203420000, SR 0222-SH(LR1035) |
+| PA | US 222 | 40.41421, -75.9323 | 14 ft 10.2 in | 2025-06-12 | 06022203420000, SR 0222-SH(LR1035) |
+| PA | PATP | 40.60408, -75.57356 | 17 ft 0 in | undated | 39747699005811, PA TPK ( I-476) |
+| PA | PATP | 40.60419, -75.57351 | 17 ft 0 in | undated | 39747699005811, PA TPK ( I-476) |
+| MA | MA 114 | 42.55632, -70.96735 | 14 ft 3.6 in | 2026-05-21 | 8J2, ST114 ANDOVER ST |
+| MA | US 6 | 41.70261, -70.08323 | 16 ft 1.7 in | 2025-10-22 | AQW, US  6 MID CAPE HWY |
+| MA | Low Street | 42.80676, -70.87912 | 16 ft 6 in | 2025-12-17 | B6L, HWY   LOW STREET |
+| MA | US 6 | 41.79794, -69.98761 | 17 ft 4.8 in | 2025-10-31 | AQV, US  6 & ROCK HARBOR RD |
+| MA | Rock Harbor Road | 41.79828, -69.98753 | 17 ft 4.8 in | 2025-10-31 | AQV, US  6 & ROCK HARBOR RD |
+| MA | Friedenfels Street | 42.81886, -70.87132 | 8 ft 6.7 in | 2025-12-09 | BYM, HWY   FRIEDENFELS STREET |
+| MA | US 1 | 42.84965, -70.86538 | 17 ft 5.8 in | 2025-12-16 | C05, US  1 LAFAYETTE RD |
+| UT | SR 112 | 40.55087, -112.31045 | 16 ft 10 in | 2023-10-03 | sign 30_118404, sign 16FT-10IN |
+| UT | SR 112 | 40.55096, -112.31034 | 16 ft 10 in | 2023-10-03 | sign 30_118404, sign 16FT-10IN |
+| UT | US 89 | 40.60807, -111.89058 | 16 ft 4.9 in | 2024-10-21 | 0C 942, UTA Overpass at 7850 South State in Midvale |
+| UT | US 89 | 40.60824, -111.89076 | 16 ft 4.9 in | 2024-10-21 | 0C 942, UTA Overpass at 7850 South State in Midvale |
+| UT | SR 173 | 40.65518, -111.8981 | 16 ft 1.9 in | 2024-10-03 | 0C 561, Union Pacific Railroad Overpass Bridge on 5300 So. |
+| UT | SR 173 | 40.65532, -111.89805 | 16 ft 1.9 in | 2024-10-03 | 0C 561, Union Pacific Railroad Overpass Bridge on 5300 So. |
+| UT | SR 266 | 40.67454, -111.89667 | 14 ft 10 in | 2025-08-02 | sign 30_178755, sign 14FT-10IN |
+| UT | SR 266 | 40.67442, -111.89666 | 14 ft 10 in | 2025-08-02 | sign 30_178755, sign 14FT-10IN |
+| UT | SR 154 | 40.49708, -111.91404 | 17 ft 1.9 in | 2024-11-21 | 0C 818, UPRR Bridge over Bangerter Highway at 14000 South |
+| UT | SR 154 | 40.49689, -111.91418 | 17 ft 1.9 in | 2024-11-21 | 0C 818, UPRR Bridge over Bangerter Highway at 14000 South |
+| UT | SR 194 | 40.41251, -111.88196 | 17 ft 6 in | 2025-08-03 | 0C 983, UTA, FRONT RUNNER OVER SR-194 |
+| UT | SR 209 | 40.58792, -111.90277 | 17 ft 3 in | 2024-10-07 | 0C 807, UPRR Bridge over 90th South Street |
+| UT | SR 209 | 40.5881, -111.90274 | 17 ft 3 in | 2024-10-07 | 0C 807, UPRR Bridge over 90th South Street |
+| UT | SR 209 | 40.56609, -112.08903 | 15 ft 3.9 in | 2024-12-11 | 0D 449, Kennecott Railroad Bridge, East of Copperton |
+| UT | SR 173 | 40.6528, -112.00426 | 17 ft 9.9 in | 2025-01-28 | 0C 895, Kearns Railroad Bridge over SR-173 |
+| UT | SR 66 | 41.04603, -111.67534 | 14 ft 3 in | 2025-09-01 | sign 30_164625, sign 14´-3´´ |
+| UT | SR 266 | 40.67445, -111.89413 | 14 ft 8 in | 2025-05-27 | 0C 385, TRAX Bridge over 45th South at 100 West |
+| UT | SR 266 | 40.67454, -111.89413 | 14 ft 8 in | 2025-05-27 | 0C 385, TRAX Bridge over 45th South at 100 West |
+| UT | SR 13 | 41.5296, -112.02968 | 15 ft 0 in | 2025-05-14 | 0C 147, UPRR Bridge over SR-13, North of Brigham City |
+| UT | SR 71 | 40.52673, -111.90474 | 18 ft 0 in | 2024-11-21 | 0F 696, UPRR , UTA structure on SR-71, 12300 South |
+| UT | SR 71 | 40.52684, -111.90474 | 18 ft 0 in | 2024-11-21 | 0F 696, UPRR , UTA structure on SR-71, 12300 South |
+| UT | SR 171 | 40.69976, -111.90417 | 16 ft 6 in | 2024-10-21 | 0C 317, UPRR Bridge over 3300 South (SR-171) |
+| UT | SR 171 | 40.69992, -111.90422 | 16 ft 6 in | 2024-10-21 | 0C 317, UPRR Bridge over 3300 South (SR-171) |
+| UT | SR 154 | 40.59328, -111.97709 | 19 ft 1.9 in | 2024-12-05 | 0C 785, UTA bridge over Bangerter Highway at 8600 So. |
+| UT | SR 154 | 40.59323, -111.97729 | 19 ft 1.9 in | 2024-12-05 | 0C 785, UTA bridge over Bangerter Highway at 8600 So. |
+| UT | US 89 | 41.14416, -111.91856 | 15 ft 8 in | 2025-08-21 | 0C 487, Northery most UPRR structure over US-89 |
+| UT | US 89 | 41.14137, -111.91669 | 15 ft 9 in | 2025-08-21 | 0C 488, South UPRR Overpass Bridge, North of Uintah Jct. |
+| UT | (ramp) | 41.20359, -111.99215 | 19 ft 6.9 in | 2025-08-19 | 0C 486, Rail road Bridge over I-15 NB Off-Ramp at 31st St. |
+| UT | I 80 | 40.97177, -111.43719 | 27 ft 0.9 in | 2024-08-06 | 0C 474, Railroad bridge at Echo Interchange |
+| UT | I 80 | 40.97187, -111.43742 | 27 ft 0.9 in | 2024-08-06 | 0C 474, Railroad bridge at Echo Interchange |
+| UT | (ramp) | 41.20208, -111.99532 | 17 ft 1.9 in | 2025-06-25 | 0C 485, UPRR Bridge over I-15 On-Ramp at 31st. Int. |
+| UT | SR 23 | 41.84145, -112.00503 | 19 ft 3.6 in | 2025-07-09 | 0C 686, UPRR Over SR-23 at Cache Junction |
+| UT | I 84 | 41.20275, -111.99426 | 17 ft 0 in | 2025-08-19 | 0C 458, UPRR Bridge at the 31st St. Intchg. in Ogden |
+| UT | I 84 | 41.2029, -111.99397 | 17 ft 0 in | 2025-08-19 | 0C 458, UPRR Bridge at the 31st St. Intchg. in Ogden |
+| NM | NM 90 | 32.64274, -108.34273 | 15 ft 0 in | 2024-03-23 | sign 37628, sign 15 FT.0 IN. |
+| NM | NM 1 | 33.76569, -106.91004 | 14 ft 3 in | 2024-04-15 | sign 70965, sign 14FT 3IN |
+| NM | NM 313 | 35.37486, -106.4901 | 13 ft 11 in | 2024-02-26 | sign 236111, sign 13 FT 11 IN |
+| NM | I 25 Bus | 36.8914, -104.44134 | 15 ft 8 in | 2024-06-15 | sign 248190, sign 15FT 8IN |
+| NM | I 25 Bus | 36.89146, -104.44123 | 15 ft 8 in | 2024-06-15 | sign 248190, sign 15FT 8IN |
+| NM | Sugarite Avenue | 36.9057, -104.43808 | 14 ft 2 in | 2024-06-15 | sign 248457, sign 14FT 2IN |
+| NM | US 56 | 36.36103, -104.59315 | 14 ft 9 in | 2024-09-07 | sign 256532, sign 14FT 9IN |
+| KSS | County Road 360 | 38.54193, -99.10706 | 11 ft 6 in | 2023-06-13 | sign 8825073413599381960, sign 11 FT 6 IN |
+| LN | Panama Road | 40.59559, -96.70121 | 13 ft 2 in | 2015-02-06 | sign W005, sign 13' 2" |
+| LN | Pella Road | 40.55207, -96.70931 | 11 ft 11 in | 2017-02-15 | sign W061, sign 11' 11" |
+| WY | US 30 | 41.12385, -104.83776 | 18 ft 7 in | 2022-09-15 | 142732, W LINCOLNWAY / I 80 BUS |
+| WY | I 25 | 42.85674, -106.29406 | 14 ft 11 in | 2025-08-12 | 10874, I 25 (over I 25, US 20, US 26) |
+| WY | I 25 | 42.85672, -106.29428 | 15 ft 5 in | 2025-08-12 | 10879, I 25 (over I 25, US 20, US 26) |
 
 **The "no sign seen" rule (the owner's decision, 2026-12-24).** A low clearance sign is required when a bridge has less than 1 ft over the state's truck height
 ([MUTCD 2009, section 2C.27](https://mutcd.fhwa.dot.gov/htm/2009r1r2/part2/part2c.htm)). So a bridge without one should have at least 14 ft 6 in where trucks may be 13 ft 6 in

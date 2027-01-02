@@ -138,7 +138,7 @@ Costliest first; nothing has changed at these. All are railroad bridges except n
 | – | Benton Drive, Redding CA | 3 | [E, 2025-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.59970,-122.39450&heading=92&pitch=3&fov=60), [W, 2025-07](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.59965,-122.39360&heading=272&pitch=3&fov=60) | not looked at | Very high steel viaduct. Farther back wasn’t looked at |
 | – | Quartz Hill Road, Redding CA | 3 | [E, 2026-01](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.59612,-122.39915&heading=112&pitch=3&fov=60), [W, 2026-01](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.59582,-122.39815&heading=292&pitch=3&fov=60) | not looked at | The same viaduct. Farther back wasn’t looked at |
 
-**Settled since (2027-01-02):** 44, ID 9 at Harvard ID. Idaho's laser survey of 2023 has 17 ft 0.6 in at the lowest point, so the road is open and nobody needs to look.
+**Settled since (2027-01-02):** 44, ID 9 at Harvard ID. Idaho's laser survey of 2023 has 17 ft 0.6 in at the lowest point, so the road is open and nobody needs to look. 35, SR 7 at Mingo Junction OH: Ohio's 15 ft 4 in is the lowest clearance of the whole bridge, so it counts for both directions now. Only the ramp beside it is still without a height.
 
 ### Batch 2: not finished
 
