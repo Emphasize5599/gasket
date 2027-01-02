@@ -85,6 +85,7 @@ function washington(r) {
 // The state files McDowell after Martin, the federal list before Macon
 const NC_COUNTY = { 55: 113, 56: 115, 57: 117, 58: 111 };
 const ncKey = s => (String(NC_COUNTY[s.slice(0, 2)] || 2 * s.slice(0, 2) + 1).padStart(3, '0') + s.slice(2).padStart(4, '0')).padStart(15, '0');
+const KEEP = [3056, 4964, 5230, 9791, 10444];      // Oklahoma, see OK below: I-40 frontage road, IRR FAS 4033, 4036C, 2554C and 2654C
 const SOURCES = {
   KY: { on: true, st: '21', name: 'Kentucky KYTC', key: s => s,
     read: () => layer('https://maps.kytc.ky.gov/arcgis/rest/services/Apps/BridgeWeightLimits_Ext_Prd/MapServer/1', '1=1', KY1 + ['OBJECTID', 'BR_BRIDGEID', 'BR_FEATUREINTERSECTED', 'BR_FACILITYCARRIED', 'BR_KY_LATDD', 'BR_KY_LONDD'].join(',' + KY1) + ',' + KY2 + ['BR_KY_GROSS', 'BR_KY_REQPST1', 'BR_KY_REQPST2', 'BR_KY_REQPST3', 'BR_KY_REQPST4', 'BR_KY_POSTCOMPLIANT'].join(',' + KY2), KY1 + 'OBJECTID'),
@@ -142,9 +143,10 @@ const SOURCES = {
 
   // ---- on by the owner's decision of 2026-12-23, for the reasons given for North Carolina (docs/BRIDGE_WEIGHTS.md) ----
   // Six digits: single truck, semi, truck with trailer, two each; NA = no limit for that kind. Checked against the federal file. P and E: the sign is up. Status R: replaced, none of them is in the 2026 federal file; the layer keeps them with their old tons (docs/BRIDGE_WEIGHTS.md).
+  // Five of the replaced ones (KEEP) have no newer bridge in the 2026 federal file: their old tons stay, and only warn (the coordinator, 2027-01-01). To undo: empty KEEP.
   OK: { on: true, st: '40', name: 'Oklahoma ODOT', key: s => (s + '0000000000').padStart(15, '0'),
-    read: async () => { const all = []; for (const l of ['OnSystem', 'OffSystem']) all.push(...await layer('https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/' + l + '_Bridges/FeatureServer/0', "BRIDGE_OPE IN ('P','E') AND ON_UNDER='1' AND (STATUS_FLA IS NULL OR STATUS_FLA<>'R')", 'NBI_NO,FACILITY_C,FEATURE_IN,POSTED_WEI,LATITUDE_DD,LONGITUDE_DD', 'ESRI_OID')); return all; },
-    row: r => { const m = /^(\d\d?|NA)(\d\d|NA)(\d\d|NA)$/.exec(String(r.POSTED_WEI || '').trim()), t = m && m.slice(1).map(tons); return m && m[0] !== '123456' && { id: r.NBI_NO, lat: r.LATITUDE_DD, lng: r.LONGITUDE_DD, over: r.FACILITY_C, under: r.FEATURE_IN, t2: t[0], t3: t[0], tc: least(t[1], t[2]) }; } },
+    read: async () => { const all = []; for (const l of ['OnSystem', 'OffSystem']) all.push(...await layer('https://services6.arcgis.com/RBtoEUQ2lmN0K3GY/arcgis/rest/services/' + l + '_Bridges/FeatureServer/0', "BRIDGE_OPE IN ('P','E') AND ON_UNDER='1' AND (STATUS_FLA IS NULL OR STATUS_FLA<>'R'" + (KEEP.length ? ' OR NBI_NO IN (' + KEEP.join() + ')' : '') + ')', 'NBI_NO,FACILITY_C,FEATURE_IN,POSTED_WEI,LATITUDE_DD,LONGITUDE_DD', 'ESRI_OID')); return all; },
+    row: r => { const m = /^(\d\d?|NA)(\d\d|NA)(\d\d|NA)$/.exec(String(r.POSTED_WEI || '').trim()), t = m && m.slice(1).map(tons); return m && m[0] !== '123456' && { id: r.NBI_NO, lat: r.LATITUDE_DD, lng: r.LONGITUDE_DD, over: r.FACILITY_C, under: r.FEATURE_IN, t2: t[0], t3: t[0], tc: least(t[1], t[2]), doubt: KEEP.includes(+r.NBI_NO), kept: KEEP.includes(+r.NBI_NO) }; } },
   // TxDOT's load restricted bridges, in thousands of pounds. What its number means: texas() above. The layer doesn't say
   // when a sign is only for emergency vehicles or trucks with 4 to 7 axles; the federal file does (tools/bridge-updates.json, texas), and those are left out.
   TX: { on: true, st: '48', name: 'Texas TxDOT', key: s => s, read: () => layer('https://maps.dot.state.tx.us/arcgis/rest/services/LRBM/MapServer/0', "OPRTL_STAT_CD LIKE 'P%'", 'BRKEY,STRUC_LAT,STRUC_LON,LD_RSTRCN,FEATINT,FACILITY,RSTRCN_CD'),
@@ -277,6 +279,7 @@ function build(nbi, lists, newer = { weights: [], open: [], more: [] }, hand = {
         }
         if (!b) { const l = around(r, 150).filter(f => f.st === S.st && sameRoad(f, r)).sort((x, y) => meters(x, r) - meters(y, r)); b = l[0]; if (b) n.byPlace++; }
       }
+      if (b && r.kept) b = { ...b, no: 'kept ' + r.id };      // an entry of its own: the bridge there now keeps its own limit, and stays certain
       if (!b || S.still && !b.posted) { n.smallRoadOrUnmatched++; return; }
       const over = r.ramp ? clean((/\bRAMP\b/.test(r.over) ? '' : 'RAMP ') + r.over, 60) : b.over.includes(r.over) || sameRoad(b, r) || !r.over ? b.over : clean([b.over, r.over].filter(Boolean).join(' / '), 60);
       const o = { ...b, fed: b, lat: r.lat, lng: r.lng, over, src: k, t2: r.t2 ?? null, t3: r.t3 ?? null, tc: r.tc ?? null, t4: r.t4, a: r.a, d: r.d, s: r.s, warn: !!S.warn || !!r.doubt || far > 100 && !S.center && !sameRoad(b, r) }, old = got.get(b);

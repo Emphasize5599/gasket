@@ -24,7 +24,14 @@
     rows(d.state, function (p, lat, lng) { var b = at.get(lat.toFixed(5) + ',' + lng.toFixed(5)), cm = parseInt(p[2], 36) * 0.254; if (b && (b.cm == null || cm < b.cm)) { b.cm = cm; b.source = FROM[p[3]] || ''; } });
     rows(d.fra, function (p, lat, lng) { list.push({ lat: lat, lng: lng, cm: null, interstate: false, freeway: false, ramp: false, service: false, kind: 'rail', brg: null, lenM: 0, under: p[2], alt: p[3] || '', source: FRA, approx: true }); });
     list.forEach(function (b, i) { b.id = 'r' + i; b.over = b.kind === 'transit' ? 'Train line' : b.kind === 'old' ? 'Old railroad' : 'Railroad'; var k = Math.floor(b.lat / CELL) + ',' + Math.floor(b.lng / CELL), l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]); });
-    return { list: list, grid: grid, date: d.date, maxCm: d.maxCm };
+    // streets that run lengthwise beneath a line (Broadway in Brooklyn): one entry each, and a spot every 50 m or so to find it by
+    var along = d.along ? d.along.split('~').map(function (s, i) {
+      var p = s.split('|'), n = p[3].split(','), la = 0, ln = 0, pts = [], kind = p[1].indexOf('t') >= 0 ? 'transit' : p[1].indexOf('a') >= 0 ? 'old' : 'rail'; for (var j = 0; j < n.length; j += 2) pts.push([(la += parseInt(n[j], 36)) / 1e5, (ln += parseInt(n[j + 1], 36)) / 1e5]);
+      var S = { id: 's' + i, lat: pts[pts.length >> 1][0], lng: pts[pts.length >> 1][1], cm: p[2] ? parseInt(p[2], 36) * 0.254 : null, interstate: p[1].indexOf('i') >= 0, kind: kind, lenM: 0, under: p[0], source: MAP, approx: false, lengthwise: true, over: kind === 'transit' ? 'Train line' : kind === 'old' ? 'Old railroad' : 'Railroad' };
+      pts.forEach(function (q, j) { var a = pts[Math.max(0, j - 1)], z = pts[Math.min(pts.length - 1, j + 1)], k = Math.floor(q[0] / CELL) + ',' + Math.floor(q[1] / CELL), b = { id: S.id + '.' + j, stretch: S, lat: q[0], lng: q[1], brg: (Math.atan2((z[1] - a[1]) * Math.cos(q[0] * RAD), z[0] - a[0]) / RAD + 360) % 180, cm: S.cm, interstate: S.interstate, kind: kind, lenM: 0, under: S.under, source: MAP, approx: false, over: S.over }, l = grid.get(k); if (l) l.push(b); else grid.set(k, [b]); });
+      return S;
+    }) : [];
+    return { list: list, along: along, grid: grid, date: d.date, maxCm: d.maxCm };
   }
 
   function verdict(b, needCm, interstate) { return b.cm != null ? b.cm < needCm - 0.01 ? 'low' : 'fits' : b.interstate || interstate ? 'allowed' : 'unknown'; }
@@ -66,18 +73,23 @@
       // An angle means crossing that road, not being on it. But when the route keeps to a road of that name for 20 m on both sides, the road only bends
       // there (East Clearfield Street, Philadelphia). On it on one side only, right at the spot: it turns the corner under the tracks, so it's told and not avoided.
       // the nearest spot is a corner of the route, and only one of the two roads there runs the bridge's way: the bridge can be just behind the corner. Told, not avoided
-      if (h.corner && h.off > 5) { if (h.off <= 12 && same !== false && v !== 'allowed' && !(here && here.bridge)) out.unsure.push(hit); return; }
+      if (h.corner && h.off > 5) { if ((h.off <= 12 && same !== false || h.off <= 20 && same) && v !== 'allowed' && !(here && here.bridge)) out.unsure.push(hit); return; }
       if (h.along > 35) { var on = function (d) { var p = pieceAt(pieces, d); return !!p && !!p.names && low.named(p.names, text); }; if (!same || h.off > 5 || !on(h.d - 20) || !on(h.d + 20)) { if (same && h.off <= 5 && v !== 'allowed') out.unsure.push(hit); return; } }
       var deck = !!here && here.bridge;                                 // the route is itself on a bridge here: maybe over the railroad
       if (h.off <= 12 && !deck && (same !== false || h.off <= 4) || h.off <= 30 && same && !deck) out[v === 'allowed' ? 'allowed' : 'avoid'].push(hit);
       else if (v !== 'allowed' && (h.off <= 12 || h.off <= 25 && same == null)) out.unsure.push(hit);
     });
+    // all spots of one street in a row are one bridge to tell about; ds = where they are along the route
+    Object.keys(out).forEach(function (k) { var last = new Map(); out[k] = out[k].filter(function (h) {
+      var S = h.bridge.stretch, o = S && last.get(S.id); if (!S) return true; if (o && h.d - o.ds[o.ds.length - 1] < 200) { o.ds.push(h.d); o.d = (o.ds[0] + h.d) / 2; o.offM = Math.min(o.offM, h.offM); return false; }
+      h.bridge = S; h.ds = [h.d]; last.set(S.id, h); return true;
+    }); });
     return out;
   }
 
-  /** Two spots on the route's road, one before the bridge and one after, for the router's exclude_locations. */
-  function spots(line, hit, at) { var m = 20 + hit.bridge.lenM / 2; return [hit.d - m, hit.d + m].filter(function (d) { return d > 0 && d < line.length; }).map(function (d) { return at(line, d); }); }
-  function label(b) { return b.over + ' bridge over ' + (b.under || 'a road') + ', ' + (b.cm == null ? 'height not known' : 'listed ' + low.height(b.cm)); }
+  /** Two spots on the route's road, one before the bridge and one after, for the router's exclude_locations. Lengthwise beneath a line: up to eight on the part the route drives. */
+  function spots(line, hit, at) { var n = hit.ds && Math.min(8, hit.ds.length), few = []; if (n) { for (var i = 0; i < n; i++) few.push(at(line, hit.ds[n > 1 ? Math.round(i * (hit.ds.length - 1) / (n - 1)) : 0])); return few; } var m = 20 + hit.bridge.lenM / 2; return [hit.d - m, hit.d + m].filter(function (d) { return d > 0 && d < line.length; }).map(function (d) { return at(line, d); }); }
+  function label(b) { return b.over + (b.lengthwise ? ' above ' : ' bridge over ') + (b.under || 'a road') + ', ' + (b.cm == null ? 'height not known' : 'listed ' + low.height(b.cm)); }
 
   var api = { open: open, near: near, check: check, verdict: verdict, spots: spots, label: label };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RailBridges = api;

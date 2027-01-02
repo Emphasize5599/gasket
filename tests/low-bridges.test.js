@@ -33,6 +33,8 @@ assert.equal(hit(truss(), road(25), pc(['US 50'], true)), 'unsure', 'a new bridg
 assert.equal(hit(truss(), road(25), oneWay), 'unsure', 'the other half of a divided road'); assert.equal(hit(truss(), road(5), oneWay), 'across'); assert.equal(hit(truss({ o: 'I-84 RAMP 202' }), road(3), [{ from: 0, to: 300, names: ['I 84'] }, { from: 300, to: 700, names: ['I 84'], bridge: true }, { from: 700, to: 1000, names: ['I 84'] }]), 'unsure', 'the highway isn’t its ramp');
 // names that differ, as they often do on small roads: right on the point and as long as listed
 assert.equal(hit(truss({ o: 'T-376 CTY BR. 20' }), road(3), mill), 'across'); assert.equal(hit(truss({ o: 'T-376 CTY BR. 20' }), road(12), mill), 'likely'); assert.equal(hit(truss({ o: 'T-376', len: 300 }), road(3), mill), 'unsure', 'not as long as listed');
+{ // the loading ramp of a ferry (Currituck, 2027-01-01): the map draws the ferry to the shore, without a bridge, under a name of its own
+  const f = (o, y, use) => hit(truss({ o, u: 'CURRITUCK SOUND' }), road(y), [{ from: 0, to: 1000, names: ['Currituck-Knotts Island Ferry'], use }]); assert.equal(f('NC615FERRY', 4, 'ferry'), 'likely'); assert.equal(f('NC615FERRY', 20, 'ferry'), '', 'too far'); assert.equal(f('NC615FERRY', 4, 'road'), '', 'not on a ferry'); assert.equal(f('NC 615', 4, 'ferry'), '', 'a road bridge'); }
 assert.equal(hit(truss({ o: 'FREEPORT' }), road(3), pc(['Freeport Bridge'], true)), 'across');
 // the map marks no bridge, or the roads weren't read
 assert.equal(hit(truss(), road(3), pc(['Mill Road'])), 'likely'); assert.equal(hit(truss(), road(0), null), 'unsure');

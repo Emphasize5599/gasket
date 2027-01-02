@@ -6,7 +6,7 @@ const F = require(path.join(W0, 'truckroute.js')), R = require(path.join(W0, 'tr
 const RIG = { heightIn: 162, widthIn: 102, lengthFt: 50, weightLb: 20000, missing: [], estimated: [] }, near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, (m || '') + ' ' + a + ' vs ' + b);
 const b36 = n => Math.round(n).toString(36), text = (W, list, row) => { let la = 0; return list.map(b => ({ b, p: W.at(b[0], b[1]) })).sort((a, b) => a.p.lat - b.p.lat).map(({ b, p }) => { const l = Math.round(p.lat * 1e5), s = [b36(l - la), b36(p.lng * 1e5), ...row(b)].join('|'); la = l; return s; }).join('~'); };
 /** [x, y, cm or 0 when not known, road under, flags, degrees (east = 90)] */
-const rails = (W, list, fra) => Rail.open({ date: '2026-12-22', maxCm: 460, osm: text(W, list.concat([[300, 200, 0, 'Far Road']]), b => [b[2] ? b36(b[2] / 0.254) : '', b[4] || '', b36((b[5] == null ? 90 : b[5]) / 5), '0', b[3]]), state: '', fra: fra ? text(W, fra, b => [b[2], '']) : '' });
+const rails = (W, list, fra) => Rail.open({ date: '2026-12-22', maxCm: 460, along: fra && fra.along || '', osm: text(W, list.concat([[300, 200, 0, 'Far Road']]), b => [b[2] ? b36(b[2] / 0.254) : '', b[4] || '', b36((b[5] == null ? 90 : b[5]) / 5), '0', b[3]]), state: '', fra: fra && fra.length ? text(W, fra, b => [b[2], '']) : '' });
 const lows = (W, list) => L.open({ date: '2025-08-11', maxCm: 460, text: text(W, list, b => [b[2], 20, b[3], b[4]]) });
 // a straight road A-B-C-D with n ways around its middle, each a mile farther out
 const grid = (n, name = 'US 9', o) => { const N = { A: [0, 0], B: [4, 0], C: [6, 0], D: [10, 0] }, r = [['A', 'B', 50, { name }], ['B', 'C', 50, { name, ...o }], ['C', 'D', 50, { name }]]; for (let i = 1; i <= n; i++) { N['n' + i] = [4, i]; N['m' + i] = [6, i]; r.push([i > 1 ? 'n' + (i - 1) : 'B', 'n' + i, 40, { name: 'Side ' + i }], ['n' + i, 'm' + i, 40, { name: 'Oak' + i + ' Street' }], ['m' + i, i > 1 ? 'm' + (i - 1) : 'C', 40, { name: 'Back ' + i }]); } return world(N, r); };
@@ -21,6 +21,11 @@ const names = l => l.map(h => (h.bridge || h).under), sent = W => W.bodies.map(b
   const spots = W.bodies.at(-1).exclude_locations, at = W.at(5, 0); assert.equal(spots.length, 2); spots.forEach(q => near(F.hav([q.lat, q.lon], [at.lat, at.lng]), 20, 2, 'before and after it'));
   t = await trip([[5, 0, 430, 'US 9']]); near(t.routes[0].miles, 10, .1, 'it fits with 3 in to spare'); assert.deepEqual(card(t).rail.avoided, []);
   t = await trip([[5, 0, 415, 'US 9']]); near(t.routes[0].miles, 12, .2, 'listed under the rig plus 3 in');
+
+  // a street lengthwise beneath a train line (Broadway, Brooklyn): one entry, one look around
+  const above = (W, name, x0, x1, y = 0) => { const pts = []; for (let x = x0; x <= x1 + 1e-9; x += .03) pts.push(W.at(x, y)); return Object.assign([], { along: require('../tools/gen-rail-bridges.js').packAlong([{ name, kind: 't', cm: null, pts }]) }); };
+  t = await trip([], { fra: above(W, 'US 9', 4.4, 5.6) }); assert.ok(t.ok); near(t.routes[0].miles, 12, .2, 'around the whole stretch'); assert.deepEqual(card(t).rail.avoided, ['Train line above US 9, height not known']); assert.ok(W.bodies.length <= 3, 'asked ' + W.bodies.length + ' times'); assert.ok(W.bodies.at(-1).exclude_locations.length <= 8);
+  { const keep = W; W = grid(0); t = await trip([], { fra: above(W, 'US 9', 4.4, 5.6) }); assert.ok(t.ok); near(t.routes[0].miles, 10, .1); assert.deepEqual(card(t).rail.unknown, ['Train line above US 9, height not known'], 'no other road: told once'); W = keep; }
 
   // interstate: unknown is allowed and counted, too low is not allowed there either
   W = grid(3, 'I 40', { cls: 'motorway' }); t = await trip([[5, 0, 0, 'I 40', 'mi']]); near(t.routes[0].miles, 10, .1); assert.equal(card(t).rail.interstate, 1); assert.deepEqual(card(t).rail.unknown, []);
@@ -79,5 +84,6 @@ const names = l => l.map(h => (h.bridge || h).under), sent = W => W.bodies.map(b
   W = world({ A: [0, 0], B: [10, 0], C: [10, .1], E: [9.9, 0], G: [9.9, .1] }, [['A', 'E', 50, { name: 'US 9' }], ['E', 'B', 50, { name: 'US 9' }], ['B', 'C', 30, { name: 'Elm', oneWay: false }], ['E', 'G', 60, { name: 'Cut', carOnly: true }], ['G', 'C', 60, { name: 'Cut', carOnly: true }]]);
   r = await F.planLeg({ from: W.at(0, 0), fuel: [W.at(10, .1)], rig: RIG, rangeMi: 100, options: { alternates: 0, endFt: 2000, maxWaypoints: 0, probeWaypoints: 0 } }, io(W, { bridges: lows(W, []), rail: rails(W, [[9.9, .05, 0, 'Cut', '', 0]]) }));
   if (r.ok) assert.deepEqual(names(r.rail.unknown), ['Cut'], 'Google’s way in goes under it'); else assert.fail(r.status);
+  r = await F.planLeg({ from: W.at(0, 0), fuel: [W.at(10, .1)], rig: RIG, rangeMi: 100, options: { alternates: 0, endFt: 2000, maxWaypoints: 0, probeWaypoints: 0 } }, io(W, { bridges: lows(W, []), rail: rails(W, [], Object.assign([], { along: require('../tools/gen-rail-bridges.js').packAlong([{ name: 'Cut', kind: 't', cm: null, pts: [.02, .05, .08].map(y => W.at(9.9, y)) }]) })) })); assert.ok(r.ok, r.status); assert.deepEqual(names(r.rail.unknown), ['Cut'], 'the same lengthwise beneath a line');
   console.log('truck-rail: ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -72,6 +72,8 @@ function guard(was, now, L) {
     if (L.source != null && part === 'text') { const back = new Set(kept.filter(k => k.part === part).map(k => k.group)); out.sources = out.sources.map(s => back.has(s.name) ? was.sources.find(x => x.name === s.name) || s : s); was.sources.forEach(s => { if (back.has(s.name) && !out.sources.some(x => x.name === s.name)) out.sources.push(s); }); }
     out[part] = pack([].concat(...b.values()), out, L, part);
   }
+  // streets lengthwise beneath a line (railroad list). Apps check the number of rows, so these aren't among the counted parts: only watched here
+  { const n = d => d.along ? d.along.split('~').length : 0; if (n(was) - n(now) > 3 && n(now) < n(was) * 0.8) { kept.push({ part: 'along', group: 'Streets beneath a train line', was: n(was), now: n(now) }); out.along = was.along; } }
   return { d: out, kept };
 }
 /** -> {publish, why: [reasons to hold]}. accept: how many looser changes a person has looked at and allows, or null. */

@@ -42,7 +42,7 @@
     var names = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, 2); if (names.length > 1 && by[names[1]] < 0.15 * by[names[0]]) names.pop();
     return names.join(' and ') || (bus ? 'Bus route' : 'Truck route');
   }
-  function bridge(b) { return b.weight || b.shut ? Object.assign({}, b) : Object.assign({ kind: b.kind, id: b.id, over: b.over || '', under: b.under || '', cm: b.cm, lat: b.lat, lng: b.lng }, b.across ? { across: true, laneCm: b.laneCm } : {}); }
+  function bridge(b) { return b.weight || b.shut ? Object.assign({}, b) : Object.assign({ kind: b.kind, id: b.id, over: b.over || '', under: b.under || '', cm: b.cm, lat: b.lat, lng: b.lng }, b.across ? { across: true, laneCm: b.laneCm } : b.lengthwise ? { lengthwise: true } : {}); }
 
   /** Railroad bridges, kept small: whole records only for what is shown. */
   function railPart(s) { return s && { checked: s.checked, date: s.date, unknown: s.unknown.map(bridge), near: s.near.map(bridge), avoided: s.avoided.map(bridge), interstate: s.interstate, partial: s.partial, crowded: s.crowded }; }

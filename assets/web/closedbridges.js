@@ -3,10 +3,11 @@
  * always "listed as closed", and a route is never refused for one.
  *   avoid  the route certainly crosses it: go around. sure: a second source says closed too, however long the way around;
  *          else only when that costs little
- *   else   say so
+ *   else   say so. A local road (kind l) only when the route certainly crosses it, or (LOCAL_M) passes right by the listed point on the road of a doubtful match
  */
 (function (root) {
   'use strict';
+  var LOCAL_M = 8;      // 0 = a local road only when it is certain, as before 2027-01-01
   var CELL = 0.05, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function low() { return root.LowBridges || (typeof require === 'function' ? require('./lowbridges.js') : null); }
   function open(d) {
@@ -22,7 +23,9 @@
   function check(db, line, pieces) {
     var out = { checked: !!pieces, on: [] }; if (!pieces) return out;
     low().near(db, line, function () { return true; }).forEach(function (h) { h.passes.forEach(function (p) {
-      var b = h.bridge, x = low().crossing(b, line, pieces, p, 0), certain = !!x && !!x.sure && !!x.road; if (!x || !x.sure && !x.likely && !x.spot || b.kind === 'l' && !certain) return;
+      var b = h.bridge, x = low().crossing(b, line, pieces, p, 0), certain = !!x && !!x.sure && !!x.road;
+      if (b.kind === 'l' && !certain) { if (low().doubtful(b, line, pieces, p, LOCAL_M)) out.on.push({ bridge: told(b), d: p.d, offM: Math.round(p.off), avoid: false, sure: false }); return; }
+      if (!x || !x.sure && !x.likely && !x.spot) return;
       // one a second source calls closed too, right on the route: its place is enough, the lists often name a road otherwise (E1100 is Southwest 44th Street)
       var c = b.kind === 'c' && (x.sure || !!x.road && x.offM <= 15); out.on.push({ bridge: told(b), d: x.d, offM: x.offM, avoid: c || certain && b.kind === 'a', sure: b.kind === 'c' });
     }); });
