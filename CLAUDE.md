@@ -12,6 +12,12 @@ bans.json revision 5: docs/VALHALLA_UMBREL.md "Wrong heights", docs/BRIDGE_LOOKU
 
 Merged maps/truck-heights-0.1.5: bans.json revision 4, docs/VALHALLA_UMBREL.md "Wrong heights". The Northeast test with every road passed on maps installed with 0.1.1, 0.1.2 and today's rules (run 51687845888). Seven more height tags wait for a look at their signs: TODO T22, docs/BRIDGE_LOOKUPS.md.
 
+## 0.0.705 - Railroad bridge signs, batch 2
+- Merged bridges/street-view-2 cf0ada8: five railroad heights and WV 39's weight sign read in Street View, NY 40's bridge gone (`GONE` in tools/gen-rail-bridges.js). The places without a sign are on the owner's review list in docs/BRIDGE_LOOKUPS.md, OR-126 and VA-419 among them.
+- Owner, 2027-01-01: railroad bridges before route comparisons, official lists before Street View, major roads first and then the most extra miles.
+- `window-stale-ui` failed near midnight UTC: its arrival window then left no room to sleep. Its clock is fixed at noon now.
+- Not checked: a phone.
+
 ## 0.0.704 - Legal ways only, no county roads (T26), and silent bridges
 - Owner, 2027-01-01, on 97 -> 199 and 43 -> 120 miles: "awful", then "legal routes only". Merged turns/length-detours a6ae9f5 and bridges/silent-2 8554994.
 - `offLength` rewritten: a way around may add 3 miles at most on roads without a state, US or interstate number (`LOCAL_MORE`); no legal way = at most 10 miles or 5 % for a partial gain; kingpin bans and "nothing longer than" are stayed off at any distance. A route over a limit is never listed beside a legal one. docs/TURNING_ROOM.md has the trips.
