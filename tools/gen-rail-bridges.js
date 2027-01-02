@@ -79,18 +79,15 @@ const FOUND = [
   { lat: 36.9721, lng: -82.99876, ft: 15, in: 0, road: 'US 119', sign: '2019-07' },      // Harlan County KY, westbound
   { lat: 35.94023, lng: -100.36971, ft: 18, in: 3, road: 'US 83', sign: '2026-07' },      // Canadian TX, both ways
   { lat: 38.83928, lng: -82.13069, ft: 14, in: 7, road: 'WV 62', sign: '2026-11' },      // Point Pleasant WV, both ways
+  { lat: 39.54378, lng: -78.45907, ft: 13, in: 7, road: 'MD 51', sign: '2026-06' },      // Oldtown MD, eastbound, on a post 180 m before the bridge
   // The owner's rule of 2026-12-24 (docs/RAIL_BRIDGES.md): looked at by the owner in Street View, no sign seen. A sign is required
   // when a bridge has less than 1 ft over the state's truck height, so the height is that much: 14 ft 6 in, in Oregon 15 ft.
   ...[[35.24952, -81.33576, 'US 74'], [35.30456, -81.77698, 'US 74'], [35.30456, -81.77698, ''], [35.30938, -81.79083, 'US 74'], [35.3155, -81.85659, 'US 74'],      // Kings Mountain, Ellenboro (and its ramps), west of it, Forest City NC
     [33.84240, -84.3613, 'GA 400'], [33.83722, -84.35965, 'GA 400'], [33.80091, -84.3877, 'GA 13'], [33.80134, -84.38756, '', 10], [33.74894, -84.38281, '', 10],      // Atlanta, with the ramps to GA 13 and I-75/85
     [39.30272, -82.91568, 'US 35'], [39.35335, -82.96534, 'US 23', 10], [39.30113, -82.91594, 'US 50'],      // Chillicothe OH
     [44.00188, -121.32829, 'US 97'], [32.1068, -90.0523, 'US 49'], [31.39484, -85.58661, 'US 231'], [31.80638, -85.98845, 'US 231'],      // Bend OR, Florence MS, Ozark and Troy AL
-    // looked at from both sides on 2027-01-01 (docs/BRIDGE_LOOKUPS.md, the costliest detours)
-    [34.8906, -112.46738, 'AZ 89'], [36.77893, -83.0381, 'US 421'], [31.55578, -91.41594, 'US 84'], [36.60461, -83.68698, 'US 25E'], [47.31693, -114.86853, 'MT 135'],      // Paulden AZ, Pennington Gap VA, Natchez MS, Cumberland Gap KY, St. Regis MT
-    [36.79564, -82.99658, 'SR 606'], [36.63376, -82.55371, 'US 58'], [39.54378, -78.45907, 'MD 51'], [36.64114, -82.73826, 'US 58'], [43.65309, -122.21714, 'OR 58'],      // Dryden and Weber City VA, Oldtown MD, Gate City VA, Oakridge OR
-    [46.59865, -118.22377, 'SR 261'], [38.79659, -78.36017, 'US 340'],      // Lyons Ferry WA, Luray VA
     [37.2742, -78.2949, 'US 460'], [37.39781, -79.15026, 'US 501 BUS'], [32.8453, -83.5935, 'US 80'], [35.27211, -81.15897, '', 10]      // Rice and Lynchburg VA, Macon GA, ramp at Gastonia NC
-  ].map(([lat, lng, road, reach]) => ({ lat, lng, road, reach, ft: /^(US 97|OR 58)$/.test(road) ? 15 : 14, in: /^(US 97|OR 58)$/.test(road) ? 0 : 6, noSign: true })),
+  ].map(([lat, lng, road, reach]) => ({ lat, lng, road, reach, ft: road === 'US 97' ? 15 : 14, in: road === 'US 97' ? 0 : 6, noSign: true })),
 ];
 
 /** A posted height in cm, or null: 13'6", 13 ft 6 in, 4.1 (meters). "default", "none" and the like are not heights. */
@@ -134,7 +131,8 @@ function build() {
   const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), us = osm.filter(b => stateAt(b.lat, b.lng));
 
   const num = s => (String(s).match(/\d+/g) || []).map(Number), G = near(us, 0.02), states = [];
-  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 1000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
+  // up to 30 m: some trestles are that high (WA 261 has 49 ft 9 in beneath it). 99.9 ft and the like mean "no limit", not a height
+  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 3000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
   read('st-IL.json').forEach(x => { const d = x.Description || '', h = Math.min(x.FT_Height, x.TF_Height); if (/\bR\.?R\.?\b|RAILROAD|BNSF|METRA|AMTRAK/i.test(d) && !/PED|CROSSING|BIKE/i.test(d) && x._g) height('IL', x._g.y, x._g.x, h * 2.54, d.split(/[:@]/)[0]); });
   read('st-WA.json').forEach(x => { const m = /^(.*?) UNDER (.*)$/.exec(x.Title || ''); if (m && /\bRR\b|RAILROAD|BNSF|\bUP\b/i.test(m[2]) && x._g) height('WA', x._g.y, x._g.x, x.Minimum_Vertical_Clearance_Inches * 2.54, m[1]); });
   const RR = /\bR\.?R\.?\b|RAILROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bUPRR\b/i;
