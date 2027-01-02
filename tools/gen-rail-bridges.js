@@ -157,6 +157,27 @@ function stretches(roads) {
 const slanted = (s, grid) => s.len < 150 && s.pts.some(p => grid.at(p.lat, p.lng, 60).some(([, b]) => (b.name || '') === (s.name || '')));
 const near = (list, size) => { const g = new Map(), k = (a, b) => Math.floor(a / size) + ',' + Math.floor(b / size), add = b => { const q = k(b.lat, b.lng); (g.get(q) || g.set(q, []).get(q)).push(b); }; list.forEach(add); return { add, at: (la, ln, m) => { const o = []; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const b of g.get(k(la + i * size, ln + j * size)) || []) { const d = Math.hypot((b.lat - la) * 110574, (b.lng - ln) * 111320 * Math.cos(la * RAD)); if (d <= m) o.push([d, b]); } return o.sort((a, b) => a[0] - b[0]); } }; };
 
+/**
+ * A list gives each height to one bridge of ours, but one railroad bridge mostly crosses both halves of a divided road. The other half gets the same height only where it is
+ * clearly the same bridge: the same road, the same piece of railroad and nothing else above it, the other direction (within 20 degrees), at most 60 m away and no farther than
+ * the bridge is long, a bridge of 200 m at most (a long viaduct has many spans), exactly one row in the lists for the first half, none for the other half or beside it, and no
+ * lower height known for the first half. Otherwise it stays unknown.
+ */
+function otherHalf(us, states, listed) {
+  const over = new Map(), known = new Map(), rows = new Map(), put = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v), out = [];
+  us.forEach(b => b.rails.forEach((len, r) => put(over, r, b))); states.forEach(s => put(known, s.b, s.cm)); listed.forEach(x => put(rows, x.b, x));
+  const beside = near(listed, 0.02), nums = b => (b.refs.join(' ').match(/\d+/g) || []).map(Number);
+  for (const b of us) {
+    if (b.cm || known.has(b) || rows.has(b) || !b.name || b.mono || [...b.rails.values()].some(len => len > 200)) continue;
+    const reach = Math.min(60, ...b.rails.values()), [half] = [...new Set([...b.rails.keys()].flatMap(r => over.get(r)))].filter(x => x !== b && x.name === b.name && x.hw === b.hw && x.kind === b.kind && apart(x, b) <= reach
+      && Math.abs(Math.abs(x.brg - b.brg) / RAD - 180) <= 20 && [...b.rails.keys()].every(r => x.rails.has(r))).sort((x, y) => apart(x, b) - apart(y, b));
+    const l = half && rows.get(half); if (!l || l.length !== 1 || Math.min(half.cm || Infinity, ...known.get(half) || []) < l[0].cm) continue;
+    if (beside.at(b.lat, b.lng, 60).some(([, x]) => x !== l[0] && (x.road.some(n => nums(b).includes(n)) || apart(x, b) <= 40))) continue;
+    out.push({ src: l[0].src, lat: b.lat, lng: b.lng, cm: l[0].cm, b, half });
+  }
+  return out;
+}
+
 function build() {
   const T = read('tags.json'), H = new Map(tsv('heights.tsv').map(c => [way(c[0]), text(c[2])])), all = [], drop = {}, under = new Map(), spot = p => p[1].toFixed(6) + ',' + p[0].toFixed(6), seen = new Set();
   const level = new Set((fs.existsSync(file('level.tsv')) ? tsv('level.tsv') : []).map(c => /POINT\(([^)]*)\)/.exec(c[1])).filter(Boolean).map(m => spot(m[1].split(' ').map(Number))));
@@ -176,7 +197,7 @@ function build() {
     if (raw && /^motorway/.test(hw) && Math.abs(cm(raw) - 411.48) < 0.01 && stateAt(B[0][1], B[0][0]) === 'IL') { no('legal limit, not a height (road kept)'); raw = ''; }
     const nums = refs(W.ref), samples = beneath(A, B);
     if (samples.some(s => s.on)) { const o = under.get(w); if (o) samples.forEach((s, i) => { o.samples[i].on = o.samples[i].on || s.on; }); else { const name = nums[0] || (W.name || '').split(';')[0].trim(), h = raw ? cm(raw) : null; under.set(w, { key: (name || w) + '|' + h, name, hw, cm: h, kind: /^(subway|light_rail|tram|monorail)$/.test(kind) ? 't' : kind === 'abandoned' ? 'a' : '', inter: hw === 'motorway' && nums.some(r => /^I[ -]?\d/.test(r)), samples }); } }
-    crossings(A, B).forEach(p => all.push({ ...p, w, name: nums[0] || (W.name || '').split(';')[0].trim(), refs: nums, hw, kind: /^(subway|light_rail|tram|monorail)$/.test(kind) ? 't' : kind === 'abandoned' ? 'a' : '', mono: kind === 'monorail', cm: raw ? cm(raw) : null, inter: hw === 'motorway' && nums.some(r => /^I[ -]?\d/.test(r)) }));
+    crossings(A, B).forEach(p => all.push({ ...p, w, r, top: Math.round(long(A.map(q => ({ lat: q[1], lng: q[0] })))), name: nums[0] || (W.name || '').split(';')[0].trim(), refs: nums, hw, kind: /^(subway|light_rail|tram|monorail)$/.test(kind) ? 't' : kind === 'abandoned' ? 'a' : '', mono: kind === 'monorail', cm: raw ? cm(raw) : null, inter: hw === 'motorway' && nums.some(r => /^I[ -]?\d/.test(r)) }));
   }
   // the tracks of one bridge: same road name, along the same lane line (6 m), within 60 m
   const groups = [], grid = near([], 0.002);
@@ -184,11 +205,11 @@ function build() {
     const key = (x.name || x.w) + (x.mono ? ' (monorail)' : ''), hit = grid.at(x.lat, x.lng, 60).find(([, q]) => q.key === key && Math.abs((x.lng - q.lng) * 111320 * Math.cos(q.lat * RAD) * Math.cos(q.brg) - (x.lat - q.lat) * 110574 * Math.sin(q.brg)) < 6);
     const g = hit ? hit[1].g : { p: [] }; if (!hit) groups.push(g); g.p.push(x); grid.add({ lat: x.lat, lng: x.lng, brg: x.brg, key, g });
   }
-  const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), mono: !!a.mono, kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), out = GONE.map(x => { const b = osm.find(b => Math.hypot((b.lat - x.lat) * 110574, (b.lng - x.lng) * 111320 * Math.cos(x.lat * RAD)) < 30 && (b.name === x.road || b.refs.includes(x.road))); if (!b && !partly) throw Error('the bridge that is gone over ' + x.road + ' isn’t in OpenStreetMap any more: delete its line in GONE'); return b; }), us = osm.filter(b => stateAt(b.lat, b.lng) && !out.includes(b));
+  const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { rails: new Map(p.map(q => [q.r, q.top])), lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), mono: !!a.mono, kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), out = GONE.map(x => { const b = osm.find(b => Math.hypot((b.lat - x.lat) * 110574, (b.lng - x.lng) * 111320 * Math.cos(x.lat * RAD)) < 30 && (b.name === x.road || b.refs.includes(x.road))); if (!b && !partly) throw Error('the bridge that is gone over ' + x.road + ' isn’t in OpenStreetMap any more: delete its line in GONE'); return b; }), us = osm.filter(b => stateAt(b.lat, b.lng) && !out.includes(b));
 
-  const num = s => (String(s).match(/\d+/g) || []).map(Number), G = near(us.filter(b => !b.mono), 0.02), states = [];      // no list of heights says that it means a monorail: DFW's would take those of the railroad beside it
+  const num = s => (String(s).match(/\d+/g) || []).map(Number), G = near(us.filter(b => !b.mono), 0.02), states = [], listed = [];      // no list of heights says that it means a monorail: DFW's would take those of the railroad beside it
   // up to 30 m: some trestles are that high (WA 261 has 49 ft 9 in beneath it). 99.9 ft and the like mean "no limit", not a height
-  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 3000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
+  const height = (src, lat, lng, h, road, reach, gap) => { if (!(h > 200 && h < 3000)) return; const n = num(road), l = G.at(lat, lng, reach || 120), m = l.find(([, b]) => num(b.refs.length ? b.refs.join(' ') : /[A-Z]/.test(b.name.slice(0, 2)) ? b.name : '').some(q => n.includes(q))) || l.find(([d]) => d <= 40); if (m) listed.push({ src, lat, lng, cm: h, road: n, b: m[1] }); if (m && gap && (m[1].cm || states.some(s => s.b === m[1] && s.src !== src))) return; if (m) states.push({ src, lat: m[1].lat, lng: m[1].lng, cm: h, b: m[1] }); };
   read('st-IL.json').forEach(x => { const d = x.Description || '', h = Math.min(x.FT_Height, x.TF_Height); if (/\bR\.?R\.?\b|RAILROAD|BNSF|METRA|AMTRAK/i.test(d) && !/PED|CROSSING|BIKE/i.test(d) && x._g) height('IL', x._g.y, x._g.x, h * 2.54, d.split(/[:@]/)[0]); });
   read('st-WA.json').forEach(x => { const m = /^(.*?) UNDER (.*)$/.exec(x.Title || ''); if (m && /\bRR\b|RAILROAD|BNSF|\bUP\b/i.test(m[2]) && x._g) height('WA', x._g.y, x._g.x, x.Minimum_Vertical_Clearance_Inches * 2.54, m[1]); });
   const RR = /\bR\.?R\.?\b|RAILROAD|RAILWAY|\bRLWY\b|BNSF|AMTRAK|\bUPRR\b/i;
@@ -205,6 +226,8 @@ function build() {
   read('nbi-rail.json').forEach(x => { if (x.SERVICE_UND_042B !== '2') height('NBI', x.LATDD, x.LONGDD, x.VERT_CLR_UND_054B * 100, x.FEATURES_DESC_006A); });
   more.filter(x => x[0] === 'T').forEach(([, la, ln, h, road]) => height('TX', la, ln, h, road, 0, true));      // TxDOT's layer: only for bridges without any height
 
+  otherHalf(us, states, listed).forEach(s => states.push(s));
+
   const F = near(osm, 0.02), fra = read('fra.json').filter(x => x.crossingposition === 'RR Over' && x.crossingclosed !== 'Yes' && x.crossingpurpose === 'Highway' && x.crossingtype === 'Public' && x.latlongsource === 'Actual').map(x => ({ lat: +x.latitude, lng: +x.longitude, name: x.street || x.highwayname || '', alt: x.highwayname || '' })).map(x => ({ ...x, alt: /^(NA|N\/A|NONE|PVT.*|PRIVATE.*)$/i.test(x.alt.trim()) ? '' : x.alt })).filter(x => x.lat > 17 && x.lat < 72 && x.lng < -60 && x.lng > -180 && /[A-Z0-9]{2}/i.test(x.name) && !F.at(x.lat, x.lng, 150).length);
   const crossed = near(us, 0.02);
   return { osm, us, states, fra, drop, crossings: all.length, along: stretches([...under.values()]).filter(s => stateAt(s.pts[0].lat, s.pts[0].lng) && !slanted(s, crossed)).sort((a, b) => a.pts[0].lat - b.pts[0].lat || a.pts[0].lng - b.pts[0].lng) };
@@ -215,7 +238,7 @@ const tenths = v => Math.floor(v / 0.254 + 1e-6).toString(36);      // tenths of
 /** name | flags | height | points, each as steps from the one before. */
 function packAlong(l) { return l.map(s => { let a = 0, o = 0; return [clean(s.name, 28), (s.inter ? 'i' : '') + s.kind, s.cm ? tenths(s.cm) : '', s.pts.map(p => { const y = Math.round(p.lat * 1e5), x = Math.round(p.lng * 1e5), t = (y - a).toString(36) + ',' + (x - o).toString(36); a = y; o = x; return t; }).join(',')].join('|'); }).join('~'); }
 function pack(list, row) { let la = 0; return list.map(b => ({ ...b, a: Math.round(b.lat * 1e5), o: Math.round(b.lng * 1e5) })).sort((a, b) => a.a - b.a || a.o - b.o).map(b => { const s = [(b.a - la).toString(36), b.o.toString(36), ...row(b)].join('|'); la = b.a; return s; }).join('~'); }
-module.exports = { cm, crossings, beneath, stretches, slanted, near, packAlong, build, read, refs, pause, retryIn, RAILS, ROADS, KEYS };
+module.exports = { cm, crossings, beneath, stretches, slanted, near, otherHalf, packAlong, build, read, refs, pause, retryIn, RAILS, ROADS, KEYS };
 if (require.main === module) (async () => {
   if (!dir) throw Error('Give a directory for the downloads'); fs.mkdirSync(dir, { recursive: true });
   await download(); const { osm, us, states, fra, drop, crossings, along } = build(), date = fs.statSync(file('pairs.tsv')).mtime.toISOString().slice(0, 10), has = new Set(states.map(s => s.b));
