@@ -7,7 +7,7 @@ compressed), assets/web/railbridges.js, tests/rail-bridges.test.js.
 ## Short answer
 
 - **No source has a height for every railroad bridge. The best one, OpenStreetMap, has places for most and heights for about a third.**
-- US list (2027-01-01): 26,676 bridges, and 384 streets that run lengthwise beneath a line. 17,980 bridges have no height, and 756 of those are over an interstate.
+- US list (2027-01-01): 26,675 bridges, and 384 streets that run lengthwise beneath a line. 17,974 bridges have no height, and 756 of those are over an interstate.
 - About 1 in 6 railroad-over-road crossings in the federal list has no mapped bridge within 150 m, so the list is incomplete.
 - **Never say a route is clear of railroad bridges.**
 
@@ -115,6 +115,13 @@ Those bridges were looked up one by one. The list is `FOUND` in tools/gen-rail-b
 | US 60/83, Canadian TX, 35.94023, -100.36971 | 18 ft 3 in | 2026-07 | read both ways on 2027-01-01 |
 | WV 2/62, Point Pleasant WV, 38.83928, -82.13069 | 14 ft 7 in | 2026-11 | read both ways on 2027-01-01 |
 | MD 51, Oldtown MD, 39.54378, -78.45907 | 13 ft 7 in | 2026-06 | read eastbound on 2027-01-01, on a post about 180 m before the bridge; no sign found westbound. One road through one opening, so it counts both ways |
+| CA 89, Wolf Creek Underpass, Greenville CA, 40.17459, -121.04222 | 14 ft 1 in | 2024-10 | read both ways on 2027-01-01 |
+| CA 89, Blairsden CA, 39.78296, -120.62106 | 15 ft 3 in | 2024-10 | read both ways on 2027-01-01, on the bridge and on posts |
+| CA 129, east of Watsonville CA, 36.9012, -121.59868 | 14 ft 6 in | 2025-03 | read both ways on 2027-01-01 |
+| US 62, west of Paducah KY, 37.02941, -88.75466 | 14 ft 7 in | 2024-09, 2025-04 | read southwestbound on 2027-01-01, on a post about 280 m before the bridge, the only one over US 62 there; no sign found northeastbound. One road through one opening, so it counts both ways |
+| US 64, southwest of Raton NM, 36.78574, -104.46432 | 16 ft 10 in | 2024-12 | read both ways on 2027-01-01 |
+
+**A bridge that is gone.** NY 40 at Melrose NY, 42.84641, -73.62273: the map still has an old railroad over the road, but the July 2026 pictures show only its stone walls on both sides and open sky. It is left out of the list (`GONE` in tools/gen-rail-bridges.js; delete its line to undo it).
 
 **The "no sign seen" rule (the owner's decision, 2026-12-24).** A low clearance sign is required when a bridge has less than 1 ft over the state's truck height
 ([MUTCD 2009, section 2C.27](https://mutcd.fhwa.dot.gov/htm/2009r1r2/part2/part2c.htm)). So a bridge without one should have at least 14 ft 6 in where trucks may be 13 ft 6 in
@@ -129,7 +136,7 @@ the ramp to I-75/85 in Atlanta; US 35, US 23 and US 50 at Chillicothe OH; US 97 
 at Lynchburg VA; US 80 at Macon GA; the ramp at I-85, Gastonia NC. Trucks were seen going under at Ellenboro and Troy. Ohio's own list agrees at Chillicothe: 14 ft 10 in
 and 15 ft 2 in over the other halves of the US 35/50 and US 23 bridges. I-75/85 at Civic Center needed no change.
 
-Only the owner's look counts (the owner's decision, 2027-01-01). Claude found no sign at ten more bridges that day; they stay without a height and wait in "No sign found, please look" in [BRIDGE_LOOKUPS.md](BRIDGE_LOOKUPS.md).
+Only the owner's look counts (the owner's decision, 2027-01-01). Claude found no sign at ten more bridges in batch 1 and 17 in batch 2; they stay without a height and wait in "No sign found, please look" in [BRIDGE_LOOKUPS.md](BRIDGE_LOOKUPS.md).
 
 **Very high bridges (2027-01-01).** Measured heights up to 30 m are used; before, everything above 10 m was dropped as an error and the bridge counted as unknown. That gave 17 bridges a height, such as WA 261 at Lyons Ferry (Washington's list: 49 ft 9 in). To undo it, change 3000 back to 1000 in `height` in tools/gen-rail-bridges.js.
 

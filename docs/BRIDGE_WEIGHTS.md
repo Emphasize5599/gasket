@@ -70,7 +70,7 @@ Positions, lengths and names: National Bridge Inventory, NTAD copy edited 2025-0
 
 | [Connecticut, CTDOT bridges](https://services1.arcgis.com/FCaUeJ5SOVtImake/arcgis/rest/services/CTDOT_Bridges/FeatureServer/0), updated nightly | 34 | 14 | disclaimer only |
 | [National Bridge Inventory 2026](https://www.fhwa.dot.gov/bridge/nbi/nbi_data_2026.cfm), 2026-10-05 | 799, and 1,530 with a limit for 4 axles or on an axle | 527 | public domain. Rules and counts per state: [BRIDGE_UPDATES.md](BRIDGE_UPDATES.md) |
-| Weight signs read in Google Street View, 2026-12-29 | 25 | 25 | facts read off a sign; no picture is kept. Each with its link and month: [BRIDGE_LOOKUPS.md](BRIDGE_LOOKUPS.md#weight-signs-read-2026-12-29) |
+| Weight signs read in Google Street View, 2026-12-29 and 2027-01-01 | 27 | 27 | facts read off a sign; no picture is kept. Each with its link and month: [BRIDGE_LOOKUPS.md](BRIDGE_LOOKUPS.md#weight-signs-read-2026-12-29) |
 
 The rest of each list is on smaller roads or didn't match a federal bridge; those two weren't told apart.
 
@@ -221,7 +221,7 @@ On the public Valhalla server, 2026-12-23.
 36. **TxDOT's one gross number is often for one kind of truck only.** Until 2026-12-31 it counted for everyone. Where the federal file knows the same number, its kinds count: US 380 over West Caddo Creek is 29 tons for single trucks and 40 for semis, not 40 for all; SH 92 is 15.5 for 4 axles only. 26 bridges changed. If the federal file knows it only for 5 to 7 axles, no gross limit is used. Where the federal file has no numbers, TxDOT's still counts for everyone.
 37. **Washington's axle limits** (17,000 to 21,500 lb for BL, CL-8 and SA) aren't used. WSDOT [says](https://wsdot.wa.gov/about/data/gray-notebook/gnbhome/preservation/bridges/loadrestricted.htm) only posted bridges are signed and other restrictions go out with special permits. No page was found that explains the three letters. Oregon's "20,000 lbs single axle, 34,000 tandem" and "Weight Table" are for permits, or the law, and aren't used either.
 
-**A sign can correct a list (since 2027-01-01).** In `tools/bridge-weight-signs.json`, `instead` puts the tons of a sign in the place of a list's, with the reason. One bridge has it: US 231, William H. Natcher Bridge. Indiana gives 28 tons there for a truck with a trailer, and the app used that for semis. The sign of October 2026 says 44 for semis and for trucks with a trailer, like Kentucky's record. To undo it, delete the line.
+**A sign can correct a list (since 2027-01-01).** In `tools/bridge-weight-signs.json`, `instead` puts the tons of a sign in the place of a list's, with the reason. Two bridges have it. US 231, William H. Natcher Bridge: Indiana gives 28 tons there for a truck with a trailer, and the app used that for semis. The sign of October 2026 says 44 for semis and for trucks with a trailer, like Kentucky's record. WV 39/92, Laurel Creek: the sign of May 2025 has 36 tons for a short semi and 40 for a long one, as West Virginia's list does (HS and 3S); the lower one was used for all. To undo one, delete its line.
 
 ## Other states with trucks of their own
 
