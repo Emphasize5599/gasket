@@ -7,7 +7,7 @@
  * It counts only when the route runs along the road (ALONG meters or more) and the map gives the road the same number or name. */
 (function (root) {
   'use strict';
-  var CELL = 0.01, STEP = 20, NEAR = 30, ALONG = 100, TOUCH = 400, GAP = 150, UNNAMED = 300, RAD = Math.PI / 180, TURN = Math.cos(35 * RAD);
+  var CELL = 0.01, STEP = 20, NEAR = 30, ALONG = 100, TOUCH = 200, GAP = 150, UNNAMED = 300, RAD = Math.PI / 180, TURN = Math.cos(35 * RAD);
   // TOUCH: a route that meets a listed road for less than this, at a junction or its end, gets the warning but isn't sent around
   var END_M = 3 * 1609.344;      // near a stop some local road is needed in any case
   var STOP_M = 1609.344, LOCAL_M = 2 * 1609.344;      // the first and last mile stay free for reaching the stop; a limit for through traffic isn't for who stops within two

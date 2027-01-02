@@ -27,9 +27,9 @@ const town = (...ways) => world(Object.assign({ A: [0, 0], B: [8, 0], C: [12, 0]
   V = town([2, 'US 8']); r = await trip(V, [MID, END]); near(r.routes[0].miles, 24, .3, 'a little further is fine for fewer miles over it'); assert.equal(r.routes[0].longSaid.detour.legal, false);
   // but a road the rig can't get round is stayed off, however far
   V = town([10, 'US 8']); r = await trip(V, [[...MID, KING], END]); near(r.routes[0].miles, 40, .5, 'off the kingpin limit'); assert.equal(r.routes[0].longSaid.none, true);
-  // ---- less than half a mile over a limit isn't worth a long way around; a short one is ----
-  V = town([10, 'US 8']); r = await trip(V, [['9', [10, 0], [10.45, 0]]]); near(r.routes[0].miles, 20, .2, 'not 20 miles for half a mile'); assert.deepEqual([over(r.routes[0]), r.routes[0].longSaid.none], [1, false]);
-  V = town([2, 'US 8']); r = await trip(V, [['9', [10, 0], [10.45, 0]]]); near(r.routes[0].miles, 24, .3); assert.equal(over(r.routes[0]), 0);
+  // ---- a legal way wins however short the stretch over a limit is (owner: legal routes only); only a touch at a junction is no reason to go around ----
+  V = town([10, 'US 8']); r = await trip(V, [['9', [10, 0], [10.45, 0]]]); near(r.routes[0].miles, 40, .5); assert.equal(over(r.routes[0]), 0); assert.ok(r.routes.every(x => !over(x)), 'nothing over a limit beside a legal one');
+  V = town([10, 'US 8']); r = await trip(V, [['9', [10, 0], [10.1, 0]]]); near(r.routes[0].miles, 20, .2, 'a touch'); assert.deepEqual([over(r.routes[0]), r.routes[0].longSaid.none], [1, false]);
   // ---- a state highway missing from the state's list never passes as checked ----
   { const line = T.measure([[38.4, -120.66], [38.5, -120.4], [38.6, -120.2]]), db = L.open({ date: 'x', roads: [], rules: [LAW], gaps: [['CA', '58 88', 0]] }), said = (name, f, l) => L.check(db, l || line, [{ from: 0, to: (l || line).length, name, names: [name], use: 'road', cls: 'primary' }], { semi: true, rig: true, truck: true, trailers: 1, lengthFt: 72, trailerFt: 53, kpraFt: 40, ...f }).gaps.map(g => g.road);
     assert.deepEqual(said('CA 88'), ['CA-88']); assert.deepEqual(said('State Highway 88'), ['CA-88']); assert.deepEqual(said('CA 49'), []); assert.deepEqual(said('US 50'), []); assert.deepEqual(said('CA 88', { lengthFt: 60, kpraFt: 38 }), [], 'within the limit anyway'); assert.deepEqual(said('SR 88', {}, T.measure([[38.9, -119.7], [39, -119.6]])), [], 'Nevada’s'); }

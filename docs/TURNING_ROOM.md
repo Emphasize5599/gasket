@@ -20,7 +20,7 @@ The app checks this itself, so no map has to be installed again.
 | keeps to it | nothing | nothing |
 | a measurement is missing | never a detour: a note that says which one | the same |
 
-The Route step says why a route is long (which limits, the rig's size, the extra miles), or that no way was found that is open to the rig all along. The quicker way over the limit stays in the search's result as `quicker`; nothing shows it yet.
+The Route step says why a route is long (which limits, the rig's size, the extra miles), or that no way was found that is open to the rig all along. The quicker way over the limit stays in the search's result as `quicker`, for checks; it isn't offered.
 
 ## The two measurements
 
@@ -50,14 +50,14 @@ Looked at and not usable: Illinois (classes without lengths), Idaho, New York, U
 4. **Oregon**: by color and group, for a semi only. Its limits for a pickup with a trailer (60 to 70 ft) aren't used. Six stretches that ODOT hasn't decided are left out.
 5. **North Carolina**: the limits are read from sentences. A sentence the generator can't read is left out and counted in its output.
 6. **"No through trucks"** doesn't count when the stretch is within 2 miles of the start or the end (`LOCAL_M`).
-7. **The first and last mile are never avoided**, so a stop on a limited road can be reached. The warning stays (`STOP_M`). The same goes for a road the route meets for under 400 m, at a junction or its end (`TOUCH`).
+7. **The first and last mile are never avoided**, so a stop on a limited road can be reached. The warning stays (`STOP_M`). The same goes for a road the route meets for under 200 m, at a junction or its end (`TOUCH`).
 8. **A limit counts when the route runs along the road for 100 m**, within 30 m of its line, in its direction, and the map gives it the same number or name. Without a matching name it takes 300 m, and then it is only a note.
 9. **A road without a state, US or interstate number isn't known to be open to a long rig**, because it is on no state's list. Motorways and trunk roads count as open; Virginia's and North Carolina's secondary roads (SR 600 and up) don't. A way around may have 3 more such miles than the route it replaces (`LOCAL_MORE`), the first and last 3 miles aside. With more, those roads are left out too and the router is asked again. Until 0.0.703 only small and unpaved roads counted, and routes went over county roads the map calls secondary: 44 miles of them from Leggett to Fort Bragg.
-10. **A legal way wins, however far. Without one there is no long detour for a partial gain**: a way with fewer miles over a limit counts only up to 10 miles or 5 % further. Two exceptions. A limit on the kingpin distance alone, "nothing longer than" and "no semis" are usually roads the rig can't get round, so those are stayed off even when the rest isn't legal. And when a way has at most half a mile over another kind of limit (`LESS`), a legal one may be only 10 miles or 5 % longer than it; the half mile gets the red warning. Undo that one: `almost()` in `offLength`. Example: every way found into Fort Bragg CA is over 65 ft somewhere, so the route from Leggett stays at 43 miles, with a warning. 0.0.703 made it 120 miles and still had 10 over the limit.
+10. **A legal way wins, however far. Without one there is no long detour for a partial gain**: a way with fewer miles over a limit counts only up to 10 miles or 5 % further. Owner, 2027-01-01: legal routes only, so nothing over a limit is offered beside a legal one. One exception to the 10 miles: a limit on the kingpin distance alone, "nothing longer than" and "no semis" are usually roads the rig can't get round, so those are stayed off even when the rest isn't legal. Example: every way found into Fort Bragg CA is over 65 ft somewhere, so the route from Leggett stays at 43 miles, with a warning. 0.0.703 made it 120 miles and still had 10 over the limit.
 11. **At most 20 tries** to go around per search (`lengthRounds`), each leaving out what the one before ran into. The router takes 50 spots to avoid, so a long stretch gets three at most. A search that gives up can have missed a way; the app says none was *found*.
 12. **Temporary limits are left out** (CA-140, 45 ft after a landslide; North Carolina's US 25-70 detour), and so is Virginia's plain "trucks not recommended".
 
-13. **The rule for railroad bridges goes first**: one with no known height is gone around however far, except on interstates. Where the legal way has one and the road over the limit doesn't, the road over the limit is what's left. That happens from Sonora to South Lake Tahoe: the legal way is about 198 miles over CA-99, under railroad bridges in Stockton with no known height. Open question for the owner.
+13. **The rule for railroad bridges goes first**: one with no known height is gone around however far, except on interstates. Where every legal way has one and the road over the limit doesn't, the road over the limit is what's left. Of the 58 trips that is Auburn to Quincy: without that rule it gets a legal way of 266 miles, under such a bridge on CA-89.
 
 To switch everything off, take `lengths` out of `makeIo` in `truckrouteui.js`. To drop one state, take it out of `SOURCES` and make the list again.
 
@@ -65,26 +65,26 @@ Saved routes stay valid. Only a rig with a kingpin distance gets its routes chec
 
 ## Tried on real roads
 
-The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes server, 2027-01-01. "Over" is miles over a legal limit, "local" miles on roads without a number, both away from the ends. 58 trips between small towns in the four states and the twelve of 0.0.703 were run; these changed or stay over a limit:
+The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes server, 2027-01-01. "Over" is miles over a legal limit, "local" miles on roads without a number. Over includes the last mile to a stop, which is never avoided, so up to 1 mile is normal. 58 trips between small towns in the four states and the twelve of 0.0.703 were run; these changed or stay over a limit:
 
 | Trip | Without limits: miles (over) | 0.0.703: miles (over, local) | Now: miles (over, local) |
 |---|---|---|---|
 | Auburn to Placerville | 26.7 (25.6) | 41.3 (0.0, 24.6) | 74.6 (0.2, 0.0) |
-| Auburn to Quincy | 138.4 (18.7) | 148.6 (0.0, 15.7) | 138.4 (18.7, 0.8), no legal way found, CA-70 not checked for 22.6 mi |
+| Auburn to Quincy | 138.4 (18.7) | 148.6 (0.0, 15.7) | 138.4 (18.7, 0.8), no legal way found |
 | Florence to Eugene | 68.8 (3.2) | 68.8 (3.2, 18.3) | 110.9 (0.0, 0.0) |
 | Franklin to Brevard | 71.0 (46.7) | 91.2 (0.0, 0.5) | 91.2 (0.0, 0.0) |
-| Highlands to Asheville | 72.7 (0.7) | 97.6 (0.4, 0.6) | 97.6 (0.4, 0.0) |
-| Highlands to Franklin | 20.5 (10.7) | 29.1 (0.4, 0.2) | 29.1 (0.4, 0.0) |
+| Highlands to Asheville | 72.7 (0.7) | 97.6 (0.4, 0.6) | 119.7 (0.0, 0.0) |
+| Highlands to Franklin | 20.5 (10.7) | 29.1 (0.4, 0.2) | 85.6 (0.0, 2.2) |
 | John Day to Pendleton | 126.3 (102.6) | 178.5 (0.0, 0.6) | 174.7 (0.0, 0.0) |
 | Kernville to Bakersfield | 52.6 (33.5) | 72.6 (20.3, 38.4) | 52.6 (33.5, 7.8), no legal way found |
 | Lakeport to Napa | 100.2 (24.9) | 100.2 (24.9, 22.5) | 136.6 (0.0, 0.1) |
 | Leggett to Fort Bragg | 43.5 (43.4) | 119.9 (10.4, 44.2) | 43.5 (43.4, 0.0), no legal way found |
 | Mariposa to Sonora | 55.7 (25.1) | 55.7 (25.1, 0.1) | 132.6 (0.8, 2.0) |
-| Ojai to Bakersfield | 120.5 (16.1) | 134.8 (0.0, 9.4) | 135.1 (1.2, 0.0) |
+| Ojai to Bakersfield | 120.5 (16.1) | 134.8 (0.0, 9.4) | 135.4 (0.6, 0.0) |
 | Placerville to South Lake Tahoe | 59.8 (38.8) | 88.9 (0.0, 39.7) | 195.3 (0.0, 0.0) |
 | Redding to Susanville | 112.4 (49.0) | 131.5 (0.4, 0.0) | 131.5 (0.4, 0.0) |
 | Sonora to Bridgeport | 96.9 (55.5) | 199.3 (13.6, 16.2) | 348.7 (0.8, 0.0) |
-| Sonora to South Lake Tahoe | 131.9 (28.7) | 131.9 (28.7, 0.0) | 131.9 (28.7, 0.0), CA-88 not checked for 70.2 mi |
+| Sonora to South Lake Tahoe | 131.9 (28.7) | 131.9 (28.7, 0.0) | 275.5 (0.8, 0.0) |
 | Truckee to South Lake Tahoe | 44.8 (10.3) | 56.6 (0.0, 1.5) | 56.6 (0.0, 0.0) |
 | Ukiah to Fort Bragg | 57.8 (34.8) | 55.7 (10.1, 44.0) | 57.8 (34.8, 0.0), no legal way found |
 | Willits to Fort Bragg | 35.4 (34.8) | 75.2 (10.1, 44.7) | 35.4 (34.8, 0.0), no legal way found |
@@ -92,7 +92,7 @@ The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes ser
 
 Also run and unchanged without a warning: Sisters to McKenzie Bridge OR, Marion to Tazewell VA, Los Angeles to Sacramento, Richmond to Roanoke, Charlotte to Asheville. Eureka to Redding keeps its road, with a warning for 0.1 mile of CA-44; Portland to Medford does too, for OR-43.
 
-Sonora to Bridgeport is long for two reasons: CA-108 over Sonora Pass is closed to this kingpin distance, and the shorter legal way (267 miles) has railroad bridges with no known height (assumption 13).
+Sonora to Bridgeport is long because CA-108 over Sonora Pass is closed to this kingpin distance, and the next way, about 267 miles over CA-88, can't be checked (assumption 1). The same missing road makes Sonora to South Lake Tahoe about 77 miles longer and Placerville to South Lake Tahoe about 34. So the state's limits for CA-88 are worth finding first.
 
 The demo Ram with its trailer keeps CA-108, as it should. None of this was compared with a driver's experience or tried on a phone.
 

@@ -662,13 +662,10 @@
       var short = Math.min.apply(null, l.concat(r).map(function (x) { return x.miles; })), most = short + Math.max(c.opt.likelyMi, short * 0.05), best = null; [r].concat(l).forEach(function (x) { if (x.miles <= most && (!best || overLimit(x) < overLimit(best) - LESS)) best = x; });
       if (best === r) return null; c.held.splice(c.held.indexOf(best), 1, r); r.longHeld = best.held = true; routes.list.splice(i + 1, 0, best); return { skip: true, long: true, low: null, added: 1 };
     }
-    /** Half a mile over a limit isn't worth a long way around: {x} of the shortest such way, this one included. Never for a limit the rig can't get round. */
-    function almost() { var n = null; [{ x: r, avoid: had }].concat(seen).forEach(function (y) { if (meters(y.x) <= LESS && !meters(y.x, true) && (!n || y.x.miles < n.x.miles)) n = y; }); return n; }
     var got = null, legal = function (h) { return h.sure; };
     if (sure.length || back0) {
       if ((c.out || []).some(function (o) { return !overLimit(o); })) { hold(); return { skip: true, long: true, low: null, added: 0 }; }      // a legal one is on the list already
-      if (!c.longNone) { got = await search(legal, Infinity); if (!got && !back0) c.longNone = true;
-        var n = got && !back0 && almost(); if (n && got.x.miles > n.x.miles + Math.max(c.opt.likelyMi, n.x.miles * 0.05)) { if (n.x === r) { back(had); return least(); } got = n; } }
+      if (!c.longNone) { got = await search(legal, Infinity); if (!got && !back0) c.longNone = true; }
       if (!got && meters(r, true)) { c.longDodges = Math.min(c.longDodges, c.opt.lengthRounds >> 1); got = await search(function (h) { return h.sure && h.hard; }, Infinity); }
       // part of the way, only for a little: one road at a time, the longest first, because without all of them there is no way at all
       if (!got && !back0 && !c.longPart) { c.longPart = true; c.longDodges = Math.min(c.longDodges, c.opt.lengthRounds >> 1); var gone = [], by = sure.slice().sort(function (a, b) { return b.to - b.from - a.to + a.from; });
@@ -740,6 +737,7 @@
       }
       // one under a railroad bridge of unknown height is shown only when there is no other: those with the fewest
       if (!out.length && warned.length) { var few = Math.min.apply(null, warned.map(railCount)); out = warned.filter(function (r) { return railCount(r) === few; }).slice(0, most); }
+      if (out.some(function (r) { return !overLimit(r); })) out = out.filter(function (r) { return !overLimit(r); });      // owner, 2027-01-01: legal routes only, no shorter way over a limit as a choice
       out = mainFirst(out, pref.priority === 'time', opt.backRoadMin);
       out.forEach(function (r) { r.railSaid = railSaid(c, [r.rail]); r.loadSaid = loadSaid(c, [r.load]); r.shutSaid = shutSaid(c, [r.shut]); r.liveSaid = liveSaid(c, [r.live]); r.longSaid = longSaid(c, [r.long]); if (r.longSaid) r.longSaid.detour = detour(c, r); });
       if (!out.length) return blocked ? fail('low-bridge', { bridges: blocked }) : away != null ? fail('ends-away', { gapFt: away }) : fail('no-truck-route');
