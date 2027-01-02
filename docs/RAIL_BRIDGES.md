@@ -1,13 +1,13 @@
 # Railroad bridges over roads (T14)
 
 Built 2026-12-22 on branch brands/rail-bridges, and connected to truck routes the same day on trips/rail-bridges (see "How truck routes use it").
-Nothing here was checked on a phone or by driving. Files: tools/gen-rail-bridges.js, assets/web/railbridges-data.js (782 KB, 309 KB compressed; the road bridge list is 337 KB
+Nothing here was checked on a phone or by driving. Files: tools/gen-rail-bridges.js, assets/web/railbridges-data.js (861 KB, 339 KB compressed; the road bridge list is 337 KB
 compressed), assets/web/railbridges.js, tests/rail-bridges.test.js.
 
 ## Short answer
 
 - **No source has a height for every railroad bridge. The best one, OpenStreetMap, has places for most and heights for about a third.**
-- US list: 24,841 bridges. 8,559 have a height (34%); 16,282 don't, and 735 of those are over an interstate.
+- US list (2027-01-01): 26,676 bridges, and 384 streets that run lengthwise beneath a line. 17,980 bridges have no height, and 756 of those are over an interstate.
 - About 1 in 6 railroad-over-road crossings in the federal list has no mapped bridge within 150 m, so the list is incomplete.
 - **Never say a route is clear of railroad bridges.**
 
@@ -261,6 +261,32 @@ truck-rail-ui.test.js cover it.
 - **The road bends at the bridge:** it counts as that road when the route passes within 5 m and is on a road of that name 20 m before and after (East Clearfield Street, Philadelphia). On it on one side only, the route turns the corner there: told as unsure, not avoided.
 - **The nearest spot is a corner of the route,** 5 to 12 m from the bridge, and only one of the two roads runs the bridge's way: unsure, not avoided. The bridge can lie just behind the corner.
 - **Federal crossing list, road without a name on the map:** unsure within 9 m. Not when the list gives a highway's number (the map would have it) or a path, on a ramp, or when the route has a road of that name within 60 m. Other streets nearby that the route doesn't use can't be seen.
+- **Corner with the same name (2027-01-01):** when the street at the corner has the bridge's name, the corner rule reaches 20 m instead of 12. Found at Armstrong Avenue, Rock Island IL: 11 ft 0 in, 13 m behind the corner. A warning, never a detour.
+
+### What was missing until 2027-01-01
+
+A test of every bridge drove under 22 railroad bridges of unknown height without a word. The causes, all in how the list was made:
+
+| Cause | Places | Now |
+|---|---|---|
+| The query stopped at 141° west | Otter Lake Road and Minnesota Drive, AK | Alaska and Hawaii are in |
+| The map joins road and railroad at a point, which counted as a level crossing | East Pike Street WV (`tunnel=covered`), Horsfield Road IA and a road near AR 51 (`tunnel=yes`) | The road goes beneath when it is a tunnel, or when the point is in the middle of the bridge and no level crossing is marked there |
+| `highway=track` wasn't asked for | Forest Road 3106 OR, a track in Louisiana | Tracks are in |
+| `railway=monorail` wasn't asked for | South Service Road, DFW airport | Monorails are in |
+| A street lengthwise beneath a line never crosses it | Broadway in Brooklyn, West Lake Street and a street at East 14th Place in Chicago (14 places) | One entry per street and stretch |
+
+**Streets lengthwise beneath a line** (`along` in the file, 384 stretches, 210 km): a street counts where it lies within 6 m of an elevated line and runs its way (25° at most) for 60 m or more. Most are in New York, Chicago, Philadelphia, Miami and Honolulu. The owner's rule for unknown heights applies. Only the part the route drives is left out, with up to eight spots, and it is told once: "Train line above Broadway, height not known".
+
+Assumptions:
+- A line within 6 m of the middle of the street is above it. The map doesn't say so, and a line right beside a narrow street can count too.
+- A stretch under 150 m that has an entry for a crossing of the same road is only a bridge at a flat angle. The crossing's entry counts, with its height.
+- A posted height on a part of the street makes that part an entry of its own. It isn't carried over to the next block.
+- Abandoned and disused railroads that share a point with the road stay out, unless the road is a tunnel: nobody marks level crossings there any more.
+- Height lists don't say when they mean a monorail, so monorails never get a height from them.
+
+To undo it: empty `along` for the streets, or take `monorail` and `track` out of `RAIL` and `ROAD`, and make the list again. tests/rail-bridges.test.js checks all 22 places.
+
+**In a monthly update** these streets aren't among the counted rows, because apps of today check that number. If more than a fifth of them are gone, the job keeps the old ones.
 
 ### Assumptions of this part
 
@@ -302,12 +328,14 @@ City centers are the hard case. Chicago - Cleveland starts under the "L", and no
 
 ## Rebuilding the list
 
+Since 2027-01-01 the query server is asked in parts (`PAIRS`), because it stops at two minutes: the main part, Alaska, Hawaii, monorails, tracks, and streets beneath a line. That day its hourly share was used up, so Alaska, Hawaii, monorails, tracks, streets beneath a line and the level crossings came from Overpass, in 75 small boxes, joined with `join()` of tools/rail-from-map.js. A map file has all of it at once.
+
 ### From a map file
 
 This is how the monthly job does it (`.github/workflows/road-data.yml`), and it asks no query server:
 
 1. `tools/geofabrik.sh north-america/us us.osm.pbf`, and the same for `north-america/canada` (bridges on the border).
-2. `node tools/rail-from-map.js cacheDir us.osm.pbf us`, then with `canada`. Needs osmium-tool. It takes the railroad bridges and all roads out of the map, and keeps each road that crosses a bridge, with the same kinds and the same box as the query.
+2. `node tools/rail-from-map.js cacheDir us.osm.pbf us`, then with `canada`. Needs osmium-tool. It takes the railroad bridges and all roads out of the map, and keeps each road that crosses a bridge or runs beneath it, with the same kinds and the same box as the query. It also notes the level crossings on those bridges (`level.tsv`).
 3. `node tools/gen-rail-bridges.js cacheDir --map` applies the same rules as ever. `--map` makes it stop rather than ask the query server.
 
 **Cost, measured on GitHub on 2027-01-01** (run 53198511139, railroad bridges alone): 93 minutes.

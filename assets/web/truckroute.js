@@ -775,11 +775,11 @@
         var near = measure(slice(line, Math.max(0, w.d - 400), Math.min(line.length, w.d + 400))), y = weights().check(W, near, await S.snap(near.pts, R.options), R.load); if (!y.checked) out.load.checked = false;
         ['over', 'likely', 'maybe'].forEach(function (v) { y[v].forEach(function (x) { if (x.bridge.id === wb.id) out.load[v].push(x); }); });
       }
-      var tracks = RB ? rail().near(RB, line) : [];
+      var tracks = RB ? rail().near(RB, line) : [], street = new Map();      // street: one look for each 600 m lengthwise beneath a line, not one for each of its spots
       for (i = 0; i < tracks.length; i++) {
-        var t = tracks[i]; if (rail().verdict(t.bridge, needCm) === 'fits' || t.along > 35 && !t.bridge.approx) continue; var u = at(line, t.d); if (along(r.line, { lat: u[0], lng: u[1] }).off <= 12) continue;
+        var t = tracks[i]; if (rail().verdict(t.bridge, needCm) === 'fits' || t.along > 35 && !t.bridge.approx) continue; var tb = t.bridge.stretch || t.bridge; if (t.bridge.stretch && street.has(tb.id) && t.d - street.get(tb.id) < 600) continue; var u = at(line, t.d); if (along(r.line, { lat: u[0], lng: u[1] }).off <= 12) continue; if (t.bridge.stretch) street.set(tb.id, t.d);
         var piece = measure(slice(line, Math.max(0, t.d - 400), Math.min(line.length, t.d + 400))), x = rails(RB, piece, await S.snap(piece.pts, R.options), needCm); if (!x.checked) out.rail.checked = false;
-        ['low', 'unknown', 'near', 'interstate'].forEach(function (w) { x[w].forEach(function (h) { if (h.bridge.id === t.bridge.id) out.rail[w].push(h); }); });
+        ['low', 'unknown', 'near', 'interstate'].forEach(function (w) { x[w].forEach(function (h) { if (h.bridge.id === tb.id) out.rail[w].push(h); }); });
       }
       return out;
     }

@@ -18,7 +18,7 @@ Added 2026-12-29 (TODO T21). Truck and bus routes look for bridges that the nati
 | `c` a second source says closed too | 31 | goes around, however long. No other way: stays on it, with a warning |
 | `a` closed in the 2025 and 2026 lists, main or collector road, no other bridge within 120 m | 233 | goes around if that costs up to 10 miles or 5%, whichever is more; else a warning |
 | none: other freeways and interstate ramps, closed only in the 2026 list, another bridge close by, or a source that says open | 401 | a warning |
-| `l` local or unclassified road | 2,814 | a warning, only when the route certainly crosses it |
+| `l` local or unclassified road | 2,814 | a warning, when the route certainly crosses it, or passes right by it on the road of a doubtful match (assumption 14) |
 
 Going around also needs certainty that the route is on that bridge: its place and its road name. For group `c` the place is enough (within 15 m with the road's name, 8 m without), because the lists often name a road otherwise: E1100 is Southwest 44th Street. Otherwise it is only a warning.
 
@@ -53,6 +53,7 @@ The coordinator's 201 strong cases (closed in both years, main or collector road
 11. South Carolina's own list isn't used (its terms). Its 10 strong cases stay in group `a`.
 12. Street View wasn't used: its pictures are mostly older than these closings.
 13. Interstate bridges are left out, ramps excepted. 20 of the 23 that the map crosses have an open bridge right beside them: one side is being rebuilt and the traffic uses the other, or a new bridge. Before that, ordinary trips on I-90 in Boston and I-35 in Waco got a false warning.
+14. **Local roads with a doubtful place on the map (2027-01-01).** The app warns when the route passes within 8 m of the listed point, in the direction of the doubtful match (up to 35° off) and on that same road: the match's name or the listed one, or no name on both. It never goes around. It says nothing on a freeway, on the road beneath, or on another road. Why: a test of the whole list drove over 65 such bridges without a word. This warns at most of them. It stays silent at 8 that are 9 to 14 m from the listed point (near 31.50,-90.63; 31.91,-88.23; 36.45,-84.65; 37.02,-83.66; 40.45,-93.11; 41.18,-96.57; 41.18,-99.67; 43.38,-96.08) and where the route crosses the listed road or runs at an angle to it. To undo it, set `LOCAL_M` in `assets/web/closedbridges.js` to 0.
 
 ## Checked on the truck map (2026-12-30)
 

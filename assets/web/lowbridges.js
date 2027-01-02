@@ -133,7 +133,9 @@
     // River Road over WALLOOMSAC RIVER isn't the road beneath
     var top = carries(here), water = WATER.test(plain(b.under)); if (!top && (!close || !water && named(here, b.under))) return null;      // too far off, or the road beneath
     hit.road = top;      // the listed road's name is on it
-    hit.spot = !top && p.off <= SPOT && p.d > 30 && p.d < line.length - 30 && (water || OVER.test(plain(b.under)));
+    if (!top && p.off <= SPOT && /FERRY/.test(plain(b.over)) && pieces.some(function (x) { return /ferry/.test(x.use || '') && x.to >= p.d - 30 && x.from <= p.d + 30; })) { hit.likely = true; return rated(); }      // the ramp onto a ferry, which has a name of its own on the map
+    // on a bridge without a name, right by a listed ramp: maps rarely name ramps, and can draw several as one long bridge (WV 6)
+    hit.spot = !top && p.off <= SPOT && p.d > 30 && p.d < line.length - 30 && (water || OVER.test(plain(b.under)) || !!run && gap(run) === 0 && !here.length && /\bRAMPS?\b/.test(plain(b.over)));
     if (run) {
       var long = run.to - run.from, cut = run.from < 1 || run.to > line.length - 1, fits = !cut && b.lenM > 0 && Math.abs(long - b.lenM) <= Math.max(12, b.lenM * 0.35);
       hit.d = cut && long > 200 ? p.d : (run.from + run.to) / 2;
@@ -149,6 +151,13 @@
   /** Which way a line runs at a distance along it, 0-179 degrees, over 20 m. */
   function way(line, d) { var a = spotAt(line, d - 10), b = spotAt(line, d + 10); return (Math.atan2((b[1] - a[1]) * Math.cos(a[0] * RAD), b[0] - a[0]) / RAD + 360) % 180; }
   function spotAt(line, d) { var P = line.pts, C = line.cum, i = 1; d = Math.max(0, Math.min(line.length, d)); while (i < P.length - 1 && C[i] < d) i++; var t = C[i] > C[i - 1] ? (d - C[i - 1]) / (C[i] - C[i - 1]) : 0; return [P[i - 1][0] + t * (P[i][0] - P[i - 1][0]), P[i - 1][1] + t * (P[i][1] - P[i - 1][1])]; }
+  /** A bridge whose place on the map is in doubt (b.map, not sure): is the route within offM meters of the listed point, runs along the doubtful match, and is on that same road? Not on a freeway, and not on the road beneath. */
+  function doubtful(b, line, pieces, p, offM) {
+    var m = b.map; if (!m || m.sure || p.off > offM || p.d <= 1 || p.d >= line.length - 1 || turn(way(line, p.d), m.brg) > 35) return false;
+    var x = pieces.find(function (x) { return x.to >= p.d; }) || pieces[pieces.length - 1], N = x.names || [], own = named(N, b.over);
+    if (/^(motorway|trunk)$/.test(x.cls || '') || !own && !WATER.test(plain(b.under)) && named(N, b.under)) return false;
+    return m.names ? m.names.length ? own || named(N, m.names.join(' / ')) : !N.length || own : own;      // names null: the map has the listed name; none: a road without one
+  }
   /** Where a line comes nearest to a place, within 400 m along it of a known pass. */
   function passes(line, m, d) {
     var best = { d: d, off: 1e9 }, P = line.pts, kx = 111320 * Math.cos(m.lat * RAD);
@@ -207,6 +216,6 @@
     return a === n && n ? 'drives across ' + (n === 1 ? 'a bridge' : n + ' bridges') + ' with low framing' : a ? 'goes under or across ' + n + ' low bridges' : 'goes under ' + (n === 1 ? 'a low bridge' : n + ' low bridges');
   }
 
-  var api = { open: open, near: near, check: check, crossing: crossing, mapped: mapped, place: place, passes: passes, numbers: function (s) { return numbers(plain(s)); }, named: named, FRONT: FRONT, height: height, label: label, room: room, meets: meets };
+  var api = { open: open, near: near, check: check, crossing: crossing, mapped: mapped, place: place, passes: passes, doubtful: doubtful, numbers: function (s) { return numbers(plain(s)); }, named: named, FRONT: FRONT, height: height, label: label, room: room, meets: meets };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LowBridges = api;
 })(typeof window === 'undefined' ? globalThis : window);
