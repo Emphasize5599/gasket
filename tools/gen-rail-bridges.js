@@ -89,6 +89,12 @@ const FOUND = [
   { lat: 35.94023, lng: -100.36971, ft: 18, in: 3, road: 'US 83', sign: '2026-07' },      // Canadian TX, both ways
   { lat: 38.83928, lng: -82.13069, ft: 14, in: 7, road: 'WV 62', sign: '2026-11' },      // Point Pleasant WV, both ways
   { lat: 39.54378, lng: -78.45907, ft: 13, in: 7, road: 'MD 51', sign: '2026-06' },      // Oldtown MD, eastbound, on a post 180 m before the bridge
+  // batch 2, read on 2027-01-01 (docs/BRIDGE_LOOKUPS.md)
+  { lat: 40.17459, lng: -121.04222, ft: 14, in: 1, road: 'CA 89', sign: '2024-10' },      // Wolf Creek Underpass, Greenville CA, both ways
+  { lat: 39.78296, lng: -120.62106, ft: 15, in: 3, road: 'CA 89', sign: '2024-10' },      // Blairsden CA, both ways
+  { lat: 36.9012, lng: -121.59868, ft: 14, in: 6, road: 'CA 129', sign: '2025-03' },      // east of Watsonville CA, both ways
+  { lat: 37.02941, lng: -88.75466, ft: 14, in: 7, road: 'US 62', sign: '2024-09' },      // west of Paducah KY, southwestbound, on a post 280 m before the bridge, the only one over the road there
+  { lat: 36.78574, lng: -104.46432, ft: 16, in: 10, road: 'US 64', sign: '2024-12' },      // southwest of Raton NM, both ways
   // The owner's rule of 2026-12-24 (docs/RAIL_BRIDGES.md): looked at by the owner in Street View, no sign seen. A sign is required
   // when a bridge has less than 1 ft over the state's truck height, so the height is that much: 14 ft 6 in, in Oregon 15 ft.
   ...[[35.24952, -81.33576, 'US 74'], [35.30456, -81.77698, 'US 74'], [35.30456, -81.77698, ''], [35.30938, -81.79083, 'US 74'], [35.3155, -81.85659, 'US 74'],      // Kings Mountain, Ellenboro (and its ramps), west of it, Forest City NC
@@ -97,6 +103,11 @@ const FOUND = [
     [44.00188, -121.32829, 'US 97'], [32.1068, -90.0523, 'US 49'], [31.39484, -85.58661, 'US 231'], [31.80638, -85.98845, 'US 231'],      // Bend OR, Florence MS, Ozark and Troy AL
     [37.2742, -78.2949, 'US 460'], [37.39781, -79.15026, 'US 501 BUS'], [32.8453, -83.5935, 'US 80'], [35.27211, -81.15897, '', 10]      // Rice and Lynchburg VA, Macon GA, ramp at Gastonia NC
   ].map(([lat, lng, road, reach]) => ({ lat, lng, road, reach, ft: road === 'US 97' ? 15 : 14, in: road === 'US 97' ? 0 : 6, noSign: true })),
+];
+
+/** Bridges the map still has but that are gone, seen in Google Street View (docs/BRIDGE_LOOKUPS.md): left out of the list. To undo one, delete its line. */
+const GONE = [
+  { lat: 42.84641, lng: -73.62273, road: 'NY 40', seen: '2026-07' },      // Melrose NY, old railroad: only the stone walls beside the road are left
 ];
 
 /** A posted height in cm, or null: 13'6", 13 ft 6 in, 4.1 (meters). "default", "none" and the like are not heights. */
@@ -170,7 +181,7 @@ function build() {
     const key = (x.name || x.w) + (x.mono ? ' (monorail)' : ''), hit = grid.at(x.lat, x.lng, 60).find(([, q]) => q.key === key && Math.abs((x.lng - q.lng) * 111320 * Math.cos(q.lat * RAD) * Math.cos(q.brg) - (x.lat - q.lat) * 110574 * Math.sin(q.brg)) < 6);
     const g = hit ? hit[1].g : { p: [] }; if (!hit) groups.push(g); g.p.push(x); grid.add({ lat: x.lat, lng: x.lng, brg: x.brg, key, g });
   }
-  const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), mono: !!a.mono, kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), us = osm.filter(b => stateAt(b.lat, b.lng));
+  const osm = groups.map(({ p }) => { const a = p[0], b = p[p.length - 1], h = p.filter(q => q.cm).map(q => q.cm), k = p.map(q => q.kind); return { lat: (a.lat + b.lat) / 2, lng: p.reduce((s, q) => s + q.lng, 0) / p.length, len: Math.max(...p.map(q => Math.hypot((q.lat - a.lat) * 110574, (q.lng - a.lng) * 111320 * Math.cos(a.lat * RAD)))), brg: a.brg, name: a.name, refs: a.refs, hw: a.hw, cm: h.length ? Math.min(...h) : 0, inter: p.every(q => q.inter), mono: !!a.mono, kind: k.includes('') ? '' : k.includes('t') ? 't' : 'a' }; }), out = GONE.map(x => { const b = osm.find(b => Math.hypot((b.lat - x.lat) * 110574, (b.lng - x.lng) * 111320 * Math.cos(x.lat * RAD)) < 30 && (b.name === x.road || b.refs.includes(x.road))); if (!b && !partly) throw Error('the bridge that is gone over ' + x.road + ' isn’t in OpenStreetMap any more: delete its line in GONE'); return b; }), us = osm.filter(b => stateAt(b.lat, b.lng) && !out.includes(b));
 
   const num = s => (String(s).match(/\d+/g) || []).map(Number), G = near(us.filter(b => !b.mono), 0.02), states = [];      // no list of heights says that it means a monorail: DFW's would take those of the railroad beside it
   // up to 30 m: some trestles are that high (WA 261 has 49 ft 9 in beneath it). 99.9 ft and the like mean "no limit", not a height

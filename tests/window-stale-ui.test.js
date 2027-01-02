@@ -3,7 +3,7 @@ const assert = require('node:assert/strict'), { chromium } = require('playwright
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   try {
-    const p = await browser.newPage({ viewport: { width: 360, height: 900 } }), errors = [], ready = () => p.waitForFunction(() => __trip.state().model && !__trip.state().busy);
+    const p = await browser.newPage({ viewport: { width: 360, height: 900 } }), errors = [], noon = await p.clock.install({ time: new Date('2027-01-02T12:20:00Z') }) /* near midnight the arrival window leaves no room to sleep, and the app rightly says so */, ready = () => p.waitForFunction(() => __trip.state().model && !__trip.state().busy);
     p.on('pageerror', e => errors.push(e.stack)); await require('./truck-roads-setup')(p); await p.evaluate(() => { __v.status = { ok: true, data: { state: 'ready' } }; window.PointZone = { resolve: () => 'UTC' }; });
     await require('./onboarding-ui').openTrip(p); await p.click('[data-hist="three"]'); await ready(); await p.evaluate(() => __trip.step(3)); await p.click('[data-truck-retry]'); await ready();
     const plan = () => p.evaluate(() => { const at = h => new Date(Date.now() + h * 3600000).toISOString(); __app.S.trip.windowPlan = { enabled: true, mode: 'depart', planningMode: 'overnight', overnight: { preferred: 540, minimum: 480, overrides: [{ night: '2026-12-25' }] }, clockVersion: 2, windowTimes: { depart: { start: '', end: at(20) }, arrival: { start: at(90), end: at(96) }, zones: ['UTC', 'UTC', 'UTC'] }, destinations: [{}, {}], visualStarts: [1, 2], driveThroughNights: { a: ['2026-12-12'] }, noLeave: [{ from: '22:00', to: '05:00', night: '' }, { from: '22:00', to: '05:00', night: '2026-12-26' }] }; });

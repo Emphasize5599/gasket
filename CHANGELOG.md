@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.705 — 2027-01-02
+
+- Five railroad bridges that sent trucks far around now have the height on their signs: CA-89 near Greenville (14 ft 1 in) and at Blairsden (15 ft 3 in), CA-129 near Watsonville (14 ft 6 in), US-62 near Paducah (14 ft 7 in) and US-64 near Raton (16 ft 10 in).
+- The old railroad bridge over NY-40 at Melrose is gone, so trucks aren't sent around it any more.
+- The WV-39 bridge over Laurel Creek is open to long semis up to 40 tons, as its sign says. The state's list had 36 tons, which is for short ones.
+
 ## 0.0.704 — 2027-01-02
 
 - Fixed: to get around a road your rig is too long for, 0.0.703 could send you over county roads that no state list covers. Those roads don't count as open to long trucks any more. If you planned a truck route in California, Oregon, Virginia or North Carolina with 0.0.703, refresh it.
