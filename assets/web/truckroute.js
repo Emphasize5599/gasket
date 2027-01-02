@@ -243,7 +243,7 @@
   }
 
   // ---------- roads along the route: limits, ramps, junctions ----------
-  var ATTRS = ['edge.speed_limit', 'edge.length', 'edge.use', 'edge.names', 'edge.toll', 'edge.road_class', 'edge.internal_intersection', 'edge.roundabout', 'edge.bridge', 'edge.tunnel', 'edge.traversability', 'edge.unpaved', 'edge.density',
+  var ATTRS = ['edge.speed_limit', 'edge.length', 'edge.use', 'edge.names', 'edge.toll', 'edge.road_class', 'edge.internal_intersection', 'edge.roundabout', 'edge.bridge', 'edge.tunnel', 'edge.traversability', 'edge.unpaved', 'edge.density', 'edge.way_id',
     'node.type', 'node.transition_time', 'node.fork', 'node.intersecting_edge.driveability', 'node.intersecting_edge.use'];
   function traceRequest(pts, options) { return { encoded_polyline: encode(pts), shape_match: 'edge_walk', costing: 'truck', costing_options: { truck: options }, units: 'miles', filters: { attributes: ATTRS, action: 'include' } }; }
   /** The pieces of road in order, in meters along the truck line. */
@@ -253,7 +253,7 @@
     if (Math.abs(scale / MI - 1) > 0.05) return null;      // not this route
     return e.map(function (x) {
       var a = d; d += x.length * scale; var n = x.end_node || {}, limit = Number(x.speed_limit);
-      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', density: Number.isFinite(x.density) ? x.density : null, delay: n.transition_time > 0 && n.transition_time < 600 ? n.transition_time : 0, toll: !!x.toll, unpaved: !!x.unpaved, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
+      return { from: a, to: d, limit: Number.isFinite(limit) && limit > 0 && limit < 100 ? limit : null, unlimited: x.speed_limit === 'unlimited', use: x.use || 'road', name: (x.names || [])[0] || '', names: x.names || [], cls: x.road_class || '', way: x.way_id || 0, density: Number.isFinite(x.density) ? x.density : null, delay: n.transition_time > 0 && n.transition_time < 600 ? n.transition_time : 0, toll: !!x.toll, unpaved: !!x.unpaved, tunnel: !!x.tunnel, bridge: !!x.bridge, oneWay: x.traversability === 'forward' || x.traversability === 'backward',
         bad: /ramp|turn_channel|roundabout|ferry|parking|driveway|service|alley|drive_thru/.test(x.use || '') || !!x.internal_intersection || !!x.roundabout || !!x.tunnel,
         junction: (n.intersecting_edges || []).some(function (q) { return q && q.driveability && q.driveability !== 'none'; }) || !!n.fork || !!n.type && n.type !== 'street_intersection' };
     });
@@ -627,13 +627,13 @@
   function uncheckedM(r) { return unchecked(r).reduce(function (n, x) { return n + x.to - x.from; }, 0); }
   /** The held route to fall back on: the first one, or one with fewer miles over a limit. */
   function takeBack(c) { var least = 0; c.held.forEach(function (x, k) { if (overLimit(x) < overLimit(c.held[least])) least = k; }); return c.held.splice(least, 1)[0]; }
-  function unlistedM(r) { return lengths().unlisted(r.line, r.pieces).reduce(function (n, x) { return n + x.to - x.from; }, 0); }
+  function unlistedM(c, r) { return lengths().unlisted(r.line, r.pieces, c.LL).reduce(function (n, x) { return n + x.to - x.from; }, 0); }
   async function offLength(c, routes, i, tollFree) {
     var S = c.S, r = routes.list[i]; if (!r.long || r.longDone || r.held) return null; r.longDone = true;
     var settled = new Set(), counts = function (h) { return h.avoid && !settled.has(h.bridge.id); }, had = S.avoid.slice(), base = r.first || r.miles, little = base + Math.max(c.opt.likelyMi, base * 0.05), seen = [];
     if (c.longSettled && r.guided) r.long.on.forEach(function (h) { if (h.d >= r.guided.from && h.d <= r.guided.to) settled.add(h.bridge.id); });
-    var on = r.long.on.filter(counts), sure = on.filter(function (h) { return h.sure; }); if (sure.length && c.longOwn == null) { c.longOwn = unlistedM(r); c.longGap = uncheckedM(r); }
-    var own = c.longOwn == null ? unlistedM(r) : c.longOwn, back0 = !sure.length && c.longOwn != null && unlistedM(r) - own > LOCAL_MORE;      // back0: a way around for another reason (a bridge) that went over county roads
+    var on = r.long.on.filter(counts), sure = on.filter(function (h) { return h.sure; }); if (sure.length && c.longOwn == null) { c.longOwn = unlistedM(c, r); c.longGap = uncheckedM(r); }
+    var own = c.longOwn == null ? unlistedM(c, r) : c.longOwn, back0 = !sure.length && c.longOwn != null && unlistedM(c, r) - own > LOCAL_MORE;      // back0: a way around for another reason (a bridge) that went over county roads
     if (!on.length && !back0) return null;
     function meters(x, hard) { return x.long ? x.long.on.reduce(function (n, h) { return n + (h.sure && counts(h) && (!hard || h.hard) ? h.to - h.from : 0); }, 0) : 0; }
     function back(list) { S.avoid.splice(0, S.avoid.length); S.avoid.push.apply(S.avoid, list); }
@@ -645,13 +645,13 @@
       for (var round = 0; c.longDodges < c.opt.lengthRounds && round < (tries || Infinity); round++) {
         var fresh = 0, out = [], parts = []; x.long.on.filter(function (h) { return counts(h) && pick(h) && h.pts.length; }).forEach(function (h) { var a = Math.max(h.from, MI), b = Math.min(h.to, x.line.length - MI), l = parts[parts.length - 1]; if (b > a) { if (l && a < l[1] + 200) l[1] = Math.max(l[1], b); else parts.push([a, b]); } });
         parts.forEach(function (p) { out = out.concat(spots(x, p[0], p[1], round)); });
-        if (unlistedM(x) - own > LOCAL_MORE) lengths().unlisted(x.line, x.pieces).forEach(function (u) { if (u.to - u.from > 400) out = out.concat(spots(x, u.from, u.to, round)); });
+        if (unlistedM(c, x) - own > LOCAL_MORE) lengths().unlisted(x.line, x.pieces, c.LL).forEach(function (u) { if (u.to - u.from > 400) out = out.concat(spots(x, u.from, u.to, round)); });
         if (x !== r && uncheckedM(x) - (c.longGap || 0) > LOCAL_MORE) { var far = []; unchecked(x).forEach(function (u) { var l = far[far.length - 1]; if (l && u.from - l[1] < 2000) l[1] = u.to; else far.push([u.from, u.to]); }); far.forEach(function (u) { if (u[1] - u[0] > 400) out = out.concat(spots(x, u[0], u[1], round)); }); }
         out.forEach(function (p) { if (!S.avoid.some(function (q) { return hav(p, q) < 5; })) { S.avoid.push(p); fresh++; } }); if (!fresh || S.avoid.length > c.opt.maxExclude) break;
         c.longDodges++; var info = { halves: true }, w = await again(routes, tollFree, info); x = w || info.known;
         if (!x || x === r || x.miles + x.accessMi > Math.min(c.budget, most) || Math.max(x.endGapFt, x.startGapFt) > c.opt.maxGapFt) break;
         if (!x.pieces) x.pieces = await S.trace(x, c.R.options); if (!x.pieces) break; if (!x.long) x.long = lengths().check(c.LL, x.line, x.pieces, c.R.long);
-        timed(c.io, x, c.opt); var open = unlistedM(x) - own <= LOCAL_MORE; if (open) seen.push({ x: x, avoid: S.avoid.slice() });
+        timed(c.io, x, c.opt); var open = unlistedM(c, x) - own <= LOCAL_MORE; if (open) seen.push({ x: x, avoid: S.avoid.slice() });
         if (open && !x.long.on.some(function (h) { return counts(h) && pick(h); })) { if (uncheckedM(x) - (c.longGap || 0) <= LOCAL_MORE) return seen[seen.length - 1]; second = second || seen[seen.length - 1]; }
       }
       back(had); return second;

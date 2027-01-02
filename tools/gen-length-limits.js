@@ -1,7 +1,7 @@
 // Makes assets/web/lengthlimits-data.js: roads where a state limits how long a truck, its trailer or its kingpin distance may be.
 // Sources, their terms, assumptions and what is left out: docs/TURNING_ROOM.md.
 // Run: node tools/gen-length-limits.js [cacheFolder]   (the answers are kept there; without it everything is asked again)
-const fs = require('fs'), path = require('path'), T = require('../assets/web/truckroute.js');
+const fs = require('fs'), path = require('path'), T = require('../assets/web/truckroute.js'), LIMITS = require('../assets/web/lengthlimits.js');
 const SOURCES = {
   CA: { name: 'Caltrans QuickMap, California Truck Network', url: 'https://quickmap.dot.ca.gov/data/v2_truck_ctn.kml', kml: true },
   OR: { name: 'ODOT Route Map 7', url: 'https://gis.odot.state.or.us/arcgis1006/rest/services/agol/CCD_Routemaps/MapServer/8', where: "COLOR NOT IN ('Green','Brown')" },
@@ -119,12 +119,26 @@ async function caRoutes(dir) {
 const bare = r => t(r).replace(/^0+/, '').replace(/[A-Z]$/, '');
 /** State routes (not interstates or US routes) without a single row in the truck layer. */
 function missing(every, rows) { const have = new Set(rows.map(f => bare(f.properties.RT))); return [...new Set(every.map(bare))].filter(r => /^\d+$/.test(r) && !have.has(r) && !CA_INTERSTATE.has(r) && !CA_US.has(r)).sort((a, b) => a - b); }
+/** Roads the map marks as open to long trucks (hgv:national_network = yes or terminal_access) that have no number a state's list could name:
+ * city and county truck routes. One question for all four states. Valhalla's own truck_route can't be used: it is also set for
+ * "no", and for California Legal roads (65 ft). */
+const MARKS = 'https://overpass-api.de/api/interpreter', MARKED = '[out:csv(::id,"hgv:national_network",highway,ref,name;true;"|")][timeout:90];area["ISO3166-2"~"^US-(CA|NC|OR|VA)$"]->.a;way(area.a)["hgv:national_network"~"^(yes|terminal_access)$"][highway][highway!~"^(motorway|trunk)|_link$"];out;';
+function marks(text) {
+  const row = text.trim().split(/\r?\n/), ids = []; if (row.shift() !== '@id|hgv:national_network|highway|ref|name') throw Error('Marked roads: ' + text.slice(0, 200));
+  row.forEach(l => { const [id, mark, , ref, ...name] = l.split('|'); if (!/^(yes|terminal_access)$/.test(mark) || !(+id > 0)) throw Error('Marked roads: ' + l); if (!LIMITS.numbered({ names: ref.split(';').concat(name.join('|')) })) ids.push(+id); });
+  let at = 0; return [...new Set(ids)].sort((a, b) => a - b).map(i => { const s = (i - at).toString(36); at = i; return s; }).join(' ');
+}
+async function marked(dir) {
+  const file = dir && path.join(dir, 'marked.csv'); if (file && fs.existsSync(file)) return marks(fs.readFileSync(file, 'utf8'));
+  const r = await fetch(MARKS, { method: 'POST', body: new URLSearchParams({ data: MARKED }), headers: { 'User-Agent': 'truck-road-list/1.0' }, signal: AbortSignal.timeout(120000) }), text = await r.text(), out = marks(text);
+  if (out.split(' ').length < 3000) throw Error('Marked roads: only ' + out.split(' ').length); if (file) fs.writeFileSync(file, text); return out;
+}
 async function main() {
-  const dir = process.argv[2]; if (dir) fs.mkdirSync(dir, { recursive: true }); const keys = Object.keys(SOURCES), [every, ...list] = await Promise.all([caRoutes(dir), ...keys.map(async k => [k, await all(k, dir)])]), got = Object.fromEntries(list), rows = [], left = {};
+  const dir = process.argv[2]; if (dir) fs.mkdirSync(dir, { recursive: true }); const keys = Object.keys(SOURCES), [every, open, ...list] = await Promise.all([caRoutes(dir), marked(dir), ...keys.map(async k => [k, await all(k, dir)])]), got = Object.fromEntries(list), rows = [], left = {};
   const read = { CA: california, VA: virginia, NC: carolina, OR: oregon(got.OR1) };
   for (const k of Object.keys(read)) for (const f of got[k]) { const x = read[k](f.properties, f.geometry); if (!x || x.left) { const w = k + ' ' + (x ? x.left : 'no length limit'); left[w] = (left[w] || 0) + 1; continue; } if (k === 'CA' && CA_US.has(x.roads[0].num.slice(1))) x.roads = [{ road: 'US-' + x.roads[0].num.slice(1), num: 'US' + x.roads[0].num.slice(1) }]; rows.push({ st: k, ...x, geometry: f.geometry }); }
-  const d = { date: new Date().toISOString().slice(0, 10), ...build(rows) }, miles = {}, lost = missing(every, got.CA); if (lost.length) { let i = d.rules.findIndex(r => JSON.stringify(r) === JSON.stringify(R.caLegal)); d.gaps = [['CA', lost.join(' '), i]]; console.log('California routes without a row:', lost.join(' ')); } d.roads.forEach(r => { miles[r[0]] = (miles[r[0]] || 0) + r[5].reduce((n, l) => n + T.measure(T.decode(l, 5)).length, 0) / 1609.344; });
-  const text = JSON.stringify(d); fs.writeFileSync(path.join(__dirname, '../assets/web/lengthlimits-data.js'), '/* Made by tools/gen-length-limits.js; see docs/TURNING_ROOM.md. Roads where a state limits the length of a truck, its trailer or its kingpin distance,\n * read on ' + d.date + ' from ' + [...new Set(keys.map(k => SOURCES[k].name))].join(', ') + '. Simplified for Gasket; not a legal document.\n * roads: [state, road, number, name, rules, lines (encoded, 5 digits)]; gaps: [state, its highways the list leaves out, the rule most such roads have] */\n(function(r){var d=' + text + ";if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.LENGTH_LIMITS=d;})(typeof window==='undefined'?globalThis:window);\n");
-  console.log('roads', d.roads.length, 'rules', d.rules.length, 'miles', JSON.stringify(miles), 'left out', JSON.stringify(left), 'bytes', text.length, 'zipped', require('zlib').gzipSync(text).length); d.rules.forEach((r, i) => console.log(i, JSON.stringify(r), d.roads.filter(x => x[4].includes(i)).length));
+  const d = { date: new Date().toISOString().slice(0, 10), ...build(rows), marked: open }, miles = {}, lost = missing(every, got.CA); if (lost.length) { let i = d.rules.findIndex(r => JSON.stringify(r) === JSON.stringify(R.caLegal)); d.gaps = [['CA', lost.join(' '), i]]; console.log('California routes without a row:', lost.join(' ')); } d.roads.forEach(r => { miles[r[0]] = (miles[r[0]] || 0) + r[5].reduce((n, l) => n + T.measure(T.decode(l, 5)).length, 0) / 1609.344; });
+  const text = JSON.stringify(d); fs.writeFileSync(path.join(__dirname, '../assets/web/lengthlimits-data.js'), '/* Made by tools/gen-length-limits.js; see docs/TURNING_ROOM.md. Roads where a state limits the length of a truck, its trailer or its kingpin distance,\n * read on ' + d.date + ' from ' + [...new Set(keys.map(k => SOURCES[k].name))].join(', ') + '. Simplified for Gasket; not a legal document.\n * roads: [state, road, number, name, rules, lines (encoded, 5 digits)]; gaps: [state, its highways the list leaves out, the rule most such roads have];\n * marked: ways without a number that OpenStreetMap marks as open to long trucks, by id, each as the step from the one before in base 36\n * (data \u00a9 OpenStreetMap contributors, Open Database License) */\n(function(r){var d=' + text + ";if(typeof module!=='undefined'&&module.exports)module.exports=d;else r.LENGTH_LIMITS=d;})(typeof window==='undefined'?globalThis:window);\n");
+  console.log('marked ways without a number', open.split(' ').length); console.log('roads', d.roads.length, 'rules', d.rules.length, 'miles', JSON.stringify(miles), 'left out', JSON.stringify(left), 'bytes', text.length, 'zipped', require('zlib').gzipSync(text).length); d.rules.forEach((r, i) => console.log(i, JSON.stringify(r), d.roads.filter(x => x[4].includes(i)).length));
 }
-if (require.main === module) main().catch(e => { console.error(e); process.exit(1); }); else module.exports = { california, quickmap, virginia, carolina, oregon, ncRoad, missing, build, simple, join, lines };
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); }); else module.exports = { marks, california, quickmap, virginia, carolina, oregon, ncRoad, missing, build, simple, join, lines };

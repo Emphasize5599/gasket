@@ -1,7 +1,8 @@
 /* State limits on how long a truck, its trailer or its kingpin distance may be on a road (lengthlimits-data.js), checked against
  * a route. Pure. Rules, sources and doubts: docs/TURNING_ROOM.md.
  *   open(data) -> db; check(db, line, pieces, facts) -> {checked, on: [{bridge, d, from, to, avoid, sure, hard, pts}], gaps: [{state, road, mi}]}
- *   unlisted(line, pieces) -> [{from, to}]: stretches, away from the ends, on roads without an interstate, US or state number
+ *   unlisted(line, pieces, db) -> [{from, to}]: stretches, away from the ends, on roads without an interstate, US or state number that
+ *     the map doesn't mark as open to long trucks either (db.marked, by way id)
  *   facts: {semi, rig, truck, lengthFt, trailerFt, kpraFt, trailers}; null = not known, and then nothing is ever forbidden, only told.
  * What the state forbids: go around however far (sure). What it advises against: go around when that costs little.
  * It counts only when the route runs along the road (ALONG meters or more) and the map gives the road the same number or name. */
@@ -22,7 +23,8 @@
       var a = p[j - 1], b = p[j], s = { i: i, a: a, b: b }, n = Math.ceil(Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) / (CELL / 2)) || 1;
       for (var k = 0; k <= n; k++) { var y = a[0] + (b[0] - a[0]) * k / n, x = a[1] + (b[1] - a[1]) * k / n; for (var u = -1; u < 2; u++) for (var v = -1; v < 2; v++) put(cell(y + u * CELL / 2, x + v * CELL / 2), s); }
     } }); });
-    return { list: list, grid: grid, date: d.date, gaps: (d.gaps || []).map(function (g) { return { state: g[0], nums: g[1].split(' '), rule: d.rules[g[2]] }; }) };
+    var at = 0, marked = new Set((d.marked || '').split(' ').filter(Boolean).map(function (x) { return at += parseInt(x, 36); }));      // ways the map marks as open to long trucks: each id as the step from the one before
+    return { list: list, grid: grid, marked: marked, date: d.date, gaps: (d.gaps || []).map(function (g) { return { state: g[0], nums: g[1].split(' '), rule: d.rules[g[2]] }; }) };
   }
   /** 'ok', 'break' or 'unknown' for one rule. need: what isn't known. */
   function judge(rule, f) {
@@ -46,13 +48,15 @@
   /** A state's list says nothing about a road without a state, US or interstate number, and that isn't a yes: it may be a county road
    *  closed to long trucks. Motorways and trunk roads count as open without one; SR 600 and up are Virginia's and North Carolina's
    *  secondary roads. */
+  // two letters and a number are a state road only with a state's letters: "Great Southern Overland Stage Route of 1849" is county road S2
+  var NO_STATE = /\b(?!(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CDR]|T[NX]|UT|V[AT]|W[AIVY]|US|I[HR]|C[HR]|[FR]M|RT)\b)[A-Z]{2} ?\d+\b/g;
   function numbered(p) {
     if (/^(motorway|trunk)$/.test(p.cls || '')) return true;
-    return [].concat(p.names || [], p.name || []).some(function (x) { return !/^\s*(SR|State Route|State Road) ?-?(\d{4}|[6-9]\d\d)\b/i.test(x) && low().numbers(String(x).toUpperCase().replace(/[^A-Z0-9]+/g, ' ')).some(function (n) { return n.charAt(0) !== 'C'; }); });
+    return [].concat(p.names || [], p.name || []).some(function (x) { return !/^\s*(SR|State Route|State Road) ?-?(\d{4}|[6-9]\d\d)\b/i.test(x) && low().numbers(String(x).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').replace(NO_STATE, ' ')).some(function (n) { return n.charAt(0) !== 'C'; }); });
   }
-  function unlisted(line, pieces) {
+  function unlisted(line, pieces, db) {
     var out = [], last = null; (pieces || []).forEach(function (p) {
-      var a = Math.max(p.from, END_M), b = Math.min(p.to, line.length - END_M); if (b <= a || /ramp|turn_channel|ferry/.test(p.use || '') || numbered(p)) return;
+      var a = Math.max(p.from, END_M), b = Math.min(p.to, line.length - END_M); if (b <= a || /ramp|turn_channel|ferry/.test(p.use || '') || numbered(p) || db && db.marked.has(p.way)) return;
       if (last && a - last.to < GAP) last.to = b; else out.push(last = { from: a, to: b });
     }); return out;
   }
@@ -113,6 +117,6 @@
   }
   var NEED = { length: 'your total length', trailer: 'the trailer’s length', kpra: 'the distance from kingpin to rear axle', doubles: 'the limit for two trailers' };
   function label(b) { return b.road + ': ' + b.say + (b.need && b.need.length ? '. Gasket doesn’t know ' + b.need.map(function (k) { return NEED[k]; }).join(' or ') : ''); }
-  var api = { open: open, check: check, judge: judge, told: told, key: key, label: label, unlisted: unlisted };
+  var api = { open: open, check: check, judge: judge, told: told, key: key, label: label, unlisted: unlisted, numbered: numbered };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LengthLimits = api;
 })(typeof window === 'undefined' ? globalThis : window);

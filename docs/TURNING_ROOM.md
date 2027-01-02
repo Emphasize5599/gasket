@@ -5,7 +5,7 @@ Part A, made 2027-01-01: length, trailer and kingpin limits that states publish.
 | File | What it is |
 |---|---|
 | `tools/gen-length-limits.js` | makes the list from the states' services: `node tools/gen-length-limits.js [cache folder]` |
-| `assets/web/lengthlimits-data.js` | the list: 570 roads, 276 KB, 186 KB zipped, loaded when a truck route is planned |
+| `assets/web/lengthlimits-data.js` | the list: 570 roads and 5,978 marked ways, 294 KB, 195 KB zipped, loaded when a truck route is planned |
 | `assets/web/lengthlimits.js` | which limits a route meets, and whether the rig keeps to them |
 | `offLength()` in `assets/web/truckroute.js` | going around |
 | `tests/length-limits.test.js`, `tests/length-detours.test.js`, `tests/length-limits-ui.test.js` | tests |
@@ -52,12 +52,25 @@ Looked at and not usable: Illinois (classes without lengths), Idaho, New York, U
 6. **"No through trucks"** doesn't count when the road is driven within 2 miles of the start or the end (`LOCAL_M`): a truck that starts or stops there isn't through traffic. That holds for the rest of the same road too, past gaps of up to 2 miles in the state's line. Until 2027-01-01 a small gap in NC-106 sent trucks from Highlands to Franklin 56 miles around.
 7. **The first and last mile are never avoided**, so a stop on a limited road can be reached. The warning stays (`STOP_M`). The same goes for a road the route meets for under 200 m, at a junction or its end (`TOUCH`).
 8. **A limit counts when the route runs along the road for 100 m**, within 30 m of its line, in its direction, and the map gives it the same number or name. Without a matching name it takes 300 m, and then it is only a note.
-9. **A road without a state, US or interstate number isn't known to be open to a long rig**, because it is on no state's list. Motorways and trunk roads count as open; Virginia's and North Carolina's secondary roads (SR 600 and up) don't. A way around may have 3 more such miles than the route it replaces (`LOCAL_MORE`), the first and last 3 miles aside. With more, those roads are left out too and the router is asked again. Until 0.0.703 only small and unpaved roads counted, and routes went over county roads the map calls secondary: 44 miles of them from Leggett to Fort Bragg.
+9. **A road without a state, US or interstate number isn't known to be open to a long rig**, because it is on no state's list. Motorways and trunk roads count as open; Virginia's and North Carolina's secondary roads (SR 600 and up) don't, and neither do county numbers such as CR S2. Until 0.0.704 32 miles of CR S2 did, because its name on the map, "Great Southern Overland Stage Route of 1849", was read as a state road OF 1849. Roads the map marks as open count too (next section). A way around may have 3 more such miles than the route it replaces (`LOCAL_MORE`), the first and last 3 miles aside. With more, those roads are left out too and the router is asked again. Until 0.0.703 only small and unpaved roads counted, and routes went over county roads the map calls secondary: 44 miles of them from Leggett to Fort Bragg.
 10. **A legal way wins, however far. Without one there is no long detour for a partial gain**: a way with fewer miles over a limit counts only up to 10 miles or 5 % further. Owner, 2027-01-01: legal routes only, so nothing over a limit is offered beside a legal one. One exception to the 10 miles: a limit on the kingpin distance alone, "nothing longer than" and "no semis" are usually roads the rig can't get round, so those are stayed off even when the rest isn't legal. Example: every way found into Fort Bragg CA is over 65 ft somewhere, so the route from Leggett stays at 43 miles, with a warning. 0.0.703 made it 120 miles and still had 10 over the limit.
 11. **At most 20 tries** to go around per search (`lengthRounds`), each leaving out what the one before ran into. The router takes 50 spots to avoid, so a long stretch gets three at most. A search that gives up can have missed a way; the app says none was *found*.
 12. **Temporary limits are left out** (CA-140, 45 ft after a landslide; North Carolina's US 25-70 detour), and so is Virginia's plain "trucks not recommended".
 
 13. **The rule for railroad bridges goes first**: one with no known height is gone around however far, except on interstates. Where every legal way has one and the road over the limit doesn't, the road over the limit is what's left. None of the 58 trips ends that way now; Auburn to Quincy did with the 2020 layer, because CA-70 couldn't be checked.
+
+## Roads without a number that the map marks as open
+
+OpenStreetMap marks truck routes of cities and counties with `hgv:national_network` = `yes` or `terminal_access`. Those roads are open to 53 ft trailers, so they don't add to the 3 miles of assumption 9. The list has the ids of 5,978 such ways in the four states (5,231 of them in California), read on 2027-01-02 with one question to the Overpass server.
+
+- **Valhalla's own `truck_route` isn't used.** Valhalla 3.9.3 sets it whenever `hgv:national_network` or `hgv:state_network` is there at all, and for `hgv=local`. Worldwide 19,548 ways say `no`, and about 79,000 have only the state network, which in California means 65 ft in all. Its yes would open those to a 72 ft rig.
+- A state's own limit on a road always wins over the mark.
+- A way that was cut or drawn again gets another id. It then counts as not known to be open, until the list is made again. That costs miles, never a legal road.
+- The mark is a mapper's, often with the city's truck map as its source. It wasn't checked against the cities' maps.
+- It works with every version of Truck Routes, because the road's id is all it needs.
+- To undo: empty `marked` in the list.
+
+On the 58 trips no route changed because of the marks. Auburn to Placerville stays at 74.6 miles: the way over Greenback Lane and Sunrise Boulevard still has more than 3 miles without a mark. Julian to El Centro keeps its road, with 47.5 miles on no list (27.5 before CR S2 counted right), because no legal way was found.
 
 To switch everything off, take `lengths` out of `makeIo` in `truckrouteui.js`. To drop one state, take it out of `SOURCES` and make the list again.
 
@@ -73,10 +86,10 @@ The demo semi (72 ft, 53 ft trailer, 40 ft KPRA) on the owner's Truck Routes ser
 | Auburn to Quincy | 138.4 (18.7) | 148.6 (0.0, 15.7) | 180.6 (0.0, 0.0) |
 | Florence to Eugene | 68.8 (3.2) | 68.8 (3.2, 18.3) | 110.9 (0.0, 0.0) |
 | Franklin to Brevard | 71.0 (46.7) | 91.2 (0.0, 0.5) | 91.2 (0.0, 0.0) |
-| Highlands to Asheville | 72.7 (0.7) | 97.6 (0.4, 0.6) | 119.7 (0.0, 0.0) |
-| Highlands to Franklin | 20.5 (10.7) | 29.1 (0.4, 0.2) | 85.6 (0.0, 2.2) |
+| Highlands to Asheville | 72.7 (0.7) | 97.6 (0.4, 0.6) | 97.6 (0.0, 0.0) |
+| Highlands to Franklin | 20.5 (10.7) | 29.1 (0.4, 0.2) | 29.1 (0.0, 0.0) |
 | John Day to Pendleton | 126.3 (102.6) | 178.5 (0.0, 0.6) | 174.7 (0.0, 0.0) |
-| Kernville to Bakersfield | 52.6 (33.5) | 72.6 (20.3, 38.4) | 52.6 (33.5, 7.8), no legal way found |
+| Kernville to Bakersfield | 52.6 (33.5) | 72.6 (20.3, 38.4) | 52.6 (33.5, 1.4), no legal way found |
 | Lakeport to Napa | 100.2 (24.9) | 100.2 (24.9, 22.5) | 136.6 (0.0, 0.1) |
 | Leggett to Fort Bragg | 43.5 (43.4) | 119.9 (10.4, 44.2) | 43.5 (43.4, 0.0), no legal way found |
 | Mariposa to Sonora | 55.7 (25.1) | 55.7 (25.1, 0.1) | 132.6 (0.8, 2.0) |
