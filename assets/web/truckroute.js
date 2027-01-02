@@ -507,7 +507,9 @@
       /** The same trip again, without the given spots' roads. */
       without: async function (spots, tollFree, info) {      // info.known: the route already in hand that is the answer again
         var j = await S.route(request(stops, R.options, { tollFree: tollFree, exclude: spots, heights: true })), r = parse(j, stops)[0];
-        if (!r || tollFree && r.hasToll || !judge(r).allowed) return null; var twin = uniq.find(function (u) { return compare(u.pts, r.pts, opt).ok; }); if (twin) { if (info) info.known = twin; return null; }
+        if (!r || tollFree && r.hasToll || !judge(r).allowed) return null; var twin = uniq.find(function (u) { return compare(u.pts, r.pts, opt).ok; }); 
+        // the other half of a split street is as good as the same route, but not the same road: with info.halves it's one more to look at
+        if (twin && !(info && info.halves && !uniq.some(function (u) { return u.pts.length === r.pts.length && u.pts.every(function (p, k) { return hav(p, r.pts[k]) < 2; }); }))) { if (info) info.known = twin; return null; }
         r.alternate = true; uniq.push(r); return r;
       } };
   }
@@ -527,7 +529,7 @@
     var under = (r.low ? r.low.under : []).concat(r.load ? r.load.over : []).map(function (h) { return { h: h, pts: [at(r.line, h.d - 20), at(r.line, h.d + 20)] }; }).concat((r.rail ? r.rail.low : []).map(function (h) { return { h: h, pts: rail().spots(r.line, h, at) }; }));
     if (under.length) {      // off the lower road, 20 m either side of the bridge: at the bridge itself the router may take the road on top
       var fresh = 0, n = 0; under.forEach(function (u) { (u.h.bridge.weight ? c.heavyMet : u.h.bridge.kind ? c.railMet : c.met).set(u.h.bridge.id, u.h.bridge); u.pts.forEach(function (p) { if (!S.avoid.some(function (q) { return hav(p, q) < 5; })) { S.avoid.push(p); fresh++; } }); });
-      if (fresh && c.dodges < c.opt.bridgeRounds) { c.dodges++; var round = await again(routes, tollFree); if (!round && S.soft.length) { S.soft = []; round = await again(routes, tollFree); }      // the too-low ones matter more: without them alone, then
+      if (fresh && c.dodges < c.opt.bridgeRounds) { c.dodges++; var round = await again(routes, tollFree, { halves: true }); if (!round && S.soft.length) { S.soft = []; round = await again(routes, tollFree, { halves: true }); }      // the too-low ones matter more: without them alone, then
         if (round) { round.alternate = r.alternate; routes.list.splice(i + 1, 0, round); n = 1; } }
       return { skip: true, low: under.map(function (u) { return u.h.bridge; }), added: n };
     }

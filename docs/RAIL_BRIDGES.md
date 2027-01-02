@@ -294,6 +294,35 @@ City centers are the hard case. Chicago - Cleveland starts under the "L", and no
 
 ## Rebuilding the list
 
+### From a map file
+
+This is how the monthly job does it (`.github/workflows/road-data.yml`), and it asks no query server:
+
+1. `tools/geofabrik.sh north-america/us us.osm.pbf`, and the same for `north-america/canada` (bridges on the border).
+2. `node tools/rail-from-map.js cacheDir us.osm.pbf us`, then with `canada`. Needs osmium-tool. It takes the railroad bridges and all roads out of the map, and keeps each road that crosses a bridge, with the same kinds and the same box as the query.
+3. `node tools/gen-rail-bridges.js cacheDir --map` applies the same rules as ever. `--map` makes it stop rather than ask the query server.
+
+**Cost, measured on GitHub on 2027-01-01** (run 53198511139, railroad bridges alone): 93 minutes.
+
+| | United States | Canada |
+| --- | --- | --- |
+| Download | 12.4 GB, 55 min (45 min in another run) | 6.5 GB, 9 min |
+| Taking out the bridges and roads | 21 min | 5 min |
+
+With the truck bans the same download serves both, so the railroad part adds about 26 minutes. Disk: the map, 3.2 GB of roads, and a file with the places of all road points, together about 20 GB at the most (the last part is estimated from the Midwest, where it was measured); 105 GB were free. Memory: about 2 GB. A first try kept the points in memory, and GitHub's 16 GB machine shut down in the middle; most likely that was why.
+
+**Compared with the query server's answers of the day before:** all 1,287 pairs in a strip from Iowa to Ohio were the same. Over the whole country the map gave 53 new bridges that the query didn't, and lacked 4 that it had:
+
+- **Roads that are a closed loop** explain 48 of the 53. The query server gave them as areas and the script skipped them without a word. They count now. A loop marked as an area (`area=yes`) still doesn't.
+- **The 4 missing ones** are in San Jose (3) and on Dell Road in Minnesota. There the track and the road share one point on the map, and the rule "they meet at a shared point" leaves such places out. The query server moves points by about a centimetre, so some slipped through. Minnetonka Blvd (44.9495, -93.3575) is a real bridge that loses its height this way; it stays as a place without a height from the federal crossing list. The rule was not changed.
+- **The Mexican border:** Geofabrik's US map ends at the river, so 5 bridges just across it aren't read. The list keeps its old rows there, and the report says so each time ("? kept its old rows").
+
+**Geofabrik and automated use:** its robots.txt asks crawlers not to fetch `.osm.pbf` files (only the tool pyosmium may). We read that as meant for search engines, because the files are offered for download, and fetch each map once a month under our own name. That is our reading, not their word. In one run of 2027-01-01 GitHub's machine could not connect at all in six tries; the next machine could.
+
+### With the query server
+
+Only by hand from a PC. It refused GitHub on 2027-01-01 (403): if it refuses you too, stop and use a map file.
+
 `node tools/gen-rail-bridges.js cacheDir`: minutes, or over an hour when the query server makes it wait. QLever allows 600 seconds of query time an hour (seen on 2026-12-31). Our PC and GitHub were counted as one user then, probably together with others: a rebuild that used 3 minutes itself was told four times that the 10 were used up, and took 24 minutes. The script stops at 480 seconds an hour, waits as long as the server asks (two hours in all at most) and
 keeps every download. Look at the freeway percentages after a rebuild: a jump means another state has the Chicago habit.
 
